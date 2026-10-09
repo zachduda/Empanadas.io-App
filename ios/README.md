@@ -46,7 +46,8 @@ The `iOS` GitHub Actions workflow does the same on every change under `ios/`.
 
 ## Before submitting to the App Store
 
-  Sign in with Apple, and the post-deletion redirect.
+- Turn on Sign in with Apple. The coffee links are
+  already gone in the app.
 - Check `Resources/PrivacyInfo.xcprivacy` against the privacy policy, and fill
   in the matching App Privacy answers in App Store Connect.
 - Replace the app icon if you want a dedicated one. The current one is
