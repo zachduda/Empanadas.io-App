@@ -12,7 +12,7 @@ player and the iOS integrations App Review expects.
 | **Tabs**: Home, Games, Settings | Native. These replace the site's navbar. |
 | **Home** | The dashboard (web). Taps on its links to `/v2/account` and the games open the native screens. |
 | **Games** | Native list. Each game opens in a full-screen web player. Flappy and Tower use their own close button, which closes the player; Spin gets a native one. Leaving a game for the homepage or the dashboard closes the player. |
-| **Settings** | The account (picture, name, address) and native controls for theme, privacy and email preferences, read from. Also has sign out, delete account (a native modal: type DELETE), haptics, clear cache and the version. |
+| **Settings** | The account (picture, name, address) and native controls for theme, privacy and email preferences. Also has sign out, delete account (a native modal: type DELETE), haptics, clear cache and the version. |
 | **Sign-in** | The login page (web). |
 | **Quick actions** | Play Flappy / Spin / Tower from the Home Screen icon. |
 | **Deep links** | `empanadas-io://home`, `://settings` and `://play/<game>` open native screens. `://auth?...` finishes a sign-in. Any other link is passed to the site via `window.empanadasApp.onDeepLink`. |

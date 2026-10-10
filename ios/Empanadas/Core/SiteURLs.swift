@@ -66,8 +66,8 @@ enum SiteURLs {
     static let contact = page("/v2/contact")
     static let privacy = page("/privacy.html")
     static let terms = page("/terms.html")
-    /// The app's own API on the site: JSON in, JSON out (html/ios/ there).
-    static let iosAccount = page("/ios/account.php")
+    /// It has to be under /v2/: the session cookie is scoped to /v2, so
+    static let iosAccount = page("/v2/ios/account.php")
 
     static func page(_ path: String) -> URL {
         site.appending(path: path)

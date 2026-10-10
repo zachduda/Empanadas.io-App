@@ -89,6 +89,13 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .expires: Date.distantPast]), appliesTo: site))
     }
 
+    func testTheSessionCookieReachesTheAccountEndpoint() {
+        // app was sent no cookie and told it was signed out.
+        let session = cookie([.domain: "empanadas.io", .path: "/v2"])
+        XCTAssertTrue(AccountAPI.cookie(session, appliesTo: SiteURLs.iosAccount))
+        XCTAssertFalse(AccountAPI.cookie(session, appliesTo: URL(string: "https://empanadas.io/ios/account.php")!))
+    }
+
     func testFormBodyEncodesEverythingButTheUnreservedCharacters() {
         let body = AccountAPI.formBody([("account_change", "delete_account"), ("cp", "DE LETE&é")])
         XCTAssertEqual(String(data: body, encoding: .utf8), "account_change=delete_account&cp=DE%20LETE%26%C3%A9")
