@@ -63,7 +63,6 @@ enum SiteURLs {
     static let profilePicture = page("/v2/update_pfp")
     static let leaderboard = page("/leaderboard.html")
     static let feedback = page("/v2/feedback")
-    static let contact = page("/v2/contact")
     static let privacy = page("/privacy.html")
     static let terms = page("/terms.html")
     /// It has to be under /v2/: the session cookie is scoped to /v2, so
