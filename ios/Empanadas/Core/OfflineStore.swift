@@ -12,6 +12,7 @@ enum OfflineStore {
         case dashboard
         case leaderboard
         case settings
+        case profile
     }
 
     struct Entry {
