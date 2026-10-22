@@ -87,7 +87,7 @@ struct AccountProfile: Decodable, Equatable {
 
 /// changes to them go back to /v2/account_edit.php with.
 ///
-/// Also reads the older /v2/getdata.php?type=app_settings answer, which has
+/// Also reads the older /v2/getdata?type=app_settings answer, which has
 /// username, email and pfp at the top level instead of an "account" object,
 /// for a site that does not have /v2/ios/ yet.
 struct AccountSnapshot: Decodable {
@@ -333,7 +333,7 @@ final class AccountAPI {
 
     // MARK: - Save points
 
-    /// GET /v2/gamehistory.php: the newest save points, or with `before` the
+    /// GET /v2/gamehistory: the newest save points, or with `before` the
     /// page older than that one, and the account as it is now. The site's
     /// own endpoint for its dashboard's "Manage game data" dialog, rather
     /// than one of /v2/ios/: it answers {"result": Bool, "reason": String?}.
@@ -342,7 +342,7 @@ final class AccountAPI {
         return try Self.decode(SavePointsPage.self, Self.gameHistoryBody(data, status: response.statusCode))
     }
 
-    /// POST /v2/gamehistory.php: puts the account's saves back the way save
+    /// POST /v2/gamehistory: puts the account's saves back the way save
     /// point `id` had them. The site first keeps what it replaces as a save
     /// point of its own, so the restore can be undone from the same list.
     func restoreSavePoint(_ id: Int) async throws -> RestoredSave {
@@ -356,7 +356,7 @@ final class AccountAPI {
         }
     }
 
-    /// The body of a /v2/gamehistory.php answer that says it worked, or the
+    /// The body of a /v2/gamehistory answer that says it worked, or the
     /// error it stands for. Its reasons are the ones the site's dashboard
     /// explains (SavePointsReason).
     nonisolated static func gameHistoryBody(_ data: Data, status: Int) throws -> Data {
@@ -482,7 +482,7 @@ final class AccountAPI {
         return (ok, object["reason"] as? String)
     }
 
-    /// GET /v2/getdata.php?type=app_settings, which /v2/ios/account.php replaced.
+    /// GET /v2/getdata?type=app_settings, which /v2/ios/account.php replaced.
     private func legacySnapshot() async throws -> AccountSnapshot {
         let generation = OfflineStore.generation
         let (data, response) = try await send(URLRequest(url: getDataURL("app_settings")))
@@ -595,7 +595,7 @@ final class AccountAPI {
     // MARK: - Plumbing
 
     private func getDataURL(_ type: String) -> URL {
-        var components = URLComponents(url: SiteURLs.page("/v2/getdata.php"), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: SiteURLs.page("/v2/getdata"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "type", value: type)]
         return components.url!
     }
