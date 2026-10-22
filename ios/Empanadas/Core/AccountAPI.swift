@@ -16,7 +16,7 @@ struct AccountSettings: Decodable, Equatable {
     var newsignins: Int
 }
 
-/// Who is signed in: the "account" object of /v2/ios/account.php
+/// Who is signed in: the "account" object of /v2/ios/account
 struct AccountProfile: Decodable, Equatable {
     var id: Int
     var username: String
@@ -152,7 +152,7 @@ enum AccountError: LocalizedError, Equatable {
     }
 }
 
-/// Why /v2/ios/signin.php would not sign the app in.
+/// Why /v2/ios/signin would not sign the app in.
 struct SignInError: LocalizedError, Equatable {
     /// this request), "deactivated" (the account was deleted meanwhile), or
     /// the HTTP status of an answer that was not the site's JSON.
@@ -190,7 +190,7 @@ final class AccountAPI {
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
     }
 
-    /// The signed-in account, from /v2/ios/account.php. A good answer is also
+    /// The signed-in account, from /v2/ios/account. A good answer is also
     func snapshot() async throws -> AccountSnapshot {
         let generation = OfflineStore.generation
         let (data, response) = try await send(URLRequest(url: SiteURLs.iosAccount))
@@ -206,19 +206,19 @@ final class AccountAPI {
         return snapshot
     }
 
-    /// GET /v2/ios/dashboard.php: everything on the native dashboard.
+    /// GET /v2/ios/dashboard: everything on the native dashboard.
     func dashboard() async throws -> Dashboard {
         try await iosGet(SiteURLs.iosDashboard, as: Dashboard.self, keep: .dashboard)
     }
 
-    /// GET /v2/ios/leaderboard.php: the three boards.
+    /// GET /v2/ios/leaderboard: the three boards.
     func leaderboard() async throws -> Leaderboard {
         try await iosGet(SiteURLs.iosLeaderboard, as: Leaderboard.self, keep: .leaderboard)
     }
 
     // MARK: - Profiles and friends
 
-    /// GET /v2/ios/profile.php: a player's profile, or with no id the
+    /// GET /v2/ios/profile: a player's profile, or with no id the
     /// player's own, which is also kept for offline use (without its token).
     func profile(id: String? = nil) async throws -> PlayerProfile {
         let generation = OfflineStore.generation
@@ -232,7 +232,7 @@ final class AccountAPI {
         return profile
     }
 
-    /// GET /v2/ios/search.php: one page of players whose name has `query` in
+    /// GET /v2/ios/search: one page of players whose name has `query` in
     /// it. `query` should already be PlayerSearch.term()'s.
     func searchPlayers(_ query: String, page: Int = 0) async throws -> PlayerSearch {
         let (data, response) = try await send(URLRequest(url: SiteURLs.iosSearch(query, page: page)))
@@ -286,7 +286,7 @@ final class AccountAPI {
 
     // MARK: - Feedback
 
-    /// GET /v2/ios/feedback.php: the Send Feedback form, with the session's
+    /// GET /v2/ios/feedback: the Send Feedback form, with the session's
     /// token. A site without the endpoint yet gets the web form's subjects
     /// (FeedbackForm.builtIn) and a token from the account endpoint.
     func feedbackForm() async throws -> FeedbackForm {
@@ -482,7 +482,7 @@ final class AccountAPI {
         return (ok, object["reason"] as? String)
     }
 
-    /// GET /v2/getdata?type=app_settings, which /v2/ios/account.php replaced.
+    /// GET /v2/getdata?type=app_settings, which /v2/ios/account replaced.
     private func legacySnapshot() async throws -> AccountSnapshot {
         let generation = OfflineStore.generation
         let (data, response) = try await send(URLRequest(url: getDataURL("app_settings")))
@@ -543,7 +543,7 @@ final class AccountAPI {
 
     // MARK: - Signing in
 
-    /// POST /v2/ios/signin.php: signs this session (the web views' cookies)
+    /// POST /v2/ios/signin: signs this session (the web views' cookies)
     /// in with the code a sign-in in the browser came back with, and the
     /// signed-in session's cookies, which send() copies into WebKit's store.
     func redeemSignIn(code: String, verifier: String) async throws {
@@ -577,7 +577,7 @@ final class AccountAPI {
 
     /// Same request as pingSite() in the desktop app.
     func ping() async -> Ping {
-        var components = URLComponents(url: SiteURLs.page("/v2/ping.php"), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: SiteURLs.page("/v2/ping"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "usingnativeapp", value: "1"),
             URLQueryItem(name: "_", value: String(Int(Date().timeIntervalSince1970 * 1000))),
