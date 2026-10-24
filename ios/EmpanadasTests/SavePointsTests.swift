@@ -114,9 +114,9 @@ final class SavePointsTests: XCTestCase {
     // MARK: - The endpoint
 
     func testAsksForTheRightPage() {
-        XCTAssertEqual(SiteURLs.gameHistory.absoluteString, "https://empanadas.io/v2/gamehistory")
+        XCTAssertEqual(SiteURLs.gameHistory.absoluteString, "https://empanadas.io/v2/gamehistory.php")
         XCTAssertEqual(SiteURLs.gameHistory(before: 640).absoluteString,
-                       "https://empanadas.io/v2/gamehistory?before=640")
+                       "https://empanadas.io/v2/gamehistory.php?before=640")
         XCTAssertEqual(SiteURLs.gameHistory(before: nil), SiteURLs.gameHistory)
         XCTAssertEqual(SiteURLs.gameHistory(before: 0), SiteURLs.gameHistory)
     }
