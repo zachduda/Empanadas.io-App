@@ -29,7 +29,7 @@ computer. The games themselves are still the site's.
 
 ```
 main.js ─┬─ default session ──── app://shell (shell/: the screens)
-         │                   ├── lib/api.js ──────────── empanadas.io /v2/ios/*, account_edit.php, gamehistory.php
+         │                   ├── lib/api.js ──────────── empanadas.io /v2/app/*, account_edit.php, gamehistory.php
          │                   └── site windows ────────── the site's account pages
          │
          └─ persist:play ─────── the game view ───────── https://empanadas.io/spin …
@@ -38,9 +38,13 @@ main.js ─┬─ default session ──── app://shell (shell/: the screens)
 ```
 
 **The API.** `lib/api.js` is the main process's client for the site's native
-API, `/v2/ios/*`. Despite the name, nothing there is specific to iOS: every
-endpoint answers JSON to any app that brings a signed-in session, checking
-only the session cookie and the user agent it signed in with. The desktop app
+API, `/v2/app/*`, the same endpoints the iOS app draws its screens from. Each
+answers JSON to any app that brings a signed-in session, checking only the
+session cookie and the user agent it signed in with. They were at `/v2/ios/`
+until the desktop app used them too; the site still answers there (each file
+is an alias), and the app falls back to that address, for an hour at a time,
+when the site answers a plain 404 for `/v2/app/`, so it works whichever of the
+app and the site is updated first. The desktop app
 sends the same user agent as its pages, so a session signed in by either is
 good for both. Changes go with the session's
 ask for data by name over IPC (`Content/JS/shell-preload.js`), and every IPC
@@ -111,5 +115,7 @@ session has ended).
 - **The coffee interstitial.** The website's dashboard shows the "buy a
   coffee" page now and then (`seenAd()`); the native Home doesn't, as the iOS
   app's doesn't. If it should, it would be a card on Home or Settings.
-- **The API's name.** `/v2/ios/` serves both apps now. An alias such as
-  `/v2/app/` would read better; the apps would move to it once it is live.
+- **The iOS app's address.** It still asks for `/v2/ios/`, which the site
+  keeps answering. Moving it to `/v2/app/` is a change to
+  `ios/Empanadas/Core/SiteURLs.swift` once the site with `/v2/app/` is live
+  (the iOS app has no fallback, so not before).
