@@ -45,7 +45,7 @@ enum PlayerID {
     }
 }
 
-/// GET /v2/ios/profile.php: one player, as the site shows them to the viewer.
+/// GET /v2/app/profile.php: one player, as the site shows them to the viewer.
 struct PlayerProfile: Decodable, Equatable {
     struct Presence: Decodable, Equatable {
         /// "online", "idle" or "offline".
@@ -397,7 +397,7 @@ struct PlayerProfile: Decodable, Equatable {
     }
 }
 
-/// GET /v2/ios/search.php: one page of players whose name has the search in it.
+/// GET /v2/app/search.php: one page of players whose name has the search in it.
 struct PlayerSearch: Decodable, Equatable {
     struct Result: Decodable, Equatable, Identifiable {
         /// Their profile id.
