@@ -106,7 +106,7 @@ What never comes from the site: `main.js`, the preloads (the only code that
 can reach the main process, and every IPC call is still checked there), the
 loading screen, and the content security policy, which `main.js` sets on
 every page whatever the page says. The files only ever come from
-`https://empanadas.io`. App Settings → About This App shows which copy is showing.
+`https://empanadas.io`. App Settings → About This App → App Components shows which copy is showing.
 
 `shell/` into the site's folder (`--with-content` adds the pictures and
 fonts), then commit and deploy the site. After that, editing the files on
