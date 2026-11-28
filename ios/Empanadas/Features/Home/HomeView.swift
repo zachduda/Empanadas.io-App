@@ -261,7 +261,7 @@ private struct HeroCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Hey \(account.username) 👋")
                         .font(.brand(.title, .extraBold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                         .minimumScaleFactor(0.6)
                         .accessibilityAddTraits(.isHeader)
                     subtitle
@@ -626,7 +626,7 @@ private struct PeppersCard: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "flame.fill")
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .scaledSquare(36)
                     .background(Palette.peppers.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {

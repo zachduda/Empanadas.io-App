@@ -724,6 +724,11 @@ final class AppModel {
     /// shown while it is (PushNotifications).
     @ObservationIgnored var openConversation: String?
 
+    /// Counts the notifications that came for the conversation on screen
+    /// (and weren't shown): it asks for what's new at once rather than at
+    /// its next poll.
+    var openConversationNudges = 0
+
     /// A reply from a notification that didn't go, for its conversation's
     /// box: set by a tap on the app's notification saying so.
     @ObservationIgnored var unsentReply: (playerID: String, text: String)?

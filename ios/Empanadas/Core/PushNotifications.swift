@@ -382,7 +382,10 @@ final class PushNotifications: NSObject {
         switch notice {
         case .message(let message):
             if let unread = message.unread { app?.setUnreadMessages(unread) }
-            if let open = app?.openConversation, PlayerID.same(open, message.from) { return [] }
+            if let open = app?.openConversation, PlayerID.same(open, message.from) {
+                app?.openConversationNudges += 1
+                return []
+            }
             // An edit's words in place of the first's: in Notification Center, without a banner.
             if message.edited { return [.list] }
         case .friend:

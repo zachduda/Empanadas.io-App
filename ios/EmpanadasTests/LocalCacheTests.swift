@@ -119,4 +119,11 @@ final class LocalCacheTests: XCTestCase {
         XCTAssertEqual(DashboardPace.interval(unchanged: 5), 300, "never slower than five minutes")
         XCTAssertEqual(DashboardPace.interval(unchanged: 10_000), 300)
     }
+
+    func testAPictureIsDecodedAtTheSizeItIsDrawn() {
+        XCTAssertEqual(ImageStore.side(for: 36 * 3), 128, "a face in a list")
+        XCTAssertEqual(ImageStore.side(for: 128 * 3), 512, "the profile's own")
+        XCTAssertEqual(ImageStore.side(for: 2400), ImageStore.maxPixels, "never past the most kept")
+        XCTAssertEqual(ImageStore.side(for: nil), ImageStore.maxPixels, "a post's picture, at any size")
+    }
 }

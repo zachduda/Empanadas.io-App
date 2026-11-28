@@ -114,7 +114,7 @@ struct MessagesView: View {
                             HStack(spacing: 12) {
                                 Avatar(url: person.pictureURL, size: 36)
                                 Text(person.username)
-                                    .lineLimit(1)
+                                    .oneLineUntilLargeText()
                                 Spacer(minLength: 12)
                                 if inbox.working == person.playerID {
                                     ProgressView()
@@ -220,7 +220,7 @@ private struct ConversationRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(conversation.with.username)
                         .font(.body.weight(.semibold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                     Spacer(minLength: 6)
                     if let sent = conversation.last.sent {
                         Text(MessageTime.short(sent))
@@ -616,6 +616,7 @@ struct ConversationView: View {
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
         }
         .onChange(of: conversation.draft) { _, _ in
+            conversation.noteActivity()
             conversation.draftChanged(app: model)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -638,10 +639,14 @@ struct ConversationView: View {
                 await conversation.load(app: model)
             }
             while !Task.isCancelled {
-                try? await Task.sleep(for: ConversationModel.pollInterval)
+                try? await Task.sleep(for: conversation.nextPoll)
                 guard !Task.isCancelled else { return }
                 await conversation.poll(app: model)
             }
+        }
+        .onChange(of: model.openConversationNudges) { _, _ in
+            conversation.noteActivity()
+            Task { await conversation.poll(app: model) }
         }
     }
 
@@ -1055,7 +1060,7 @@ struct ConversationView: View {
                         conversation.send(app: model)
                     } label: {
                         Image(systemName: conversation.editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill")
-                            .font(.system(size: 34))
+                            .font(.largeTitle)
                             .symbolRenderingMode(.hierarchical)
                     }
                     .padding(.bottom, 4)
@@ -1091,7 +1096,7 @@ struct ConversationView: View {
                     .font(.title3)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
