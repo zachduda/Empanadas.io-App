@@ -124,7 +124,7 @@ private struct PulseSchedule: TimelineSchedule {
             if lowFrequency || elapsed >= PulseSchedule.travel {
                 after = start + PulseSchedule.cycle
             } else {
-                after = min(now + PulseSchedule.step, start + PulseSchedule.travel)
+                after = Swift.min(now + PulseSchedule.step, start + PulseSchedule.travel)
             }
             let current = date
             date = Date(timeIntervalSinceReferenceDate: after)
