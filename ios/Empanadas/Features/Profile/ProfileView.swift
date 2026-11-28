@@ -266,7 +266,7 @@ private struct ProfileHero: View {
                         Image(systemName: "camera.fill")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(Palette.bannerTop)
-                            .frame(width: 30, height: 30)
+                            .scaledSquare(30, relativeTo: .footnote)
                             .background(.white, in: Circle())
                             .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
                     }
@@ -282,7 +282,7 @@ private struct ProfileHero: View {
         HStack(spacing: 8) {
             Text(player.username)
                 .font(.brand(centred ? .title : .largeTitle, .extraBold))
-                .lineLimit(1)
+                .oneLineUntilLargeText()
                 .minimumScaleFactor(0.5)
             if player.admin {
                 Image(systemName: "crown.fill")
@@ -738,6 +738,17 @@ private struct ProfileFriendsCard: View {
         .padding(.vertical, 4)
     }
 
+    /// A round button drawn small, with 44 points to tap around it.
+    private func answerLabel(_ systemImage: String, foreground: Color, background: Color) -> some View {
+        Image(systemName: systemImage)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(foreground)
+            .scaledSquare(32, relativeTo: .subheadline)
+            .background(background, in: Circle())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
     @ViewBuilder
     private func actions(_ friend: PlayerProfile.Friend) -> some View {
         if profile.working == friend.playerID {
@@ -745,24 +756,22 @@ private struct ProfileFriendsCard: View {
         } else {
             switch friend.relation {
             case .incoming:
-                HStack(spacing: 6) {
+                HStack(spacing: 0) {
                     Button {
                         Task { await profile.answer(friend.playerID, accept: true, app: model) }
                     } label: {
-                        Image(systemName: "checkmark")
+                        answerLabel("checkmark", foreground: .white, background: Palette.flappy)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Palette.flappy)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Accept \(friend.username)")
                     Button(role: .destructive) {
                         Task { await profile.answer(friend.playerID, accept: false, app: model) }
                     } label: {
-                        Image(systemName: "xmark")
+                        answerLabel("xmark", foreground: .red, background: Color.red.opacity(0.15))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Decline \(friend.username)")
                 }
-                .controlSize(.small)
             case .outgoing:
                 Button {
                     remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: true))
@@ -782,7 +791,7 @@ private struct ProfileFriendsCard: View {
                     Image(systemName: "ellipsis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("More for \(friend.username)")
@@ -818,7 +827,7 @@ private struct FriendIdentity: View {
                 HStack(spacing: 6) {
                     Text(friend.username)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                     if friend.isYou {
                         Text("You")
                             .font(.caption2.weight(.bold))
@@ -858,7 +867,7 @@ private struct ProfileExperienceCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(xp.rank)
                         .font(.brand(.title3, .bold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                         .minimumScaleFactor(0.7)
                     if !xp.range.isEmpty {
                         Text(xp.range)
