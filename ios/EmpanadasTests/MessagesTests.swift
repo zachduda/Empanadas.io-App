@@ -289,6 +289,11 @@ final class MessagesTests: XCTestCase {
         forged["spk"] = mine.publicKey
         let forgedText = String(decoding: try JSONSerialization.data(withJSONObject: forged), as: UTF8.self)
         XCTAssertThrowsError(try MessageCrypto.open(forgedText, with: theirs, context: context))
+        // Which device sealed it, to check against the sender's: an impostor's own envelope opens,
+        // but says it was sealed on the impostor.
+        XCTAssertEqual(MessageCrypto.sealedBy(sealed), mine.device)
+        XCTAssertEqual(MessageCrypto.sealedBy(other), impostor.device)
+        XCTAssertNil(MessageCrypto.sealedBy(try MessageCrypto.seal("x", for: devices)), "v1 doesn't say")
         XCTAssertThrowsError(try MessageCrypto.seal("x", for: devices, from: mine, context: MessageCrypto.Context(sender: "me", recipient: "you", nonce: nil))) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload, "not without both players")
         }

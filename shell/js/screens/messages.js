@@ -496,6 +496,7 @@ export function mount(container, { app, params, onClose }) {
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
 		if (data.new_devices) current.newDevices = data.new_devices;
+		if (data.known_devices && Array.isArray(data.known_devices.mine) && Array.isArray(data.known_devices.theirs)) current.known = data.known_devices;
 		if (typeof data.now === 'number') {
 			current.since = data.now;
 			skew = data.now - Date.now() / 1000;
@@ -629,6 +630,11 @@ export function mount(container, { app, params, onClose }) {
 			}
 			if (m.id && !m.deleted) row.addEventListener('contextmenu', (e) => { e.preventDefault(); messageMenu(m); });
 			rows.push(row);
+			if (untraced(m)) {
+				const who = (current.with && current.with.username) || 'them';
+				rows.push(h('div', { class: 'dm-untraced' + (m.from_me ? ' me' : '') }, icon('alert'),
+					m.from_me ? "Can't be traced to one of your devices." : "Can't be traced to one of " + who + "'s devices. If that's unexpected, check with " + who + '.'));
+			}
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
 			if (m.state === 'failed') {
 				const retryButton = h('button', { type: 'button', class: 'link' }, m.stale ? 'Send' : 'Try Again');
@@ -671,6 +677,13 @@ export function mount(container, { app, params, onClose }) {
 		if (nextExpiry !== Infinity) {
 			editTimer = setTimeout(() => { if (!destroyed && current) drawMessages(false); }, Math.max(500, (nextExpiry - serverNow()) * 1000 + 250));
 		}
+	}
+
+	// Opened, but sealed on a device that isn't one of the sender's (lib/api.js knownDevices()):
+	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
+	function untraced(m) {
+		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
+		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
 	// --- Replies, reactions and typing -----------------------------------------------

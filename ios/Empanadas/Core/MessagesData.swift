@@ -94,6 +94,9 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     /// The sending device's id for it, which its envelope is bound to (and an
     /// edit of it too).
     var nonce: String?
+    /// Opened, but sealed on a device that isn't one of the sender's that this
+    /// device has seen listed (AccountAPI.thread): the site could have made it.
+    var untraced = false
 
     var encrypted: Bool { cipher != nil }
 

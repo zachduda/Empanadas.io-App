@@ -357,6 +357,9 @@ final class ConversationModel {
     /// An edit or delete, from this device or the other side's.
     private func replace(_ message: DirectMessage) {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        var message = message
+        // A reaction's answer isn't checked against the devices: the same envelope keeps its mark.
+        if message.cipher != nil, message.cipher == messages[index].cipher { message.untraced = message.untraced || messages[index].untraced }
         messages[index] = message
         if message.deleted, editing?.id == message.id { stopEditing() }
     }
