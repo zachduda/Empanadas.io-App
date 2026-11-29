@@ -798,6 +798,16 @@ struct ConversationView: View {
                 if !message.deleted && !message.reactions.isEmpty {
                     reactionsView(message)
                 }
+                if message.untraced {
+                    Label(message.fromMe ? "Can't be traced to one of your devices."
+                          : "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.untraced)
+                        .multilineTextAlignment(message.fromMe ? .trailing : .leading)
+                        .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
+                        .padding(.horizontal, 8)
+                }
                 if message.edited != nil && !message.deleted {
                     Text("Edited")
                         .font(.caption2)
@@ -1103,6 +1113,13 @@ struct ConversationView: View {
         .padding(.vertical, 2)
         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
+}
+
+private extension Color {
+    /// The untraced note's amber, dark enough to read on white and light enough on black.
+    static let untraced = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 1, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
+        : UIColor(red: 0x8A / 255, green: 0x4F / 255, blue: 0, alpha: 1) })
 }
 
 /// Three dots that rise and fall while the other player is typing.
