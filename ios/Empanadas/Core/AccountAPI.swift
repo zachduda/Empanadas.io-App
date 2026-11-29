@@ -310,10 +310,10 @@ final class AccountAPI {
 
     /// GET /v2/app/messages.php: the inbox, newest conversation first, with
     /// each last message opened here for its preview.
-    func conversations() async throws -> Inbox {
+    func conversations(before: Int? = nil) async throws -> Inbox {
         // The key goes to the site once a launch (AppModel), which keeps it fresh; from then on
         // the inbox names it too.
-        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device)))
+        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
         var inbox = try Self.decode(Inbox.self, Self.messagesBody(data, status: response.statusCode))
         remember(inbox.csrf)
         noteMe(inbox.me)
@@ -357,9 +357,32 @@ final class AccountAPI {
         }
         var key: MessageCrypto.DeviceKey?
         if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
-        thread.messages = thread.messages.map { reveal($0, key: key, partner: raw) }
-        thread.changed = thread.changed.map { reveal($0, key: key, partner: raw) }
+        let known = knownDevices(player: raw, keys: thread.keys)
+        thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known) }
+        thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known) }
         return thread
+    }
+
+    /// Every device this device has seen listed for each side of a
+    /// conversation, its own included.
+    private func knownDevices(player raw: String, keys: MessageKeys) -> (mine: Set<String>, theirs: Set<String>) {
+        let book = messageKey.map { MessageDeviceBook.known(account: $0.account, player: raw) }
+        var mine = Set(keys.mine.map(\.device) + (book?.mine ?? []))
+        if let own = messageKey?.key.device { mine.insert(own) }
+        return (mine, Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
+    }
+
+    /// An opened message sealed on a device that isn't one of its sender's
+    /// (or a v1 envelope, which doesn't say) is marked untraced.
+    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>)) -> DirectMessage {
+        var out = message
+        guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
+        if let sealer = MessageCrypto.sealedBy(cipher) {
+            out.untraced = !(out.fromMe ? known.mine : known.theirs).contains(sealer)
+        } else {
+            out.untraced = true
+        }
+        return out
     }
 
     private func noteMe(_ uuid: String?) {
@@ -1195,6 +1218,14 @@ enum MessageDeviceBook {
     private struct Entry: Codable {
         var theirs: [String]
         var mine: [String]
+    }
+
+    /// Every device seen for that conversation so far, each side.
+    @MainActor
+    static func known(account: Int, player: String) -> (theirs: [String], mine: [String]) {
+        let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        let entry = all[String(account) + ":" + player]
+        return (entry?.theirs ?? [], entry?.mine ?? [])
     }
 
     /// New devices since last time, or nil (and nil the first time); what is

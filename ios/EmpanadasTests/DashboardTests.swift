@@ -98,6 +98,25 @@ final class DashboardTests: XCTestCase {
         XCTAssertFalse(daily.isDueAgain(asOf: asOf, now: asOf.addingTimeInterval(9999)), "not claimed is just due")
     }
 
+    func testAnOldCopyKnowsTheStreakWentOut() throws {
+        let asOf = Date(timeIntervalSince1970: 1_000_000)
+        var claimed = Dashboard.Daily()
+        claimed.claimed = true
+        claimed.streak = 8
+        claimed.nextIn = 600
+        XCTAssertFalse(claimed.isLapsed(asOf: asOf, now: asOf.addingTimeInterval(600)), "the next day: due, still on")
+        XCTAssertTrue(claimed.isLapsed(asOf: asOf, now: asOf.addingTimeInterval(600 + 86400)), "a whole day unclaimed: out")
+        var open = Dashboard.Daily()
+        open.streak = 3
+        open.resetsIn = 900
+        XCTAssertFalse(open.isLapsed(asOf: asOf, now: asOf.addingTimeInterval(899)))
+        XCTAssertTrue(open.isLapsed(asOf: asOf, now: asOf.addingTimeInterval(900)), "today went by unclaimed")
+        open.streak = 0
+        XCTAssertFalse(open.isLapsed(asOf: asOf, now: asOf.addingTimeInterval(9999)), "no streak to lose")
+        let decoded = try decode(Dashboard.self, #"{"ok":true,"account":{"username":"t"},"daily":{"claimed":false,"week":[],"resets_in":42}}"#)
+        XCTAssertEqual(decoded.daily?.resetsIn, 42)
+    }
+
     func testAClaimPaysAndSaysWhatItPaid() throws {
         let claim = try AccountAPI.dailyClaimReply(Data("""
             {"ok":true,"api":1,"granted":10,"peppers":138,

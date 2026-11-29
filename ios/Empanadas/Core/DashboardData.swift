@@ -226,6 +226,8 @@ struct Dashboard: Decodable, Equatable {
         var streakDays = 7
         /// Seconds until the site's next day, once today is claimed.
         var nextIn: Int?
+        /// Seconds until the site's next day, claimed or not.
+        var resetsIn: Int?
 
         enum CodingKeys: String, CodingKey {
             case claimed, streak, day, reward, tomorrow, best, total, week
@@ -233,6 +235,7 @@ struct Dashboard: Decodable, Equatable {
             case streakReward = "streak_reward"
             case streakDays = "streak_days"
             case nextIn = "next_in"
+            case resetsIn = "resets_in"
         }
 
         init() {}
@@ -251,6 +254,7 @@ struct Dashboard: Decodable, Equatable {
             streakReward = c.lenient(.streakReward, 50)
             streakDays = c.lenient(.streakDays, 7)
             nextIn = try? c.decodeIfPresent(Int.self, forKey: .nextIn)
+            resetsIn = try? c.decodeIfPresent(Int.self, forKey: .resetsIn)
         }
 
         /// Past the first week of a streak, every day pays the bigger reward.
@@ -269,6 +273,28 @@ struct Dashboard: Decodable, Equatable {
         func nextRewardAt(asOf: Date?) -> Date? {
             guard claimed, let nextIn, let asOf else { return nil }
             return asOf.addingTimeInterval(TimeInterval(nextIn))
+        }
+
+        /// A whole day has gone by unclaimed since `asOf` (an answer kept on
+        /// disk): the streak is out, and a claim pays the base reward, not
+        /// `tomorrow` (§18 D2).
+        func isLapsed(asOf: Date?, now: Date = Date()) -> Bool {
+            guard let asOf else { return false }
+            if claimed {
+                guard let nextIn else { return false }
+                return now >= asOf.addingTimeInterval(TimeInterval(nextIn + 86400))
+            }
+            guard streak > 0, let resetsIn else { return false }
+            return now >= asOf.addingTimeInterval(TimeInterval(resetsIn))
+        }
+
+        /// When the site's day turns over, in the player's own time, from an
+        /// answer that came at `asOf`: nil when that's midnight here too.
+        func resetsAt(asOf: Date?) -> Date? {
+            guard let resetsIn, let asOf else { return nil }
+            let at = Date(timeIntervalSinceReferenceDate: (asOf.addingTimeInterval(TimeInterval(resetsIn)).timeIntervalSinceReferenceDate / 60).rounded() * 60)
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: at)
+            return parts.hour == 0 && parts.minute == 0 ? nil : at
         }
     }
 

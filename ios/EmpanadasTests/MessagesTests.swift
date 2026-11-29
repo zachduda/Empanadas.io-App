@@ -289,6 +289,11 @@ final class MessagesTests: XCTestCase {
         forged["spk"] = mine.publicKey
         let forgedText = String(decoding: try JSONSerialization.data(withJSONObject: forged), as: UTF8.self)
         XCTAssertThrowsError(try MessageCrypto.open(forgedText, with: theirs, context: context))
+        // Which device sealed it, to check against the sender's: an impostor's own envelope opens,
+        // but says it was sealed on the impostor.
+        XCTAssertEqual(MessageCrypto.sealedBy(sealed), mine.device)
+        XCTAssertEqual(MessageCrypto.sealedBy(other), impostor.device)
+        XCTAssertNil(MessageCrypto.sealedBy(try MessageCrypto.seal("x", for: devices)), "v1 doesn't say")
         XCTAssertThrowsError(try MessageCrypto.seal("x", for: devices, from: mine, context: MessageCrypto.Context(sender: "me", recipient: "you", nonce: nil))) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload, "not without both players")
         }
@@ -420,6 +425,10 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageText.cleaned("  a\r\nb\rc\t d  \n\n\n\ne  "), "a\nb\nc  d\n\ne")
         XCTAssertEqual(MessageText.cleaned("<b>x</b> & y"), "<b>x</b> & y", "markup is text, kept as typed")
         XCTAssertEqual(MessageText.cleaned(" \n\t "), "")
+        XCTAssertEqual(MessageText.cleaned("a\u{2028}b\u{2029}\u{2029}c"), "a\nb\n\nc", "line and paragraph separators are line breaks")
+        XCTAssertEqual(MessageText.cleaned("e\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}\u{0306}x").unicodeScalars.count, 6,
+                       "a pile of combining marks is cut to four")
+        XCTAssertEqual(MessageText.cleaned("1\u{FE0F}\u{20E3} \u{2764}\u{FE0F}"), "1\u{FE0F}\u{20E3} \u{2764}\u{FE0F}", "emoji keep theirs")
         // The site counts characters as Unicode scalars (mb_strlen).
         XCTAssertEqual(MessageText.length("👍🏽"), 2)
         XCTAssertEqual(MessageText.length("abc"), 3)

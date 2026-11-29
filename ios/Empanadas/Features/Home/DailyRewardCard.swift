@@ -80,14 +80,18 @@ struct DailyRewardCard: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 8) {
-                    Text("Daily Reward")
-                        .font(.brand(.headline, .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    streakChip
+                // Side by side while they fit; at large text sizes the chip goes under the title,
+                // which it used to squeeze to "Daily Re...".
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 8) {
+                        title
+                        Spacer(minLength: 8)
+                        streakChip
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        title
+                        streakChip
+                    }
                 }
                 Text(subtitle)
                     .font(.subheadline)
@@ -97,12 +101,21 @@ struct DailyRewardCard: View {
         }
     }
 
+    private var title: some View {
+        Text("Daily Reward")
+            .font(.brand(.headline, .bold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A whole day went by unclaimed since this answer (a copy kept on disk).
+    private var lapsed: Bool { daily.isLapsed(asOf: asOf) }
+
     private var streakChip: some View {
-        let lit = daily.streak > 0
+        let lit = daily.streak > 0 && !lapsed
         return HStack(spacing: 4) {
             Image(systemName: "bolt.fill")
                 .imageScale(.small)
-            Text("\(daily.streak.formatted())-day streak")
+            Text(verbatim: streakText)
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -113,10 +126,20 @@ struct DailyRewardCard: View {
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(daily.streak) day streak" + (daily.best > daily.streak ? ", best \(daily.best)" : ""))
+        .accessibilityLabel(Text(verbatim: lit ? "\(daily.streak) day streak" : "No streak yet"))
+    }
+
+    private var streakText: String {
+        daily.streak > 0 && !lapsed ? "\(daily.streak.formatted())-day streak" : "No streak yet"
     }
 
     private var subtitle: String {
+        if lapsed {
+            return "Your streak went out. Light it back up today!"
+        }
+        if daily.isDueAgain(asOf: asOf) {
+            return "A new day! Claim today's \(daily.tomorrow.formatted()) peppers to keep your streak going."
+        }
         if daily.claimed {
             return "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted())."
         }
@@ -130,14 +153,24 @@ struct DailyRewardCard: View {
     }
 
     private var hint: String? {
-        if daily.day >= daily.streakDays {
-            return "You're on fire! Keep the streak going for \(daily.streakReward.formatted()) peppers every day."
-        }
         let left = daily.streakDays - daily.day
-        if left == 1 {
-            return "Tomorrow is day \(daily.streakDays): \(daily.streakReward.formatted()) peppers, and every day after it!"
+        let reward = daily.streakReward.formatted()
+        var out: String
+        if daily.day >= daily.streakDays {
+            out = "You're on fire! Keep the streak going for \(reward) peppers every day."
+        } else if left == 1 {
+            out = "Tomorrow is day \(daily.streakDays): \(reward) peppers, and every day after it!"
+        } else {
+            out = "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go."
         }
-        return "Reach day \(daily.streakDays) for \(daily.streakReward.formatted()) peppers every day. \(left) days to go."
+        if daily.best > daily.streak {
+            out += " Your best streak: \(daily.best.formatted()) days."
+        }
+        // It is midnight in New York for everyone: said in the player's own time.
+        if let at = daily.resetsAt(asOf: asOf) {
+            out += " A new day starts at \(at.formatted(date: .omitted, time: .shortened)) your time."
+        }
+        return out
     }
 
     @ViewBuilder
@@ -151,7 +184,7 @@ struct DailyRewardCard: View {
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         } else {
-            let amount = dueAgain ? daily.tomorrow : daily.reward
+            let amount = lapsed ? daily.baseReward : dueAgain ? daily.tomorrow : daily.reward
             Button(action: claim) {
                 HStack(spacing: 8) {
                     if isClaiming {
@@ -163,7 +196,7 @@ struct DailyRewardCard: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(DailyColors.fill, in: Capsule())
+                .background(DailyColors.button, in: Capsule())
                 .contentShape(Capsule())
                 .opacity(isOnline ? 1 : 0.6)
             }
@@ -196,7 +229,7 @@ private struct DayTile: View {
     var body: some View {
         VStack(spacing: 6) {
             Text("Day \(day.day)")
-                .font(.system(size: 10, weight: .bold))
+                .font(.caption2.weight(.bold))
                 .textCase(.uppercase)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -236,23 +269,28 @@ struct FlameView: View {
     var heat: Double = 0.5
     var phase: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flicker = false
 
     var body: some View {
         Group {
             if lit && !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                    let amp = 0.4 + 1.2 * heat
-                    let t = context.date.timeIntervalSinceReferenceDate * (0.7 + 0.6 * heat) + phase
-                    flame
-                        .scaleEffect(x: 1 + 0.04 * amp * sin(t * 7.1), y: 1 + 0.06 * amp * sin(t * 5.3 + 1), anchor: .bottom)
-                        .rotationEffect(.degrees(2.5 * amp * sin(t * 4.1)), anchor: .bottom)
-                }
+                // One repeating animation the system runs, rather than a TimelineView redrawing the
+                // body 30 times a second for each of up to seven flames (§18 D14).
+                flame
+                    .scaleEffect(x: flicker ? 1 + 0.04 * amp : 1 - 0.03 * amp,
+                                 y: flicker ? 1 - 0.03 * amp : 1 + 0.06 * amp, anchor: .bottom)
+                    .rotationEffect(.degrees(flicker ? 2.5 * amp : -2 * amp), anchor: .bottom)
+                    .animation(.easeInOut(duration: 0.55 - 0.25 * heat).repeatForever(autoreverses: true).delay(phase * 0.15),
+                               value: flicker)
+                    .onAppear { flicker = true }
             } else {
                 flame
             }
         }
         .accessibilityHidden(true)
     }
+
+    private var amp: Double { 0.4 + 1.2 * heat }
 
     private var flame: some View {
         Image(systemName: "flame.fill")
@@ -276,6 +314,10 @@ enum DailyColors {
     static var fill: LinearGradient {
         LinearGradient(colors: [Color(hex: 0xFF9A42), Color(hex: 0xFF5F36)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+    /// The Claim button: deep enough for its white words (4.6:1 and up).
+    static var button: LinearGradient {
+        LinearGradient(colors: [Color(hex: 0xD0450F), Color(hex: 0xB23409)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
     /// The streak's text on its tint.
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x7A / 255, alpha: 1)
@@ -283,5 +325,5 @@ enum DailyColors {
     /// The bigger reward's amount.
     static let gold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
-        : UIColor(red: 0xB0 / 255, green: 0x78 / 255, blue: 0x00 / 255, alpha: 1) })
+        : UIColor(red: 0x8A / 255, green: 0x5A / 255, blue: 0x00 / 255, alpha: 1) })
 }

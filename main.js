@@ -660,7 +660,7 @@ function forShell(body) {
 
 const LOADERS = {
 	account: () => api.account(),
-	conversations: () => api.conversations(),
+	conversations: (params) => api.conversations({ before: params && params.before }),
 	messages: (params) => api.thread(params && params.id, { before: params && params.before, after: params && params.after, since: params && params.since }),
 	dashboard: () => api.dashboard(),
 	leaderboard: () => api.leaderboard(),
@@ -675,7 +675,8 @@ const LOADERS = {
 function keepAs(key, params) {
 	if (key === 'profile') return params && params.id ? null : 'profile';
 	if (key === 'announcement') return params && !params.id && !params.page ? 'updates' : null;
-	return ['account', 'dashboard', 'leaderboard', 'conversations'].includes(key) ? key : null;
+	if (key === 'conversations') return params && params.before ? null : 'conversations';
+	return ['account', 'dashboard', 'leaderboard'].includes(key) ? key : null;
 }
 
 // The inbox as kept on disk for offline: an encrypted conversation's last message stays
@@ -705,7 +706,7 @@ async function loadScreen(key, params) {
 		if (kept) answers.save(kept, key === 'conversations' ? withoutOpenedPreviews(body) : body, generation);
 		if (key === 'dashboard') afterDashboard(body);
 		if (key === 'account') afterAccount(body);
-		if (key === 'conversations') afterConversations(body);
+		if (key === 'conversations' && !(params && params.before)) afterConversations(body);
 		return { ok: true, data: forShell(body), savedAt: Date.now(), fresh: true };
 	} catch (err) {
 		const cached = cachedScreen(key, params);

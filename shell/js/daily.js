@@ -29,41 +29,70 @@ function until(seconds) {
 	return 'less than a minute';
 }
 
-function subtitle(d) {
+function subtitle(d, state) {
+	if (state === 'lapsed') return 'Your streak went out. Light it back up today!';
+	if (state === 'due') return "A new day! Claim today's " + num(d.tomorrow) + ' peppers to keep your streak going.';
 	if (d.claimed) return "Today's " + num(d.reward) + ' peppers are yours. Tomorrow pays ' + num(d.tomorrow) + '.';
 	if (d.streak > 0) return "Claim today's " + num(d.reward) + ' peppers to keep your ' + num(d.streak) + '-day streak alive.';
 	if (d.total > 0) return 'Your streak went out. Light it back up today!';
 	return "Today's reward is " + num(d.reward) + ' peppers. Come back every day to build your streak.';
 }
 
-function hint(d) {
-	if (d.day >= d.streak_days) return "You're on fire! Keep the streak going for " + num(d.streak_reward) + ' peppers every day.';
+function hint(d, asOf) {
 	const left = d.streak_days - d.day;
-	if (left === 1) return 'Tomorrow is day ' + d.streak_days + ': ' + num(d.streak_reward) + ' peppers, and every day after it!';
-	return 'Reach day ' + d.streak_days + ' for ' + num(d.streak_reward) + ' peppers every day. ' + left + ' days to go.';
+	let out = d.day >= d.streak_days ? "You're on fire! Keep the streak going for " + num(d.streak_reward) + ' peppers every day.'
+		: left === 1 ? 'Tomorrow is day ' + d.streak_days + ': ' + num(d.streak_reward) + ' peppers, and every day after it!'
+		: 'Reach day ' + d.streak_days + ' for ' + num(d.streak_reward) + ' peppers every day. ' + left + ' days to go.';
+	// Where everyone can read it, not only in a tooltip.
+	if (d.best > d.streak) out += ' Your best streak: ' + num(d.best) + ' days.';
+	return out + resetText(d, asOf);
+}
+
+// " A new day starts at 9:00 PM your time.", when that isn't midnight here (it is midnight in New York).
+function resetText(d, asOf) {
+	if (typeof d.resets_in !== 'number') return '';
+	const at = new Date(Math.round((asOf + d.resets_in * 1000) / 60000) * 60000);
+	if (at.getHours() === 0 && at.getMinutes() === 0) return '';
+	return ' A new day starts at ' + at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ' your time.';
 }
 
 // The card. Returns { el, update(daily, asOf, lit), destroy() }: Home keeps
 // one and updates it, so the countdown and a claim under way carry over a
-// refresh. claim() resolves to the claim's result ({ ok, data, error }).
-export function dailyCard({ claim, toast }) {
+// refresh. claim() resolves to the claim's result ({ ok, data, error });
+// stale() asks Home for a new dashboard once the day the card shows is over.
+export function dailyCard({ claim, toast, stale }) {
 	const el = h('section', { class: 'card daily-card', 'aria-label': 'Daily reward' });
 	let daily = null;
 	let asOf = Date.now();
 	let claiming = false;
 	let ticker = null;
+	let countdown = null;
+	let drawn = '';
 
-	// Claimed, and the site's day has turned over since the answer came.
-	const dueAgain = () => daily && daily.claimed && daily.next_in !== null && daily.next_in !== undefined &&
-		Date.now() >= asOf + daily.next_in * 1000;
-
-	function footer() {
-		if (daily.claimed && !dueAgain()) {
-			const left = daily.next_in !== null && daily.next_in !== undefined
-				? (asOf + daily.next_in * 1000 - Date.now()) / 1000 : null;
-			return h('div', { class: 'daily-wait' }, icon('clock'), left === null ? 'Claimed today' : 'Next reward in ' + until(left));
+	const secs = (v) => (typeof v === 'number' ? v : null);
+	const past = (s) => s !== null && Date.now() >= asOf + s * 1000;
+	// Where the day the card shows has got to, from an answer that may be a day or more old (a
+	// copy kept on disk): 'wait' (claimed, today), 'due' (claimed, and the next day has come),
+	// 'lapsed' (a whole day has gone by unclaimed: the streak is out and a claim pays the base
+	// reward, not `tomorrow`), or 'open' (today, not claimed yet).
+	function state() {
+		if (!daily) return '';
+		if (daily.claimed) {
+			const next = secs(daily.next_in);
+			if (!past(next)) return 'wait';
+			return past(next + 86400) ? 'lapsed' : 'due';
 		}
-		const amount = dueAgain() ? daily.tomorrow : daily.reward;
+		return past(secs(daily.resets_in)) && daily.streak > 0 ? 'lapsed' : 'open';
+	}
+
+	function footer(now) {
+		countdown = null;
+		if (now === 'wait') {
+			const next = secs(daily.next_in);
+			countdown = h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000));
+			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'), countdown);
+		}
+		const amount = now === 'due' ? daily.tomorrow : now === 'lapsed' ? daily.base_reward : daily.reward;
 		const b = button(claiming ? 'Claiming...' : 'Claim ' + num(amount) + ' Peppers', onClaim,
 			{ kind: 'pill large daily-claim' + (claiming ? '' : ' is-ready'), disabled: claiming || !navigator.onLine });
 		if (!navigator.onLine) b.title = 'Needs a connection';
@@ -73,6 +102,9 @@ export function dailyCard({ claim, toast }) {
 	function draw(lit) {
 		if (!daily) return;
 		const d = daily;
+		const now = state();
+		drawn = now + (navigator.onLine ? '' : ':offline');
+		const refocus = el.contains(document.activeElement);
 		const week = Array.isArray(d.week) ? d.week : [];
 		el.classList.toggle('is-hot', d.streak >= d.streak_days);
 		el.style.setProperty('--heat', (d.streak > 0 ? heatOf(d.streak, d) : 0).toFixed(3));
@@ -81,9 +113,9 @@ export function dailyCard({ claim, toast }) {
 				h('span', { class: 'daily-badge', 'aria-hidden': 'true' }, icon('gift')),
 				h('div', { class: 'daily-heading' },
 					h('div', { class: 'daily-title' }, 'Daily Reward'),
-					h('div', { class: 'daily-sub' }, subtitle(d))),
-				h('span', { class: 'daily-streak' + (d.streak > 0 ? '' : ' is-out'), title: d.best > d.streak ? 'Best: ' + num(d.best) + ' days' : null },
-					icon('bolt'), num(d.streak) + '-day streak')),
+					h('div', { class: 'daily-sub' }, subtitle(d, now))),
+				h('span', { class: 'daily-streak' + (d.streak > 0 && now !== 'lapsed' ? '' : ' is-out') },
+					icon('bolt'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-day streak' : 'No streak yet')),
 			h('ol', { class: 'daily-week', 'aria-label': 'This week of your streak' }, week.map((day) => {
 				const big = day.reward >= d.streak_reward;
 				return h('li', {
@@ -95,8 +127,29 @@ export function dailyCard({ claim, toast }) {
 				flame(day.done, heatOf(day.day, d)),
 				h('span', { class: 'daily-day-reward' }, icon('pepper'), num(day.reward)));
 			})),
-			h('div', { class: 'daily-foot' }, h('div', { class: 'daily-hint' }, hint(d)), footer()));
+			h('div', { class: 'daily-foot' }, h('div', { class: 'daily-hint' }, hint(d, asOf)), footer(now)));
+		// What had the focus (Claim, now the countdown) keeps it.
+		if (refocus) {
+			const back = el.querySelector('.daily-claim, .daily-wait');
+			if (back) back.focus({ preventScroll: true });
+		}
 		if (lit) embers();
+	}
+
+	// Every 30 seconds: the countdown's words, and the whole card only when where the day has got
+	// to changes (it rebuilt every flame, so their flicker jumped, and took the focus off Claim).
+	function tick() {
+		if (!daily || claiming) return;
+		const now = state();
+		if (now + (navigator.onLine ? '' : ':offline') !== drawn) {
+			draw(false);
+			if ((now === 'due' || now === 'lapsed') && stale) stale();
+			return;
+		}
+		if (countdown && now === 'wait') {
+			const next = secs(daily.next_in);
+			if (next !== null) countdown.textContent = 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000);
+		}
 	}
 
 	function embers() {
@@ -112,12 +165,20 @@ export function dailyCard({ claim, toast }) {
 		}
 	}
 
+	// Claimed from the keyboard, the focus goes to what took Claim's place (the countdown).
+	function focusBack() {
+		const back = el.querySelector('.daily-claim:not([disabled]), .daily-wait');
+		if (back) back.focus({ preventScroll: true });
+	}
+
 	async function onClaim() {
 		if (claiming || !daily) return;
+		const keep = el.contains(document.activeElement);
 		claiming = true;
 		draw(false);
 		const result = await claim();
 		claiming = false;
+		if (keep) setTimeout(focusBack, 0);
 		if (result && result.ok && result.data && result.data.daily) {
 			daily = result.data.daily;
 			asOf = Date.now();
@@ -137,7 +198,10 @@ export function dailyCard({ claim, toast }) {
 		else toast(error.message || "Couldn't claim it. Try again in a moment.", 'error');
 	}
 
-	ticker = setInterval(() => { if (daily && daily.claimed && !claiming) draw(false); }, 30000);
+	ticker = setInterval(tick, 30000);
+	// Claim needs a connection: it says so as soon as the connection goes or comes back.
+	window.addEventListener('online', tick);
+	window.addEventListener('offline', tick);
 
 	return {
 		el,
@@ -149,6 +213,8 @@ export function dailyCard({ claim, toast }) {
 		},
 		destroy() {
 			clearInterval(ticker);
+			window.removeEventListener('online', tick);
+			window.removeEventListener('offline', tick);
 		}
 	};
 }
