@@ -180,6 +180,16 @@ function nonce() {
 	return crypto.randomUUID().replace(/-/g, '');
 }
 
+// One to three emoji and nothing else: shown large, without a bubble, as other messaging apps
+// do. Spaces between them are fine; what only can be emoji ("1", "#", "©") is not.
+const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+export function isEmojiOnly(text) {
+	if (!graphemes || typeof text !== 'string') return false;
+	const marks = [...graphemes.segment(text)].map((g) => g.segment).filter((g) => g.trim());
+	return marks.length >= 1 && marks.length <= 3 && marks.every((g) =>
+		/^\p{Emoji_Presentation}/u.test(g) || (/^\p{Emoji}/u.test(g) && /[\u{FE0F}\u{20E3}\u{200D}\p{Emoji_Modifier}]/u.test(g.slice(1))));
+}
+
 function mkey(m) {
 	return m.id ? 'i' + m.id : 'n' + m.nonce;
 }
@@ -533,14 +543,36 @@ export function mount(container, { app, params, onClose }) {
 		drawThread(true);
 		if (!picking) drawInbox();
 
+		// What this computer kept of it first, at once and offline; the site's newest page then replaces it.
+		const kept = await window.native.data.cached('messages', { id: convo.raw });
+		if (destroyed || current !== convo) return;
+		if (kept && kept.ok && kept.data) {
+			convo.loaded = true;
+			convo.cached = true;
+			apply(kept.data, false);
+			for (const m of convo.messages) convo.drawn.set(mkey(m), version(m));
+			drawThread(true);
+			startThreadPoll();
+		}
+		await fetchThread(convo, () => open(id, preview));
+	}
+
+	// The newest page from the site. Showing what was kept, a failure leaves it up and the
+	// next poll asks again.
+	async function fetchThread(convo, retry) {
+		if (convo.fetching) return;
+		convo.fetching = true;
 		const result = await window.native.data.load('messages', { id: convo.raw });
+		convo.fetching = false;
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
+			if (convo.cached) return;
 			convo.error = result;
-			replace(main, errorState(result, () => open(id, preview)));
+			replace(main, errorState(result, retry));
 			return;
 		}
 		convo.loaded = true;
+		convo.cached = false;
 		apply(result.data, false);
 		// keeps it once); one written more than STALE_UNSENT ago waits to be sent by hand.
 		const stale = Date.now() / 1000 - STALE_UNSENT;
@@ -551,11 +583,12 @@ export function mount(container, { app, params, onClose }) {
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
 				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null });
 		convo.pending = convo.pending.concat(waiting);
-		drawThread(true);
+		// Opening: to the newest. Caught up later by a poll (back online): where the reader is.
+		drawThread(!!retry);
 		markRead();
 		startThreadPoll();
 		for (const m of waiting) if (m.state === 'pending') deliver(m);
-		if (convo.field) convo.field.focus();
+		if (retry && convo.field) convo.field.focus();
 	}
 
 	function apply(data, appendOnly) {
@@ -692,7 +725,8 @@ export function mount(container, { app, params, onClose }) {
 				continue;
 			}
 			if (canEdit(m)) nextExpiry = Math.min(nextExpiry, m.editable_until);
-			const bubble = h('div', { class: 'dm-bubble', title: stamp(m.sent) }, m.text);
+			const big = !m.deleted && !m.sealed && isEmojiOnly(m.text);
+			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : ''), title: stamp(m.sent) }, m.text);
 			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '');
 			const live = m.id && !m.deleted && current.canMessage;
@@ -1220,6 +1254,7 @@ export function mount(container, { app, params, onClose }) {
 	async function poll() {
 		if (destroyed || !current || !current.loaded || document.hidden) return;
 		const convo = current;
+		if (convo.cached) return fetchThread(convo, null);
 		const last = convo.messages.reduce((most, m) => Math.max(most, m.id || 0), 0);
 		const result = await window.native.data.load('messages', { id: convo.raw, after: last, since: convo.since || undefined });
 		if (destroyed || current !== convo || !result.ok) return;
