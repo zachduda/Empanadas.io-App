@@ -27,6 +27,8 @@ export function mount(container, { app }) {
 	// and a claim under way carry over a refresh.
 	const daily = dailyCard({
 		toast: (message, kind) => app.toast(message, kind),
+		// The day the card shows is over: the dashboard again, for the new one.
+		stale: () => { if (!gone) refresh(); },
 		async claim() {
 			const result = await window.native.data.act('claimDaily', {});
 			if (result && result.ok && result.data && !gone) {
