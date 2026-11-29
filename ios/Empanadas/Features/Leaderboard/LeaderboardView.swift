@@ -269,7 +269,7 @@ private struct LeaderboardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(row.rank > 0 ? row.rank.formatted() : "–")
+            Text(row.rank, format: .number)
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -329,7 +329,7 @@ private struct LeaderboardRow: View {
     }
 
     private var accessibilityText: String {
-        var text = row.rank > 0 ? "Number \(row.rank), \(row.username)" : "Not ranked yet, \(row.username)"
+        var text = "Number \(row.rank), \(row.username)"
         if isYou { text += ", you" }
         if let score = row.score, !row.isPrivate {
             text += ", \(score.formatted()) \(Leaderboard.unit(for: game).lowercased())"

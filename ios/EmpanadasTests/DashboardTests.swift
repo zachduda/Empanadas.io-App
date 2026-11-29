@@ -349,13 +349,14 @@ final class DashboardTests: XCTestCase {
         let board = try decode(Leaderboard.self, boardJSON)
         var dashboard = try decode(Dashboard.self, #"{"account":{"username":"me","uuid":"ab12"}}"#)
         dashboard.flappy.high = 40
-        dashboard.flappy.played = 3
         XCTAssertNil(board.ownRow(for: .spin, dashboard: dashboard), "already listed")
         let own = try XCTUnwrap(board.ownRow(for: .flappy, dashboard: dashboard))
         XCTAssertEqual(own.rank, 142)
         XCTAssertEqual(own.score, 40)
         XCTAssertTrue(board.isYou(own))
-        XCTAssertNil(board.ownRow(for: .tower, dashboard: dashboard), "never played Tower")
+        XCTAssertNil(board.ownRow(for: .tower, dashboard: dashboard), "no place on Tower")
+        let exempt = try decode(Leaderboard.self, #"{"you":"ab12","places":{"spin":null}}"#)
+        XCTAssertNil(exempt.ownRow(for: .spin, dashboard: dashboard), "an exempt player gets no row")
     }
 
     func testAnEmptyBoardIsNotAnError() throws {

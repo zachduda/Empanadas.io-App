@@ -631,12 +631,13 @@ struct Leaderboard: Decodable, Equatable {
     }
 
     /// The player's own row for a board that doesn't list them: their place
-    /// from the site (0 when it hasn't sent one) and their numbers from the
-    /// dashboard. Nil when they're listed, or haven't played.
+    /// from the site and their numbers from the dashboard. Nil when they're
+    /// listed, or the site has no place for them (exempt, or never played).
     func ownRow(for game: Game, dashboard: Dashboard?) -> Row? {
-        guard let dashboard, dashboard.hasPlayed(game), !rows(for: game).contains(where: isYou) else { return nil }
+        guard let dashboard, !rows(for: game).contains(where: isYou),
+              let rank = places[game.rawValue], rank > 0 else { return nil }
         var row = Row()
-        row.rank = place(on: game) ?? 0
+        row.rank = rank
         row.uuid = you.isEmpty ? dashboard.account.uuid : you
         row.username = dashboard.account.username
         row.pfp = dashboard.account.pfp
