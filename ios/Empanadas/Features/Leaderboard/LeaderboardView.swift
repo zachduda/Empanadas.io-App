@@ -107,6 +107,15 @@ struct LeaderboardView: View {
         } footer: {
             Text("Private profiles keep their place, but not their scores.")
         }
+
+        if let own = board.ownRow(for: game, dashboard: model.dashboard.data) {
+            Section("Your Place") {
+                NavigationLink(value: ProfileRoute.player(id: nil, name: own.username)) {
+                    LeaderboardRow(row: own, game: game, isYou: true)
+                }
+                .listRowBackground(game.tint.opacity(0.14))
+            }
+        }
     }
 
     private func keepFresh() async {
@@ -260,8 +269,10 @@ private struct LeaderboardRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(row.rank, format: .number)
+            Text(row.rank > 0 ? row.rank.formatted() : "–")
                 .font(.subheadline.weight(.heavy).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .foregroundStyle(medal == nil ? Color.secondary : Color.white)
                 .scaledSquare(30, relativeTo: .subheadline)
                 .background {
@@ -318,7 +329,7 @@ private struct LeaderboardRow: View {
     }
 
     private var accessibilityText: String {
-        var text = "Number \(row.rank), \(row.username)"
+        var text = row.rank > 0 ? "Number \(row.rank), \(row.username)" : "Not ranked yet, \(row.username)"
         if isYou { text += ", you" }
         if let score = row.score, !row.isPrivate {
             text += ", \(score.formatted()) \(Leaderboard.unit(for: game).lowercased())"
