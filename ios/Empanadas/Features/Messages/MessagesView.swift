@@ -254,6 +254,7 @@ private struct ConversationRow: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Color.accentColor))
+                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -795,6 +796,7 @@ struct ConversationView: View {
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id)
                     .contextMenu { messageActions(message) }
+                    .accessibilityActions { voiceOverActions(message) }
                 if !message.deleted && !message.reactions.isEmpty {
                     reactionsView(message)
                 }
@@ -821,7 +823,8 @@ struct ConversationView: View {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
-                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil, sender: name)
+                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil, sender: name,
+                       status: message.failed == nil ? "Sending" : "Not sent")
                 if let failed = message.failed {
                     VStack(alignment: .trailing, spacing: 8) {
                         Label(failed, systemImage: "exclamationmark.circle.fill")
@@ -903,6 +906,39 @@ struct ConversationView: View {
                 }
             } label: {
                 Label("Report…", systemImage: "exclamationmark.bubble")
+            }
+        }
+    }
+
+    /// What the long-press menu offers, as VoiceOver actions on the bubble.
+    @ViewBuilder
+    private func voiceOverActions(_ message: DirectMessage) -> some View {
+        if conversation.canMessage && !message.deleted {
+            Button("Reply") {
+                conversation.startReplying(message)
+                typing = true
+            }
+            ForEach(conversation.reactionChoices, id: \.self) { emoji in
+                Button(message.reactions.mine == emoji ? "Take Off \(emoji)" : "React \(emoji)") {
+                    Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
+                }
+            }
+        }
+        if !message.deleted && !message.sealed {
+            Button("Copy") { UIPasteboard.general.string = message.text }
+        }
+        if message.fromMe && !message.deleted {
+            if conversation.canEdit(message) {
+                Button("Edit") {
+                    conversation.startEditing(message)
+                    typing = true
+                }
+            }
+            Button("Delete") { deleting = message }
+        }
+        if !message.fromMe && !message.deleted {
+            ForEach(ReportReason.allCases) { reason in
+                Button("Report as \(reason.title)") { reporting = (message, reason) }
             }
         }
     }
@@ -1164,6 +1200,8 @@ private struct Bubble: View {
     var muted = false
     /// Being edited in the box.
     var highlighted = false
+    /// On its way or not sent, for VoiceOver.
+    var status: String?
 
     var body: some View {
         HStack {
@@ -1189,6 +1227,6 @@ private struct Bubble: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((fromMe ? "You" : sender) + ": " + text)
-        .accessibilityValue(sent.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+        .accessibilityValue([status, sent.map { $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 }.joined(separator: ", "))
     }
 }

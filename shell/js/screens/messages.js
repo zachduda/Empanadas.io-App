@@ -224,7 +224,7 @@ function shortStamp(seconds) {
 }
 
 export function mount(container, { app, params, onClose }) {
-	const list = h('div', { class: 'dm-list', role: 'list' });
+	const list = h('div', { class: 'dm-list' });
 	const newButton = iconButton('pencil', 'New Message', () => startPicking(), { class: 'dm-new' });
 	const side = h('aside', { class: 'dm-side', 'aria-label': 'Conversations' },
 		h('div', { class: 'dm-side-head' },
@@ -232,12 +232,38 @@ export function mount(container, { app, params, onClose }) {
 			newButton,
 			onClose ? iconButton('close', 'Close Messages', onClose, { class: 'dm-close' }) : null),
 		list);
-	const main = h('section', { class: 'dm-main', 'aria-live': 'polite' });
-	const root = h('div', { class: 'dm' }, side, main);
+	// Not live: every redraw read the conversation out again. What happens is said in sayBox.
+	const main = h('section', { class: 'dm-main', 'aria-label': 'Conversation' });
+	const sayBox = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+	const root = h('div', { class: 'dm' }, side, main, sayBox);
 	replace(container, root);
 
 	let inbox = null;
+	let inboxSig = '';
 	let inboxError = null;
+	let sayTimer = null;
+
+	// A message that came in, one that didn't go, a new device: told to a screen reader.
+	function say(text) {
+		clearTimeout(sayTimer);
+		sayBox.textContent = '';
+		sayTimer = setTimeout(() => { sayBox.textContent = text; }, 60);
+	}
+
+	// Redraws rebuild a list: the control that had the focus gets it back by its data-fk.
+	function focusKeyIn(box) {
+		const at = document.activeElement;
+		return at && box.contains(at) ? at.getAttribute('data-fk') : null;
+	}
+	function refocus(box, fk) {
+		if (!fk) return;
+		const again = box.querySelector('[data-fk="' + CSS.escape(fk) + '"]');
+		if (again) again.focus({ preventScroll: true });
+	}
+	function withKey(el, fk) {
+		if (el) el.setAttribute('data-fk', fk);
+		return el;
+	}
 	let picking = null;
 	let current = null;
 	let threadTimer = null;
@@ -257,15 +283,19 @@ export function mount(container, { app, params, onClose }) {
 
 	function renderInbox(result) {
 		if (destroyed || !result) return;
+		const was = inboxSig;
+		const hadError = !!inboxError;
 		if (result.data) {
 			noteOwner(result.data);
 			inbox = result.data;
 			inboxError = result.ok ? null : result;
+			inboxSig = JSON.stringify([inbox.conversations, inbox.blocked]);
 			if (Number.isInteger(inbox.unread)) app.setUnreadMessages(inbox.unread);
 		} else if (!inbox) {
 			inboxError = result;
 		}
-		if (!picking) drawInbox();
+		// Only when something in it changed: a rebuild every 20 seconds took the focus out of it.
+		if (!picking && (inboxSig !== was || !!inboxError !== hadError || !inbox)) drawInbox();
 	}
 
 	function loadInbox(cached = false) {
@@ -277,6 +307,7 @@ export function mount(container, { app, params, onClose }) {
 			replace(list, inboxError ? errorState(inboxError, () => loadInbox()) : skeleton(6, 40));
 			return;
 		}
+		const fk = focusKeyIn(list);
 		const conversations = Array.isArray(inbox.conversations) ? inbox.conversations : [];
 		const blocked = Array.isArray(inbox.blocked) ? inbox.blocked : [];
 		const rows = conversations.map((c) => {
@@ -288,18 +319,20 @@ export function mount(container, { app, params, onClose }) {
 			const fresh = !inboxFresh && (!was || sent > was.sent);
 			const row = h('button', {
 				type: 'button',
-				role: 'listitem',
-				class: 'dm-conv' + (current && current.id === key(p.id) ? ' active' : '') + (c.unread ? ' unread' : '') + (fresh ? ' bump' : '')
+				class: 'dm-conv' + (current && current.id === key(p.id) ? ' active' : '') + (c.unread ? ' unread' : '') + (fresh ? ' bump' : ''),
+				'data-fk': 'conv-' + key(p.id), 'aria-current': current && current.id === key(p.id) ? 'true' : null
 			},
 			avatar(p.pfp, 'md', p.state ? presenceOf(p.state) : null),
 			h('div', { class: 'main' },
 				h('div', { class: 'top' },
 					h('span', { class: 'name' }, p.username || 'Player'),
+					p.label ? h('span', { class: 'sr-only' }, ', ' + p.label + '.') : null,
 					h('span', { class: 'when', title: stamp(c.last && c.last.sent) }, shortStamp(c.last && c.last.sent))),
 				draftFor(key(p.id)) && !(current && current.id === key(p.id))
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draftFor(key(p.id))))
 					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
-			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : ''), 'aria-label': c.unread + ' unread' }, String(c.unread)) : null);
+			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
+			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
 			return row;
 		});
@@ -312,10 +345,11 @@ export function mount(container, { app, params, onClose }) {
 				h('p', null, 'No messages yet.'),
 				button('Message a Friend', () => startPicking(), { kind: 'primary small', icon: 'pencil' })),
 			blocked.length ? h('div', { class: 'dm-section' }, 'Blocked') : null,
-			blocked.map((p) => h('div', { class: 'dm-conv blocked', role: 'listitem' },
+			blocked.map((p) => h('div', { class: 'dm-conv blocked' },
 				avatar(p.pfp, 'md'),
 				h('div', { class: 'main' }, h('div', { class: 'name' }, p.username || 'Player')),
-				button('Unblock', (e) => setBlocked(p, false, e.currentTarget), { kind: 'small' }))));
+				withKey(button('Unblock', (e) => setBlocked(p, false, e.currentTarget), { kind: 'small' }), 'unblock-' + key(p.id)))));
+		refocus(list, fk);
 	}
 
 	// --- New message: one of your friends ---------------------------------------
@@ -495,7 +529,10 @@ export function mount(container, { app, params, onClose }) {
 		current.typing = !!data.typing;
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
-		if (data.new_devices) current.newDevices = data.new_devices;
+		if (data.new_devices) {
+			if (!current.newDevices) say('A new device can read new messages in this conversation. Check the note at the top.');
+			current.newDevices = data.new_devices;
+		}
 		if (data.known_devices && Array.isArray(data.known_devices.mine) && Array.isArray(data.known_devices.theirs)) current.known = data.known_devices;
 		if (typeof data.now === 'number') {
 			current.since = data.now;
@@ -554,10 +591,11 @@ export function mount(container, { app, params, onClose }) {
 
 	function drawMessages(toEnd) {
 		const box = current.scroller;
+		const fk = focusKeyIn(box);
 		const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
 		const kept = box.scrollTop;
 		const rows = [];
-		if (current.hasMore) rows.push(h('div', { class: 'dm-older' }, button('Load Earlier Messages', loadOlder, { kind: 'small' })));
+		if (current.hasMore) rows.push(h('div', { class: 'dm-older' }, withKey(button('Load Earlier Messages', loadOlder, { kind: 'small' }), 'older')));
 		let previous = null;
 		const all = current.messages.concat(current.pending);
 		if (current.loaded && current.e2ee.on) {
@@ -571,9 +609,9 @@ export function mount(container, { app, params, onClose }) {
 				const mine = n.mine ? (n.mine === 1 ? 'a new device of yours' : n.mine + ' new devices of yours') + ' can read new messages here' : '';
 				const said = n.theirs ? name + (n.theirs === 1 ? ' has a new device' : ' has ' + n.theirs + ' new devices') + (mine ? ', and ' + mine : '')
 					: mine.charAt(0).toUpperCase() + mine.slice(1);
-				const gotIt = h('button', { type: 'button', class: 'link' }, 'Got It');
+				const gotIt = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-ok' }, 'Got It');
 				gotIt.addEventListener('click', () => { current.newDevices = null; drawMessages(false); });
-				rows.push(h('div', { class: 'dm-devices', role: 'status' }, icon('lock'),
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					said + '. New messages are encrypted for ' + (n.theirs + n.mine === 1 ? 'it' : 'them') + " too. If that's unexpected, check with " + name + ' before sending anything private. ', gotIt));
 			}
 		}
@@ -620,9 +658,9 @@ export function mount(container, { app, params, onClose }) {
 			const live = m.id && !m.deleted && current.canMessage;
 			const row = h('div', { class: classes, 'data-id': m.id || null },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
-				live ? iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }) : null,
-				live ? iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }) : null,
-				m.id && !m.deleted ? iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }) : null);
+				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
+				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
+				m.id && !m.deleted ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id) : null);
 			motion(m, i, row);
 			if (m.id && current.landed.has(mkey(m))) {
 				row.classList.add('landed');
@@ -637,9 +675,9 @@ export function mount(container, { app, params, onClose }) {
 			}
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
 			if (m.state === 'failed') {
-				const retryButton = h('button', { type: 'button', class: 'link' }, m.stale ? 'Send' : 'Try Again');
+				const retryButton = h('button', { type: 'button', class: 'link', 'data-fk': 'retry-' + mkey(m) }, m.stale ? 'Send' : 'Try Again');
 				retryButton.addEventListener('click', () => retry(m));
-				const discardButton = h('button', { type: 'button', class: 'link' }, 'Delete');
+				const discardButton = h('button', { type: 'button', class: 'link', 'data-fk': 'discard-' + mkey(m) }, 'Delete');
 				discardButton.addEventListener('click', () => discard(m));
 				rows.push(h('div', { class: 'dm-status error' }, (m.error || 'Not sent.') + ' ', retryButton, ' · ', discardButton));
 			}
@@ -654,13 +692,14 @@ export function mount(container, { app, params, onClose }) {
 		}
 		if (current.typing) {
 			const who = (current.with && current.with.username) || 'They';
-			rows.push(h('div', { class: 'dm-row dm-typing dm-enter', role: 'status', 'aria-label': who + ' is typing' },
+			rows.push(h('div', { class: 'dm-row dm-typing dm-enter', role: 'img', 'aria-label': who + ' is typing' },
 				h('div', { class: 'dm-stack' }, h('div', { class: 'dm-bubble' }, h('span', { class: 'dm-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))))));
 		}
 		if (!all.length && current.loaded) {
 			rows.push(h('div', { class: 'dm-hello muted' }, current.canMessage ? 'Say hi to ' + (current.with && current.with.username) + '!' : 'No messages yet.'));
 		}
 		replace(box, rows);
+		refocus(box, fk);
 		if (current.loaded) {
 			current.drawn = drawn;
 			current.primed = true;
@@ -693,7 +732,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!m.reply_to || m.deleted) return null;
 		const target = current.messages.find((x) => x.id === m.reply_to);
 		const name = (current.with && current.with.username) || 'Them';
-		const quote = h('button', { type: 'button', class: 'dm-quote', title: 'Show the message this answers' },
+		const quote = h('button', { type: 'button', class: 'dm-quote', title: 'Show the message this answers', 'data-fk': 'quote-' + m.id },
 			h('b', null, icon('reply'), target ? (target.from_me ? 'You' : name) : 'Reply'),
 			h('span', null, target ? oneLine(target.text) : 'An earlier message'));
 		quote.addEventListener('click', () => jumpTo(m.reply_to));
@@ -727,7 +766,7 @@ export function mount(container, { app, params, onClose }) {
 		const name = (current.with && current.with.username) || 'They';
 		const pill = (emoji, mine, both) => {
 			const who = both ? 'You and ' + name : mine ? 'You' : name;
-			const b = h('button', { type: 'button', class: 'dm-react' + (mine ? ' mine' : '') + (pop ? ' pop' : ''),
+			const b = h('button', { type: 'button', class: 'dm-react' + (mine ? ' mine' : '') + (pop ? ' pop' : ''), 'data-fk': 'pill-' + m.id + (mine ? '-mine' : '-theirs'),
 				title: who + ' reacted ' + emoji + (mine ? '. Click to take it off.' : ''), 'aria-label': who + ' reacted ' + emoji },
 			emoji, both ? h('small', null, '2') : null);
 			b.addEventListener('click', () => react(m, mine ? '' : emoji));
@@ -737,9 +776,12 @@ export function mount(container, { app, params, onClose }) {
 			: [r.theirs ? pill(r.theirs, false, false) : null, r.mine ? pill(r.mine, true, false) : null]);
 	}
 
-	function closePopover() {
+	// restore: give the focus back to the React button it opened from (Escape, Tab, a choice).
+	function closePopover(restore) {
+		const anchor = popover && popover.dataset.anchor;
 		if (popover) popover.remove();
 		popover = null;
+		if (restore && anchor && current && current.scroller) refocus(current.scroller, anchor);
 	}
 
 	function pickReaction(m, anchor) {
@@ -747,11 +789,21 @@ export function mount(container, { app, params, onClose }) {
 		closePopover();
 		if (again) return;
 		const mine = m.reactions && m.reactions.mine;
-		const pop = h('div', { class: 'dm-pop', role: 'menu', 'aria-label': 'React', 'data-id': m.id }, reactions.map((emoji) => {
-			const b = h('button', { type: 'button', role: 'menuitem', class: emoji === mine ? 'mine' : null, 'aria-label': emoji === mine ? 'Take off ' + emoji : 'React ' + emoji }, emoji);
-			b.addEventListener('click', () => { closePopover(); react(m, emoji === mine ? '' : emoji); });
+		const pop = h('div', { class: 'dm-pop', role: 'menu', 'aria-label': 'React', 'data-id': m.id, 'data-anchor': anchor.getAttribute('data-fk') || '' }, reactions.map((emoji) => {
+			const b = h('button', { type: 'button', role: 'menuitem', tabindex: '-1', class: emoji === mine ? 'mine' : null, 'aria-label': emoji === mine ? 'Take off ' + emoji : 'React ' + emoji }, emoji);
+			b.addEventListener('click', () => { closePopover(true); react(m, emoji === mine ? '' : emoji); });
 			return b;
 		}));
+		// A menu: the arrows go along it, Home and End to either end, Tab leaves it.
+		pop.addEventListener('keydown', (e) => {
+			const items = Array.from(pop.querySelectorAll('button'));
+			const at = items.indexOf(document.activeElement);
+			const to = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (at + 1) % items.length
+				: e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (at - 1 + items.length) % items.length
+				: e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+			if (to >= 0) { e.preventDefault(); items[to].focus(); }
+			else if (e.key === 'Tab') closePopover(true);
+		});
 		main.appendChild(pop);
 		const box = main.getBoundingClientRect();
 		const at = anchor.getBoundingClientRect();
@@ -765,7 +817,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	const onPointer = (e) => { if (popover && !popover.contains(e.target) && !e.target.closest('.dm-more')) closePopover(); };
-	const onKey = (e) => { if (e.key === 'Escape' && popover) { e.preventDefault(); e.stopPropagation(); closePopover(); } };
+	const onKey = (e) => { if (e.key === 'Escape' && popover) { e.preventDefault(); e.stopPropagation(); closePopover(true); } };
 	document.addEventListener('mousedown', onPointer);
 	document.addEventListener('keydown', onKey, true);
 
@@ -999,7 +1051,8 @@ export function mount(container, { app, params, onClose }) {
 	function sendNow() {
 		const field = current && current.field;
 		if (!field) return;
-		const text = field.value.trim();
+		// Tidied as the site will keep it, so the bubble doesn't change when the stored copy lands.
+		const text = tidy(field.value);
 		if (!text || typedLength(text) > current.limit) return;
 		if (current.editing) {
 			saveEdit(current.editing, text);
@@ -1053,6 +1106,7 @@ export function mount(container, { app, params, onClose }) {
 			const error = (result && result.error) || {};
 			pending.state = 'failed';
 			pending.error = error.code === 'network' ? "Couldn't reach Empanadas.io." : (error.message || 'Not sent.');
+			say('Not sent. ' + pending.error);
 			// Only the site saying no (403) closes the box; its own trouble is a retry away.
 			if (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code)) {
 				convo.canMessage = false;
@@ -1126,13 +1180,33 @@ export function mount(container, { app, params, onClose }) {
 			const had = convo.messages.find((x) => x.id === m.id);
 			return had && (had.deleted !== m.deleted || had.edited !== m.edited || JSON.stringify(had.reactions || null) !== JSON.stringify(m.reactions || null));
 		});
+		const had = new Set(convo.messages.map((m) => m.id));
 		apply(result.data, true);
 		const after = state();
+		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
+		if (arrived.length) {
+			const who = (convo.with && convo.with.username) || 'They';
+			say(arrived.length === 1 ? who + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages from ' + who + '.');
+		}
 		if (changed || before.some((v, i) => v !== after[i])) {
-			drawThread(false);
+			// Words being selected (to copy) stay put: the redraw waits until they're let go of.
+			if (selectingIn(convo.scroller)) convo.redrawLater = true;
+			else drawThread(false);
 			markRead();
 		}
 	}
+
+	function selectingIn(box) {
+		const sel = window.getSelection && window.getSelection();
+		return !!(box && sel && !sel.isCollapsed && sel.rangeCount && box.contains(sel.getRangeAt(0).commonAncestorContainer));
+	}
+	const onSelection = () => {
+		if (current && current.redrawLater && !selectingIn(current.scroller)) {
+			current.redrawLater = false;
+			drawThread(false);
+		}
+	};
+	document.addEventListener('selectionchange', onSelection);
 
 	function startThreadPoll() {
 		stopThreadPoll();
@@ -1248,6 +1322,8 @@ export function mount(container, { app, params, onClose }) {
 			document.removeEventListener('visibilitychange', onVisible);
 			document.removeEventListener('mousedown', onPointer);
 			document.removeEventListener('keydown', onKey, true);
+			document.removeEventListener('selectionchange', onSelection);
+			clearTimeout(sayTimer);
 			offConversations();
 		}
 	};
