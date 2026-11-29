@@ -584,11 +584,31 @@ struct Leaderboard: Decodable, Equatable {
         flappy = c.lenient(.flappy, [])
         tower = c.lenient(.tower, [])
         you = c.lenient(.you, "")
-        // Nulls (not on that board) are left out rather than failing the lot.
-        places = c.lenient(.places, [String: Int?]()).compactMapValues { $0 }
+        // Nulls (not on that board) are left out rather than failing the lot,
+        // and a place sent as "142" or {"rank":142} still counts.
+        places = c.lenient(.places, [String: Place]()).compactMapValues(\.value)
         generated = c.lenient(.generated, 0)
         age = c.lenient(.age, 0)
         ttl = c.lenient(.ttl, 45)
+    }
+
+    /// One board's entry in `places`, however the site writes it.
+    private struct Place: Decodable {
+        var value: Int?
+
+        enum Keys: String, CodingKey { case rank, place }
+
+        init(from decoder: Decoder) throws {
+            if let c = try? decoder.singleValueContainer() {
+                if let n = try? c.decode(Int.self) { value = n; return }
+                if let d = try? c.decode(Double.self) { value = Int(d); return }
+                if let s = try? c.decode(String.self) { value = Int(s.trimmingCharacters(in: .whitespaces)); return }
+            }
+            if let c = try? decoder.container(keyedBy: Keys.self) {
+                value = (try? c.decode(Place.self, forKey: .rank))?.value
+                    ?? (try? c.decode(Place.self, forKey: .place))?.value
+            }
+        }
     }
 
     func rows(for game: Game) -> [Row] {
@@ -608,6 +628,27 @@ struct Leaderboard: Decodable, Equatable {
     func place(on game: Game) -> Int? {
         if let row = rows(for: game).first(where: isYou) { return row.rank }
         return places[game.rawValue].flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// The player's own row for a board that doesn't list them: their place
+    /// from the site (0 when it hasn't sent one) and their numbers from the
+    /// dashboard. Nil when they're listed, or haven't played.
+    func ownRow(for game: Game, dashboard: Dashboard?) -> Row? {
+        guard let dashboard, dashboard.hasPlayed(game), !rows(for: game).contains(where: isYou) else { return nil }
+        var row = Row()
+        row.rank = place(on: game) ?? 0
+        row.uuid = you.isEmpty ? dashboard.account.uuid : you
+        row.username = dashboard.account.username
+        row.pfp = dashboard.account.pfp
+        row.score = dashboard.leaderboardScore(for: game)
+        switch game {
+        case .spin:
+            row.ascends = dashboard.spin.ascends
+            row.prestige = dashboard.spin.prestige
+        case .flappy, .tower:
+            row.recent = dashboard.score(for: game)?.recent
+        }
+        return row
     }
 
     var generatedAt: Date? {
