@@ -278,8 +278,26 @@ final class ConversationModel {
     /// Now, by the site's clock: when an edit is still allowed.
     var serverNow: Date { Date().addingTimeInterval(skew) }
 
-    /// How often an open conversation asks for what's new.
+    /// How often an open conversation asks for what's new: every few seconds
+    /// while it's lively, less often the longer it has been quiet. A
+    /// notification for it asks at once (AppModel.openConversationNudges).
     static let pollInterval: Duration = .seconds(4)
+
+    static func pollInterval(quietFor quiet: TimeInterval) -> Duration {
+        if quiet < 30 { return pollInterval }
+        if quiet < 120 { return .seconds(8) }
+        return .seconds(15)
+    }
+
+    /// When something last happened here: a message either way, an edit,
+    /// a reaction, them typing, or the viewer typing.
+    @ObservationIgnored private var activeAt = Date()
+
+    var nextPoll: Duration { Self.pollInterval(quietFor: Date().timeIntervalSince(activeAt)) }
+
+    func noteActivity() {
+        activeAt = Date()
+    }
     /// An unsent message older than this waits to be sent by hand rather than
     /// arriving out of the blue.
     static let staleUnsent: TimeInterval = 600
@@ -344,6 +362,7 @@ final class ConversationModel {
             for message in thread.changed { replace(message) }
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
+            if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
             if !fresh.isEmpty {
                 messages.append(contentsOf: fresh)
                 messages.sort { $0.id < $1.id }
@@ -418,6 +437,7 @@ final class ConversationModel {
 
     func send(app: AppModel) {
         guard canSend else { return }
+        noteActivity()
         if let editing {
             let text = MessageText.cleaned(draft)
             stopEditing()

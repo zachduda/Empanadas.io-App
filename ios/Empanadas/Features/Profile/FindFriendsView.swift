@@ -137,7 +137,7 @@ private struct ResultRow: View {
                         HStack(spacing: 5) {
                             Text(result.username)
                                 .font(.body.weight(.semibold))
-                                .lineLimit(1)
+                                .oneLineUntilLargeText()
                             if result.admin {
                                 Image(systemName: "crown.fill")
                                     .font(.caption)

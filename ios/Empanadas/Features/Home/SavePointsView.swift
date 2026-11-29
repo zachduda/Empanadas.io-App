@@ -112,7 +112,7 @@ struct SavePointsView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: "externaldrive.fill.badge.timemachine")
                 .font(.title2.weight(.semibold))
-                .frame(width: 48, height: 48)
+                .scaledSquare(48, relativeTo: .title2)
                 .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
@@ -144,7 +144,7 @@ struct SavePointsView: View {
                 Image(systemName: "hourglass")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .scaledSquare(36)
                     .background(Palette.idle.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -164,7 +164,7 @@ struct SavePointsView: View {
                 Image(systemName: model.isOnline ? "exclamationmark.triangle.fill" : "wifi.slash")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .scaledSquare(36)
                     .background((model.isOnline ? Palette.idle : Color.gray).gradient,
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
@@ -370,6 +370,8 @@ private struct PressableCardStyle: ButtonStyle {
 private struct CalendarBadge: View {
     let date: Date?
     var faded = false
+    @ScaledMetric(relativeTo: .title3) private var width: CGFloat = 46
+    @ScaledMetric(relativeTo: .title3) private var height: CGFloat = 50
 
     var body: some View {
         VStack(spacing: 0) {
@@ -384,7 +386,7 @@ private struct CalendarBadge: View {
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 46, height: 50)
+        .frame(width: width, height: height)
         .background(Color(uiColor: .tertiarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -422,6 +424,8 @@ private struct SaveStatsGrid: View {
     var now: SaveStats?
     var point: SavePoint?
 
+    @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 18
+
     private var tiled: Bool { point == nil }
 
     var body: some View {
@@ -446,16 +450,16 @@ private struct SaveStatsGrid: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Image(systemName: stat.systemImage)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: iconSize * 0.56, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 18, height: 18)
+                    .frame(width: iconSize, height: iconSize)
                     .background((kept ? Color.gray : stat.tint).gradient,
                                 in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .accessibilityHidden(true)
                 Text(stat.label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .oneLineUntilLargeText()
                     .minimumScaleFactor(0.75)
             }
             Text(SaveStatsGrid.value(stats[stat]))
@@ -492,7 +496,8 @@ private struct DeltaPill: View {
         let up = delta > 0
         HStack(spacing: 2) {
             Image(systemName: up ? "arrow.up" : "arrow.down")
-                .font(.system(size: 9, weight: .heavy))
+                .font(.caption2.weight(.heavy))
+                .imageScale(.small)
             Text(abs(delta), format: .number.notation(.compactName))
                 .font(.caption2.weight(.bold).monospacedDigit())
         }

@@ -10,6 +10,13 @@ import XCTest
 final class MessagesTests: XCTestCase {
     private let player = "ab12cd34-0000-1111-2222-333344445555"
 
+    func testAQuietConversationAsksLessOften() {
+        XCTAssertEqual(ConversationModel.pollInterval(quietFor: 0), .seconds(4))
+        XCTAssertEqual(ConversationModel.pollInterval(quietFor: 29), .seconds(4))
+        XCTAssertEqual(ConversationModel.pollInterval(quietFor: 30), .seconds(8))
+        XCTAssertEqual(ConversationModel.pollInterval(quietFor: 600), .seconds(15))
+    }
+
     private func json(_ string: String) -> Data { Data(string.utf8) }
 
     // MARK: - Reading
