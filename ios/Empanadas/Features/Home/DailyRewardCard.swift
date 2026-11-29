@@ -115,7 +115,7 @@ struct DailyRewardCard: View {
         return HStack(spacing: 4) {
             Image(systemName: "bolt.fill")
                 .imageScale(.small)
-            Text(lit ? "\(daily.streak.formatted())-day streak" : "No streak yet")
+            Text(verbatim: streakText)
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -126,7 +126,11 @@ struct DailyRewardCard: View {
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(lit ? "\(daily.streak) day streak" : "No streak yet")
+        .accessibilityLabel(Text(verbatim: lit ? "\(daily.streak) day streak" : "No streak yet"))
+    }
+
+    private var streakText: String {
+        daily.streak > 0 && !lapsed ? "\(daily.streak.formatted())-day streak" : "No streak yet"
     }
 
     private var subtitle: String {
@@ -150,11 +154,15 @@ struct DailyRewardCard: View {
 
     private var hint: String? {
         let left = daily.streakDays - daily.day
-        var out = daily.day >= daily.streakDays
-            ? "You're on fire! Keep the streak going for \(daily.streakReward.formatted()) peppers every day."
-            : left == 1
-            ? "Tomorrow is day \(daily.streakDays): \(daily.streakReward.formatted()) peppers, and every day after it!"
-            : "Reach day \(daily.streakDays) for \(daily.streakReward.formatted()) peppers every day. \(left) days to go."
+        let reward = daily.streakReward.formatted()
+        var out: String
+        if daily.day >= daily.streakDays {
+            out = "You're on fire! Keep the streak going for \(reward) peppers every day."
+        } else if left == 1 {
+            out = "Tomorrow is day \(daily.streakDays): \(reward) peppers, and every day after it!"
+        } else {
+            out = "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go."
+        }
         if daily.best > daily.streak {
             out += " Your best streak: \(daily.best.formatted()) days."
         }
