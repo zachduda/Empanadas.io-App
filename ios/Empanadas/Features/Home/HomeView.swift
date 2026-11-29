@@ -219,6 +219,10 @@ private struct DashboardContent: View {
                 Haptics.play(claim.granted > 0 ? "success" : "warning")
                 if claim.granted == 0 {
                     await Dialogs.alert("Today's reward is already yours. Come back tomorrow!")
+                } else {
+                    // The web and desktop say it in a toast; VoiceOver was told nothing (§18 D10).
+                    let streak = claim.daily.streak > 1 ? " That's a \(claim.daily.streak)-day streak." : ""
+                    AccessibilityNotification.Announcement("Claimed \(claim.granted) peppers.\(streak)").post()
                 }
             } catch is CancellationError {
                 // Already claiming.
