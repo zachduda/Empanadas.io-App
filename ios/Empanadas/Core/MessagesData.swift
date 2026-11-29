@@ -286,7 +286,7 @@ struct Inbox: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        conversations = c.lenient(.conversations, [Lenient<Conversation>]()).compactMap(\.value)
+        conversations = Self.unique(c.lenient(.conversations, [Lenient<Conversation>]()).compactMap(\.value))
         unread = max(0, c.lenient(.unread, 0))
         blocked = c.lenient(.blocked, [Lenient<MessagePerson>]()).compactMap(\.value)
         maxLength = c.lenient(.maxLength, MessageText.maxLength)
@@ -295,6 +295,23 @@ struct Inbox: Decodable, Equatable {
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         hasMore = c.lenient(.hasMore, false)
         next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
+    }
+
+    /// One row per player: the site can list a conversation twice, and
+    /// SwiftUI shows rows with the same id twice too. The first (newest) wins.
+    static func unique(_ list: [Conversation]) -> [Conversation] {
+        var seen: [String: Int] = [:]
+        var out: [Conversation] = []
+        for conversation in list {
+            let key = PlayerID.raw(conversation.with.playerID) ?? conversation.id.lowercased()
+            if let at = seen[key] {
+                out[at].unread = max(out[at].unread, conversation.unread)
+            } else {
+                seen[key] = out.count
+                out.append(conversation)
+            }
+        }
+        return out
     }
 }
 

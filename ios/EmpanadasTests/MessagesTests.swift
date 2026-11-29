@@ -51,6 +51,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(inbox.csrf, "tok")
     }
 
+    func testAConversationListedTwiceShowsOnce() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
+        {"conversations":[
+          {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"SpinQueen"},"last":{"id":42},"unread":0},
+          {"with":{"id":"AB12CD34000011112222333344445555","username":"SpinQueen"},"last":{"id":42},"unread":1},
+          {"with":{"id":"ef56","username":"Other"},"last":{"id":9}}
+        ]}
+        """#))
+        XCTAssertEqual(inbox.conversations.map(\.with.username), ["SpinQueen", "Other"])
+        XCTAssertEqual(inbox.conversations[0].unread, 1)
+    }
+
     func testReadsAConversation() throws {
         let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"""
         {"ok":true,"api":1,"with":{"id":"x","username":"SpinQueen","relation":"friends"},"can_message":true,"reason":null,

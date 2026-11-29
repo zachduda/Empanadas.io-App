@@ -249,8 +249,14 @@ export function mount(container, { app, params, onClose }) {
 	const older = { list: [], next: null, more: false, busy: false };
 	function shownConversations() {
 		const first = Array.isArray(inbox && inbox.conversations) ? inbox.conversations : [];
-		const ids = new Set(first.map((c) => key(c.with && c.with.id)));
-		return first.concat(older.list.filter((c) => !ids.has(key(c.with && c.with.id))));
+		const ids = new Set();
+		return first.concat(older.list).filter((c) => {
+			const id = key(c.with && c.with.id);
+			if (!id) return true;
+			if (ids.has(id)) return false;
+			ids.add(id);
+			return true;
+		});
 	}
 	async function loadOlderInbox() {
 		const from = older.list.length ? older.next : inbox && inbox.next;
