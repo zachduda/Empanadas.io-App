@@ -269,11 +269,15 @@ struct Inbox: Decodable, Equatable {
     var me: String?
     /// With device=: whether the site has this device's key.
     var deviceKnown: Bool?
+    /// More conversations after these, from `next` (?before=).
+    var hasMore = false
+    var next: Int?
 
     enum CodingKeys: String, CodingKey {
-        case conversations, unread, blocked, csrf, me
+        case conversations, unread, blocked, csrf, me, next
         case maxLength = "max_length"
         case deviceKnown = "device_known"
+        case hasMore = "has_more"
     }
 
     init() {}
@@ -287,6 +291,8 @@ struct Inbox: Decodable, Equatable {
         csrf = c.lenient(.csrf, "")
         me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
+        hasMore = c.lenient(.hasMore, false)
+        next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
     }
 }
 
@@ -417,6 +423,12 @@ struct MessageRefusal: LocalizedError, Equatable {
         ["not_friends", "blocked", "unavailable", "unverified"].contains(reason) && (status ?? 403) == 403
     }
 
+    /// The site won't take this message as it is, so it isn't sent again by itself next time: the
+    /// box went, or the words themselves were refused.
+    var isFinal: Bool {
+        closesConversation || ["too_long", "empty", "invalid", "self", "not_found"].contains(reason)
+    }
+
     static func == (a: MessageRefusal, b: MessageRefusal) -> Bool {
         a.reason == b.reason && a.name == b.name && a.maxLength == b.maxLength
     }
@@ -481,6 +493,9 @@ enum MessageText {
         var out = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .replacingOccurrences(of: "\t", with: " ")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
+            .replacingOccurrences(of: "\u{2029}", with: "\n")
+        out = out.replacingOccurrences(of: "(\\p{M}{4})\\p{M}+", with: "$1", options: .regularExpression)
         out = withoutControls(out)
         out = out.replacingOccurrences(of: "[ \u{00A0}]+\n", with: "\n", options: .regularExpression)
         out = out.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
