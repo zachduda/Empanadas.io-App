@@ -661,15 +661,14 @@ struct ConversationView: View {
         // what's new every few seconds.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            if conversation.loaded {
-                await conversation.poll(app: model)
-            } else {
-                await conversation.load(app: model)
-            }
             while !Task.isCancelled {
+                // Until the site has answered (opened offline on the copy kept here), the newest page.
+                if conversation.isFresh {
+                    await conversation.poll(app: model)
+                } else {
+                    await conversation.load(app: model)
+                }
                 try? await Task.sleep(for: conversation.nextPoll)
-                guard !Task.isCancelled else { return }
-                await conversation.poll(app: model)
             }
         }
         .onChange(of: model.openConversationNudges) { _, _ in
