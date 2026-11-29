@@ -286,7 +286,7 @@ struct Inbox: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        conversations = c.lenient(.conversations, [Lenient<Conversation>]()).compactMap(\.value)
+        conversations = Self.unique(c.lenient(.conversations, [Lenient<Conversation>]()).compactMap(\.value))
         unread = max(0, c.lenient(.unread, 0))
         blocked = c.lenient(.blocked, [Lenient<MessagePerson>]()).compactMap(\.value)
         maxLength = c.lenient(.maxLength, MessageText.maxLength)
@@ -295,6 +295,23 @@ struct Inbox: Decodable, Equatable {
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         hasMore = c.lenient(.hasMore, false)
         next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
+    }
+
+    /// One row per player: the site can list a conversation twice, and
+    /// SwiftUI shows rows with the same id twice too. The first (newest) wins.
+    static func unique(_ list: [Conversation]) -> [Conversation] {
+        var seen: [String: Int] = [:]
+        var out: [Conversation] = []
+        for conversation in list {
+            let key = PlayerID.raw(conversation.with.playerID) ?? conversation.id.lowercased()
+            if let at = seen[key] {
+                out[at].unread = max(out[at].unread, conversation.unread)
+            } else {
+                seen[key] = out.count
+                out.append(conversation)
+            }
+        }
+        return out
     }
 }
 
@@ -485,6 +502,22 @@ enum ReportReason: String, CaseIterable, Identifiable {
 
 /// A message as the site will keep it, and the device's id for one.
 enum MessageText {
+    /// One to three emoji and nothing else: shown large, without a bubble, as
+    /// other messaging apps do. Spaces between them are fine; digits and
+    /// symbols that only can be emoji ("1", "#", "©") are not.
+    static func isEmojiOnly(_ text: String) -> Bool {
+        let marks = text.filter { !$0.isWhitespace }
+        guard (1...3).contains(marks.count) else { return false }
+        return marks.allSatisfy { character in
+            let scalars = character.unicodeScalars
+            guard let first = scalars.first else { return false }
+            if first.properties.isEmojiPresentation { return true }
+            // Text-default emoji made emoji by what follows: VS16, a skin tone, a keycap, a ZWJ sequence.
+            return first.properties.isEmoji && scalars.count > 1
+                && scalars.dropFirst().contains { $0.value == 0xFE0F || $0.value == 0x20E3 || $0.value == 0x200D || $0.properties.isEmojiModifier }
+        }
+    }
+
     /// The most a message holds (DM_MAX_LENGTH); the site says so with each
     /// answer too.
     static let maxLength = 1000

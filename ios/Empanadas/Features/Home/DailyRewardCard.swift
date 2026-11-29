@@ -245,11 +245,11 @@ private struct DayTile: View {
     var body: some View {
         VStack(spacing: 6) {
             Text("Day \(day.day)")
-                .font(.caption2.weight(.bold))
-                .textCase(.uppercase)
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.5)
+                .allowsTightening(true)
             FlameView(lit: day.done, size: (13 + 13 * heat) * flameScale, heat: heat, phase: phase, time: time)
                 .frame(height: 30 * flameScale)
             Text(day.reward, format: .number)
@@ -257,9 +257,10 @@ private struct DayTile: View {
                 .monospacedDigit()
                 .foregroundStyle(isBig ? DailyColors.gold : Color.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.5)
         }
         .padding(.vertical, 10)
+        .padding(.horizontal, 3)
         .frame(maxWidth: .infinity)
         .background {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)

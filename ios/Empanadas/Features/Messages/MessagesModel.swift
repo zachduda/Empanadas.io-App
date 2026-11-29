@@ -57,14 +57,27 @@ final class InboxModel {
     /// How often the inbox asks again while it shows.
     static let pollInterval: Duration = .seconds(20)
 
+    /// The copy kept on this device first (MessageCache), until the site answers.
+    init() {
+        guard let copy = MessageCache.inbox() else { return }
+        var saved = Inbox()
+        saved.conversations = copy.conversations
+        saved.hasMore = copy.hasMore
+        saved.next = copy.next
+        inbox = saved
+    }
+
     func load(app: AppModel) async {
         guard app.session == .signedIn, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
+            let generation = OfflineStore.generation
             let fresh = try await app.account.conversations()
             inbox = fresh
             error = nil
+            MessageCache.save(.init(conversations: fresh.conversations, hasMore: fresh.hasMore, next: fresh.next),
+                              generation: generation)
             app.setUnreadMessages(fresh.unread)
         } catch {
             guard !Task.isCancelled else { return }
@@ -230,9 +243,22 @@ enum MessageDrafts {
 final class ConversationModel {
     let playerID: String
     private(set) var with: MessagePerson?
-    private(set) var messages: [DirectMessage] = []
+    private(set) var messages: [DirectMessage] = [] {
+        didSet { scheduleSave() }
+    }
     private(set) var pending: [PendingMessage] = []
+    /// Older messages to show: kept on this device, or on the site.
     private(set) var hasMore = false
+    /// Older messages kept on this device (MessageCache) and not shown yet,
+    /// oldest first: shown a page at a time as the top comes into view.
+    @ObservationIgnored private var stored: [DirectMessage] = []
+    /// The site has older ones than the oldest here, shown or stored.
+    @ObservationIgnored private var siteHasMore = false
+    /// The site's `now` when the copy kept on this device was its answer.
+    @ObservationIgnored private var cachedSince: Date?
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// How many kept messages are shown at once, and added as the top shows.
+    static let pageSize = 50
     private(set) var seenUpTo = 0
     private(set) var canMessage = false
     /// Why not: not_friends, blocked, unavailable, unverified.
@@ -306,10 +332,25 @@ final class ConversationModel {
         self.playerID = playerID
         if let name { with = MessagePerson(playerID: playerID, username: name) }
         draft = MessageDrafts.load(playerID)
+        if let copy = MessageCache.thread(playerID) {
+            with = copy.with
+            canMessage = copy.canMessage
+            reason = copy.reason
+            e2ee = copy.e2ee ?? ConversationEncryption()
+            let all = copy.restored()
+            messages = Array(all.suffix(Self.pageSize))
+            stored = Array(all.dropLast(Self.pageSize))
+            siteHasMore = copy.hasMore
+            cachedSince = copy.since
+            hasMore = !stored.isEmpty || siteHasMore
+            loaded = true
+        }
     }
 
-    /// The first page has come.
+    /// Something to show: the first page, or the copy kept on this device.
     private(set) var loaded = false
+    /// The site has answered since this opened.
+    private(set) var isFresh = false
 
     var title: String { with?.username ?? "Messages" }
 
@@ -338,11 +379,22 @@ final class ConversationModel {
         defer { isLoading = false }
         do {
             let thread = try await app.account.thread(with: playerID)
+            let kept = merge(thread)
             apply(thread)
-            messages = thread.messages
-            hasMore = thread.hasMore
             loaded = true
+            isFresh = true
             error = nil
+            // What was edited or deleted among the kept ones since they were kept.
+            if kept, let catchUp = cachedSince {
+                cachedSince = nil
+                if let changes = try? await app.account.thread(with: playerID, after: messages.last?.id, since: catchUp) {
+                    for message in changes.changed { replace(message) }
+                    let known = Set(messages.map(\.id))
+                    let newer = changes.messages.filter { !known.contains($0.id) }
+                    if !newer.isEmpty { messages = (messages + newer).sorted { $0.id < $1.id } }
+                }
+            }
+            scheduleSave()
             resendUnsent(app: app)
             await markRead(app: app)
         } catch {
@@ -355,7 +407,7 @@ final class ConversationModel {
     /// What's new since the newest message shown, and whether they've read
     /// the viewer's. Quiet: a poll that fails is tried again by the next.
     func poll(app: AppModel) async {
-        guard loaded, app.session == .signedIn, app.isOnline, !isLoading else { return }
+        guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
             let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: since)
             apply(thread)
@@ -376,13 +428,22 @@ final class ConversationModel {
 
     /// The page before the oldest shown, as the top comes into view.
     func loadOlder(app: AppModel) async {
-        guard hasMore, !isLoadingOlder, let oldest = messages.first else { return }
+        guard hasMore, !isLoadingOlder else { return }
+        if !stored.isEmpty {
+            let page = stored.suffix(Self.pageSize)
+            stored.removeLast(page.count)
+            messages = Array(page) + messages
+            hasMore = !stored.isEmpty || siteHasMore
+            return
+        }
+        guard siteHasMore, let oldest = messages.first else { return }
         isLoadingOlder = true
         defer { isLoadingOlder = false }
         do {
             let thread = try await app.account.thread(with: playerID, before: oldest.id)
             let known = Set(messages.map(\.id))
             messages = thread.messages.filter { !known.contains($0.id) } + messages
+            siteHasMore = thread.hasMore
             hasMore = thread.hasMore
             olderFailed = false
         } catch is CancellationError {
@@ -413,8 +474,55 @@ final class ConversationModel {
         }
     }
 
+    /// The newest page, after what was kept on this device: the kept ones
+    /// older than it stay when the two meet, else only the page. Whether
+    /// any kept ones stayed.
+    private func merge(_ thread: MessageThread) -> Bool {
+        let fresh = thread.messages
+        let known = stored + messages
+        if let oldest = fresh.first?.id, let first = known.first?.id, let last = known.last?.id,
+           first <= oldest, oldest <= last {
+            stored = stored.filter { $0.id < oldest }
+            messages = messages.filter { $0.id < oldest } + fresh
+            hasMore = !stored.isEmpty || siteHasMore
+            return true
+        }
+        stored = []
+        messages = fresh
+        siteHasMore = thread.hasMore
+        hasMore = thread.hasMore
+        return false
+    }
+
+    private func scheduleSave() {
+        guard with != nil else { return }
+        let generation = OfflineStore.generation
+        saving?.cancel()
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let self, !Task.isCancelled else { return }
+            self.save(generation: generation)
+        }
+    }
+
+    private func save(generation: Int) {
+        guard let with else { return }
+        let all = stored + messages
+        guard !all.isEmpty || isFresh else { return }
+        let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
+                                           reason: reason, e2ee: e2ee,
+                                           sealed: all.filter(\.sealed).map(\.id),
+                                           untraced: all.filter(\.untraced).map(\.id), since: since ?? cachedSince)
+        MessageCache.save(copy, for: playerID, generation: generation)
+    }
+
     /// An edit or delete, from this device or the other side's.
     private func replace(_ message: DirectMessage) {
+        if let index = stored.firstIndex(where: { $0.id == message.id }) {
+            stored[index] = message
+            scheduleSave()
+            return
+        }
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         var message = message
         // A reaction's answer isn't checked against the devices: the same envelope keeps its mark.

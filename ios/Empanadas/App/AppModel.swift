@@ -122,6 +122,8 @@ final class AppModel {
     /// The connection has been heard from since launch: until then isOnline
     /// is a guess.
     @ObservationIgnored private var knowsConnection = false
+    /// Waiting out offlineGrace before saying the connection is gone.
+    @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     /// Low Data Mode is on for the current connection: the screens stop
     /// refreshing by themselves (pulling down still asks).
     @ObservationIgnored private(set) var isLowDataMode = false
@@ -794,37 +796,55 @@ final class AppModel {
         if updates.error != nil, !updates.isLoading { Task { await updates.refresh(app: self) } }
     }
 
+    /// How long the connection has to stay gone before the app says so. The
+    /// path drops for a moment on a network handover, and as the app comes
+    /// back to the front: not long enough to tell the player they're offline.
+    static let offlineGrace: Duration = .seconds(3)
+
     private func monitorConnection() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
             let lowData = path.isConstrained
-            Task { @MainActor in
-                guard let self else { return }
-                let firstAnswer = !self.knowsConnection
-                self.knowsConnection = true
-                self.isLowDataMode = lowData
-                if self.isOnline != online {
-                    self.isOnline = online
-                    // Only once the first answer is in: not at launch.
-                    if !firstAnswer { Haptics.play(online ? "light" : "warning") }
-                    // Back online: retry whatever failed while it was not. The
-                    // native screens refresh themselves when they are showing.
-                    if online, let page = self.signOutPage, page.loadError != nil {
-                        page.reload()
-                    }
-                    // What was asked offline failed, and the servers may
-                    // have changed meanwhile.
-                    if online { Task { await self.serverStatus.refresh(force: true) } }
-                } else if firstAnswer && online {
-                    // isOnline was a guess until now, and a right one, so the
-                    // screens see no change to retry on.
-                    self.retryLaunchFailures()
-                }
-                // The first answer at launch included: the games are saved as
-                // soon as there is a connection to save them with.
-                self.saveGamesForOffline()
-            }
+            Task { @MainActor in self?.pathChanged(online: online, lowData: lowData) }
         }
         pathMonitor.start(queue: .main)
+    }
+
+    private func pathChanged(online: Bool, lowData: Bool) {
+        let firstAnswer = !knowsConnection
+        knowsConnection = true
+        isLowDataMode = lowData
+        offlineCheck?.cancel()
+        offlineCheck = nil
+        if online {
+            if !isOnline {
+                setOnline(true, haptic: !firstAnswer)
+            } else if firstAnswer {
+                // isOnline was a guess until now, and a right one, so the
+                // screens see no change to retry on.
+                retryLaunchFailures()
+            }
+            // The first answer at launch included: the games are saved as
+            // soon as there is a connection to save them with.
+            saveGamesForOffline()
+        } else if isOnline {
+            offlineCheck = Task { [weak self] in
+                try? await Task.sleep(for: Self.offlineGrace)
+                guard let self, !Task.isCancelled, self.pathMonitor.currentPath.status != .satisfied else { return }
+                self.offlineCheck = nil
+                self.setOnline(false, haptic: !firstAnswer)
+            }
+        }
+    }
+
+    private func setOnline(_ online: Bool, haptic: Bool) {
+        isOnline = online
+        if haptic { Haptics.play(online ? "light" : "warning") }
+        guard online else { return }
+        // Back online: retry whatever failed while it was not. The native
+        // screens refresh themselves when they are showing.
+        if let page = signOutPage, page.loadError != nil { page.reload() }
+        // What was asked offline failed, and the servers may have changed meanwhile.
+        Task { await serverStatus.refresh(force: true) }
     }
 }

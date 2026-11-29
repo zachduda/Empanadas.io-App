@@ -13,6 +13,7 @@ const api = require('../lib/api');
 const dme2ee = require('../lib/dme2ee');
 const signin = require('../lib/signin');
 const { createAnswers, withoutToken } = require('../lib/answers');
+const dmcache = require('../lib/dmcache');
 
 const failures = [];
 const pending = [];
@@ -782,6 +783,68 @@ check('the first inbox of a launch hands the key over', async () => {
 	await new Promise((r) => setTimeout(r, 50));
 	await client.conversations();
 	assert.strictEqual(registered, 1);
+});
+
+// --- conversations kept on this computer --------------------------------
+
+const msg = (id, extra) => Object.assign({ id, from_me: false, text: 'm' + id, sent: id }, extra || {});
+const KEPT_ME = 'ab12cd34000011112222333344445555';
+const KEPT_THEM = 'ef56ab12000011112222333344445555';
+
+check('the newest page that meets what was kept keeps the older ones', () => {
+	const kept = dmcache.mergeThread(null, { messages: [msg(1), msg(2), msg(3)], has_more: true, now: 10 }).thread;
+	assert.strictEqual(kept.has_more, true);
+	const { thread, joined } = dmcache.mergeThread(kept, { messages: [msg(3, { text: 'edited' }), msg(4)], has_more: true, now: 20 });
+	assert.ok(joined);
+	assert.deepStrictEqual(thread.messages.map((m) => m.id), [1, 2, 3, 4]);
+	assert.strictEqual(thread.messages[2].text, 'edited');
+	assert.strictEqual(thread.since, 20);
+});
+
+check('a newest page past a gap replaces what was kept', () => {
+	const kept = dmcache.mergeThread(null, { messages: [msg(1), msg(2)], has_more: false }).thread;
+	const { thread, joined } = dmcache.mergeThread(kept, { messages: [msg(90), msg(91)], has_more: true });
+	assert.ok(!joined);
+	assert.deepStrictEqual(thread.messages.map((m) => m.id), [90, 91]);
+	assert.strictEqual(thread.has_more, true);
+});
+
+check('older pages, polls and edits join what was kept, and only where they meet', () => {
+	let t = dmcache.mergeThread(null, { messages: [msg(5), msg(6)], has_more: true }).thread;
+	t = dmcache.mergeThread(t, { messages: [msg(3), msg(4)], has_more: false }, { before: 5 }).thread;
+	assert.deepStrictEqual(t.messages.map((m) => m.id), [3, 4, 5, 6]);
+	assert.strictEqual(t.has_more, false);
+	assert.strictEqual(dmcache.mergeThread(t, { messages: [msg(1)] }, { before: 2 }).thread, t, 'a page that leaves a gap');
+	t = dmcache.mergeThread(t, { messages: [msg(7)], changed: [msg(4, { deleted: true })] }, { after: 6 }).thread;
+	assert.deepStrictEqual(t.messages.map((m) => m.id), [3, 4, 5, 6, 7]);
+	assert.ok(t.messages[1].deleted);
+});
+
+check('a conversation keeps its newest messages, and pages come from them', () => {
+	const many = Array.from({ length: dmcache.LIMIT + 20 }, (_, i) => msg(i + 1));
+	const t = dmcache.mergeThread(null, { messages: many, has_more: false }).thread;
+	assert.strictEqual(t.messages.length, dmcache.LIMIT);
+	assert.strictEqual(t.messages[0].id, 21);
+	assert.strictEqual(t.has_more, true, 'trimmed, so the site has older');
+	const first = dmcache.newestPage(t);
+	assert.strictEqual(first.messages.length, dmcache.PAGE);
+	assert.ok(first.has_more);
+	const older = dmcache.olderPage(t, first.messages[0].id);
+	assert.strictEqual(older.messages[older.messages.length - 1].id, first.messages[0].id - 1);
+	assert.strictEqual(dmcache.olderPage(t, 21), null, 'nothing kept before the oldest');
+});
+
+check('kept conversations are per account, on disk, and go at sign-out', () => {
+	const dir = path.join(tmp, 'dm');
+	const cache = dmcache.createMessageCache(dir);
+	const started = cache.generation;
+	cache.record(KEPT_ME, KEPT_THEM, { messages: [msg(1, { cipher: 'sealed-envelope', text: undefined })], has_more: false, with: { id: KEPT_THEM, username: 'x' } }, {});
+	const reread = dmcache.createMessageCache(dir).thread(KEPT_ME, KEPT_THEM);
+	assert.strictEqual(reread.messages[0].cipher, 'sealed-envelope', 'kept sealed, as the site sent it');
+	assert.strictEqual(dmcache.createMessageCache(dir).thread(KEPT_THEM, KEPT_THEM), null, "another account's");
+	cache.clear();
+	cache.record(KEPT_ME, KEPT_THEM, { messages: [msg(2)] }, {}, started);
+	assert.strictEqual(dmcache.createMessageCache(dir).thread(KEPT_ME, KEPT_THEM), null, 'a save from before sign-out');
 });
 
 Promise.all(pending).then(() => {

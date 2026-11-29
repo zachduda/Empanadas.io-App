@@ -56,6 +56,7 @@ function createDeviceBook(file) {
 	};
 }
 const { createAnswers } = require('./lib/answers');
+const { createMessageCache } = require('./lib/dmcache');
 const gamebundle = require('./lib/gamebundle');
 const { createGameHandler } = require('./lib/gameprotocol');
 const { createCookieBridge, clearSiteCookies } = require('./lib/cookiebridge');
@@ -164,6 +165,7 @@ let backgroundSettings = null;
 let play = null;
 let api = null;
 let answers = null;
+let dmCache = null;
 let bundle = null;
 let images = null;
 let bridge = null;
@@ -457,6 +459,7 @@ function setUpSessions() {
 	});
 
 	answers = createAnswers(path.join(userData, 'Answers'));
+	dmCache = createMessageCache(path.join(userData, 'Messages'));
 
 	// The screens' files from the site. Off when running from source unless
 	// asked for, so shell/ is what a developer sees; EMPANADAS_RESOURCES=off
@@ -555,6 +558,7 @@ async function finishSignIn(link) {
 		const reply = await api.redeemSignIn(code, request.verifier);
 		pendingSignIn.clear();
 		answers.clear();
+		dmCache.clear();
 		playHistory.reset();
 		accountState.set({ signedIn: true, username: (reply.account && reply.account.username) || '' });
 		await setAppCookie();
@@ -631,6 +635,7 @@ function markSignedOut(why) {
 	if (!accountState.get().signedIn) return;
 	accountState.set({ signedIn: false, username: '' });
 	answers.clear();
+	dmCache.clear();
 	playHistory.reset();
 	api.forgetToken();
 	lastPending = null;
@@ -661,7 +666,7 @@ function forShell(body) {
 const LOADERS = {
 	account: () => api.account(),
 	conversations: (params) => api.conversations({ before: params && params.before }),
-	messages: (params) => api.thread(params && params.id, { before: params && params.before, after: params && params.after, since: params && params.since }),
+	messages: (params) => loadThread(params || {}),
 	dashboard: () => api.dashboard(),
 	leaderboard: () => api.leaderboard(),
 	profile: (params) => api.profile(params && params.id),
@@ -670,6 +675,52 @@ const LOADERS = {
 	savePoints: (params) => api.savePoints(params && params.before),
 	announcement: (params) => api.announcement(params || {})
 };
+
+// The signed-in account's id, from its kept answer (cleared at sign-out): whose
+// conversations are kept on this computer (lib/dmcache.js).
+function keptAccountId() {
+	const entry = answers.load('account');
+	const id = entry && entry.body && entry.body.account && entry.body.account.id;
+	return id ? String(id) : null;
+}
+
+// A conversation's page: older ones from this computer when it has them, else the site's,
+// kept as they come. After the newest page meets what was kept, what was edited or deleted
+// among the kept ones since is asked for, so their older pages are current too.
+async function loadThread({ id, before, after, since }) {
+	const account = keptAccountId();
+	if (before && account) {
+		const page = dmCache.older(account, id, before);
+		if (page) {
+			api.knowAccount(account);
+			return api.revealCached(id, page);
+		}
+	}
+	const generation = dmCache.generation;
+	let recorded = null;
+	const keep = account ? (body) => { recorded = dmCache.record(account, id, body, { before, after }, generation); } : null;
+	const body = await api.thread(id, { before, after, since, keep });
+	if (!before && !after && recorded && recorded.joined && recorded.since) {
+		const newest = (Array.isArray(body.messages) ? body.messages : []).reduce((most, m) => Math.max(most, Number(m && m.id) || 0), 0);
+		api.thread(id, { after: newest || undefined, since: recorded.since, keep: (b) => dmCache.record(account, id, b, { after: newest }, generation) })
+			.catch(() => { /* the kept copy is caught up next time */ });
+	}
+	return body;
+}
+
+// A conversation's newest page as kept on this computer, opened: null when none is.
+async function cachedThread(params) {
+	const account = keptAccountId();
+	if (!account || !params || !params.id || params.before || params.after) return null;
+	const page = dmCache.thread(account, params.id);
+	if (!page) return null;
+	api.knowAccount(account);
+	try {
+		return { ok: true, data: forShell(await api.revealCached(params.id, page)), savedAt: null, fresh: false };
+	} catch (err) {
+		return null;
+	}
+}
 
 // Which answers are kept for offline, under which key.
 function keepAs(key, params) {
@@ -709,7 +760,7 @@ async function loadScreen(key, params) {
 		if (key === 'conversations' && !(params && params.before)) afterConversations(body);
 		return { ok: true, data: forShell(body), savedAt: Date.now(), fresh: true };
 	} catch (err) {
-		const cached = cachedScreen(key, params);
+		const cached = key === 'messages' ? await cachedThread(params) : cachedScreen(key, params);
 		return Object.assign({ ok: false, error: errorOf(err) }, cached ? { data: cached.data, savedAt: cached.savedAt } : {});
 	}
 }
@@ -2449,7 +2500,10 @@ function registerIpcHandlers() {
 	handle('session:cancelSignIn', () => cancelSignIn());
 	handle('session:signOut', () => signOut());
 
-	handle('data:cached', (key, params) => cachedScreen(String(key), params && typeof params === 'object' ? params : {}));
+	handle('data:cached', (key, params) => {
+		const p = params && typeof params === 'object' ? params : {};
+		return String(key) === 'messages' ? cachedThread(p) : cachedScreen(String(key), p);
+	});
 	handle('data:load', (key, params) => loadScreen(String(key), params && typeof params === 'object' ? params : {}));
 	handle('data:act', (action, params) => act(String(action), params));
 

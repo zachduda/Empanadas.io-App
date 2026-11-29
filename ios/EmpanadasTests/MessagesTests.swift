@@ -51,6 +51,59 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(inbox.csrf, "tok")
     }
 
+    func testAConversationListedTwiceShowsOnce() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
+        {"conversations":[
+          {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"SpinQueen"},"last":{"id":42},"unread":0},
+          {"with":{"id":"AB12CD34000011112222333344445555","username":"SpinQueen"},"last":{"id":42},"unread":1},
+          {"with":{"id":"ef56","username":"Other"},"last":{"id":9}}
+        ]}
+        """#))
+        XCTAssertEqual(inbox.conversations.map(\.with.username), ["SpinQueen", "Other"])
+        XCTAssertEqual(inbox.conversations[0].unread, 1)
+    }
+
+    func testAKeptConversationReadsBackAsItWasShown() throws {
+        var message = DirectMessage(id: 7, fromMe: true, text: "opened words", sent: Date(timeIntervalSince1970: 1_764_147_600), read: true)
+        message.cipher = "env"
+        message.edited = Date(timeIntervalSince1970: 1_764_147_630)
+        message.replyTo = 3
+        message.reactions = MessageReactions(mine: "\u{1F525}")
+        message.untraced = true
+        var sealed = DirectMessage(id: 8, fromMe: false, text: "", sent: nil)
+        sealed.sealed = true
+        var person = MessagePerson(playerID: player, username: "SpinQueen", pfp: "/pfp/sm/a.png")
+        person.relation = .friends
+        let copy = MessageCache.ThreadCopy(with: person, messages: [message, sealed], hasMore: true, canMessage: true,
+                                           reason: nil, e2ee: ConversationEncryption(on: true, by: "me"),
+                                           sealed: [8], untraced: [7], since: Date(timeIntervalSince1970: 1_764_147_700))
+        let back = try JSONDecoder().decode(MessageCache.ThreadCopy.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(back.restored(), [message, sealed])
+        XCTAssertEqual(back.with, person)
+        XCTAssertEqual(back.e2ee, ConversationEncryption(on: true, by: "me"))
+        XCTAssertTrue(back.hasMore)
+    }
+
+    func testAKeptInboxReadsBack() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
+        {"conversations":[{"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"SpinQueen","relation":"friends"},
+          "last":{"id":42,"from_me":false,"preview":"race you","sent":1764147600,"read":false},"unread":2,"can_message":true}]}
+        """#))
+        let copy = MessageCache.InboxCopy(conversations: inbox.conversations, hasMore: false, next: nil)
+        let back = try JSONDecoder().decode(MessageCache.InboxCopy.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(back.conversations, inbox.conversations)
+    }
+
+    func testOnlyAFewEmojiByThemselvesAreShownLarge() {
+        for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+                     "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {
+            XCTAssertTrue(MessageText.isEmojiOnly(text), text)
+        }
+        for text in ["", "hi \u{1F525}", "\u{1F525}\u{1F525}\u{1F525}\u{1F525}", "1", "#", "\u{00A9}", "ok"] {
+            XCTAssertFalse(MessageText.isEmojiOnly(text), text)
+        }
+    }
+
     func testReadsAConversation() throws {
         let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"""
         {"ok":true,"api":1,"with":{"id":"x","username":"SpinQueen","relation":"friends"},"can_message":true,"reason":null,

@@ -1129,6 +1129,7 @@ button.dm-conv:hover { background: var(--surface-2); }
 .dm-status.error { color: var(--danger); }
 .dm-row.deleted .dm-bubble, .dm-row.sealed .dm-bubble { background: transparent; color: var(--muted); border: 1px dashed var(--border); font-style: italic; }
 .dm-row.editing .dm-bubble { outline: 2px solid var(--warning, #f5b544); outline-offset: 2px; }
+.dm-bubble.emoji, .dm-row.me .dm-bubble.emoji, .dm-row.failed .dm-bubble.emoji { background: transparent; color: inherit; padding: 2px 4px; font-size: 36px; line-height: 1.15; }
 .dm-edited { margin: 1px 8px 0; font-size: 11px; color: var(--muted); }
 .dm-edited.me { align-self: flex-end; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

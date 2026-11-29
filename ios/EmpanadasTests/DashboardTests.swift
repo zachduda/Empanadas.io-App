@@ -337,6 +337,28 @@ final class DashboardTests: XCTestCase {
                      "a site without places reads as not placed")
     }
 
+    func testPlacesAreReadHoweverTheSiteWritesThem() throws {
+        let board = try decode(Leaderboard.self,
+                               #"{"places":{"spin":"142","flappy":{"rank":7},"tower":12.0}}"#)
+        XCTAssertEqual(board.place(on: .spin), 142)
+        XCTAssertEqual(board.place(on: .flappy), 7)
+        XCTAssertEqual(board.place(on: .tower), 12)
+    }
+
+    func testThePlayerBelowTheTopTenGetsTheirOwnRow() throws {
+        let board = try decode(Leaderboard.self, boardJSON)
+        var dashboard = try decode(Dashboard.self, #"{"account":{"username":"me","uuid":"ab12"}}"#)
+        dashboard.flappy.high = 40
+        XCTAssertNil(board.ownRow(for: .spin, dashboard: dashboard), "already listed")
+        let own = try XCTUnwrap(board.ownRow(for: .flappy, dashboard: dashboard))
+        XCTAssertEqual(own.rank, 142)
+        XCTAssertEqual(own.score, 40)
+        XCTAssertTrue(board.isYou(own))
+        XCTAssertNil(board.ownRow(for: .tower, dashboard: dashboard), "no place on Tower")
+        let exempt = try decode(Leaderboard.self, #"{"you":"ab12","places":{"spin":null}}"#)
+        XCTAssertNil(exempt.ownRow(for: .spin, dashboard: dashboard), "an exempt player gets no row")
+    }
+
     func testAnEmptyBoardIsNotAnError() throws {
         let board = try decode(Leaderboard.self, #"{"ok":true}"#)
         XCTAssertEqual(board.rows(for: .tower), [])
