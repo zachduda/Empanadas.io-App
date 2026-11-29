@@ -1241,30 +1241,50 @@ private struct Bubble: View {
     /// On its way or not sent, for VoiceOver.
     var status: String?
 
+    private var bigEmoji: Bool { !muted && MessageText.isEmojiOnly(text) }
+
     var body: some View {
         HStack {
             if fromMe { Spacer(minLength: 48) }
-            Text(verbatim: text)
-                .italic(muted)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .foregroundStyle(muted ? Color.secondary : (fromMe ? Color.white : Color.primary))
-                .background(muted ? Color.clear : (fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)),
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay {
-                    if muted {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    } else if highlighted {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.orange, lineWidth: 2)
+            if bigEmoji {
+                Text(verbatim: text)
+                    .font(.system(.largeTitle))
+                    .padding(.vertical, 2)
+                    .overlay {
+                        if highlighted {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .strokeBorder(Color.orange, lineWidth: 2)
+                                .padding(-4)
+                        }
                     }
-                }
-                .opacity(faded ? 0.6 : 1)
+                    .opacity(faded ? 0.6 : 1)
+            } else {
+                bubble
+            }
             if !fromMe { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((fromMe ? "You" : sender) + ": " + text)
         .accessibilityValue([status, sent.map { $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private var bubble: some View {
+        Text(verbatim: text)
+            .italic(muted)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .foregroundStyle(muted ? Color.secondary : (fromMe ? Color.white : Color.primary))
+            .background(muted ? Color.clear : (fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
+                if muted {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                } else if highlighted {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.orange, lineWidth: 2)
+                }
+            }
+            .opacity(faded ? 0.6 : 1)
     }
 }

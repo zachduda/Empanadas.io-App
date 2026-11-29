@@ -94,6 +94,16 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(back.conversations, inbox.conversations)
     }
 
+    func testOnlyAFewEmojiByThemselvesAreShownLarge() {
+        for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+                     "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {
+            XCTAssertTrue(MessageText.isEmojiOnly(text), text)
+        }
+        for text in ["", "hi \u{1F525}", "\u{1F525}\u{1F525}\u{1F525}\u{1F525}", "1", "#", "\u{00A9}", "ok"] {
+            XCTAssertFalse(MessageText.isEmojiOnly(text), text)
+        }
+    }
+
     func testReadsAConversation() throws {
         let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"""
         {"ok":true,"api":1,"with":{"id":"x","username":"SpinQueen","relation":"friends"},"can_message":true,"reason":null,

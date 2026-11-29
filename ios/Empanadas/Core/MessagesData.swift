@@ -502,6 +502,22 @@ enum ReportReason: String, CaseIterable, Identifiable {
 
 /// A message as the site will keep it, and the device's id for one.
 enum MessageText {
+    /// One to three emoji and nothing else: shown large, without a bubble, as
+    /// other messaging apps do. Spaces between them are fine; digits and
+    /// symbols that only can be emoji ("1", "#", "©") are not.
+    static func isEmojiOnly(_ text: String) -> Bool {
+        let marks = text.filter { !$0.isWhitespace }
+        guard (1...3).contains(marks.count) else { return false }
+        return marks.allSatisfy { character in
+            let scalars = character.unicodeScalars
+            guard let first = scalars.first else { return false }
+            if first.properties.isEmojiPresentation { return true }
+            // Text-default emoji made emoji by what follows: VS16, a skin tone, a keycap, a ZWJ sequence.
+            return first.properties.isEmoji && scalars.count > 1
+                && scalars.dropFirst().contains { $0.value == 0xFE0F || $0.value == 0x20E3 || $0.value == 0x200D || $0.properties.isEmojiModifier }
+        }
+    }
+
     /// The most a message holds (DM_MAX_LENGTH); the site says so with each
     /// answer too.
     static let maxLength = 1000
