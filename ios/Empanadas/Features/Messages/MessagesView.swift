@@ -98,13 +98,27 @@ struct MessagesView: View {
             if let data = inbox.inbox {
                 if !data.conversations.isEmpty {
                     Section {
-                        ForEach(data.conversations) { conversation in
+                        ForEach(inbox.shown) { conversation in
                             NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
                                                                              name: conversation.with.username)) {
                                 ConversationRow(conversation: conversation,
                                                 draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
                             }
                             .disabled(conversation.with.playerID.isEmpty)
+                        }
+                        if inbox.hasMore {
+                            Button {
+                                Task { await inbox.loadOlder(app: model) }
+                            } label: {
+                                HStack {
+                                    Text("Show Older Conversations")
+                                    if inbox.isLoadingOlder {
+                                        Spacer()
+                                        ProgressView()
+                                    }
+                                }
+                            }
+                            .disabled(inbox.isLoadingOlder || !model.isOnline)
                         }
                     }
                 }
@@ -254,6 +268,7 @@ private struct ConversationRow: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(Color.accentColor))
+                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -476,6 +491,8 @@ struct ConversationView: View {
     @State private var atEnd = true
     /// Something came in while reading further up: the pill that goes down to it.
     @State private var newBelow = false
+    /// A reply's quote was tapped: the message it answers, to scroll to.
+    @State private var jumpTo: Int?
     @FocusState private var typing: Bool
 
     init(id: String, name: String?) {
@@ -594,6 +611,17 @@ struct ConversationView: View {
             }
             .onChange(of: typing) { _, focused in
                 if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
+            }
+            .onChange(of: jumpTo) { _, id in
+                guard let id else { return }
+                jumpTo = nil
+                if conversation.message(id) != nil {
+                    withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
+                } else {
+                    conversation.actionError = conversation.hasMore
+                        ? "That message is further back. Scroll up to load earlier messages."
+                        : "That message isn't here any more."
+                }
             }
         }
     }
@@ -795,8 +823,17 @@ struct ConversationView: View {
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id)
                     .contextMenu { messageActions(message) }
+                    .accessibilityActions { voiceOverActions(message) }
                 if !message.deleted && !message.reactions.isEmpty {
                     reactionsView(message)
+                }
+                if message.untraced {
+                    Label(untracedNote(message), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.untraced)
+                        .multilineTextAlignment(message.fromMe ? .trailing : .leading)
+                        .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
+                        .padding(.horizontal, 8)
                 }
                 if message.edited != nil && !message.deleted {
                     Text("Edited")
@@ -811,7 +848,8 @@ struct ConversationView: View {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
-                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil, sender: name)
+                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil, sender: name,
+                       status: message.failed == nil ? "Sending" : "Not sent")
                 if let failed = message.failed {
                     VStack(alignment: .trailing, spacing: 8) {
                         Label(failed, systemImage: "exclamationmark.circle.fill")
@@ -897,25 +935,67 @@ struct ConversationView: View {
         }
     }
 
+    /// Under a message sealed on a device that isn't one of its sender's.
+    private func untracedNote(_ message: DirectMessage) -> String {
+        if message.fromMe { return "Can't be traced to one of your devices." }
+        return "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name)."
+    }
+
+    /// What the long-press menu offers, as VoiceOver actions on the bubble.
+    @ViewBuilder
+    private func voiceOverActions(_ message: DirectMessage) -> some View {
+        if conversation.canMessage && !message.deleted {
+            Button("Reply") {
+                conversation.startReplying(message)
+                typing = true
+            }
+            ForEach(conversation.reactionChoices, id: \.self) { emoji in
+                Button(message.reactions.mine == emoji ? "Take off \(emoji)" as String : "React \(emoji)" as String) {
+                    Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
+                }
+            }
+        }
+        if !message.deleted && !message.sealed {
+            Button("Copy") { UIPasteboard.general.string = message.text }
+        }
+        if message.fromMe && !message.deleted {
+            if conversation.canEdit(message) {
+                Button("Edit") {
+                    conversation.startEditing(message)
+                    typing = true
+                }
+            }
+            Button("Delete") { deleting = message }
+        }
+        if !message.fromMe && !message.deleted {
+            ForEach(ReportReason.allCases) { reason in
+                Button("Report as \(reason.title)") { reporting = (message, reason) }
+            }
+        }
+    }
+
     /// The message a reply answers, above its bubble.
     private func quote(_ id: Int, fromMe: Bool) -> some View {
         let target = conversation.message(id)
         let who = target.map { $0.fromMe ? "You" : name } ?? "Reply"
         let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? "An earlier message"
-        return VStack(alignment: .leading, spacing: 1) {
-            Label(who, systemImage: "arrowshape.turn.up.left.fill")
-                .font(.caption2.weight(.semibold))
-            Text(verbatim: words)
-                .font(.caption)
-                .lineLimit(1)
+        return Button { jumpTo = id } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Label(who, systemImage: "arrowshape.turn.up.left.fill")
+                    .font(.caption2.weight(.semibold))
+                Text(verbatim: words)
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .buttonStyle(.plain)
         .frame(maxWidth: 280, alignment: fromMe ? .trailing : .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Replying to \(who): \(words)")
+        .accessibilityLabel(Text(verbatim: "Replying to \(who): \(words)"))
+        .accessibilityHint("Shows the message this answers")
     }
 
     /// Each player's reaction, under the bubble. A tap on the viewer's takes it off; on theirs, adds the same.
@@ -1105,6 +1185,19 @@ struct ConversationView: View {
     }
 }
 
+private extension Color {
+    /// The player's own bubbles: the accent, but deep enough in dark mode for white words
+    /// (the dark accent, #5B7CFA, is 3.7:1 under white).
+    static let myBubble = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0x3A / 255, green: 0x57 / 255, blue: 0xD8 / 255, alpha: 1)
+        : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
+
+    /// The untraced note's amber, dark enough to read on white and light enough on black.
+    static let untraced = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 1, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
+        : UIColor(red: 0x8A / 255, green: 0x4F / 255, blue: 0, alpha: 1) })
+}
+
 /// Three dots that rise and fall while the other player is typing.
 private struct TypingBubble: View {
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -1141,6 +1234,8 @@ private struct Bubble: View {
     var muted = false
     /// Being edited in the box.
     var highlighted = false
+    /// On its way or not sent, for VoiceOver.
+    var status: String?
 
     var body: some View {
         HStack {
@@ -1150,7 +1245,7 @@ private struct Bubble: View {
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
                 .foregroundStyle(muted ? Color.secondary : (fromMe ? Color.white : Color.primary))
-                .background(muted ? Color.clear : (fromMe ? Color.accentColor : Color(uiColor: .secondarySystemBackground)),
+                .background(muted ? Color.clear : (fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)),
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     if muted {
@@ -1166,6 +1261,6 @@ private struct Bubble: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((fromMe ? "You" : sender) + ": " + text)
-        .accessibilityValue(sent.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+        .accessibilityValue([status, sent.map { $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 }.joined(separator: ", "))
     }
 }
