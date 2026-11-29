@@ -828,9 +828,7 @@ struct ConversationView: View {
                     reactionsView(message)
                 }
                 if message.untraced {
-                    Label(message.fromMe ? "Can't be traced to one of your devices."
-                          : "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).",
-                          systemImage: "exclamationmark.triangle.fill")
+                    Label(untracedNote(message), systemImage: "exclamationmark.triangle.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.untraced)
                         .multilineTextAlignment(message.fromMe ? .trailing : .leading)
@@ -937,6 +935,12 @@ struct ConversationView: View {
         }
     }
 
+    /// Under a message sealed on a device that isn't one of its sender's.
+    private func untracedNote(_ message: DirectMessage) -> String {
+        if message.fromMe { return "Can't be traced to one of your devices." }
+        return "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name)."
+    }
+
     /// What the long-press menu offers, as VoiceOver actions on the bubble.
     @ViewBuilder
     private func voiceOverActions(_ message: DirectMessage) -> some View {
@@ -946,7 +950,7 @@ struct ConversationView: View {
                 typing = true
             }
             ForEach(conversation.reactionChoices, id: \.self) { emoji in
-                Button(message.reactions.mine == emoji ? "Take Off \(emoji)" : "React \(emoji)") {
+                Button(message.reactions.mine == emoji ? "Take off \(emoji)" as String : "React \(emoji)" as String) {
                     Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
                 }
             }
@@ -990,8 +994,7 @@ struct ConversationView: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 280, alignment: fromMe ? .trailing : .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Replying to \(who): \(words)")
+        .accessibilityLabel(Text(verbatim: "Replying to \(who): \(words)"))
         .accessibilityHint("Shows the message this answers")
     }
 
