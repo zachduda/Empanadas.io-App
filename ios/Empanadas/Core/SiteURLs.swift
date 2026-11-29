@@ -161,11 +161,15 @@ enum SiteURLs {
         return components.url!
     }
 
-    /// The inbox, naming this device's key when there is one.
-    static func appMessages(device: String?) -> URL {
-        guard let device, !device.isEmpty else { return appMessages }
+    /// The inbox, naming this device's key when there is one; with `before`
+    /// (the last page's `next`), the conversations after that page.
+    static func appMessages(device: String?, before: Int? = nil) -> URL {
+        var items: [URLQueryItem] = []
+        if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
+        if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
+        guard !items.isEmpty else { return appMessages }
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "device", value: device)]
+        components.queryItems = items
         return components.url!
     }
 

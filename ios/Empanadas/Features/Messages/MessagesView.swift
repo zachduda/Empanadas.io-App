@@ -98,13 +98,27 @@ struct MessagesView: View {
             if let data = inbox.inbox {
                 if !data.conversations.isEmpty {
                     Section {
-                        ForEach(data.conversations) { conversation in
+                        ForEach(inbox.shown) { conversation in
                             NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
                                                                              name: conversation.with.username)) {
                                 ConversationRow(conversation: conversation,
                                                 draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
                             }
                             .disabled(conversation.with.playerID.isEmpty)
+                        }
+                        if inbox.hasMore {
+                            Button {
+                                Task { await inbox.loadOlder(app: model) }
+                            } label: {
+                                HStack {
+                                    Text("Show Older Conversations")
+                                    if inbox.isLoadingOlder {
+                                        Spacer()
+                                        ProgressView()
+                                    }
+                                }
+                            }
+                            .disabled(inbox.isLoadingOlder || !model.isOnline)
                         }
                     }
                 }
@@ -477,6 +491,8 @@ struct ConversationView: View {
     @State private var atEnd = true
     /// Something came in while reading further up: the pill that goes down to it.
     @State private var newBelow = false
+    /// A reply's quote was tapped: the message it answers, to scroll to.
+    @State private var jumpTo: Int?
     @FocusState private var typing: Bool
 
     init(id: String, name: String?) {
@@ -595,6 +611,17 @@ struct ConversationView: View {
             }
             .onChange(of: typing) { _, focused in
                 if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
+            }
+            .onChange(of: jumpTo) { _, id in
+                guard let id else { return }
+                jumpTo = nil
+                if conversation.message(id) != nil {
+                    withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
+                } else {
+                    conversation.actionError = conversation.hasMore
+                        ? "That message is further back. Scroll up to load earlier messages."
+                        : "That message isn't here any more."
+                }
             }
         }
     }
@@ -948,20 +975,24 @@ struct ConversationView: View {
         let target = conversation.message(id)
         let who = target.map { $0.fromMe ? "You" : name } ?? "Reply"
         let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? "An earlier message"
-        return VStack(alignment: .leading, spacing: 1) {
-            Label(who, systemImage: "arrowshape.turn.up.left.fill")
-                .font(.caption2.weight(.semibold))
-            Text(verbatim: words)
-                .font(.caption)
-                .lineLimit(1)
+        return Button { jumpTo = id } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Label(who, systemImage: "arrowshape.turn.up.left.fill")
+                    .font(.caption2.weight(.semibold))
+                Text(verbatim: words)
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .buttonStyle(.plain)
         .frame(maxWidth: 280, alignment: fromMe ? .trailing : .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Replying to \(who): \(words)")
+        .accessibilityHint("Shows the message this answers")
     }
 
     /// Each player's reaction, under the bubble. A tap on the viewer's takes it off; on theirs, adds the same.

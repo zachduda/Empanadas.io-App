@@ -310,10 +310,10 @@ final class AccountAPI {
 
     /// GET /v2/app/messages.php: the inbox, newest conversation first, with
     /// each last message opened here for its preview.
-    func conversations() async throws -> Inbox {
+    func conversations(before: Int? = nil) async throws -> Inbox {
         // The key goes to the site once a launch (AppModel), which keeps it fresh; from then on
         // the inbox names it too.
-        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device)))
+        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
         var inbox = try Self.decode(Inbox.self, Self.messagesBody(data, status: response.statusCode))
         remember(inbox.csrf)
         noteMe(inbox.me)

@@ -19,6 +19,40 @@ final class InboxModel {
     /// The player a block or unblock is being sent for.
     private(set) var working: String?
     var actionError: String?
+    /// Conversations from the pages after the first (Show Older Conversations), kept across the
+    /// first page's refreshes, and where the next page starts.
+    private(set) var older: [Conversation] = []
+    private(set) var olderNext: Int?
+    private(set) var olderMore = false
+    private(set) var isLoadingOlder = false
+
+    /// The first page, then the older ones it doesn't have (a conversation with a new message
+    /// moves up into the first page).
+    var shown: [Conversation] {
+        let first = inbox?.conversations ?? []
+        let ids = Set(first.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
+        return first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+    }
+
+    /// Whether there are conversations still to show.
+    var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
+
+    func loadOlder(app: AppModel) async {
+        guard !isLoadingOlder, let from = older.isEmpty ? inbox?.next : olderNext else { return }
+        isLoadingOlder = true
+        defer { isLoadingOlder = false }
+        do {
+            let page = try await app.account.conversations(before: from)
+            let known = Set(shown.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
+            let fresh = page.conversations.filter { !known.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+            older += fresh
+            olderNext = page.next
+            // A site from before pages answers the first page again: nothing new, so no more.
+            olderMore = page.hasMore && !fresh.isEmpty
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
 
     /// How often the inbox asks again while it shows.
     static let pollInterval: Duration = .seconds(20)
@@ -66,6 +100,9 @@ struct PendingMessage: Identifiable, Equatable, Codable {
     var replyTo: Int?
     /// Written longer ago than ConversationModel.staleUnsent: waits to be sent by hand.
     var stale: Bool?
+    /// The site's reason for refusing it for good (MessageRefusal.isFinal): kept to read or
+    /// delete, but not sent again by itself.
+    var refused: String?
 
     var id: String { nonce }
 }
@@ -127,12 +164,15 @@ enum UnsentMessages {
     }
 
     static func load(_ playerID: String) -> [PendingMessage] {
-        (all()[conversation(playerID)] ?? []).map { PendingMessage(nonce: $0.nonce, text: $0.text, at: $0.at, replyTo: $0.replyTo) }
+        (all()[conversation(playerID)] ?? []).map {
+            PendingMessage(nonce: $0.nonce, text: $0.text, at: $0.at, replyTo: $0.replyTo, refused: $0.refused)
+        }
     }
 
     static func keep(_ message: PendingMessage, for playerID: String) {
         var list = load(playerID).filter { $0.nonce != message.nonce }
-        list.append(PendingMessage(nonce: message.nonce, text: message.text, at: message.at, replyTo: message.replyTo))
+        list.append(PendingMessage(nonce: message.nonce, text: message.text, at: message.at, replyTo: message.replyTo,
+                                   refused: message.refused))
         save(list, for: playerID)
     }
 
@@ -429,7 +469,10 @@ final class ConversationModel {
         let waiting = UnsentMessages.load(playerID).filter { saved in !pending.contains { $0.nonce == saved.nonce } }
             .map { saved -> PendingMessage in
                 var message = saved
-                if saved.at < stale {
+                if let refused = saved.refused {
+                    message.failed = MessageRefusal.text(refused, name: with?.username ?? "", maxLength: maxLength)
+                    message.stale = true
+                } else if saved.at < stale {
                     message.failed = "Not sent yet."
                     message.stale = true
                 }
@@ -463,6 +506,9 @@ final class ConversationModel {
                 ?? error.localizedDescription
             if let index = pending.firstIndex(where: { $0.id == message.id }) {
                 pending[index].failed = words
+                // Refused for good: kept to read or delete, not sent again by itself next time.
+                pending[index].refused = refusal?.isFinal == true ? refusal?.reason : nil
+                UnsentMessages.keep(pending[index], for: playerID)
             }
         }
     }

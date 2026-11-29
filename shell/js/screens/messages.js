@@ -27,7 +27,8 @@ const STALE_UNSENT = 600;
 // A message as the site keeps it (dmBody(), lib/dme2ee.js's tidy()), for counting.
 function tidy(text) {
 	return String(text === undefined || text === null ? '' : text)
-		.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+		.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u2028\u2029]/g, '\n')
+		.replace(/(\p{M}{4})\p{M}+/gu, '$1')
 		.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
 		.replace(/[ \u00A0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
@@ -53,6 +54,9 @@ function reasonText(reason, name) {
 	case 'unavailable': return "You can't message " + who + ' right now.';
 	case 'unverified': return 'Verify your email address to send messages.';
 	case 'no_keys': return who + ' has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.';
+	case 'too_long': return 'That message is too long. Keep it under 1,000 characters.';
+	case 'empty': return 'Type a message first.';
+	case 'invalid': return "That message couldn't be sent.";
 	default: return "You can't message " + who + '.';
 	}
 }
@@ -120,7 +124,7 @@ function unsentFor(id) {
 
 function setUnsent(id, list) {
 	const all = unsentAll();
-	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0 }));
+	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0, refused: m.refused || undefined }));
 	else delete all[id];
 	writeKept(UNSENT_KEY, all);
 }
@@ -240,6 +244,34 @@ export function mount(container, { app, params, onClose }) {
 
 	let inbox = null;
 	let inboxSig = '';
+	// Conversations from the pages after the first (Show Older Conversations), kept across the first
+	// page's refreshes, and where the next page starts.
+	const older = { list: [], next: null, more: false, busy: false };
+	function shownConversations() {
+		const first = Array.isArray(inbox && inbox.conversations) ? inbox.conversations : [];
+		const ids = new Set(first.map((c) => key(c.with && c.with.id)));
+		return first.concat(older.list.filter((c) => !ids.has(key(c.with && c.with.id))));
+	}
+	async function loadOlderInbox() {
+		const from = older.list.length ? older.next : inbox && inbox.next;
+		if (older.busy || !from) return;
+		older.busy = true;
+		drawInbox();
+		const result = await window.native.data.load('conversations', { before: from });
+		older.busy = false;
+		if (destroyed) return;
+		if (result.ok && result.fresh !== false && result.data) {
+			const known = new Set(shownConversations().map((c) => key(c.with && c.with.id)));
+			const fresh = (Array.isArray(result.data.conversations) ? result.data.conversations : []).filter((c) => !known.has(key(c.with && c.with.id)));
+			older.list = older.list.concat(fresh);
+			older.next = result.data.next || null;
+			// An app from before pages answers the first page again: nothing new, so no more.
+			older.more = !!result.data.has_more && fresh.length > 0;
+		} else {
+			app.toast((result.error && result.error.message) || "Couldn't load older conversations.", 'error');
+		}
+		if (!picking) drawInbox();
+	}
 	let inboxError = null;
 	let sayTimer = null;
 
@@ -308,7 +340,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		const fk = focusKeyIn(list);
-		const conversations = Array.isArray(inbox.conversations) ? inbox.conversations : [];
+		const conversations = shownConversations();
 		const blocked = Array.isArray(inbox.blocked) ? inbox.blocked : [];
 		const rows = conversations.map((c) => {
 			const p = c.with || {};
@@ -344,6 +376,8 @@ export function mount(container, { app, params, onClose }) {
 			rows.length ? rows : h('div', { class: 'list-empty' },
 				h('p', null, 'No messages yet.'),
 				button('Message a Friend', () => startPicking(), { kind: 'primary small', icon: 'pencil' })),
+			(older.list.length ? older.more : inbox.has_more) ? withKey(button(older.busy ? 'Loading…' : 'Show Older Conversations', () => loadOlderInbox(),
+				{ kind: 'quiet small dm-older-inbox', disabled: older.busy }), 'older-inbox') : null,
 			blocked.length ? h('div', { class: 'dm-section' }, 'Blocked') : null,
 			blocked.map((p) => h('div', { class: 'dm-conv blocked' },
 				avatar(p.pfp, 'md'),
@@ -507,7 +541,9 @@ export function mount(container, { app, params, onClose }) {
 		// keeps it once); one written more than STALE_UNSENT ago waits to be sent by hand.
 		const stale = Date.now() / 1000 - STALE_UNSENT;
 		const waiting = unsentFor(convo.id).filter((m) => !convo.pending.some((p) => p.nonce === m.nonce))
-			.map((m) => (m.sent || 0) < stale
+			.map((m) => m.refused
+				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: reasonText(m.refused, convo.with && convo.with.username), stale: true, refused: m.refused, reply_to: m.reply_to || null }
+				: (m.sent || 0) < stale
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
 				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null });
 		convo.pending = convo.pending.concat(waiting);
@@ -1089,8 +1125,16 @@ export function mount(container, { app, params, onClose }) {
 	async function deliverNow(convo, pending) {
 		if (pending.state !== 'pending') return;
 		const result = await window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined });
-		// Kept until the site has it; a refusal or network trouble keeps it, to retry or delete.
+		// Kept until the site has it or it is deleted; network trouble keeps it to send again. One the site
+		// refuses for good (a 400, or a 403 that closes the box) is kept to read or delete, but isn't
+		// sent again by itself next time.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
+		else {
+			const error = (result && result.error) || {};
+			const final = error.status === 400 || (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code));
+			pending.refused = final ? error.code : undefined;
+			keepUnsent(convo.id, pending);
+		}
 		if (destroyed) return;
 		if (result.ok && result.data && result.data.message) {
 			convo.pending = convo.pending.filter((m) => m !== pending);
@@ -1153,8 +1197,10 @@ export function mount(container, { app, params, onClose }) {
 		box.scrollTop = box.scrollHeight - fromEnd;
 	}
 
+	// Only while the window has the focus: visible behind another window isn't read, and its
+	// notification stays (§18 M17).
 	async function markRead() {
-		if (!current || document.hidden) return;
+		if (!current || document.hidden || !document.hasFocus()) return;
 		const theirs = current.messages.filter((m) => !m.from_me && !m.read);
 		if (!theirs.length) return;
 		const convo = current;
@@ -1295,6 +1341,8 @@ export function mount(container, { app, params, onClose }) {
 
 	const onVisible = () => { if (!document.hidden) { poll(); loadInbox(); } };
 	document.addEventListener('visibilitychange', onVisible);
+	const onFocus = () => { if (current && current.loaded) markRead(); };
+	window.addEventListener('focus', onFocus);
 	const inboxTimer = setInterval(() => { if (!document.hidden) loadInbox(); }, INBOX_POLL);
 	// The main process's own check (every minute, for the badge) lands here too.
 	const offConversations = app.on('conversations', (result) => { if (result && result.ok && !picking) renderInbox(result); });
@@ -1320,6 +1368,7 @@ export function mount(container, { app, params, onClose }) {
 			clearTimeout(editTimer);
 			clearInterval(inboxTimer);
 			document.removeEventListener('visibilitychange', onVisible);
+			window.removeEventListener('focus', onFocus);
 			document.removeEventListener('mousedown', onPointer);
 			document.removeEventListener('keydown', onKey, true);
 			document.removeEventListener('selectionchange', onSelection);
