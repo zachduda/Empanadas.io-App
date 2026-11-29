@@ -740,6 +740,36 @@ check('a device that appears in an encrypted conversation is said once', async (
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'and then it is known');
 });
 
+check('a conversation says which device sealed each message, and every device seen for each side', async () => {
+	const friend = await dme2ee.newDeviceKey(true);
+	const impostor = await dme2ee.newDeviceKey(true);
+	const store = new Map();
+	const book = new Map();
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	const client = api.createApi({ fetch: (...args) => site.fetch(...args), dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	let messages = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => init.body ? json({ ok: true, api: 1 })
+			: json({ ok: true, api: 1, me: ME, messages, keys: { mine: [], theirs: [{ device: friend.device, key: friend.publicKey }] }, e2ee: { on: true }, csrf: 't' })]
+	]);
+	await client.prepareMessages();
+	const mine = store.get('42');
+	const to = [{ device: mine.device, key: mine.publicKey }];
+	const ctx = (nonce) => ({ sender: THEM, recipient: ME, nonce });
+	messages = [
+		{ id: 1, from_me: false, nonce: 'nonce-friend1', cipher: await dme2ee.seal('from their phone', to, Object.assign({ from: friend }, ctx('nonce-friend1'))) },
+		{ id: 2, from_me: false, nonce: 'nonce-other12', cipher: await dme2ee.seal('from nowhere', to, Object.assign({ from: impostor }, ctx('nonce-other12'))) },
+		{ id: 3, from_me: false, nonce: 'nonce-v1v1v1v1', cipher: await dme2ee.seal('no sender at all', to) }
+	];
+	const body = await client.thread(THEM);
+	assert.deepStrictEqual(body.messages.map((m) => [m.text, m.sealer]),
+		[['from their phone', friend.device], ['from nowhere', impostor.device], ['no sender at all', '']], 'both open; the sealing device is said');
+	assert.deepStrictEqual(body.known_devices.theirs, [friend.device]);
+	assert.ok(body.known_devices.mine.includes(mine.device), 'this computer is one of mine');
+	assert.strictEqual(body.keys, undefined, 'the keys themselves stay in the main process');
+});
+
 check('the first inbox of a launch hands the key over', async () => {
 	let registered = 0;
 	const site = fakeFetch([

@@ -212,6 +212,16 @@ enum MessageCrypto {
         }
     }
 
+    /// The device a v2 or v3 envelope was sealed on (its id), or nil for v1
+    /// and anything else. Only meaningful once it has opened: opening uses
+    /// that key, so an envelope that opens was sealed on that device.
+    static func sealedBy(_ cipher: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
+              let version = object["v"] as? Int, version == 2 || version == 3,
+              let raw = data(base64URL: object["spk"] as? String), raw.count == 65, raw.first == 4 else { return nil }
+        return deviceID(raw)
+    }
+
     /// The franking key and the words of an opened v3 c: the length must fit,
     /// and everything after the words be zeros.
     private static func unpadded(_ plain: Data) throws -> (Data, Data) {
