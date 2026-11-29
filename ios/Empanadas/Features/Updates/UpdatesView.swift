@@ -334,7 +334,7 @@ struct AnnouncementCard: View {
                 HStack(spacing: 6) {
                     Text(post.author.username)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                     if post.author.isAdmin {
                         Label("Staff", systemImage: "checkmark.shield.fill")
                             .font(.caption2.weight(.bold))

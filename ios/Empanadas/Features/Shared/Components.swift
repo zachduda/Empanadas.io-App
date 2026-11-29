@@ -348,7 +348,7 @@ struct StatTile: View {
             }
             .font(.body.weight(.semibold))
             .foregroundStyle(.white)
-            .frame(width: 36, height: 36)
+            .scaledSquare(36)
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -365,7 +365,7 @@ struct StatTile: View {
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .oneLineUntilLargeText()
             }
             Spacer(minLength: 0)
         }
@@ -426,10 +426,10 @@ struct OfflineNotice: View {
 final class ImageStore {
     static let shared = ImageStore()
 
-    private let memory = NSCache<NSURL, UIImage>()
+    private let memory = NSCache<NSString, UIImage>()
     private let disk: URLCache
     private let session: URLSession
-    private var inFlight: [URL: Task<UIImage?, Never>] = [:]
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
     /// When each picture was last checked with the site, kept beside them.
     private var freshness: PictureFreshness
     private let freshnessFile: URL
@@ -468,28 +468,43 @@ final class ImageStore {
     /// the picture page): the next screen that draws one asks the site.
     func forget(_ urls: [URL]) {
         for url in urls {
-            memory.removeObject(forKey: url as NSURL)
+            for side in Self.sides { memory.removeObject(forKey: Self.key(url, side) as NSString) }
             freshness.forget(url)
         }
         if !urls.isEmpty { saveFreshness() }
     }
 
-    func cached(_ url: URL) -> UIImage? {
-        memory.object(forKey: url as NSURL)
+    /// The sizes a picture is decoded at, in pixels along its longest side: a
+    /// face in a list is drawn at a hundred or so, so it is not kept at 1600.
+    private nonisolated static let sides = [128, 256, 512, maxPixels]
+
+    /// The smallest of `sides` that covers `pixels`.
+    nonisolated static func side(for pixels: CGFloat?) -> Int {
+        guard let pixels, pixels > 0 else { return maxPixels }
+        return sides.first { CGFloat($0) >= pixels } ?? maxPixels
     }
 
-    func image(for url: URL) async -> UIImage? {
-        if let image = cached(url) { return image }
-        if let pending = inFlight[url] { return await pending.value }
+    private nonisolated static func key(_ url: URL, _ side: Int) -> String {
+        "\(side)|\(url.absoluteString)"
+    }
 
-        let task = Task { await self.fetch(url) }
-        inFlight[url] = task
+    func cached(_ url: URL, side: Int = maxPixels) -> UIImage? {
+        memory.object(forKey: Self.key(url, side) as NSString)
+    }
+
+    func image(for url: URL, side: Int = maxPixels) async -> UIImage? {
+        if let image = cached(url, side: side) { return image }
+        let key = Self.key(url, side)
+        if let pending = inFlight[key] { return await pending.value }
+
+        let task = Task { await self.fetch(url, side: side) }
+        inFlight[key] = task
         let image = await task.value
-        inFlight[url] = nil
+        inFlight[key] = nil
         if let image {
             // What it takes up drawn: four bytes a pixel.
             let pixels = image.size.width * image.scale * image.size.height * image.scale
-            memory.setObject(image, forKey: url as NSURL, cost: Int(pixels) * 4)
+            memory.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
         }
         return image
     }
@@ -497,26 +512,26 @@ final class ImageStore {
     /// The copy on disk, without a word to the site, while it was checked
     /// lately. Otherwise the network first, so a new picture shows up, and
     /// the copy on disk when that fails.
-    private func fetch(_ url: URL) async -> UIImage? {
-        if freshness.isFresh(url), let image = await load(url, policy: .returnCacheDataDontLoad) {
+    private func fetch(_ url: URL, side: Int) async -> UIImage? {
+        if freshness.isFresh(url), let image = await load(url, side: side, policy: .returnCacheDataDontLoad) {
             return image
         }
-        if let image = await load(url, policy: .useProtocolCachePolicy) {
+        if let image = await load(url, side: side, policy: .useProtocolCachePolicy) {
             freshness.mark(url)
             saveFreshness()
             return image
         }
-        return await load(url, policy: .returnCacheDataDontLoad)
+        return await load(url, side: side, policy: .returnCacheDataDontLoad)
     }
 
-    private func load(_ url: URL, policy: URLRequest.CachePolicy) async -> UIImage? {
+    private func load(_ url: URL, side: Int, policy: URLRequest.CachePolicy) async -> UIImage? {
         let request = URLRequest(url: url, cachePolicy: policy)
         guard let result = try? await session.data(for: request) else { return nil }
         let status = (result.1 as? HTTPURLResponse)?.statusCode ?? 200
         guard status < 400 else { return nil }
         let data = result.0
         return await Task.detached(priority: .userInitiated) {
-            ImageStore.decode(data)
+            ImageStore.decode(data, side: side)
         }.value
     }
 
@@ -535,20 +550,20 @@ final class ImageStore {
 
     /// The longest side a picture is kept at, in pixels: more than any
     /// screen draws one (a post's picture, the width of a large phone).
-    private nonisolated static let maxPixels = 1600
+    nonisolated static let maxPixels = 1600
 
     /// The picture, decoded here and now, off the main actor, and no larger
     /// than maxPixels. UIImage(data:) puts the decoding off until the picture
     /// is first drawn, which is on the main thread, in the middle of a
     /// scroll; and kept a photo at whatever size it was uploaded.
-    private nonisolated static func decode(_ data: Data) -> UIImage? {
+    private nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceThumbnailMaxPixelSize: side,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return UIImage(cgImage: image)
@@ -557,22 +572,28 @@ final class ImageStore {
 
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
+    /// The longest side it is drawn at, in pixels, or nil for a picture of
+    /// any size (a post's).
+    var pixels: CGFloat?
     let placeholder: Placeholder
 
     /// The picture last loaded, with the URL it is for.
     @State private var loaded: (url: URL, image: UIImage)?
 
-    init(url: URL?, @ViewBuilder placeholder: () -> Placeholder) {
+    init(url: URL?, pixels: CGFloat? = nil, @ViewBuilder placeholder: () -> Placeholder) {
         self.url = url
+        self.pixels = pixels
         self.placeholder = placeholder()
     }
+
+    private var side: Int { ImageStore.side(for: pixels) }
 
     /// Only ever the picture for `url`. The one loaded for the URL before it
     /// showed until the new one arrived: a moment of someone else's face.
     @MainActor private var shown: UIImage? {
         guard let url else { return nil }
         if let loaded, loaded.url == url { return loaded.image }
-        return ImageStore.shared.cached(url)
+        return ImageStore.shared.cached(url, side: side)
     }
 
     var body: some View {
@@ -590,7 +611,7 @@ struct RemoteImage<Placeholder: View>: View {
                 loaded = nil
                 return
             }
-            if let image = await ImageStore.shared.image(for: url) {
+            if let image = await ImageStore.shared.image(for: url, side: side) {
                 loaded = (url: url, image: image)
             }
         }
@@ -601,9 +622,10 @@ struct RemoteImage<Placeholder: View>: View {
 struct Avatar: View {
     let url: URL?
     var size: CGFloat = 40
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        RemoteImage(url: url) {
+        RemoteImage(url: url, pixels: size * displayScale) {
             Image(systemName: "person.crop.circle.fill")
                 .resizable()
                 .scaledToFit()
@@ -612,5 +634,42 @@ struct Avatar: View {
         .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
+    }
+}
+
+/// A square frame that grows with the player's text size, for a symbol's
+/// tile beside text, so the symbol never outgrows its tile.
+private struct ScaledSquare: ViewModifier {
+    @ScaledMetric private var side: CGFloat
+
+    init(_ side: CGFloat, relativeTo style: Font.TextStyle) {
+        _side = ScaledMetric(wrappedValue: side, relativeTo: style)
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(width: side, height: side)
+    }
+}
+
+extension View {
+    func scaledSquare(_ side: CGFloat, relativeTo style: Font.TextStyle = .body) -> some View {
+        modifier(ScaledSquare(side, relativeTo: style))
+    }
+}
+
+/// One line at the usual text sizes; at the accessibility sizes, room to
+/// wrap rather than cut a name or a title short.
+private struct OneLineUntilLargeText: ViewModifier {
+    let lines: Int
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        content.lineLimit(size.isAccessibilitySize ? lines : 1)
+    }
+}
+
+extension View {
+    func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
+        modifier(OneLineUntilLargeText(lines: lines))
     }
 }

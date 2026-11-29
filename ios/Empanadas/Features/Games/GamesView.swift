@@ -162,7 +162,7 @@ private struct JumpBackInCard: View {
                 Image(systemName: game.systemImage)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
+                    .scaledSquare(52, relativeTo: .title2)
                     .background(game.tint.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Jump Back In")
@@ -238,8 +238,8 @@ private struct GameCard: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: game.systemImage)
-                .font(.system(size: 26, weight: .semibold))
-                .frame(width: 56, height: 56)
+                .font(.title2.weight(.semibold))
+                .scaledSquare(56, relativeTo: .title2)
                 .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -254,7 +254,7 @@ private struct GameCard: View {
             Image(systemName: "play.fill")
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(game.tint)
-                .frame(width: 36, height: 36)
+                .scaledSquare(36, relativeTo: .subheadline)
                 .background(.white, in: Circle())
                 .accessibilityHidden(true)
         }
@@ -291,7 +291,7 @@ private struct GameCard: View {
     private var numbers: some View {
         let shown = stats ?? Dashboard(account: .init()).quickStats(for: game)
         return HStack(spacing: 0) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, stat in
+            ForEach(Array(shown.enumerated()), id: \.element.label) { index, stat in
                 if index > 0 {
                     Rectangle()
                         .fill(.white.opacity(0.25))
@@ -351,7 +351,7 @@ private struct LinkRow: View {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
+                .scaledSquare(36)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {

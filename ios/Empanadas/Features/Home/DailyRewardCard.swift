@@ -17,6 +17,14 @@ struct DailyRewardCard: View {
     let claim: () -> Void
 
     @ScaledMetric(relativeTo: .headline) private var badgeSize: CGFloat = 36
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// One clock for every flame on the card, stopped when nothing would move.
+    private var flamesStill: Bool {
+        reduceMotion || lowPower || scenePhase != .active || !daily.week.contains(where: \.done)
+    }
 
     /// 0...1: how far a day is toward the week's big reward.
     private func heat(_ day: Int) -> Double {
@@ -30,11 +38,17 @@ struct DailyRewardCard: View {
         VStack(alignment: .leading, spacing: 16) {
             header
 
-            HStack(spacing: 6) {
-                ForEach(Array(daily.week.enumerated()), id: \.element.id) { index, day in
-                    DayTile(day: day, isBig: day.reward >= daily.streakReward, heat: heat(day.day),
-                            phase: Double(index) * 0.7)
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: flamesStill)) { context in
+                let time = flamesStill ? nil : context.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 6) {
+                    ForEach(Array(daily.week.enumerated()), id: \.element.id) { index, day in
+                        DayTile(day: day, isBig: day.reward >= daily.streakReward, heat: heat(day.day),
+                                phase: Double(index) * 0.7, time: time)
+                    }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("This week of your streak")
@@ -225,6 +239,8 @@ private struct DayTile: View {
     /// 0...1, toward day 7.
     let heat: Double
     let phase: Double
+    var time: Double?
+    @ScaledMetric(relativeTo: .caption2) private var flameScale: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 6) {
@@ -234,8 +250,8 @@ private struct DayTile: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            FlameView(lit: day.done, size: 13 + 13 * heat, heat: heat, phase: phase)
-                .frame(height: 30)
+            FlameView(lit: day.done, size: (13 + 13 * heat) * flameScale, heat: heat, phase: phase, time: time)
+                .frame(height: 30 * flameScale)
             Text(day.reward, format: .number)
                 .font(.caption.weight(.heavy))
                 .monospacedDigit()
@@ -261,28 +277,23 @@ private struct DayTile: View {
 
 /// A flame that flickers once lit: a sway and stretch from its base, each on
 /// its own beat (`phase`), livelier and brighter with `heat`. Unlit, a cold
-/// grey one. Still with Reduce Motion. Lighting up, it bounces.
+/// grey one. Still when `time` is nil (the card's clock is paused). Lighting
+/// up, it bounces.
 struct FlameView: View {
     let lit: Bool
     var size: CGFloat
     /// 0...1: how hard it flickers and glows.
     var heat: Double = 0.5
     var phase: Double = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var flicker = false
+    var time: Double?
 
     var body: some View {
         Group {
-            if lit && !reduceMotion {
-                // One repeating animation the system runs, rather than a TimelineView redrawing the
-                // body 30 times a second for each of up to seven flames (§18 D14).
+            if lit, let time {
+                let t = time * (0.7 + 0.6 * heat) + phase
                 flame
-                    .scaleEffect(x: flicker ? 1 + 0.04 * amp : 1 - 0.03 * amp,
-                                 y: flicker ? 1 - 0.03 * amp : 1 + 0.06 * amp, anchor: .bottom)
-                    .rotationEffect(.degrees(flicker ? 2.5 * amp : -2 * amp), anchor: .bottom)
-                    .animation(.easeInOut(duration: 0.55 - 0.25 * heat).repeatForever(autoreverses: true).delay(phase * 0.15),
-                               value: flicker)
-                    .onAppear { flicker = true }
+                    .scaleEffect(x: 1 + 0.04 * amp * sin(t * 7.1), y: 1 + 0.06 * amp * sin(t * 5.3 + 1), anchor: .bottom)
+                    .rotationEffect(.degrees(2.5 * amp * sin(t * 4.1)), anchor: .bottom)
             } else {
                 flame
             }

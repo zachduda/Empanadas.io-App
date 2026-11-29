@@ -82,7 +82,7 @@ private struct PulseRing: View {
     let reach: CGFloat
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(PulseSchedule()) { timeline in
             // Two seconds a ring: a second and a half on its way out, then
             // the pause.
             let elapsed = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
@@ -97,6 +97,39 @@ private struct PulseRing: View {
                 .opacity(0.85 * (1 - progress))
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// PulseRing's frames: 30 a second while the ring is out, none in the
+/// pause, rather than every frame the screen can draw (120 a second on a
+/// ProMotion phone) the whole time.
+private struct PulseSchedule: TimelineSchedule {
+    static let cycle: TimeInterval = 2
+    static let travel: TimeInterval = 1.5
+    static let step: TimeInterval = 1.0 / 30
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        Entries(date: startDate, lowFrequency: mode == .lowFrequency)
+    }
+
+    struct Entries: Sequence, IteratorProtocol {
+        var date: Date
+        let lowFrequency: Bool
+
+        mutating func next() -> Date? {
+            let now = date.timeIntervalSinceReferenceDate
+            let start = now - now.truncatingRemainder(dividingBy: PulseSchedule.cycle)
+            let elapsed = now - start
+            let after: TimeInterval
+            if lowFrequency || elapsed >= PulseSchedule.travel {
+                after = start + PulseSchedule.cycle
+            } else {
+                after = Swift.min(now + PulseSchedule.step, start + PulseSchedule.travel)
+            }
+            let current = date
+            date = Date(timeIntervalSinceReferenceDate: after)
+            return current
+        }
     }
 }
 

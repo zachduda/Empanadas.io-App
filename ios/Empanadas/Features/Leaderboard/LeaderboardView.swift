@@ -140,7 +140,7 @@ private struct LeaderboardBanner: View {
             HStack(alignment: .center) {
                 Image(systemName: "trophy.fill")
                     .font(.headline)
-                    .frame(width: 36, height: 36)
+                    .scaledSquare(36, relativeTo: .headline)
                     .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 Spacer(minLength: 8)
@@ -150,7 +150,7 @@ private struct LeaderboardBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Self.title(for: game))
                     .font(.brand(.title2, .extraBold))
-                    .lineLimit(1)
+                    .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
                 Text("Who has spun the most, flapped the furthest and stacked the highest. Everybody who plays is on here somewhere.")
@@ -263,7 +263,7 @@ private struct LeaderboardRow: View {
             Text(row.rank, format: .number)
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .foregroundStyle(medal == nil ? Color.secondary : Color.white)
-                .frame(width: 30, height: 30)
+                .scaledSquare(30, relativeTo: .subheadline)
                 .background {
                     if let medal {
                         Circle().fill(medal.gradient)
@@ -276,7 +276,7 @@ private struct LeaderboardRow: View {
                 HStack(spacing: 6) {
                     Text(row.username)
                         .font(.body.weight(.semibold))
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                     if isYou {
                         Text("You")
                             .font(.caption2.weight(.bold))
@@ -291,7 +291,7 @@ private struct LeaderboardRow: View {
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .oneLineUntilLargeText()
                 }
             }
 
