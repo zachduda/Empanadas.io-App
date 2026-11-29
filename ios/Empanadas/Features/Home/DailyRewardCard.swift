@@ -163,7 +163,7 @@ struct DailyRewardCard: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(DailyColors.fill, in: Capsule())
+                .background(DailyColors.button, in: Capsule())
                 .contentShape(Capsule())
                 .opacity(isOnline ? 1 : 0.6)
             }
@@ -276,6 +276,10 @@ enum DailyColors {
     static var fill: LinearGradient {
         LinearGradient(colors: [Color(hex: 0xFF9A42), Color(hex: 0xFF5F36)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+    /// The Claim button: deep enough for its white words (4.6:1 and up).
+    static var button: LinearGradient {
+        LinearGradient(colors: [Color(hex: 0xD0450F), Color(hex: 0xB23409)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
     /// The streak's text on its tint.
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x7A / 255, alpha: 1)
@@ -283,5 +287,5 @@ enum DailyColors {
     /// The bigger reward's amount.
     static let gold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
-        : UIColor(red: 0xB0 / 255, green: 0x78 / 255, blue: 0x00 / 255, alpha: 1) })
+        : UIColor(red: 0x8A / 255, green: 0x5A / 255, blue: 0x00 / 255, alpha: 1) })
 }

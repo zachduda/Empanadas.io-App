@@ -1116,6 +1116,12 @@ struct ConversationView: View {
 }
 
 private extension Color {
+    /// The player's own bubbles: the accent, but deep enough in dark mode for white words
+    /// (the dark accent, #5B7CFA, is 3.7:1 under white).
+    static let myBubble = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0x3A / 255, green: 0x57 / 255, blue: 0xD8 / 255, alpha: 1)
+        : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
+
     /// The untraced note's amber, dark enough to read on white and light enough on black.
     static let untraced = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 1, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
@@ -1167,7 +1173,7 @@ private struct Bubble: View {
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
                 .foregroundStyle(muted ? Color.secondary : (fromMe ? Color.white : Color.primary))
-                .background(muted ? Color.clear : (fromMe ? Color.accentColor : Color(uiColor: .secondarySystemBackground)),
+                .background(muted ? Color.clear : (fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)),
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     if muted {
