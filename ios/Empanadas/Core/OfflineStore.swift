@@ -100,6 +100,7 @@ enum OfflineStore {
     static func clear() {
         generation += 1
         memory = [:]
+        MessageSearchIndex.clear()
         MessageCache.clear()
         for key in Key.allCases {
             try? FileManager.default.removeItem(at: file(key))

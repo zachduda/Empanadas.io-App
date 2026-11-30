@@ -161,6 +161,20 @@ enum SiteURLs {
         return components.url!
     }
 
+    /// A search of messages (every conversation, or the one `with`), with
+    /// `before` the page after the last one's `next`.
+    static func appMessages(search: String, with id: String? = nil, before: Int? = nil, device: String? = nil) -> URL {
+        var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
+        var items = [URLQueryItem(name: "search", value: search)]
+        if let id { items.append(URLQueryItem(name: "with", value: PlayerID.raw(id) ?? id.lowercased())) }
+        if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
+        if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
+        components.queryItems = items
+        // "+" in a query is a space to PHP.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url!
+    }
+
     /// The inbox, naming this device's key when there is one; with `before`
     /// (the last page's `next`), the conversations after that page.
     static func appMessages(device: String?, before: Int? = nil) -> URL {

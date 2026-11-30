@@ -277,6 +277,17 @@ async function main() {
 		await shot('06-messages');
 	});
 
+	await step('Messages: a search finds a message and opens it', async () => {
+		await win.fill('.dm-search .field', 'RACE');
+		await win.waitForSelector('.dm-hit:has-text("want to race to 25?") mark');
+		assert.ok(site.state.searches.includes('RACE'), 'the search never reached the site');
+		await shot('06-messages-search');
+		await win.click('.dm-hit:has-text("want to race to 25?")');
+		await win.waitForSelector('.dm-row.flash .dm-bubble:has-text("want to race to 25?")');
+		await win.fill('.dm-search .field', '');
+		await win.waitForSelector('.dm-conv:has-text("SpinQueen"):not(.dm-hit)');
+	});
+
 	await step('My Profile', async () => {
 		await nav('My Profile');
 		await win.waitForSelector('.profile-head');

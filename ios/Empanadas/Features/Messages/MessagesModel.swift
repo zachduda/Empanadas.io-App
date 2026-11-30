@@ -5,6 +5,8 @@ import Foundation
 enum MessagesRoute: Hashable {
     /// The name is the title until the conversation loads.
     case conversation(id: String, name: String?)
+    /// A search result: the conversation, walked back to that message.
+    case message(id: String, name: String?, messageID: Int)
 }
 
 /// State behind the inbox: the conversations, newest first, and the players

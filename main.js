@@ -57,6 +57,7 @@ function createDeviceBook(file) {
 }
 const { createAnswers } = require('./lib/answers');
 const { createMessageCache } = require('./lib/dmcache');
+const { createSearchIndex, searchTerms } = require('./lib/dmsearch');
 const { createSealer } = require('./lib/sealedfile');
 const gamebundle = require('./lib/gamebundle');
 const { createGameHandler } = require('./lib/gameprotocol');
@@ -167,6 +168,7 @@ let play = null;
 let api = null;
 let answers = null;
 let dmCache = null;
+let searchIndex = null;
 let bundle = null;
 let images = null;
 let bridge = null;
@@ -462,6 +464,7 @@ function setUpSessions() {
 	const sealer = createSealer(safeStorage);
 	answers = createAnswers(path.join(userData, 'Answers'), { sealer, sealed: ['conversations'] });
 	dmCache = createMessageCache(path.join(userData, 'Messages'), sealer);
+	searchIndex = createSearchIndex(path.join(userData, 'Messages'), sealer);
 
 	// The screens' files from the site. Off when running from source unless
 	// asked for, so shell/ is what a developer sees; EMPANADAS_RESOURCES=off
@@ -483,7 +486,14 @@ function setUpSessions() {
 		userAgent: () => userAgent,
 		onSignedOut: () => markSignedOut('expired'),
 		dmKeys: createKeyStore(path.join(userData, 'message-keys.json'), safeStorage),
-		deviceBook: createDeviceBook(path.join(userData, 'message-devices.json'))
+		deviceBook: createDeviceBook(path.join(userData, 'message-devices.json')),
+		// Only for the account signed in: an answer that lands after signing out isn't kept.
+		searchIndex: {
+			add: (...a) => { if (accountState.get().signedIn) searchIndex.add(...a); },
+			unreadable: (...a) => { if (accountState.get().signedIn) searchIndex.unreadable(...a); },
+			remove: (...a) => searchIndex.remove(...a),
+			person: (...a) => { if (accountState.get().signedIn) searchIndex.person(...a); }
+		}
 	});
 
 	let lastEmit = 0;
@@ -560,6 +570,7 @@ async function finishSignIn(link) {
 		const reply = await api.redeemSignIn(code, request.verifier);
 		pendingSignIn.clear();
 		answers.clear();
+		searchIndex.clear();
 		dmCache.clear();
 		playHistory.reset();
 		accountState.set({ signedIn: true, username: (reply.account && reply.account.username) || '' });
@@ -637,6 +648,9 @@ function markSignedOut(why) {
 	if (!accountState.get().signedIn) return;
 	accountState.set({ signedIn: false, username: '' });
 	answers.clear();
+	searchIndex.clear();
+	backfill.queue = [];
+	backfill.after.clear();
 	dmCache.clear();
 	playHistory.reset();
 	api.forgetToken();
@@ -669,6 +683,7 @@ const LOADERS = {
 	account: () => api.account(),
 	conversations: (params) => api.conversations({ before: params && params.before }),
 	messages: (params) => loadThread(params || {}),
+	messageSearch: (params) => searchMessages(params || {}),
 	dashboard: () => api.dashboard(),
 	leaderboard: () => api.leaderboard(),
 	profile: (params) => api.profile(params && params.id),
@@ -708,6 +723,100 @@ async function loadThread({ id, before, after, since }) {
 			.catch(() => { /* the kept copy is caught up next time */ });
 	}
 	return body;
+}
+
+// Message search: the site's answer (what it can read) with what this computer opened of the
+// encrypted conversations (lib/dmsearch.js), newest first, one page at a time. Encrypted ones on
+// this computer go with the site's page they fall in, so pages stay in order; offline, all of them.
+async function searchMessages({ q, id, before }) {
+	if (!searchTerms(q)) throw new ApiError('invalid', 'Type something to search for.');
+	const account = keptAccountId();
+	if (account) api.knowAccount(account);
+	let site = null;
+	let failed = null;
+	try {
+		site = await api.searchMessages(q, { id, before });
+	} catch (err) {
+		if (err instanceof ApiError && err.code === 'invalid') throw err;
+		failed = err;
+	}
+	const raw = id ? String(id).toLowerCase().replace(/-/g, '') : null;
+	const encrypted = site && Array.isArray(site.encrypted) ? site.encrypted.map((u) => String(u).toLowerCase().replace(/-/g, '')) : null;
+	if (account && encrypted) startBackfill(account, raw ? encrypted.filter((p) => p === raw) : encrypted);
+	const floor = site && site.has_more ? Number(site.next) || 0 : 0;
+	const local = account ? searchIndex.search(account, q, { player: raw, before: Number(before) || 0, after: floor }) : { results: [], unsearchable: 0 };
+	if (failed && !local.results.length) throw failed;
+	const seen = new Set();
+	const results = [];
+	for (const r of (site && Array.isArray(site.results) ? site.results : [])) {
+		if (r && r.message && !seen.has(r.message.id)) { seen.add(r.message.id); results.push(r); }
+	}
+	for (const r of local.results) {
+		if (seen.has(r.id)) continue;
+		seen.add(r.id);
+		results.push({
+			with: Object.assign({ id: r.player, username: '', pfp: null }, r.who || {}),
+			message: { id: r.id, from_me: r.from_me, text: r.text, sent: r.sent, encrypted: true },
+			local: true
+		});
+	}
+	results.sort((a, b) => b.message.id - a.message.id);
+	return {
+		terms: site ? site.terms : searchTerms(q),
+		results,
+		has_more: !!(site && site.has_more),
+		next: site ? site.next : null,
+		too_short: !!(site && site.too_short),
+		offline: !!failed,
+		// Still walking an encrypted conversation back: more may turn up if asked again.
+		indexing: backfill.queue.length > 0 || backfill.running,
+		unsearchable: local.unsearchable
+	};
+}
+
+// Encrypted conversations walked back a page at a time, newest first, so everything this
+// computer can open is searchable; then kept up with newer ones. One page every BACKFILL_PAUSE.
+const BACKFILL_PAUSE = 1500;
+const backfill = { queue: [], running: false, after: new Map() };
+
+function startBackfill(account, players) {
+	for (const p of players) if (/^[0-9a-f]{32}$/.test(p) && !backfill.queue.includes(p)) backfill.queue.push(p);
+	if (backfill.running || !backfill.queue.length) return;
+	backfill.running = true;
+	const generation = searchIndex.generation;
+	const step = async () => {
+		const player = backfill.queue[0];
+		if (!player || searchIndex.generation !== generation || !accountState.get().signedIn) {
+			backfill.running = false;
+			return;
+		}
+		try {
+			const at = searchIndex.progress(account, player);
+			if (at.done) {
+				// Caught up with what came since it was walked, 100 at a time.
+				const from = backfill.after.get(player) || searchIndex.newest(account, player);
+				const body = await api.thread(player, { after: from || undefined });
+				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
+				if (from && ids.length >= 100) backfill.after.set(player, Math.max(...ids));
+				else {
+					backfill.after.delete(player);
+					backfill.queue.shift();
+				}
+			} else {
+				const body = await api.thread(player, { before: at.before || undefined });
+				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
+				const oldest = ids.length ? Math.min(...ids) : null;
+				if (searchIndex.generation === generation) searchIndex.setProgress(account, player, { before: oldest, done: !body.has_more || !oldest });
+				if (!body.has_more || !oldest) backfill.queue.shift();
+			}
+		} catch (err) {
+			// Offline or refused: tried again the next time a search asks.
+			backfill.queue.shift();
+		}
+		const t = setTimeout(step, BACKFILL_PAUSE);
+		if (t.unref) t.unref();
+	};
+	step();
 }
 
 // A conversation's newest page as kept on this computer, opened: null when none is.

@@ -322,6 +322,44 @@ struct Inbox: Decodable, Equatable {
 /// Devices a conversation's messages are sealed for that this device hadn't
 /// seen before (AccountAPI's book of them): said in the conversation, since
 /// the site is the one handing out the keys.
+/// A search's answer (?search=): what the site can read holding every word,
+/// newest first, a page at a time. `encrypted`: who the conversations it can't
+/// search are with, for this device to search (MessageSearchIndex).
+struct MessageSearch: Decodable {
+    struct Result: Decodable {
+        var with: MessagePerson
+        var message: DirectMessage
+    }
+
+    var terms: [String] = []
+    var results: [Result] = []
+    var hasMore = false
+    var next: Int?
+    /// No word long enough for the site's full-text index.
+    var tooShort = false
+    var encrypted: [String] = []
+    var csrf = ""
+    var me: String?
+
+    enum CodingKeys: String, CodingKey {
+        case terms, results, next, encrypted, csrf, me
+        case hasMore = "has_more"
+        case tooShort = "too_short"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        terms = c.lenient(.terms, [String]())
+        results = c.lenient(.results, [Lenient<Result>]()).compactMap(\.value)
+        hasMore = c.lenient(.hasMore, false)
+        next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
+        tooShort = c.lenient(.tooShort, false)
+        encrypted = c.lenient(.encrypted, [String]()).compactMap(PlayerID.raw)
+        csrf = c.lenient(.csrf, "")
+        me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
+    }
+}
+
 struct NewDevices: Equatable, Sendable {
     var theirs = 0
     var mine = 0
