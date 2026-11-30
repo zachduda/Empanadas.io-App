@@ -116,6 +116,8 @@ struct PendingMessage: Identifiable, Equatable, Codable {
     /// The site's reason for refusing it for good (MessageRefusal.isFinal): kept to read or
     /// delete, but not sent again by itself.
     var refused: String?
+    /// Not sent for want of a connection: it goes by itself once there is one (sendWaiting).
+    var waiting: Bool?
 
     var id: String { nonce }
 }
@@ -349,6 +351,14 @@ final class ConversationModel {
 
     /// Something to show: the first page, or the copy kept on this device.
     private(set) var loaded = false
+    /// The site couldn't be reached last time it was asked, and what shows is what was kept.
+    private(set) var offline = false
+    /// Encrypted: earlier messages the site still has in plain text, sealed from
+    /// here as it opens (sealHistory). -1: some may be, not counted yet.
+    private(set) var plainLeft = 0
+    @ObservationIgnored private var sealingHistory = false
+    /// On screen (not under a profile pushed over it): only then is what they sent marked read.
+    @ObservationIgnored private var isVisible = false
     /// The site has answered since this opened.
     private(set) var isFresh = false
 
@@ -368,7 +378,8 @@ final class ConversationModel {
 
     /// The viewer's newest message, when the other player has read it.
     var seenMessageID: Int? {
-        guard pending.isEmpty, let newest = messages.last(where: { $0.kind == nil }), newest.fromMe, seenUpTo >= newest.id else { return nil }
+        // Not a deleted one: the site doesn't count those as seen.
+        guard pending.isEmpty, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe, seenUpTo >= newest.id else { return nil }
         return newest.id
     }
 
@@ -383,6 +394,7 @@ final class ConversationModel {
             apply(thread)
             loaded = true
             isFresh = true
+            offline = false
             error = nil
             // What was edited or deleted among the kept ones since they were kept.
             if kept, let catchUp = cachedSince {
@@ -396,11 +408,12 @@ final class ConversationModel {
             }
             scheduleSave()
             resendUnsent(app: app)
+            if e2ee.on && plainLeft != 0 { Task { await sealHistory(app: app) } }
             await markRead(app: app)
         } catch {
             guard !Task.isCancelled else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            if messages.isEmpty { self.error = error }
+            if messages.isEmpty { self.error = error } else { offline = (error as? AccountError) == .network || !app.isOnline }
         }
     }
 
@@ -410,11 +423,13 @@ final class ConversationModel {
         guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
             let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: since)
+            offline = false
             apply(thread)
             for message in thread.changed { replace(message) }
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
+            if e2ee.on && plainLeft != 0 && !sealingHistory { Task { await sealHistory(app: app) } }
             if !fresh.isEmpty {
                 messages.append(contentsOf: fresh)
                 messages.sort { $0.id < $1.id }
@@ -423,6 +438,7 @@ final class ConversationModel {
             }
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            if (error as? AccountError) == .network { offline = true }
         }
     }
 
@@ -466,7 +482,11 @@ final class ConversationModel {
         theyAreTyping = thread.canMessage && thread.typing
         reactionChoices = thread.reactions
         maxLength = thread.maxLength
+        let wasOn = e2ee.on
         e2ee = thread.e2ee
+        if let left = thread.plainLeft { plainLeft = left }
+        // Turned on (by either of them): what was sent before gets sealed from here too.
+        if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
         if let fresh = thread.newDevices { newDevices = fresh }
         if let now = thread.now {
             since = now
@@ -533,12 +553,36 @@ final class ConversationModel {
 
     /// Marks what they sent read, once it's been seen here.
     private func markRead(app: AppModel) async {
-        guard let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
+        guard isVisible, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
         guard let unread = try? await app.account.markMessagesRead(from: playerID, upTo: newest.id) else { return }
         for index in messages.indices where !messages[index].fromMe && messages[index].id <= newest.id {
             messages[index].read = true
         }
         app.setUnreadMessages(unread)
+    }
+
+    /// On screen again (back from their profile, or opened): what came meanwhile is read now.
+    func appeared(app: AppModel) {
+        isVisible = true
+        Task { await markRead(app: app) }
+    }
+
+    /// Off screen: not read while hidden, and their three dots go now rather than 6 seconds later.
+    func disappeared(app: AppModel) {
+        isVisible = false
+        guard typingSentAt != nil else { return }
+        typingSentAt = nil
+        let id = playerID
+        Task { try? await app.account.setTyping(false, to: id) }
+    }
+
+    /// Back online: what waited for a connection goes, in order.
+    func sendWaiting(app: AppModel) {
+        for index in pending.indices where pending[index].waiting == true {
+            pending[index].waiting = nil
+            pending[index].failed = nil
+            enqueue(pending[index], app: app)
+        }
     }
 
     // MARK: - Sending
@@ -566,6 +610,7 @@ final class ConversationModel {
         guard let index = pending.firstIndex(where: { $0.id == message.id }) else { return }
         pending[index].failed = nil
         pending[index].stale = nil
+        pending[index].waiting = nil
         let again = pending[index]
         enqueue(again, app: app)
     }
@@ -597,6 +642,7 @@ final class ConversationModel {
         let waiting = UnsentMessages.load(playerID).filter { saved in !pending.contains { $0.nonce == saved.nonce } }
             .map { saved -> PendingMessage in
                 var message = saved
+                message.waiting = nil
                 if let refused = saved.refused {
                     message.failed = MessageRefusal.text(refused, name: with?.username ?? "", maxLength: maxLength)
                     message.stale = true
@@ -613,6 +659,11 @@ final class ConversationModel {
     }
 
     private func deliver(_ message: PendingMessage, app: AppModel) async {
+        // Offline: it waits, and goes once the connection is back (sendWaiting).
+        guard app.isOnline else {
+            markWaiting(message)
+            return
+        }
         do {
             let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo)
             UnsentMessages.drop(message, for: playerID)
@@ -623,6 +674,10 @@ final class ConversationModel {
             }
             Haptics.play("light")
         } catch {
+            if (error as? AccountError) == .network {
+                markWaiting(message)
+                return
+            }
             Haptics.play("error")
             let refusal = error as? MessageRefusal
             if let refusal, refusal.closesConversation {
@@ -639,6 +694,13 @@ final class ConversationModel {
                 UnsentMessages.keep(pending[index], for: playerID)
             }
         }
+    }
+
+    private func markWaiting(_ message: PendingMessage) {
+        guard let index = pending.firstIndex(where: { $0.id == message.id }) else { return }
+        pending[index].failed = "Waiting for a connection. It sends once you're back online."
+        pending[index].waiting = true
+        UnsentMessages.keep(pending[index], for: playerID)
     }
 
     // MARK: - Replies, reactions and typing
@@ -706,11 +768,36 @@ final class ConversationModel {
             Haptics.play("success")
             // The note it left in the conversation.
             await poll(app: app)
+            if on {
+                plainLeft = -1
+                Task { await sealHistory(app: app) }
+            }
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                 ?? error.localizedDescription
+        }
+    }
+
+    /// Once it's encrypted, what was sent before as plain text is sealed too, by
+    /// whichever device of either of them opens it next, a batch at a time
+    /// (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
+    func sealHistory(app: AppModel) async {
+        guard !sealingHistory, e2ee.on, app.isOnline else { return }
+        sealingHistory = true
+        defer { sealingHistory = false }
+        var after = 0
+        for _ in 0..<200 {
+            guard e2ee.on, !Task.isCancelled else { return }
+            guard let step = try? await app.account.sealHistory(with: playerID, after: after) else {
+                // Asked again the next time it opens, when the count comes with it.
+                plainLeft = max(plainLeft, 0)
+                return
+            }
+            plainLeft = step.plainLeft
+            after = step.after
+            if step.done { break }
         }
     }
 

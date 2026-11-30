@@ -94,6 +94,35 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(back.conversations, inbox.conversations)
     }
 
+    func testReadsWhatIsLeftToSealOnceEncrypted() throws {
+        let batch = try JSONDecoder().decode(PlainBatch.self, from: json("""
+        {"ok":true,"plain":[{"id":5,"from_me":false,"text":"old words","nonce":"n5","sent":1764147600}],"plain_left":12,
+         "e2ee":{"on":true,"by":"me"},"keys":{"mine":[],"theirs":[]},"csrf":"t","me":"ab12cd34000011112222333344445555"}
+        """))
+        XCTAssertEqual(batch.plain.map(\.text), ["old words"])
+        XCTAssertEqual(batch.plainLeft, 12)
+        XCTAssertTrue(batch.e2ee.on)
+        let reply = try JSONDecoder().decode(SealedHistory.self, from: json(#"{"ok":true,"sealed":[5],"refused":{"6":"mismatch"},"plain_left":1}"#))
+        XCTAssertEqual(reply.sealed, [5])
+        XCTAssertEqual(reply.refused, ["6": "mismatch"])
+        XCTAssertEqual(reply.plainLeft, 1)
+        let sealed = try JSONDecoder().decode(DirectMessage.self, from: json(#"{"id":5,"from_me":false,"cipher":"{}","resealed":true}"#))
+        XCTAssertTrue(sealed.resealed)
+        let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"plain_left":3}"#))
+        XCTAssertEqual(thread.plainLeft, 3)
+    }
+
+    func testInboxTimesAsTheOtherAppsWriteThem() {
+        let calendar = Calendar.current
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!
+        XCTAssertEqual(MessageTime.short(now.addingTimeInterval(-20), now: now), "Now")
+        XCTAssertEqual(MessageTime.short(now.addingTimeInterval(-86400), now: now), "Yesterday")
+        let lastYear = calendar.date(from: DateComponents(year: 2025, month: 3, day: 4, hour: 12))!
+        XCTAssertTrue(MessageTime.short(lastYear, now: now).contains("2025"))
+        let thisYear = calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 12))!
+        XCTAssertFalse(MessageTime.short(thisYear, now: now).contains("2026"))
+    }
+
     func testOnlyAFewEmojiByThemselvesAreShownLarge() {
         for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
                      "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {

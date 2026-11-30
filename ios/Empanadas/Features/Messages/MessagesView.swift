@@ -46,7 +46,8 @@ struct MessagesTab: View {
 
 /// How the screens write a message's time.
 enum MessageTime {
-    /// The inbox: the time today, the weekday this week, the date before.
+    /// The inbox: the time today, the weekday this week, the date before (with the year when
+    /// it isn't this one), as the website and the desktop app write it.
     static func short(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         if now.timeIntervalSince(date) < 60 { return "Now" }
@@ -54,6 +55,9 @@ enum MessageTime {
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day {
             if days == 1 { return "Yesterday" }
             if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+        }
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+            return date.formatted(.dateTime.month(.abbreviated).day().year())
         }
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
@@ -96,6 +100,14 @@ struct MessagesView: View {
                 }
             }
             if let data = inbox.inbox {
+                if inbox.error != nil {
+                    Section {
+                        Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this iPhone.",
+                              systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if !data.conversations.isEmpty {
                     Section {
                         ForEach(inbox.shown) { conversation in
@@ -143,7 +155,7 @@ struct MessagesView: View {
                     } header: {
                         Text("Blocked")
                     } footer: {
-                        Text("You and they can't message each other or send friend requests while they're blocked.")
+                        Text("Neither of you can message the other or send friend requests while they're blocked.")
                     }
                 }
             }
@@ -237,9 +249,12 @@ private struct ConversationRow: View {
                         .oneLineUntilLargeText()
                     Spacer(minLength: 6)
                     if let sent = conversation.last.sent {
-                        Text(MessageTime.short(sent))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        // Now and Yesterday stay true while the inbox shows.
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            Text(MessageTime.short(sent, now: context.date))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 HStack(alignment: .top) {
@@ -553,7 +568,7 @@ struct ConversationView: View {
                 LazyVStack(spacing: 4) {
                     if conversation.hasMore {
                         if conversation.olderFailed {
-                            Button("Couldn't load earlier messages. Try Again") {
+                            Button("Couldn't Load Earlier Messages. Try Again") {
                                 Task { await conversation.loadOlder(app: model) }
                             }
                             .font(.footnote)
@@ -606,7 +621,9 @@ struct ConversationView: View {
                     newBelow = true
                 }
             }
-            .onChange(of: conversation.pending.count) { _, _ in
+            // One more on its way (sent from the box): to it. One landing or deleted leaves the reader where they are.
+            .onChange(of: conversation.pending.count) { was, now in
+                guard now > was else { return }
                 withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: typing) { _, focused in
@@ -631,6 +648,7 @@ struct ConversationView: View {
         // Its notifications aren't shown while it is on screen, and the ones
         // already delivered have been seen.
         .onAppear {
+            conversation.appeared(app: model)
             model.openConversation = conversation.playerID
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
             if let reply = model.takeUnsentReply(for: conversation.playerID), conversation.draft.isEmpty {
@@ -638,7 +656,11 @@ struct ConversationView: View {
             }
         }
         .onDisappear {
+            conversation.disappeared(app: model)
             if model.openConversation == conversation.playerID { model.openConversation = nil }
+        }
+        .onChange(of: model.isOnline) { _, online in
+            if online { conversation.sendWaiting(app: model) }
         }
         .onChange(of: conversation.messages.count) { _, _ in
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
@@ -648,6 +670,20 @@ struct ConversationView: View {
             conversation.draftChanged(app: model)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if conversation.offline && conversation.loaded {
+                Label("Couldn't reach Empanadas.io. Showing what's saved on this iPhone.", systemImage: "wifi.slash")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth, value: conversation.offline)
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(conversation.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -687,8 +723,8 @@ struct ConversationView: View {
             }
         } message: {
             Text(conversation.e2ee.on
-                 ? "New messages between you and \(name) will be sent as plain text, for both of you. Messages already encrypted stay encrypted."
-                 : "New messages between you and \(name) can only be read on your devices, not by Empanadas.io. It's turned on for \(name) too, and either of you can turn it off.")
+                 ? "New messages between you and \(name) will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted."
+                 : "Messages between you and \(name) can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can't read them. It's turned on for \(name) too, and either of you can turn it off.")
         }
         .confirmationDialog("Delete This Message?", isPresented: Binding(
             get: { deleting != nil },
@@ -726,7 +762,7 @@ struct ConversationView: View {
             }
             Button("Cancel", role: .cancel) { reportNote = "" }
         } message: { target in
-            Text("Reported for \(target.reason.title.lowercased()). We'll take a look; \(name) won't know who reported it.")
+            Text("Report it as \(target.reason.title.lowercased())? We'll take a look, and \(name) won't know who reported it.")
         }
         .alert("Thanks for Telling Us", isPresented: $offeringBlock) {
             Button("Block \(name)", role: .destructive) {
@@ -852,13 +888,15 @@ struct ConversationView: View {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
-                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil, sender: name,
-                       status: message.failed == nil ? "Sending" : "Not sent")
+                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
+                       status: message.waiting == true ? "Waiting for a connection" : message.failed == nil ? "Sending" : "Not sent")
+                    .contextMenu { pendingActions(message) }
+                    .accessibilityActions { pendingActions(message) }
                 if let failed = message.failed {
                     VStack(alignment: .trailing, spacing: 8) {
-                        Label(failed, systemImage: "exclamationmark.circle.fill")
+                        Label(failed, systemImage: message.waiting == true ? "wifi.slash" : "exclamationmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(message.waiting == true ? Color.secondary : Color.red)
                             .multilineTextAlignment(.trailing)
                         HStack(spacing: 10) {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
@@ -876,7 +914,9 @@ struct ConversationView: View {
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .seen:
-            Label(MessageTime.seen(conversation.seenAt), systemImage: "checkmark")
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Label(MessageTime.seen(conversation.seenAt, now: context.date), systemImage: "checkmark")
+            }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -935,6 +975,24 @@ struct ConversationView: View {
                 }
             } label: {
                 Label("Report…", systemImage: "exclamationmark.bubble")
+            }
+        }
+    }
+
+    /// What a long press on one on its way or not sent offers.
+    @ViewBuilder
+    private func pendingActions(_ message: PendingMessage) -> some View {
+        Button {
+            UIPasteboard.general.string = message.text
+        } label: {
+            Label("Copy", systemImage: "doc.on.doc")
+        }
+        if message.failed != nil {
+            Button { conversation.retry(message, app: model) } label: {
+                Label(message.stale == true ? "Send" : "Try Again", systemImage: "arrow.clockwise")
+            }
+            Button(role: .destructive) { conversation.discard(message) } label: {
+                Label("Delete", systemImage: "trash")
             }
         }
     }
@@ -1035,7 +1093,8 @@ struct ConversationView: View {
             .overlay(Capsule().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 2))
         }
         .buttonStyle(.plain)
-        .disabled(!conversation.canMessage)
+        // Taking your own off always works, as the site allows; adding theirs needs the box.
+        .disabled(!mine && !conversation.canMessage)
         .accessibilityLabel("\(who) reacted \(emoji)")
         .accessibilityHint(mine ? "Takes your reaction off" : "Adds the same reaction")
     }
@@ -1064,7 +1123,9 @@ struct ConversationView: View {
         case "them": " (\(name) turned it on)"
         default: ""
         }
-        return "End-to-end encryption is on\(who). New messages can only be read by you and \(name)."
+        let left = conversation.plainLeft
+        let progress = left > 0 ? " Encrypting earlier messages (\(left) left)…" : left < 0 ? " Encrypting earlier messages…" : ""
+        return "End-to-end encryption is on\(who). New messages can only be read by you and \(name).\(progress)"
     }
 
     @ViewBuilder
@@ -1088,7 +1149,7 @@ struct ConversationView: View {
             }
         } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
             ContentUnavailableView {
-                Label(conversation.canMessage ? "Say Hi to \(name)!" : "No Messages Yet", systemImage: "hand.wave")
+                Label(conversation.canMessage ? "Say hi to \(name)!" : "No Messages Yet", systemImage: "hand.wave")
             }
         }
     }
@@ -1143,7 +1204,7 @@ struct ConversationView: View {
                             .symbolRenderingMode(.hierarchical)
                     }
                     .padding(.bottom, 4)
-                    .disabled(!conversation.canSend || !model.isOnline)
+                    .disabled(!conversation.canSend || (!model.isOnline && conversation.editing != nil))
                     .accessibilityLabel(conversation.editing == nil ? "Send" : "Save Edit")
                 }
                 if let left = conversation.charactersLeft {

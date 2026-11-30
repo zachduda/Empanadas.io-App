@@ -12,7 +12,6 @@
 // empanadas-io://messages/<id>, a notification).
 
 import { h, replace, icon, iconButton, avatar, button } from '../dom.js';
-import { ago } from '../format.js';
 import { load, errorState, skeleton } from '../data.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
@@ -83,11 +82,9 @@ function noteOwner(data) {
 	owner = me;
 	// From before they were kept by account: the account signed in then, as sign-out clears them.
 	for (const base of [UNSENT_KEY, DRAFTS_KEY]) {
-		try {
-			const old = localStorage.getItem(base);
-			if (old !== null && localStorage.getItem(base + ':' + me) === null) localStorage.setItem(base + ':' + me, old);
-			localStorage.removeItem(base);
-		} catch (err) { /* this session only */ }
+		const old = getKept(base);
+		if (old !== null && getKept(base + ':' + me) === null) setKept(base + ':' + me, old, true);
+		setKept(base, null, true);
 	}
 }
 
@@ -95,21 +92,78 @@ function keyed(base) {
 	return owner ? base + ':' + owner : base;
 }
 
+const isKeptKey = (k) => k === UNSENT_KEY || k === DRAFTS_KEY || k.startsWith(UNSENT_KEY + ':') || k.startsWith(DRAFTS_KEY + ':');
+
+// Where they're kept: the main process's file, locked by the keychain (lib/dmcache.js kept()),
+// read once into memory. localStorage only for an app whose main process can't.
+const store = { data: {}, native: false, ready: null, timer: null };
+
+function keptReady() {
+	if (!store.ready) {
+		store.ready = (async () => {
+			const result = await window.native.data.act('keptRead', {}).catch(() => null);
+			if (!result || !result.ok) return;
+			store.native = true;
+			store.data = result.data && typeof result.data === 'object' ? Object.assign({}, result.data) : {};
+			// From before: what localStorage held, moved over once and taken out of it.
+			let moved = false;
+			try {
+				for (const k of Object.keys(localStorage)) {
+					if (!isKeptKey(k)) continue;
+					if (!(k in store.data)) store.data[k] = localStorage.getItem(k);
+					localStorage.removeItem(k);
+					moved = true;
+				}
+			} catch (err) { /* nothing there */ }
+			if (moved) saveKept(true);
+		})();
+	}
+	return store.ready;
+}
+
+// now: at once (a message on its way); else a moment later, so typing isn't a write per key.
+function saveKept(now) {
+	clearTimeout(store.timer);
+	const write = () => window.native.data.act('keptWrite', { data: store.data }).catch(() => {});
+	if (now) write();
+	else store.timer = setTimeout(write, 400);
+}
+
+function getKept(k) {
+	if (store.native) return k in store.data ? store.data[k] : null;
+	try { return localStorage.getItem(k); } catch (err) { return null; }
+}
+
+function setKept(k, value, now) {
+	if (store.native) {
+		if (value === null) delete store.data[k];
+		else store.data[k] = value;
+		saveKept(now);
+		return;
+	}
+	try {
+		if (value === null) localStorage.removeItem(k);
+		else localStorage.setItem(k, value);
+	} catch (err) { /* this session only */ }
+}
+
 function readKept(base) {
-	try { return JSON.parse(localStorage.getItem(keyed(base)) || '{}') || {}; } catch (err) { return {}; }
+	try { return JSON.parse(getKept(keyed(base)) || '{}') || {}; } catch (err) { return {}; }
 }
 
-function writeKept(base, all) {
-	try { localStorage.setItem(keyed(base), JSON.stringify(all)); } catch (err) { /* this session only */ }
+function writeKept(base, all, now) {
+	setKept(keyed(base), Object.keys(all).length ? JSON.stringify(all) : null, now);
 }
 
-// Every account's, at sign-out.
+// Every account's, at sign-out (the main process empties its file then too).
 export function forgetKept() {
 	owner = null;
+	clearTimeout(store.timer);
+	store.data = {};
+	store.native = false;
+	store.ready = null;
 	try {
-		for (const k of Object.keys(localStorage)) {
-			if (k === UNSENT_KEY || k === DRAFTS_KEY || k.startsWith(UNSENT_KEY + ':') || k.startsWith(DRAFTS_KEY + ':')) localStorage.removeItem(k);
-		}
+		for (const k of Object.keys(localStorage)) if (isKeptKey(k)) localStorage.removeItem(k);
 	} catch (err) { /* nothing kept */ }
 }
 
@@ -126,7 +180,7 @@ function setUnsent(id, list) {
 	const all = unsentAll();
 	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0, refused: m.refused || undefined }));
 	else delete all[id];
-	writeKept(UNSENT_KEY, all);
+	writeKept(UNSENT_KEY, all, true);
 }
 
 function keepUnsent(id, m) {
@@ -227,14 +281,23 @@ function stamp(seconds) {
 	return seconds ? new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
-function shortStamp(seconds) {
+// The inbox's, as the website and the iOS app write it: Now, the time today, Yesterday, the
+// weekday this week, then the date (with the year when it isn't this one).
+export function shortStamp(seconds, now = new Date()) {
 	if (!seconds) return '';
 	const d = new Date(seconds * 1000);
-	const now = new Date();
-	if (now - d < 60 * 60 * 1000) return ago(d.getTime());
+	if (now - d < 60000) return 'Now';
 	if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-	if (now - d < 6 * 86400 * 1000) return d.toLocaleDateString(undefined, { weekday: 'short' });
-	return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	const yesterday = new Date(now);
+	yesterday.setDate(now.getDate() - 1);
+	if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+	if (now - d < 6 * 86400000) return d.toLocaleDateString(undefined, { weekday: 'short' });
+	return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+// Your newest message, for Seen: not a note, and not one deleted (the site doesn't count those).
+function newestOwnCandidate(messages) {
+	return [...messages].reverse().find((m) => !m.kind && !m.deleted);
 }
 
 export function mount(container, { app, params, onClose }) {
@@ -365,6 +428,7 @@ export function mount(container, { app, params, onClose }) {
 			const unread = Number(c.unread) || 0;
 			inboxSeen.set(key(p.id), { sent, unread });
 			const fresh = !inboxFresh && (!was || sent > was.sent);
+			const draft = current && current.id === key(p.id) ? '' : draftFor(key(p.id));
 			const row = h('button', {
 				type: 'button',
 				class: 'dm-conv' + (current && current.id === key(p.id) ? ' active' : '') + (c.unread ? ' unread' : '') + (fresh ? ' bump' : ''),
@@ -375,9 +439,9 @@ export function mount(container, { app, params, onClose }) {
 				h('div', { class: 'top' },
 					h('span', { class: 'name' }, p.username || 'Player'),
 					p.label ? h('span', { class: 'sr-only' }, ', ' + p.label + '.') : null,
-					h('span', { class: 'when', title: stamp(c.last && c.last.sent) }, shortStamp(c.last && c.last.sent))),
-				draftFor(key(p.id)) && !(current && current.id === key(p.id))
-					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draftFor(key(p.id))))
+					h('span', { class: 'when', title: stamp(sent), 'data-sent': sent || null }, shortStamp(sent))),
+				draft
+					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draft))
 					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
 			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
@@ -442,6 +506,7 @@ export function mount(container, { app, params, onClose }) {
 		const seq = ++p.seq;
 		if (q.length < 2) {
 			p.others = [];
+			p.failed = false;
 			p.searched = q.toLowerCase();
 			p.wrap.classList.remove('busy');
 			drawFriends();
@@ -452,6 +517,7 @@ export function mount(container, { app, params, onClose }) {
 		if (picking !== p || seq !== p.seq) return;
 		p.wrap.classList.remove('busy');
 		const ids = new Set((p.friends || []).map((f) => key(f.id)));
+		p.failed = !result.ok;
 		p.others = (result.ok && Array.isArray(result.data.results) ? result.data.results : [])
 			.filter((r) => !r.private && r.relation !== 'self' && r.relation !== 'friends' && !ids.has(key(r.id)));
 		p.searched = q.toLowerCase();
@@ -497,7 +563,9 @@ export function mount(container, { app, params, onClose }) {
 		}
 		replace(picking.results, shown.length ? rows(shown.map((f) => friendRow(f, q)))
 			: picking.searched === q
-				? h('div', { class: 'list-empty dm-nobody' }, icon('search'), h('div', null, 'Nobody by that name.'))
+				? picking.failed
+					? h('div', { class: 'list-empty dm-nobody' }, icon('offline'), h('div', null, "Couldn't search for players. Check your connection and try again."))
+					: h('div', { class: 'list-empty dm-nobody' }, icon('search'), h('div', null, 'Nobody by that name.'))
 				: h('div', { class: 'list-empty dm-searching' }, h('span', { class: 'dm-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', null, 'Searching')));
 	}
 
@@ -521,6 +589,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function open(id, preview) {
 		stopThreadPoll();
+		stopTyping(current);
 		const convo = {
 			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
@@ -532,17 +601,21 @@ export function mount(container, { app, params, onClose }) {
 		const head = h('header', { class: 'dm-head' });
 		const scroller = h('div', { class: 'dm-scroll selectable' });
 		const footer = h('div', { class: 'dm-foot' });
-		const pill = h('button', { type: 'button', class: 'dm-pill', hidden: true }, 'New message', icon('back'));
+		const pill = h('button', { type: 'button', class: 'dm-pill', hidden: true }, 'New Message', icon('back'));
 		pill.addEventListener('click', () => { pill.hidden = true; scroller.scrollTo({ top: scroller.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }); });
 		scroller.addEventListener('scroll', () => {
 			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60) pill.hidden = true;
 			closePopover();
 		}, { passive: true });
-		Object.assign(convo, { head, scroller, footer, pill, footerMode: null, field: null });
-		const thread = h('div', { class: 'dm-thread' }, head, scroller, pill, footer);
+		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
+			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
+		Object.assign(convo, { head, scroller, footer, pill, offline, footerMode: null, field: null });
+		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, pill, footer);
 		replace(main, thread);
 		drawThread(true);
 		if (!picking) drawInbox();
+		await keptReady();
+		if (destroyed || current !== convo) return;
 
 		// What this computer kept of it first, at once and offline; the site's newest page then replaces it.
 		const kept = await window.native.data.cached('messages', { id: convo.raw });
@@ -567,14 +640,26 @@ export function mount(container, { app, params, onClose }) {
 		convo.fetching = false;
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
-			if (convo.cached) return;
+			if (convo.cached) {
+				setOffline(convo, true);
+				return;
+			}
 			convo.error = result;
 			replace(main, errorState(result, retry));
 			return;
 		}
 		convo.loaded = true;
+		const kept = convo.cached ? convo.messages : null;
+		const keptMore = convo.hasMore;
 		convo.cached = false;
+		setOffline(convo, false);
 		apply(result.data, false);
+		// Earlier ones read from this computer while offline stay, when the newest page meets them.
+		const fresh = convo.messages;
+		if (kept && kept.length && fresh.length && kept[0].id < fresh[0].id && fresh[0].id <= kept[kept.length - 1].id) {
+			convo.messages = kept.filter((m) => m.id < fresh[0].id).concat(fresh);
+			convo.hasMore = keptMore;
+		}
 		// What didn't go last time is tried again, in order and under the same nonce (so the site
 		// keeps it once); one written more than STALE_UNSENT ago waits to be sent by hand.
 		const stale = Date.now() / 1000 - STALE_UNSENT;
@@ -589,6 +674,7 @@ export function mount(container, { app, params, onClose }) {
 		drawThread(!!retry);
 		markRead();
 		startThreadPoll();
+		if (convo.e2ee.on && convo.plainLeft > 0) sealHistory(convo);
 		for (const m of waiting) if (m.state === 'pending') deliver(m);
 		if (retry && convo.field) convo.field.focus();
 	}
@@ -604,6 +690,7 @@ export function mount(container, { app, params, onClose }) {
 		current.typing = !!data.typing;
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
+		if (typeof data.plain_left === 'number') current.plainLeft = data.plain_left;
 		if (data.new_devices) {
 			if (!current.newDevices) say('A new device can read new messages in this conversation. Check the note at the top.');
 			current.newDevices = data.new_devices;
@@ -677,7 +764,8 @@ export function mount(container, { app, params, onClose }) {
 			const name = (current.with && current.with.username) || 'they';
 			rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'End-to-end encryption is on'
 				+ (current.e2ee.by === 'me' ? ' (you turned it on)' : current.e2ee.by === 'them' ? ' (' + name + ' turned it on)' : '')
-				+ '. New messages can only be read by you and ' + name + '.'));
+				+ '. New messages can only be read by you and ' + name + '.'
+				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
 			// The site hands out the keys: a device that appears is said, not taken without a word.
 			if (current.newDevices) {
 				const n = current.newDevices;
@@ -736,13 +824,15 @@ export function mount(container, { app, params, onClose }) {
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
-				m.id && !m.deleted ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id) : null);
+				m.id && !m.deleted ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id)
+					: !m.id ? withKey(iconButton('more', 'Message options', () => unsentMenu(m), { class: 'dm-more' }), 'more-' + mkey(m)) : null);
 			motion(m, i, row);
 			if (m.id && current.landed.has(mkey(m))) {
 				row.classList.add('landed');
 				current.landed.delete(mkey(m));
 			}
 			if (m.id && !m.deleted) row.addEventListener('contextmenu', (e) => { e.preventDefault(); messageMenu(m); });
+			else if (!m.id) row.addEventListener('contextmenu', (e) => { e.preventDefault(); unsentMenu(m); });
 			rows.push(row);
 			if (untraced(m)) {
 				const who = (current.with && current.with.username) || 'them';
@@ -755,16 +845,16 @@ export function mount(container, { app, params, onClose }) {
 				retryButton.addEventListener('click', () => retry(m));
 				const discardButton = h('button', { type: 'button', class: 'link', 'data-fk': 'discard-' + mkey(m) }, 'Delete');
 				discardButton.addEventListener('click', () => discard(m));
-				rows.push(h('div', { class: 'dm-status error' }, (m.error || 'Not sent.') + ' ', retryButton, ' · ', discardButton));
+				rows.push(h('div', { class: 'dm-status ' + (m.waiting ? 'waiting' : 'error') }, (m.error || 'Not sent.') + ' ', retryButton, ' · ', discardButton));
 			}
 			previous = m;
 		}
-		const newest = [...current.messages].reverse().find((m) => !m.kind);
+		const newest = newestOwnCandidate(current.messages);
 		if (newest && newest.from_me && current.seenUpTo >= newest.id && !current.pending.length) {
 			const fresh = current.seenShown !== newest.id && !first;
 			current.seenShown = newest.id;
 			rows.push(h('div', { class: 'dm-status dm-seen' + (fresh ? ' fresh' : ''), title: current.seenAt ? stamp(current.seenAt) : null },
-				icon('check'), 'Seen' + seenWhen(current.seenAt)));
+				icon('check'), h('span', { 'data-seen': current.seenAt || null }, 'Seen' + seenWhen(current.seenAt))));
 		}
 		if (current.typing) {
 			const who = (current.with && current.with.username) || 'They';
@@ -798,6 +888,9 @@ export function mount(container, { app, params, onClose }) {
 	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
+		// Sealed later (sent before encryption was on): by a device of either of them, and the site
+		// checked it holds the words it had.
+		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
@@ -951,6 +1044,14 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
+	// Leaving a conversation (another, closing, signing out) with words in the box: the other
+	// player's three dots go now, not 6 seconds later.
+	function stopTyping(convo) {
+		if (!convo || !convo.typingSent) return;
+		convo.typingSent = 0;
+		Promise.resolve(window.native.data.act('typingMessage', { id: convo.raw, on: false })).catch(() => {});
+	}
+
 	// --- End-to-end encryption, for both -------------------------------------------
 
 	async function setEncrypted(on) {
@@ -959,8 +1060,8 @@ export function mount(container, { app, params, onClose }) {
 		const ok = await app.confirm({
 			title: on ? 'Turn on end-to-end encryption?' : 'Turn off end-to-end encryption?',
 			message: on
-				? 'New messages between you and ' + name + ' can only be read on your devices, not by Empanadas.io. It\'s turned on for ' + name + ' too, and either of you can turn it off.'
-				: 'New messages between you and ' + name + ' will be sent as plain text, for both of you. Messages already encrypted stay encrypted.',
+				? 'Messages between you and ' + name + ' can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can\'t read them. It\'s turned on for ' + name + ' too, and either of you can turn it off.'
+				: 'New messages between you and ' + name + ' will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted.',
 			confirm: on ? 'Turn On' : 'Turn Off',
 			danger: !on
 		});
@@ -973,10 +1074,33 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		if (result.data && result.data.e2ee) convo.e2ee = result.data.e2ee;
+		if (result.data && typeof result.data.plain_left === 'number') convo.plainLeft = result.data.plain_left;
 		app.toast(on ? 'End-to-end encryption is on.' : 'End-to-end encryption is off.', 'success');
 		drawThread(false);
+		if (on && convo.plainLeft > 0) sealHistory(convo);
 		// The note it left in the conversation.
 		poll();
+	}
+
+	// Once it's encrypted, what was sent before as plain text is sealed too, by whichever device of
+	// either of them opens it next (lib/api.js sealHistory), a batch at a time.
+	async function sealHistory(convo) {
+		if (convo.sealingHistory) return;
+		convo.sealingHistory = true;
+		let after = 0;
+		try {
+			for (let i = 0; i < 200 && !destroyed && current === convo && convo.e2ee.on; i++) {
+				const result = await window.native.data.act('sealHistory', { id: convo.raw, after });
+				if (!result.ok || !result.data) break;
+				convo.plainLeft = result.data.plain_left;
+				after = result.data.after;
+				if (!destroyed && current === convo) drawMessages(false);
+				if (result.data.done) break;
+			}
+		} finally {
+			convo.sealingHistory = false;
+			if (!destroyed && current === convo && convo.plainLeft === 0) say('Earlier messages in this conversation are encrypted too.');
+		}
 	}
 
 	// --- Editing and deleting your own --------------------------------------------
@@ -1012,7 +1136,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!current || !current.editBar) return;
 		const cancel = h('button', { type: 'button', class: 'link' }, 'Cancel');
 		cancel.addEventListener('click', stopEditing);
-		replace(current.editBar, current.editing ? [icon('pencil'), h('span', null, 'Editing message'), cancel] : []);
+		replace(current.editBar, current.editing ? [icon('pencil'), h('span', null, 'Editing Message'), cancel] : []);
 		current.editBar.hidden = !current.editing;
 	}
 
@@ -1189,15 +1313,18 @@ export function mount(container, { app, params, onClose }) {
 		} else {
 			const error = (result && result.error) || {};
 			pending.state = 'failed';
-			pending.error = error.code === 'network' ? "Couldn't reach Empanadas.io." : (error.message || 'Not sent.');
-			say('Not sent. ' + pending.error);
+			// No connection: it goes by itself once there is one (sendWaiting).
+			pending.waiting = error.code === 'network';
+			pending.error = pending.waiting ? "Waiting for a connection. It sends once you're back online." : (error.message || 'Not sent.');
+			say(pending.waiting ? pending.error : 'Not sent. ' + pending.error);
 			// Only the site saying no (403) closes the box; its own trouble is a retry away.
 			if (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code)) {
 				convo.canMessage = false;
 				convo.reason = error.code;
 			}
 		}
-		if (current === convo) drawThread(true);
+		// Where the reader is: at the end it follows, further up it stays.
+		if (current === convo) drawThread(false);
 		loadInbox();
 	}
 
@@ -1211,6 +1338,7 @@ export function mount(container, { app, params, onClose }) {
 	function retry(m) {
 		m.state = 'pending';
 		m.stale = false;
+		m.waiting = false;
 		drawMessages(true);
 		deliver(m);
 	}
@@ -1259,7 +1387,13 @@ export function mount(container, { app, params, onClose }) {
 		if (convo.cached) return fetchThread(convo, null);
 		const last = convo.messages.reduce((most, m) => Math.max(most, m.id || 0), 0);
 		const result = await window.native.data.load('messages', { id: convo.raw, after: last, since: convo.since || undefined });
-		if (destroyed || current !== convo || !result.ok) return;
+		if (destroyed || current !== convo) return;
+		if (!result.ok) {
+			if (result.error && result.error.code === 'network') setOffline(convo, true);
+			return;
+		}
+		setOffline(convo, false);
+		sendWaiting(convo);
 		const state = () => [convo.messages.length, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
 			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices];
 		const before = state();
@@ -1268,7 +1402,10 @@ export function mount(container, { app, params, onClose }) {
 			return had && (had.deleted !== m.deleted || had.edited !== m.edited || JSON.stringify(had.reactions || null) !== JSON.stringify(m.reactions || null));
 		});
 		const had = new Set(convo.messages.map((m) => m.id));
+		const wasOn = convo.e2ee.on;
 		apply(result.data, true);
+		// They turned it on: what was sent before gets sealed from here too.
+		if (!wasOn && convo.e2ee.on) sealHistory(convo);
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
 		if (arrived.length) {
@@ -1281,6 +1418,18 @@ export function mount(container, { app, params, onClose }) {
 			else drawThread(false);
 			markRead();
 		}
+	}
+
+	// Back online: what waited for a connection goes, in order.
+	function sendWaiting(convo) {
+		if (!convo || convo !== current) return;
+		for (const m of convo.pending) if (m.state === 'failed' && m.waiting) retry(m);
+	}
+	const onOnline = () => sendWaiting(current);
+	window.addEventListener('online', onOnline);
+
+	function setOffline(convo, on) {
+		if (convo.offline && convo.offline.hidden === on) convo.offline.hidden = !on;
 	}
 
 	function selectingIn(box) {
@@ -1327,6 +1476,17 @@ export function mount(container, { app, params, onClose }) {
 			} else if (String(choice).startsWith('report:')) {
 				report(m, String(choice).slice(7));
 			}
+		});
+	}
+
+	// One on its way or not sent: copy it, and once it didn't go, send or delete it.
+	function unsentMenu(m) {
+		const items = [{ id: 'copy', label: 'Copy' }];
+		if (m.state === 'failed') items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
+		app.contextMenu(items, (choice) => {
+			if (choice === 'copy') navigator.clipboard.writeText(m.text).then(() => app.toast('Copied.', 'success')).catch(() => {});
+			else if (choice === 'retry') retry(m);
+			else if (choice === 'discard') discard(m);
 		});
 	}
 
@@ -1386,10 +1546,24 @@ export function mount(container, { app, params, onClose }) {
 	window.addEventListener('focus', onFocus);
 	const inboxTimer = setInterval(() => { if (!document.hidden) loadInbox(); }, INBOX_POLL);
 	// The main process's own check (every minute, for the badge) lands here too.
+	// Times written relative to now (Now, Yesterday, Seen just now) kept true without a redraw.
+	const clockTimer = setInterval(() => {
+		for (const el of list.querySelectorAll('.when[data-sent]')) {
+			const text = shortStamp(Number(el.dataset.sent));
+			if (el.textContent !== text) el.textContent = text;
+		}
+		const seen = current && current.scroller && current.scroller.querySelector('[data-seen]');
+		if (seen) {
+			const text = 'Seen' + seenWhen(Number(seen.dataset.seen));
+			if (seen.textContent !== text) seen.textContent = text;
+		}
+	}, 30000);
 	const offConversations = app.on('conversations', (result) => { if (result && result.ok && !picking) renderInbox(result); });
 
 	drawInbox();
 	loadInbox(true);
+	// Drafts show in the inbox once what's kept has been read.
+	keptReady().then(() => { if (!destroyed && inbox && !picking) drawInbox(); });
 	if (params && params.id) open(params.id);
 	else placeholder();
 
@@ -1408,8 +1582,11 @@ export function mount(container, { app, params, onClose }) {
 			stopThreadPoll();
 			clearTimeout(editTimer);
 			clearInterval(inboxTimer);
+			clearInterval(clockTimer);
+			stopTyping(current);
 			document.removeEventListener('visibilitychange', onVisible);
 			window.removeEventListener('focus', onFocus);
+			window.removeEventListener('online', onOnline);
 			document.removeEventListener('mousedown', onPointer);
 			document.removeEventListener('keydown', onKey, true);
 			document.removeEventListener('selectionchange', onSelection);

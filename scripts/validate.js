@@ -35,7 +35,7 @@ console.log('syntax');
 const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/background.js',
 	'lib/api.js', 'lib/answers.js', 'lib/signin.js', 'lib/jsonfile.js', 'lib/gamebundle.js', 'lib/gameprotocol.js',
 	'lib/cookiebridge.js', 'lib/imagecache.js', 'lib/routes.js', 'lib/windowstate.js', 'lib/resources.js',
-	'lib/serverstatus.js', 'lib/messagenotes.js',
+	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js',
 	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js',
 	'Content/Loading/loading.js',
 	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js'];
@@ -479,6 +479,15 @@ try {
 	execFileSync(process.execPath, [path.join(root, 'test', 'messagenotes.test.js')], { stdio: 'inherit' });
 } catch (err) {
 	failures.push('lib/messagenotes.js test suite failed');
+}
+
+// --- what Messages keeps, locked -----------------------------------------
+console.log('messages kept on this computer');
+
+try {
+	execFileSync(process.execPath, [path.join(root, 'test', 'sealedfile.test.js')], { stdio: 'inherit' });
+} catch (err) {
+	failures.push('lib/sealedfile.js and lib/dmcache.js test suite failed');
 }
 
 // --- the games kept on this computer -------------------------------------
