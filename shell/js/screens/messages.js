@@ -263,6 +263,38 @@ function highlight(name, q) {
 	return [text.slice(0, at), h('mark', null, text.slice(at, at + q.length)), text.slice(at + q.length)];
 }
 
+// As the site's search compares: no case, no accents.
+const fold = (text) => String(text || '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+
+// A search result's words: around the first match, every match marked.
+function marked(text, terms) {
+	const chars = Array.from(String(text || '').replace(/\s+/g, ' ').trim());
+	let folded = '';
+	const at = [];
+	chars.forEach((ch, i) => {
+		const f = fold(ch);
+		for (let k = 0; k < f.length; k++) at.push(i);
+		folded += f;
+	});
+	const hit = new Array(chars.length).fill(false);
+	for (const t of terms || []) {
+		for (let from = 0, k; t && (k = folded.indexOf(t, from)) >= 0; from = k + t.length) {
+			for (let j = k; j < k + t.length; j++) hit[at[j]] = true;
+		}
+	}
+	const first = hit.indexOf(true);
+	const start = first > 40 ? first - 30 : 0;
+	const out = start ? ['\u2026'] : [];
+	for (let i = start; i < chars.length;) {
+		let j = i;
+		while (j < chars.length && hit[j] === hit[i]) j++;
+		const part = chars.slice(i, j).join('');
+		out.push(hit[i] ? h('mark', null, part) : part);
+		i = j;
+	}
+	return out;
+}
+
 // Rows that come in one after another.
 function stagger(rows, step = 28, max = 12) {
 	rows.forEach((row, i) => {
@@ -301,6 +333,10 @@ function newestOwnCandidate(messages) {
 }
 
 export function mount(container, { app, params, onClose }) {
+	// Message search: the site's answer for what it can read, with the encrypted conversations this
+	// computer opened (main.js searchMessages). null while nothing is typed.
+	let searching = null;
+	let searchField = null;
 	const list = h('div', { class: 'dm-list' });
 	const newButton = iconButton('pencil', 'New Message', () => startPicking(), { class: 'dm-new' });
 	const side = h('aside', { class: 'dm-side', 'aria-label': 'Conversations' },
@@ -308,12 +344,131 @@ export function mount(container, { app, params, onClose }) {
 			h('h1', null, 'Messages'),
 			newButton,
 			onClose ? iconButton('close', 'Close Messages', onClose, { class: 'dm-close' }) : null),
+		searchWrap(),
 		list);
 	// Not live: every redraw read the conversation out again. What happens is said in sayBox.
 	const main = h('section', { class: 'dm-main', 'aria-label': 'Conversation' });
 	const sayBox = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
 	const root = h('div', { class: 'dm' }, side, main, sayBox);
 	replace(container, root);
+
+	// --- Search -----------------------------------------------------------------
+
+	function searchWrap() {
+		searchField = h('input', { class: 'field', type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', spellcheck: 'false', autocomplete: 'off' });
+		const wrap = h('div', { class: 'search-field dm-search' }, icon('search'), searchField);
+		searchField.addEventListener('input', () => {
+			const q = searchField.value.trim();
+			if (!q) return stopSearching();
+			if (!searching) searching = { q: '', terms: [], results: [], seq: 0, timer: null, retry: null, rounds: 0, wrap };
+			clearTimeout(searching.timer);
+			searching.timer = setTimeout(() => runSearch(q), 300);
+		});
+		searchField.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && searchField.value) { e.stopPropagation(); searchField.value = ''; stopSearching(); }
+		});
+		return wrap;
+	}
+
+	async function runSearch(q, more = false) {
+		const s = searching;
+		if (!s || destroyed) return;
+		clearTimeout(s.retry);
+		const seq = ++s.seq;
+		if (!more) { s.q = q; s.terms = q.split(/\s+/).map(fold).filter(Boolean); s.busy = true; }
+		s.loadingMore = more;
+		s.wrap.classList.add('busy');
+		if (!more && !s.results.length) drawSearch();
+		const result = await window.native.data.load('messageSearch', more ? { q: s.q, before: s.next } : { q });
+		if (searching !== s || seq !== s.seq || destroyed) return;
+		s.wrap.classList.remove('busy');
+		s.busy = false;
+		s.loadingMore = false;
+		if (!result.ok && !result.data) {
+			s.error = result.error && result.error.message === 'Unknown screen.' ? 'update' : (result.error && result.error.message) || "Couldn't search your messages.";
+			if (!more) s.results = [];
+			drawSearch();
+			return;
+		}
+		const d = result.data || {};
+		s.error = null;
+		const fresh = Array.isArray(d.results) ? d.results : [];
+		const seen = new Set(more ? s.results.map((r) => r.message.id) : []);
+		s.results = (more ? s.results : []).concat(fresh.filter((r) => r && r.message && !seen.has(r.message.id)));
+		Object.assign(s, { next: d.next, hasMore: !!d.has_more, tooShort: !!d.too_short, offline: !!d.offline, indexing: !!d.indexing, unsearchable: Number(d.unsearchable) || 0 });
+		drawSearch();
+		// Still walking encrypted conversations back on this computer: asked again for what turned up.
+		if (s.indexing && !more && s.rounds++ < 30) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q); }, 4000);
+	}
+
+	function personOf(r) {
+		const p = Object.assign({}, r.with || {});
+		const known = shownConversations().find((c) => key(c.with && c.with.id) === key(p.id));
+		if (known && (!p.username || !p.pfp)) Object.assign(p, { username: p.username || known.with.username, pfp: p.pfp || known.with.pfp });
+		return p;
+	}
+
+	function resultRow(r) {
+		const p = personOf(r);
+		const m = r.message;
+		const row = h('button', { type: 'button', class: 'dm-conv dm-hit', 'data-fk': 'hit-' + m.id },
+			avatar(p.pfp, 'md'),
+			h('div', { class: 'main' },
+				h('div', { class: 'top' },
+					h('span', { class: 'name' }, p.username || 'Player'),
+					h('span', { class: 'when', title: stamp(m.sent), 'data-sent': m.sent || null }, shortStamp(m.sent))),
+				h('div', { class: 'preview' },
+					m.encrypted ? h('span', { class: 'dm-hit-lock', title: 'Encrypted: found on this computer' }, icon('lock')) : null,
+					m.from_me ? 'You: ' : '', marked(m.text, searching.terms))));
+		row.addEventListener('click', () => openAt(p, m.id));
+		return row;
+	}
+
+	function drawSearch() {
+		const s = searching;
+		if (!s) return;
+		const fk = focusKeyIn(list);
+		const notes = [];
+		if (s.error === 'update') notes.push('Update Empanadas.io to search your messages.');
+		else if (s.error) notes.push(s.error);
+		if (s.offline) notes.push("Couldn't reach Empanadas.io. Showing encrypted messages found on this computer.");
+		if (s.tooShort) notes.push('Type a longer word to search every conversation.');
+		if (s.indexing) notes.push('Still looking through encrypted conversations on this computer\u2026');
+		if (s.unsearchable) notes.push(s.unsearchable === 1 ? "1 encrypted message from before this computer had a key can't be searched here."
+			: s.unsearchable.toLocaleString() + " encrypted messages from before this computer had a key can't be searched here.");
+		const rows = s.results.map(resultRow);
+		replace(list,
+			rows.length ? rows
+				: s.busy
+					? h('div', { class: 'list-empty dm-searching' }, h('span', { class: 'dm-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), h('div', null, 'Searching'))
+					: s.error ? null : h('div', { class: 'list-empty dm-nobody' }, icon('search'), h('div', null, 'No messages found.')),
+			s.hasMore ? withKey(button(s.loadingMore ? 'Loading\u2026' : 'More Results', () => runSearch(s.q, true),
+				{ kind: 'quiet small dm-older-inbox', disabled: s.loadingMore }), 'more-hits') : null,
+			notes.map((n) => h('p', { class: 'dm-search-note' }, n)));
+		refocus(list, fk);
+		if (!s.busy) say(s.results.length ? s.results.length + (s.hasMore ? '+' : '') + ' messages found.' : 'No messages found.');
+	}
+
+	function stopSearching() {
+		if (!searching) return;
+		clearTimeout(searching.timer);
+		clearTimeout(searching.retry);
+		searching.wrap.classList.remove('busy');
+		searching = null;
+		inboxFresh = true;
+		drawInbox();
+	}
+
+	// A result: its conversation, walked back until the message is there, then shown.
+	async function openAt(person, id) {
+		if (!current || current.id !== key(person.id)) await open(person.id, person);
+		const convo = current;
+		for (let pages = 0; convo && current === convo && !destroyed && pages < 40; pages++) {
+			if (convo.messages.some((m) => m.id === id) || !convo.hasMore) break;
+			if (!(await olderPage(convo))) break;
+		}
+		if (current === convo && !destroyed) jumpTo(id);
+	}
 
 	let inbox = null;
 	let inboxSig = '';
@@ -406,7 +561,7 @@ export function mount(container, { app, params, onClose }) {
 			inboxError = result;
 		}
 		// Only when something in it changed: a rebuild every 20 seconds took the focus out of it.
-		if (!picking && (inboxSig !== was || !!inboxError !== hadError || !inbox)) drawInbox();
+		if (!picking && !searching && (inboxSig !== was || !!inboxError !== hadError || !inbox)) drawInbox();
 	}
 
 	function loadInbox(cached = false) {
@@ -414,6 +569,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	function drawInbox() {
+		if (searching) return drawSearch();
 		if (!inbox) {
 			replace(list, inboxError ? errorState(inboxError, () => loadInbox()) : skeleton(6, 40));
 			return;
@@ -472,6 +628,8 @@ export function mount(container, { app, params, onClose }) {
 		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search friends and players', 'aria-label': 'Search friends and players', spellcheck: 'false', autocomplete: 'off' });
 		const results = h('div', { class: 'dm-results' }, skeleton(4, 36));
 		const wrap = h('div', { class: 'search-field' }, icon('search'), field);
+		if (searchField) { searchField.value = ''; searchField.parentNode.hidden = true; }
+		if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); searching = null; }
 		picking = { friends: null, field, wrap, results, others: [], searched: '', timer: null, seq: 0, shown: '' };
 		newButton.hidden = true;
 		replace(list, h('div', { class: 'dm-picker' }, wrap,
@@ -574,6 +732,7 @@ export function mount(container, { app, params, onClose }) {
 		if (picking) inboxFresh = true;
 		picking = null;
 		newButton.hidden = false;
+		if (searchField) searchField.parentNode.hidden = false;
 		drawInbox();
 	}
 
@@ -1347,13 +1506,17 @@ export function mount(container, { app, params, onClose }) {
 		const btn = e.currentTarget;
 		btn.disabled = true;
 		const convo = current;
+		if (!(await olderPage(convo)) && current === convo && !destroyed) btn.disabled = false;
+	}
+
+	// The page before the oldest shown, kept in place on screen. Whether it came.
+	async function olderPage(convo) {
 		const first = convo.messages.length ? convo.messages[0].id : 0;
 		const result = await window.native.data.load('messages', { id: convo.raw, before: first });
-		if (destroyed || current !== convo) return;
+		if (destroyed || current !== convo) return false;
 		if (!result.ok) {
-			btn.disabled = false;
 			app.toast(result.error.message, 'error');
-			return;
+			return false;
 		}
 		const box = convo.scroller;
 		const fromEnd = box.scrollHeight - box.scrollTop;
@@ -1363,6 +1526,7 @@ export function mount(container, { app, params, onClose }) {
 		convo.hasMore = !!result.data.has_more;
 		drawMessages(false);
 		box.scrollTop = box.scrollHeight - fromEnd;
+		return true;
 	}
 
 	// Only while the window has the focus: visible behind another window isn't read, and its
@@ -1579,6 +1743,7 @@ export function mount(container, { app, params, onClose }) {
 		},
 		destroy() {
 			destroyed = true;
+			if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); }
 			stopThreadPoll();
 			clearTimeout(editTimer);
 			clearInterval(inboxTimer);

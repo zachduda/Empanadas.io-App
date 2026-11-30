@@ -62,6 +62,7 @@ function createFakeSite({ siteDir, certDir }) {
 		messageId: 2,
 		blocked: new Set(),
 		reports: [],
+		searches: [],
 		// The app's screens as the site has them (html/Content/Desktop/), with
 		// these files changed: rel => contents. A deploy since the app shipped.
 		resourceOverrides: new Map(),
@@ -192,6 +193,16 @@ function createFakeSite({ siteDir, certDir }) {
 	function messages(req, url, form) {
 		if (req.method !== 'POST') {
 			const id = url.searchParams.get('with');
+			const q = url.searchParams.get('search');
+			if (q) {
+				const words = q.toLowerCase().split(/\s+/);
+				const results = [...state.messages].flatMap(([other, list]) => list
+					.filter((m) => words.every((w) => String(m.text).toLowerCase().includes(w)))
+					.map((m) => ({ with: person(other), message: m })))
+					.sort((a, b) => b.message.id - a.message.id);
+				state.searches.push(q);
+				return { ok: true, api: 1, terms: words, results, has_more: false, next: null, too_short: false, encrypted: [], csrf };
+			}
 			if (!id) {
 				const conversations = [...state.messages].map(([other, list]) => {
 					const last = list[list.length - 1];
