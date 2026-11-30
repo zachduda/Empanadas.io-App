@@ -320,6 +320,22 @@ function clockTime(seconds) {
 
 const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
 
+// How long a conversation can be muted for, as the site takes it (for=).
+const MUTES = [['For 1 Hour', 3600], ['For 8 Hours', 8 * 3600], ['For 1 Week', 7 * 86400], ['Until I Turn It Back On', 'forever']];
+
+// A mute as words: until when, or just muted.
+export function mutedText(muted, now = Math.floor(Date.now() / 1000)) {
+	if (!muted) return '';
+	if (!muted.until) return 'Muted';
+	return 'Muted until ' + (sameDay(muted.until, now) ? clockTime(muted.until) : stamp(muted.until));
+}
+
+function mutedIcon(muted) {
+	if (!muted) return null;
+	const at = h('span', { class: 'dm-muted', title: mutedText(muted), role: 'img', 'aria-label': mutedText(muted) }, icon('bellOff'));
+	return at;
+}
+
 // Between two days of a conversation: Today, Yesterday, or the date.
 export function dayLabel(seconds, now = new Date()) {
 	const d = new Date(seconds * 1000);
@@ -639,12 +655,13 @@ export function mount(container, { app, params, onClose }) {
 			h('div', { class: 'main' },
 				h('div', { class: 'top' },
 					h('span', { class: 'name' }, p.username || 'Player'),
+					mutedIcon(c.muted),
 					p.label ? h('span', { class: 'sr-only' }, ', ' + p.label + '.') : null,
 					h('span', { class: 'when', title: stamp(sent), 'data-sent': sent || null }, shortStamp(sent))),
 				draft
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draft))
 					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
-			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
+			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
 			return row;
@@ -911,6 +928,7 @@ export function mount(container, { app, params, onClose }) {
 		current.typing = !!data.typing;
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
+		if ('muted' in data) current.muted = data.muted || null;
 		if (typeof data.plain_left === 'number') current.plainLeft = data.plain_left;
 		if (data.new_devices) {
 			if (!current.newDevices) say('A new device can read new messages in this conversation. Check the note at the top.');
@@ -953,7 +971,7 @@ export function mount(container, { app, params, onClose }) {
 		const who = h('button', { type: 'button', class: 'dm-who', title: 'View profile' },
 			p.pfp ? avatar(p.pfp, null, p.state ? presenceOf(p.state) : null) : null,
 			h('div', { class: 'main' },
-				h('div', { class: 'name' }, p.username || '…'),
+				h('div', { class: 'name' }, p.username || '…', mutedIcon(current.muted)),
 				current.typing ? h('div', { class: 'sub' }, 'typing\u2026') : p.label ? h('div', { class: 'sub' }, p.label) : null));
 		who.addEventListener('click', openProfile);
 		const lock = current.loaded ? button(current.e2ee.on ? 'Encrypted' : 'Encrypt', () => setEncrypted(!current.e2ee.on),
@@ -963,11 +981,15 @@ export function mount(container, { app, params, onClose }) {
 			{ id: 'profile', label: 'View Profile' },
 			{ id: 'e2ee', label: current.e2ee.on ? 'Turn Off End-to-End Encryption…' : 'Turn On End-to-End Encryption…' },
 			{ type: 'separator' },
+			...(current.muted ? [{ id: 'mute:0', label: 'Unmute' }]
+				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
+			{ type: 'separator' },
 			{ id: 'block', label: current.blocked ? 'Unblock ' + p.username : 'Block ' + p.username + '…' }
 		], (choice) => {
 			if (choice === 'profile') openProfile();
 			if (choice === 'e2ee') setEncrypted(!current.e2ee.on);
 			if (choice === 'block') setBlocked(current.with, !current.blocked);
+			if (String(choice).startsWith('mute:')) setMuted(String(choice).slice(5));
 		})) : null;
 		replace(current.head, who, h('div', { class: 'spacer' }), lock, more);
 	}
@@ -1653,7 +1675,7 @@ export function mount(container, { app, params, onClose }) {
 		setOffline(convo, false);
 		sendWaiting(convo);
 		const state = () => [convo.messages.length, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
-			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices];
+			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices, JSON.stringify(convo.muted || null)];
 		const before = state();
 		const changed = (Array.isArray(result.data.changed) ? result.data.changed : []).some((m) => {
 			const had = convo.messages.find((x) => x.id === m.id);
@@ -1793,6 +1815,25 @@ export function mount(container, { app, params, onClose }) {
 			const block = await app.confirm({ title: 'Block ' + current.with.username + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
 			if (block) setBlocked(current.with, true, null, true);
 		}
+	}
+
+	// The open conversation's notifications, for this player only: for seconds, 'forever', or 0 to
+	// unmute. Its messages still count as unread.
+	async function setMuted(length) {
+		const convo = current;
+		const result = await window.native.data.act('muteConversation', { id: convo.raw, for: length === 'forever' ? 'forever' : Number(length) });
+		if (destroyed) return;
+		if (!result.ok) {
+			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to mute conversations.'
+				: (result.error && result.error.message) || "Couldn't change that.", 'error');
+			return;
+		}
+		convo.muted = (result.data && result.data.muted) || null;
+		const row = shownConversations().find((c) => key(c.with && c.with.id) === convo.id);
+		if (row) row.muted = convo.muted;
+		app.toast(convo.muted ? mutedText(convo.muted) + '.' : 'Unmuted.', 'success');
+		if (current === convo) drawHead();
+		if (!picking) drawInbox();
 	}
 
 	async function setBlocked(person, block, btn = null, sure = false) {

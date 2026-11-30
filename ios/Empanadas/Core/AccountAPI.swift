@@ -657,6 +657,14 @@ final class AccountAPI {
         return Self.unreadCount(reply)
     }
 
+    /// POST action=mute: the conversation's notifications, for the viewer only, for a while or
+    /// until turned off (`nil` unmutes). Its messages still count as unread.
+    func muteConversation(_ playerID: String, for length: MuteLength?) async throws -> ConversationMute? {
+        let with = try Self.uuidField(playerID)
+        let reply = try await messagesPost([("action", "mute"), ("with", with), ("for", length?.field ?? "0")])
+        return try Self.decode(MuteChange.self, reply).muted
+    }
+
     /// POST action=report: files a message the player received in the
     /// admin panel's User Feedback.
     /// `text`: an encrypted message as this device opened it, since the site

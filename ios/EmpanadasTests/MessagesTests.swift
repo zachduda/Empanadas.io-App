@@ -124,6 +124,27 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(MessageTime.short(thisYear, now: now).contains("2026"))
     }
 
+    func testReadsAMute() throws {
+        let row = try JSONDecoder().decode(Conversation.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":{"until":null}}"#))
+        XCTAssertEqual(row.muted, ConversationMute(until: nil))
+        XCTAssertTrue(row.isMuted)
+        XCTAssertEqual(row.muted?.text, "Muted")
+        let plain = try JSONDecoder().decode(Conversation.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":null}"#))
+        XCTAssertNil(plain.muted)
+        XCTAssertFalse(plain.isMuted)
+        let ranOut = ConversationMute(until: Date().addingTimeInterval(-60))
+        XCTAssertFalse(ranOut.holds())
+        XCTAssertTrue(ConversationMute(until: Date().addingTimeInterval(3600)).holds())
+        let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":{"until":2000000000}}"#))
+        XCTAssertEqual(thread.muted?.until, Date(timeIntervalSince1970: 2_000_000_000))
+        XCTAssertEqual(MuteLength.allCases.map(\.field), ["3600", "28800", "604800", "forever"])
+        // Kept on this device and read back.
+        var copy = row
+        copy.muted = thread.muted
+        let kept = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(kept.muted?.until, Date(timeIntervalSince1970: 2_000_000_000))
+    }
+
     func testDaysBetweenMessages() {
         let calendar = Calendar.current
         let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!

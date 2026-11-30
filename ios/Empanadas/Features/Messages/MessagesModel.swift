@@ -88,6 +88,23 @@ final class InboxModel {
         }
     }
 
+    /// A conversation muted (or unmuted, `nil`) from a swipe in the inbox.
+    func setMuted(_ conversation: Conversation, for length: MuteLength?, app: AppModel) async {
+        do {
+            let muted = try await app.account.muteConversation(conversation.with.playerID, for: length)
+            Haptics.play("light")
+            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+                current.conversations[index].muted = muted
+                inbox = current
+            }
+            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].muted = muted }
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
     /// Everything in a conversation marked read, from a swipe in the inbox.
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
@@ -290,6 +307,9 @@ final class ConversationModel {
     private(set) var blocked = false
     /// End-to-end encryption, the same for both of them.
     private(set) var e2ee = ConversationEncryption()
+    /// The viewer muted it: its messages don't notify (for the viewer alone).
+    private(set) var muted: ConversationMute?
+    var isMuted: Bool { muted?.holds() == true }
     private(set) var maxLength = MessageText.maxLength
     private(set) var isLoading = false
     private(set) var isLoadingOlder = false
@@ -365,6 +385,7 @@ final class ConversationModel {
             canMessage = copy.canMessage
             reason = copy.reason
             e2ee = copy.e2ee ?? ConversationEncryption()
+            muted = copy.muted
             let all = copy.restored()
             messages = Array(all.suffix(Self.pageSize))
             stored = Array(all.dropLast(Self.pageSize))
@@ -509,6 +530,7 @@ final class ConversationModel {
         seenUpTo = thread.seenUpTo
         seenAt = thread.seenAt
         theyAreTyping = thread.canMessage && thread.typing
+        muted = thread.muted
         reactionChoices = thread.reactions
         maxLength = thread.maxLength
         let wasOn = e2ee.on
@@ -559,7 +581,7 @@ final class ConversationModel {
         let all = stored + messages
         guard !all.isEmpty || isFresh else { return }
         let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
-                                           reason: reason, e2ee: e2ee,
+                                           reason: reason, e2ee: e2ee, muted: muted,
                                            sealed: all.filter(\.sealed).map(\.id),
                                            untraced: all.filter(\.untraced).map(\.id), since: since ?? cachedSince)
         MessageCache.save(copy, for: playerID, generation: generation)
@@ -897,6 +919,24 @@ final class ConversationModel {
         do {
             let updated = try await app.account.deleteMessage(message.id)
             replace(updated)
+            Haptics.play("success")
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Mute
+
+    /// Its notifications muted for a while or until turned off (`nil` unmutes), for the viewer only.
+    func setMuted(_ length: MuteLength?, app: AppModel) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        do {
+            muted = try await app.account.muteConversation(playerID, for: length)
+            scheduleSave()
             Haptics.play("success")
         } catch {
             Haptics.play("error")

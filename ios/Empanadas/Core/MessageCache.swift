@@ -19,6 +19,8 @@ enum MessageCache {
         var canMessage: Bool
         var reason: String?
         var e2ee: ConversationEncryption?
+        /// The viewer's mute, as the site last said.
+        var muted: ConversationMute? = nil
         /// The ids this device couldn't open, and those it couldn't trace.
         var sealed: [Int] = []
         var untraced: [Int] = []
@@ -177,6 +179,14 @@ extension Conversation: Encodable {
         try c.encode(unread, forKey: .unread)
         try c.encode(canMessage, forKey: .canMessage)
         try c.encodeIfPresent(reason, forKey: .reason)
+        try c.encodeIfPresent(muted, forKey: .muted)
+    }
+}
+
+extension ConversationMute: Encodable {
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(until?.timeIntervalSince1970, forKey: .until)
     }
 }
 
