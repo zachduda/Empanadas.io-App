@@ -674,6 +674,7 @@ export function mount(container, { app, params, onClose }) {
 		drawThread(!!retry);
 		markRead();
 		startThreadPoll();
+		if (convo.e2ee.on && convo.plainLeft > 0) sealHistory(convo);
 		for (const m of waiting) if (m.state === 'pending') deliver(m);
 		if (retry && convo.field) convo.field.focus();
 	}
@@ -689,6 +690,7 @@ export function mount(container, { app, params, onClose }) {
 		current.typing = !!data.typing;
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
+		if (typeof data.plain_left === 'number') current.plainLeft = data.plain_left;
 		if (data.new_devices) {
 			if (!current.newDevices) say('A new device can read new messages in this conversation. Check the note at the top.');
 			current.newDevices = data.new_devices;
@@ -762,7 +764,8 @@ export function mount(container, { app, params, onClose }) {
 			const name = (current.with && current.with.username) || 'they';
 			rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'End-to-end encryption is on'
 				+ (current.e2ee.by === 'me' ? ' (you turned it on)' : current.e2ee.by === 'them' ? ' (' + name + ' turned it on)' : '')
-				+ '. New messages can only be read by you and ' + name + '.'));
+				+ '. New messages can only be read by you and ' + name + '.'
+				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
 			// The site hands out the keys: a device that appears is said, not taken without a word.
 			if (current.newDevices) {
 				const n = current.newDevices;
@@ -885,6 +888,9 @@ export function mount(container, { app, params, onClose }) {
 	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
+		// Sealed later (sent before encryption was on): by a device of either of them, and the site
+		// checked it holds the words it had.
+		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
@@ -1054,8 +1060,8 @@ export function mount(container, { app, params, onClose }) {
 		const ok = await app.confirm({
 			title: on ? 'Turn on end-to-end encryption?' : 'Turn off end-to-end encryption?',
 			message: on
-				? 'New messages between you and ' + name + ' can only be read on your devices, not by Empanadas.io. It\'s turned on for ' + name + ' too, and either of you can turn it off.'
-				: 'New messages between you and ' + name + ' will be sent as plain text, for both of you. Messages already encrypted stay encrypted.',
+				? 'Messages between you and ' + name + ' can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can\'t read them. It\'s turned on for ' + name + ' too, and either of you can turn it off.'
+				: 'New messages between you and ' + name + ' will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted.',
 			confirm: on ? 'Turn On' : 'Turn Off',
 			danger: !on
 		});
@@ -1068,10 +1074,33 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		if (result.data && result.data.e2ee) convo.e2ee = result.data.e2ee;
+		if (result.data && typeof result.data.plain_left === 'number') convo.plainLeft = result.data.plain_left;
 		app.toast(on ? 'End-to-end encryption is on.' : 'End-to-end encryption is off.', 'success');
 		drawThread(false);
+		if (on && convo.plainLeft > 0) sealHistory(convo);
 		// The note it left in the conversation.
 		poll();
+	}
+
+	// Once it's encrypted, what was sent before as plain text is sealed too, by whichever device of
+	// either of them opens it next (lib/api.js sealHistory), a batch at a time.
+	async function sealHistory(convo) {
+		if (convo.sealingHistory) return;
+		convo.sealingHistory = true;
+		let after = 0;
+		try {
+			for (let i = 0; i < 200 && !destroyed && current === convo && convo.e2ee.on; i++) {
+				const result = await window.native.data.act('sealHistory', { id: convo.raw, after });
+				if (!result.ok || !result.data) break;
+				convo.plainLeft = result.data.plain_left;
+				after = result.data.after;
+				if (!destroyed && current === convo) drawMessages(false);
+				if (result.data.done) break;
+			}
+		} finally {
+			convo.sealingHistory = false;
+			if (!destroyed && current === convo && convo.plainLeft === 0) say('Earlier messages in this conversation are encrypted too.');
+		}
 	}
 
 	// --- Editing and deleting your own --------------------------------------------
@@ -1373,7 +1402,10 @@ export function mount(container, { app, params, onClose }) {
 			return had && (had.deleted !== m.deleted || had.edited !== m.edited || JSON.stringify(had.reactions || null) !== JSON.stringify(m.reactions || null));
 		});
 		const had = new Set(convo.messages.map((m) => m.id));
+		const wasOn = convo.e2ee.on;
 		apply(result.data, true);
+		// They turned it on: what was sent before gets sealed from here too.
+		if (!wasOn && convo.e2ee.on) sealHistory(convo);
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
 		if (arrived.length) {

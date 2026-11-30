@@ -71,6 +71,17 @@ check('drafts and unsent kept, only their keys, gone at clear', () => {
 	assert.deepStrictEqual(cache.kept(), {});
 });
 
+check('once every earlier message is sealed, a copy still holding plain text goes', () => {
+	const cache = createMessageCache(path.join(dir, 'Plain'), createSealer(keychain()));
+	cache.record(ME, YOU, { messages: [{ id: 1, text: 'old words', cipher: null }, { id: 2, text: 'more', cipher: null }], has_more: false });
+	cache.record(ME, YOU, { messages: [{ id: 2, cipher: '{"v":3}' }], has_more: true, e2ee: { on: true }, plain_left: 3 });
+	assert.strictEqual(cache.thread(ME, YOU).messages.length, 2, 'kept while some are still plain on the site');
+	cache.record(ME, YOU, { messages: [{ id: 2, cipher: '{"v":3}' }], has_more: true, e2ee: { on: true }, plain_left: 0 });
+	const kept = cache.thread(ME, YOU).messages;
+	assert.deepStrictEqual(kept.map((m) => m.id), [2]);
+	assert.ok(!JSON.stringify(kept).includes('old words'));
+});
+
 fs.rmSync(dir, { recursive: true, force: true });
 if (failures.length) {
 	console.log('\n' + failures.length + ' failed');

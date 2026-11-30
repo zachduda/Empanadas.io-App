@@ -97,11 +97,14 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     /// Opened, but sealed on a device that isn't one of the sender's that this
     /// device has seen listed (AccountAPI.thread): the site could have made it.
     var untraced = false
+    /// Sent as plain text and sealed later, once encryption was turned on, by a
+    /// device of either player (the site checked it holds the words it had).
+    var resealed = false
 
     var encrypted: Bool { cipher != nil }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, sent, read, cipher, edited, deleted, kind, reactions, nonce
+        case id, text, sent, read, cipher, edited, deleted, kind, reactions, nonce, resealed
         case fromMe = "from_me"
         case editableUntil = "editable_until"
         case replyTo = "reply_to"
@@ -130,6 +133,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
         replyTo = (try? c.decodeIfPresent(Int.self, forKey: .replyTo)) ?? nil
         reactions = c.lenient(.reactions, MessageReactions())
         nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
+        resealed = c.lenient(.resealed, false)
     }
 
     private static func date(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {
@@ -358,9 +362,13 @@ struct MessageThread: Decodable, Equatable {
     /// Devices of either player this device hadn't seen (AccountAPI), while
     /// the conversation is encrypted.
     var newDevices: NewDevices?
+    /// Encrypted: earlier messages the site still has in plain text, for a
+    /// device to seal (AccountAPI.sealHistory). Not on a poll.
+    var plainLeft: Int?
 
     enum CodingKeys: String, CodingKey {
         case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me
+        case plainLeft = "plain_left"
         case canMessage = "can_message"
         case hasMore = "has_more"
         case seenUpTo = "seen_up_to"
@@ -390,7 +398,64 @@ struct MessageThread: Decodable, Equatable {
         reactions = offered.isEmpty ? MessageReactions.all : offered
         me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
+        plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil
     }
+}
+
+/// GET ?with=&plain=1: the oldest messages still in plain text once a
+/// conversation is encrypted, and how many are left.
+struct PlainBatch: Decodable {
+    var plain: [DirectMessage] = []
+    var plainLeft = 0
+    var e2ee = ConversationEncryption()
+    var keys = MessageKeys()
+    var csrf = ""
+    var me: String?
+
+    enum CodingKeys: String, CodingKey {
+        case plain, e2ee, keys, csrf, me
+        case plainLeft = "plain_left"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        plain = c.lenient(.plain, [Lenient<DirectMessage>]()).compactMap(\.value)
+        plainLeft = c.lenient(.plainLeft, 0)
+        e2ee = c.lenient(.e2ee, ConversationEncryption())
+        keys = c.lenient(.keys, MessageKeys())
+        csrf = c.lenient(.csrf, "")
+        me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
+    }
+}
+
+/// POST action=seal_history: which were taken, why the rest weren't (by id),
+/// and how many are still plain text.
+struct SealedHistory: Decodable {
+    var sealed: [Int] = []
+    var refused: [String: String] = [:]
+    var plainLeft = 0
+    var keys = MessageKeys()
+
+    enum CodingKeys: String, CodingKey {
+        case sealed, refused, keys
+        case plainLeft = "plain_left"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sealed = c.lenient(.sealed, [Int]())
+        refused = c.lenient(.refused, [String: String]())
+        plainLeft = c.lenient(.plainLeft, 0)
+        keys = c.lenient(.keys, MessageKeys())
+    }
+}
+
+/// One step of sealing a conversation's earlier messages: how many are left,
+/// where the next step starts, and whether that's all for now.
+struct HistorySealing: Equatable {
+    var plainLeft: Int
+    var after: Int
+    var done: Bool
 }
 
 /// POST action=edit or delete: the message as it is now.

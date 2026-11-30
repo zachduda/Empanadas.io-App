@@ -94,6 +94,24 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(back.conversations, inbox.conversations)
     }
 
+    func testReadsWhatIsLeftToSealOnceEncrypted() throws {
+        let batch = try JSONDecoder().decode(PlainBatch.self, from: json("""
+        {"ok":true,"plain":[{"id":5,"from_me":false,"text":"old words","nonce":"n5","sent":1764147600}],"plain_left":12,
+         "e2ee":{"on":true,"by":"me"},"keys":{"mine":[],"theirs":[]},"csrf":"t","me":"ab12cd34000011112222333344445555"}
+        """))
+        XCTAssertEqual(batch.plain.map(\.text), ["old words"])
+        XCTAssertEqual(batch.plainLeft, 12)
+        XCTAssertTrue(batch.e2ee.on)
+        let reply = try JSONDecoder().decode(SealedHistory.self, from: json(#"{"ok":true,"sealed":[5],"refused":{"6":"mismatch"},"plain_left":1}"#))
+        XCTAssertEqual(reply.sealed, [5])
+        XCTAssertEqual(reply.refused, ["6": "mismatch"])
+        XCTAssertEqual(reply.plainLeft, 1)
+        let sealed = try JSONDecoder().decode(DirectMessage.self, from: json(#"{"id":5,"from_me":false,"cipher":"{}","resealed":true}"#))
+        XCTAssertTrue(sealed.resealed)
+        let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"plain_left":3}"#))
+        XCTAssertEqual(thread.plainLeft, 3)
+    }
+
     func testInboxTimesAsTheOtherAppsWriteThem() {
         let calendar = Calendar.current
         let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!

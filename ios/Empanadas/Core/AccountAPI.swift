@@ -378,7 +378,10 @@ final class AccountAPI {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
         if let sealer = MessageCrypto.sealedBy(cipher) {
-            out.untraced = !(out.fromMe ? known.mine : known.theirs).contains(sealer)
+            // Sealed later (sent before encryption was on): by a device of either of them.
+            out.untraced = out.resealed
+                ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
+                : !(out.fromMe ? known.mine : known.theirs).contains(sealer)
         } else {
             out.untraced = true
         }
@@ -452,6 +455,45 @@ final class AccountAPI {
         conversationE2ee[with] = e2ee.on
         conversationKeys[with] = nil
         return e2ee
+    }
+
+    /// Once a conversation is encrypted, one batch of what was sent before as
+    /// plain text, sealed here as it was sent (by whom, to whom, under its
+    /// nonce) for every device of both, and handed back: the site takes each
+    /// only if it commits to the words it has. `after`: past the ones it
+    /// wouldn't take. The caller asks again until `done`.
+    func sealHistory(with playerID: String, after: Int = 0) async throws -> HistorySealing {
+        let raw = try Self.uuidField(playerID)
+        let key = try await ownMessageKey()
+        var components = URLComponents(url: SiteURLs.appMessages(with: playerID, device: key.device), resolvingAgainstBaseURL: false)!
+        components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "plain", value: "1"), URLQueryItem(name: "after", value: String(max(0, after)))]
+        let (data, response) = try await sendNative(URLRequest(url: components.url!))
+        let batch = try Self.decode(PlainBatch.self, Self.messagesBody(data, status: response.statusCode))
+        remember(batch.csrf)
+        noteMe(batch.me)
+        conversationKeys[raw] = batch.keys
+        conversationE2ee[raw] = batch.e2ee.on
+        guard batch.e2ee.on, let last = batch.plain.last?.id else {
+            return HistorySealing(plainLeft: batch.plainLeft, after: after, done: true)
+        }
+        let own = MessageKeys.Device(device: key.device, key: key.publicKey)
+        var items: [[String: Any]] = []
+        for message in batch.plain {
+            guard let ctx = context(fromMe: message.fromMe, partner: raw, nonce: message.nonce),
+                  let cipher = try? MessageCrypto.seal(message.text, for: batch.keys.all + [own], from: key, context: ctx),
+                  let got = try? MessageCrypto.opening(cipher, with: key, context: ctx), let franking = got.franking else { continue }
+            let slot = Self.openedKey(cipher, ctx)
+            opened[slot] = got.text
+            frankedBySlot[slot] = (got.words, franking)
+            items.append(["id": message.id, "cipher": cipher, "franking": franking])
+        }
+        guard !items.isEmpty else { return HistorySealing(plainLeft: batch.plainLeft, after: last, done: false) }
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
+        let reply = try Self.decode(SealedHistory.self, try await messagesPost([("action", "seal_history"), ("with", raw), ("items", json)]))
+        conversationKeys[raw] = reply.keys
+        // A device of theirs appeared: sealed again for it next time. Anything else refused: past it.
+        let again = reply.refused.values.contains("keys_changed")
+        return HistorySealing(plainLeft: reply.plainLeft, after: again ? after : last, done: reply.plainLeft == 0)
     }
 
     /// POST action=react: the player's reaction to a message, or "" to take it off.

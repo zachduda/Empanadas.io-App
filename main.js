@@ -780,6 +780,7 @@ const ACTIONS = {
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
+	sealHistory: (p) => api.sealHistory(p.id, p.after),
 	keptRead: async () => dmCache.kept(),
 	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),

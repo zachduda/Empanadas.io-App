@@ -353,6 +353,10 @@ final class ConversationModel {
     private(set) var loaded = false
     /// The site couldn't be reached last time it was asked, and what shows is what was kept.
     private(set) var offline = false
+    /// Encrypted: earlier messages the site still has in plain text, sealed from
+    /// here as it opens (sealHistory). -1: some may be, not counted yet.
+    private(set) var plainLeft = 0
+    @ObservationIgnored private var sealingHistory = false
     /// On screen (not under a profile pushed over it): only then is what they sent marked read.
     @ObservationIgnored private var isVisible = false
     /// The site has answered since this opened.
@@ -404,6 +408,7 @@ final class ConversationModel {
             }
             scheduleSave()
             resendUnsent(app: app)
+            if e2ee.on && plainLeft != 0 { Task { await sealHistory(app: app) } }
             await markRead(app: app)
         } catch {
             guard !Task.isCancelled else { return }
@@ -424,6 +429,7 @@ final class ConversationModel {
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
+            if e2ee.on && plainLeft != 0 && !sealingHistory { Task { await sealHistory(app: app) } }
             if !fresh.isEmpty {
                 messages.append(contentsOf: fresh)
                 messages.sort { $0.id < $1.id }
@@ -476,7 +482,11 @@ final class ConversationModel {
         theyAreTyping = thread.canMessage && thread.typing
         reactionChoices = thread.reactions
         maxLength = thread.maxLength
+        let wasOn = e2ee.on
         e2ee = thread.e2ee
+        if let left = thread.plainLeft { plainLeft = left }
+        // Turned on (by either of them): what was sent before gets sealed from here too.
+        if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
         if let fresh = thread.newDevices { newDevices = fresh }
         if let now = thread.now {
             since = now
@@ -758,11 +768,36 @@ final class ConversationModel {
             Haptics.play("success")
             // The note it left in the conversation.
             await poll(app: app)
+            if on {
+                plainLeft = -1
+                Task { await sealHistory(app: app) }
+            }
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                 ?? error.localizedDescription
+        }
+    }
+
+    /// Once it's encrypted, what was sent before as plain text is sealed too, by
+    /// whichever device of either of them opens it next, a batch at a time
+    /// (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
+    func sealHistory(app: AppModel) async {
+        guard !sealingHistory, e2ee.on, app.isOnline else { return }
+        sealingHistory = true
+        defer { sealingHistory = false }
+        var after = 0
+        for _ in 0..<200 {
+            guard e2ee.on, !Task.isCancelled else { return }
+            guard let step = try? await app.account.sealHistory(with: playerID, after: after) else {
+                // Asked again the next time it opens, when the count comes with it.
+                plainLeft = max(plainLeft, 0)
+                return
+            }
+            plainLeft = step.plainLeft
+            after = step.after
+            if step.done { break }
         }
     }
 
