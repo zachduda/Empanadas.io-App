@@ -175,6 +175,75 @@ struct ConversationEncryption: Decodable, Equatable {
     }
 }
 
+/// The viewer muted a conversation (POST action=mute): its messages don't notify until `until`
+/// (nil: until it is turned off). Only theirs: the other player isn't told. Nil where a
+/// conversation isn't muted.
+struct ConversationMute: Decodable, Equatable {
+    var until: Date?
+
+    enum CodingKeys: String, CodingKey { case until }
+
+    init(until: Date? = nil) {
+        self.until = until
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        until = (try? c.decodeIfPresent(Double.self, forKey: .until)).map { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// Still muted: one for a time runs out.
+    func holds(at now: Date = Date()) -> Bool {
+        until.map { $0 > now } ?? true
+    }
+
+    /// As the screens say it: until when, or just muted.
+    var text: String {
+        guard let until else { return "Muted" }
+        let time = Calendar.current.isDateInToday(until)
+            ? until.formatted(date: .omitted, time: .shortened)
+            : until.formatted(date: .abbreviated, time: .shortened)
+        return "Muted until " + time
+    }
+}
+
+/// How long a conversation can be muted for, as the site takes it (for=).
+enum MuteLength: CaseIterable, Identifiable {
+    case hour, eightHours, week, forever
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .hour: "For 1 Hour"
+        case .eightHours: "For 8 Hours"
+        case .week: "For 1 Week"
+        case .forever: "Until I Turn It Back On"
+        }
+    }
+
+    var field: String {
+        switch self {
+        case .hour: "3600"
+        case .eightHours: String(8 * 3600)
+        case .week: String(7 * 86400)
+        case .forever: "forever"
+        }
+    }
+}
+
+/// POST action=mute: the conversation's mute now.
+struct MuteChange: Decodable {
+    var muted: ConversationMute?
+
+    enum CodingKeys: String, CodingKey { case muted }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
+    }
+}
+
 /// POST action=e2ee: the conversation's encryption now.
 struct EncryptionChange: Decodable {
     var e2ee: ConversationEncryption
@@ -244,11 +313,16 @@ struct Conversation: Decodable, Equatable, Identifiable {
     var canMessage = false
     /// Why not, in the site's words: not_friends, blocked, unavailable.
     var reason: String?
+    /// The viewer muted it: no notifications, though it still counts as unread.
+    var muted: ConversationMute?
 
     var id: String { with.playerID.isEmpty ? with.username : with.playerID }
 
+    /// Muted, and the mute hasn't run out.
+    var isMuted: Bool { muted?.holds() == true }
+
     enum CodingKeys: String, CodingKey {
-        case with, last, unread, reason
+        case with, last, unread, reason, muted
         case canMessage = "can_message"
     }
 
@@ -259,6 +333,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
         unread = max(0, c.lenient(.unread, 0))
         canMessage = c.lenient(.canMessage, false)
         reason = try? c.decodeIfPresent(String.self, forKey: .reason)
+        muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
     }
 }
 
@@ -403,9 +478,11 @@ struct MessageThread: Decodable, Equatable {
     /// Encrypted: earlier messages the site still has in plain text, for a
     /// device to seal (AccountAPI.sealHistory). Not on a poll.
     var plainLeft: Int?
+    /// The viewer muted it (nil: not muted).
+    var muted: ConversationMute?
 
     enum CodingKeys: String, CodingKey {
-        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me
+        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted
         case plainLeft = "plain_left"
         case canMessage = "can_message"
         case hasMore = "has_more"
@@ -437,6 +514,7 @@ struct MessageThread: Decodable, Equatable {
         me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil
+        muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
     }
 }
 
@@ -693,5 +771,35 @@ enum MessageText {
 
     static func isNonce(_ value: String) -> Bool {
         (8...32).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+}
+
+/// Web addresses in a message: drawn as links, and offered in its menu.
+enum MessageLinks {
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// The http and https addresses in the words, in order.
+    static func urls(in text: String) -> [URL] {
+        matches(in: text).map(\.url)
+    }
+
+    /// The words with each address a link, underlined.
+    static func attributed(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        for match in matches(in: text) {
+            guard let range = Range(match.range, in: out) else { continue }
+            out[range].link = match.url
+            out[range].underlineStyle = .single
+        }
+        return out
+    }
+
+    private static func matches(in text: String) -> [(url: URL, range: Range<String.Index>)] {
+        guard let detector, !text.isEmpty else { return [] }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  let range = Range(match.range, in: text) else { return nil }
+            return (url, range)
+        }
     }
 }

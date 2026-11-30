@@ -109,7 +109,8 @@ const MESSAGES_POLL = 60 * 1000;
 // sendMessage with replyTo, readMessages, blockPlayer, reportMessage with
 // text, editMessage, deleteMessage, reactMessage, typingMessage,
 // prepareMessages, setEncrypted, and messages' since). Grown in place before
-// any release had it; the next change it needs is 3.
+// any release had it; the next change it needs is 3. muteConversation came
+// later: the screens say to update when an older main process doesn't know it.
 const SHELL_API = 2;
 // How long the loading screen waits for the site's list of the screens'
 // files, and for any that changed, before carrying on with what is on disk
@@ -893,6 +894,7 @@ const ACTIONS = {
 	keptRead: async () => dmCache.kept(),
 	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
+	muteConversation: (p) => api.muteConversation(p.id, p.for),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
 	deleteMessage: (p) => api.deleteMessage(p.message),
 	prepareMessages: () => api.prepareMessages(),
@@ -963,7 +965,8 @@ function afterConversations(body) {
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false &&
 		(!win || win.isDestroyed() || !win.isFocused())) {
-		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId);
+		// Muted conversations still count toward the badge, but don't notify.
+		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted);
 		let note = null;
 		if (fresh.length === 1) {
 			note = notify(String(fresh[0].with.username || 'New message'), String(fresh[0].last.preview || ''), { screen: 'messages', id: fresh[0].with.id });

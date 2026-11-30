@@ -88,6 +88,42 @@ final class InboxModel {
         }
     }
 
+    /// A conversation muted (or unmuted, `nil`) from a swipe in the inbox.
+    func setMuted(_ conversation: Conversation, for length: MuteLength?, app: AppModel) async {
+        do {
+            let muted = try await app.account.muteConversation(conversation.with.playerID, for: length)
+            Haptics.play("light")
+            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+                current.conversations[index].muted = muted
+                inbox = current
+            }
+            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].muted = muted }
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
+    /// Everything in a conversation marked read, from a swipe in the inbox.
+    func markRead(_ conversation: Conversation, app: AppModel) async {
+        do {
+            let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
+            Haptics.play("light")
+            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+                current.conversations[index].unread = 0
+                inbox = current
+            }
+            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].unread = 0 }
+            PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
     func unblock(_ person: MessagePerson, app: AppModel) async {
         guard working == nil else { return }
         working = person.playerID
@@ -271,6 +307,9 @@ final class ConversationModel {
     private(set) var blocked = false
     /// End-to-end encryption, the same for both of them.
     private(set) var e2ee = ConversationEncryption()
+    /// The viewer muted it: its messages don't notify (for the viewer alone).
+    private(set) var muted: ConversationMute?
+    var isMuted: Bool { muted?.holds() == true }
     private(set) var maxLength = MessageText.maxLength
     private(set) var isLoading = false
     private(set) var isLoadingOlder = false
@@ -295,6 +334,11 @@ final class ConversationModel {
     private var typingSentAt: Date?
     /// What was in the box before an edit took it, put back after.
     private var draftBeforeEdit = ""
+    /// Words put back in the box by the app (after an edit, a reply from a notification), not
+    /// typed: the other player isn't told the viewer is typing for them.
+    @ObservationIgnored private var quietDraft: String?
+    /// Their first message the viewer hadn't read when it opened: a line goes above it.
+    private(set) var unreadFrom: Int?
     /// Devices that appeared since this device last looked, while it is encrypted.
     private(set) var newDevices: NewDevices?
     /// The messages on their way, one after another, so the site stores them in
@@ -341,6 +385,7 @@ final class ConversationModel {
             canMessage = copy.canMessage
             reason = copy.reason
             e2ee = copy.e2ee ?? ConversationEncryption()
+            muted = copy.muted
             let all = copy.restored()
             messages = Array(all.suffix(Self.pageSize))
             stored = Array(all.dropLast(Self.pageSize))
@@ -409,6 +454,9 @@ final class ConversationModel {
                 }
             }
             scheduleSave()
+            if unreadFrom == nil {
+                unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
+            }
             resendUnsent(app: app)
             if e2ee.on && plainLeft != 0 { Task { await sealHistory(app: app) } }
             await markRead(app: app)
@@ -482,6 +530,7 @@ final class ConversationModel {
         seenUpTo = thread.seenUpTo
         seenAt = thread.seenAt
         theyAreTyping = thread.canMessage && thread.typing
+        muted = thread.muted
         reactionChoices = thread.reactions
         maxLength = thread.maxLength
         let wasOn = e2ee.on
@@ -532,7 +581,7 @@ final class ConversationModel {
         let all = stored + messages
         guard !all.isEmpty || isFresh else { return }
         let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
-                                           reason: reason, e2ee: e2ee,
+                                           reason: reason, e2ee: e2ee, muted: muted,
                                            sealed: all.filter(\.sealed).map(\.id),
                                            untraced: all.filter(\.untraced).map(\.id), since: since ?? cachedSince)
         MessageCache.save(copy, for: playerID, generation: generation)
@@ -602,6 +651,7 @@ final class ConversationModel {
         draft = ""
         replying = nil
         typingSentAt = nil
+        unreadFrom = 0
         MessageDrafts.save("", for: playerID)
         pending.append(message)
         UnsentMessages.keep(message, for: playerID)
@@ -745,6 +795,10 @@ final class ConversationModel {
     func draftChanged(app: AppModel) {
         guard editing == nil else { return }
         MessageDrafts.save(draft, for: playerID)
+        if let quiet = quietDraft {
+            quietDraft = nil
+            if quiet == draft { return }
+        }
         guard canMessage, app.isOnline else { return }
         let typed = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if typed {
@@ -821,9 +875,16 @@ final class ConversationModel {
         draft = message.text
     }
 
+    /// Puts words in the box without telling the other player the viewer is typing.
+    func restoreDraft(_ text: String) {
+        quietDraft = text
+        draft = text
+    }
+
     func stopEditing() {
         guard editing != nil else { return }
         editing = nil
+        quietDraft = draftBeforeEdit
         draft = draftBeforeEdit
         draftBeforeEdit = ""
     }
@@ -845,7 +906,7 @@ final class ConversationModel {
             // Not lost: back in the box, to edit again while it still can be, or send as a new one.
             if editing == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let fresh = messages.first(where: { $0.id == message.id }), canEdit(fresh) { startEditing(fresh) }
-                draft = text
+                restoreDraft(text)
             }
         }
     }
@@ -858,6 +919,24 @@ final class ConversationModel {
         do {
             let updated = try await app.account.deleteMessage(message.id)
             replace(updated)
+            Haptics.play("success")
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Mute
+
+    /// Its notifications muted for a while or until turned off (`nil` unmutes), for the viewer only.
+    func setMuted(_ length: MuteLength?, app: AppModel) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        do {
+            muted = try await app.account.muteConversation(playerID, for: length)
+            scheduleSave()
             Haptics.play("success")
         } catch {
             Haptics.play("error")

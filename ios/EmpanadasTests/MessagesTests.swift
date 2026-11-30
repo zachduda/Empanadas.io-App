@@ -124,6 +124,47 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(MessageTime.short(thisYear, now: now).contains("2026"))
     }
 
+    func testReadsAMute() throws {
+        let row = try JSONDecoder().decode(Conversation.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":{"until":null}}"#))
+        XCTAssertEqual(row.muted, ConversationMute(until: nil))
+        XCTAssertTrue(row.isMuted)
+        XCTAssertEqual(row.muted?.text, "Muted")
+        let plain = try JSONDecoder().decode(Conversation.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":null}"#))
+        XCTAssertNil(plain.muted)
+        XCTAssertFalse(plain.isMuted)
+        let ranOut = ConversationMute(until: Date().addingTimeInterval(-60))
+        XCTAssertFalse(ranOut.holds())
+        XCTAssertTrue(ConversationMute(until: Date().addingTimeInterval(3600)).holds())
+        let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":{"until":2000000000}}"#))
+        XCTAssertEqual(thread.muted?.until, Date(timeIntervalSince1970: 2_000_000_000))
+        XCTAssertEqual(MuteLength.allCases.map(\.field), ["3600", "28800", "604800", "forever"])
+        // Kept on this device and read back.
+        var copy = row
+        copy.muted = thread.muted
+        let kept = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(kept.muted?.until, Date(timeIntervalSince1970: 2_000_000_000))
+    }
+
+    func testDaysBetweenMessages() {
+        let calendar = Calendar.current
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!
+        XCTAssertEqual(MessageTime.day(now.addingTimeInterval(-3600), now: now), "Today")
+        XCTAssertEqual(MessageTime.day(now.addingTimeInterval(-86400), now: now), "Yesterday")
+        let lastYear = calendar.date(from: DateComponents(year: 2025, month: 3, day: 4, hour: 12))!
+        XCTAssertTrue(MessageTime.day(lastYear, now: now).contains("2025"))
+    }
+
+    func testWebAddressesBecomeLinks() {
+        let text = "look at https://example.com/a?b=1. and www.example.org, not ftp://x.y"
+        let urls = MessageLinks.urls(in: text)
+        XCTAssertEqual(urls.first?.absoluteString, "https://example.com/a?b=1")
+        XCTAssertEqual(urls.count, 2)
+        let linked = MessageLinks.attributed(text)
+        XCTAssertEqual(String(linked.characters), text)
+        XCTAssertEqual(linked.runs.compactMap(\.link).count, 2)
+        XCTAssertTrue(MessageLinks.urls(in: "no links here").isEmpty)
+    }
+
     func testOnlyAFewEmojiByThemselvesAreShownLarge() {
         for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
                      "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {
