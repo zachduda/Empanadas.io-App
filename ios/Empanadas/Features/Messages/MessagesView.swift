@@ -101,6 +101,8 @@ struct MessagesView: View {
     @State private var inbox = InboxModel()
     @State private var composing = false
     @State private var picked: MessagePerson?
+    /// A conversation swiped to mute: how long is asked.
+    @State private var muting: Conversation?
     /// What was typed and not sent, by conversation.
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
@@ -132,7 +134,21 @@ struct MessagesView: View {
             }
         }
         .refreshable { await inbox.load(app: model) }
-        .onAppear { drafts = MessageDrafts.all() }
+        .onAppear {
+            drafts = MessageDrafts.all()
+            // Back from a conversation: what changed there (read, muted) shows now.
+            if inbox.inbox != nil { Task { await inbox.load(app: model) } }
+        }
+        .confirmationDialog(muting.map { "Mute \($0.with.username)?" } ?? "", isPresented: Binding(
+            get: { muting != nil },
+            set: { if !$0 { muting = nil } }
+        ), titleVisibility: .visible, presenting: muting) { conversation in
+            ForEach(MuteLength.allCases) { length in
+                Button(length.title) { Task { await inbox.setMuted(conversation, for: length, app: model) } }
+            }
+        } message: { _ in
+            Text("You won't be notified of new messages. They still show here, and they're not told.")
+        }
         // While it shows and the app is in front: now, then every 20 seconds.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -214,6 +230,21 @@ struct MessagesView: View {
                                             draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
                         }
                         .disabled(conversation.with.playerID.isEmpty)
+                        .swipeActions(edge: .trailing) {
+                            if conversation.isMuted {
+                                Button {
+                                    Task { await inbox.setMuted(conversation, for: nil, app: model) }
+                                } label: {
+                                    Label("Unmute", systemImage: "bell")
+                                }
+                                .tint(.indigo)
+                            } else {
+                                Button { muting = conversation } label: {
+                                    Label("Mute", systemImage: "bell.slash")
+                                }
+                                .tint(.indigo)
+                            }
+                        }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) {
                             if conversation.unread > 0 {
                                 Button {
@@ -362,6 +393,12 @@ private struct ConversationRow: View {
                     Text(conversation.with.username)
                         .font(.body.weight(.semibold))
                         .oneLineUntilLargeText()
+                    if conversation.isMuted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Muted")
+                    }
                     Spacer(minLength: 6)
                     if let sent = conversation.last.sent {
                         // Now and Yesterday stay true while the inbox shows.
@@ -397,7 +434,7 @@ private struct ConversationRow: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.accentColor))
+                            .background(Capsule().fill(conversation.isMuted ? Color.secondary : Color.accentColor))
                             .accessibilityHidden(true)
                     }
                 }
@@ -1009,9 +1046,17 @@ struct ConversationView: View {
     private var titleView: some View {
         let sub = conversation.theyAreTyping ? "typing\u{2026}" : conversation.with?.label
         return VStack(spacing: 0) {
-            Text(conversation.title)
-                .font(.headline)
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(conversation.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                if conversation.isMuted {
+                    Image(systemName: "bell.slash.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(conversation.muted?.text ?? "Muted")
+                }
+            }
             if let sub, !sub.isEmpty {
                 Text(sub)
                     .font(.caption2)
@@ -1034,6 +1079,20 @@ struct ConversationView: View {
                 Button { confirmingEncryption = true } label: {
                     Label(conversation.e2ee.on ? "Turn Off End-to-End Encryption" : "Turn On End-to-End Encryption",
                           systemImage: conversation.e2ee.on ? "lock.open" : "lock")
+                }
+                if conversation.isMuted {
+                    Button { Task { await conversation.setMuted(nil, app: model) } } label: {
+                        Label("Unmute", systemImage: "bell")
+                        Text(conversation.muted?.text ?? "Muted")
+                    }
+                } else {
+                    Menu {
+                        ForEach(MuteLength.allCases) { length in
+                            Button(length.title) { Task { await conversation.setMuted(length, app: model) } }
+                        }
+                    } label: {
+                        Label("Mute Notifications", systemImage: "bell.slash")
+                    }
                 }
                 if conversation.blocked {
                     Button { Task { await conversation.setBlocked(false, app: model) } } label: {
