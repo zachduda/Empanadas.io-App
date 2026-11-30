@@ -20,6 +20,7 @@ extension View {
         navigationDestination(for: MessagesRoute.self) { route in
             switch route {
             case .conversation(let id, let name): ConversationView(id: id, name: name)
+            case .message(let id, let name, let messageID): ConversationView(id: id, name: name, focus: messageID)
             }
         }
     }
@@ -91,77 +92,25 @@ struct MessagesView: View {
     @State private var picked: MessagePerson?
     /// What was typed and not sent, by conversation.
     @State private var drafts: [String: String] = [:]
+    @State private var search = MessageSearchModel()
 
     var body: some View {
         List {
-            if PushNotifications.shared.permission == .notAsked && inbox.inbox != nil {
-                Section {
-                    NotificationsCard()
-                }
-            }
-            if let data = inbox.inbox {
-                if inbox.error != nil {
-                    Section {
-                        Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this iPhone.",
-                              systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                if !data.conversations.isEmpty {
-                    Section {
-                        ForEach(inbox.shown) { conversation in
-                            NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
-                                                                             name: conversation.with.username)) {
-                                ConversationRow(conversation: conversation,
-                                                draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
-                            }
-                            .disabled(conversation.with.playerID.isEmpty)
-                        }
-                        if inbox.hasMore {
-                            Button {
-                                Task { await inbox.loadOlder(app: model) }
-                            } label: {
-                                HStack {
-                                    Text("Show Older Conversations")
-                                    if inbox.isLoadingOlder {
-                                        Spacer()
-                                        ProgressView()
-                                    }
-                                }
-                            }
-                            .disabled(inbox.isLoadingOlder || !model.isOnline)
-                        }
-                    }
-                }
-                if !data.blocked.isEmpty {
-                    Section {
-                        ForEach(data.blocked, id: \.playerID) { person in
-                            HStack(spacing: 12) {
-                                Avatar(url: person.pictureURL, size: 36)
-                                Text(person.username)
-                                    .oneLineUntilLargeText()
-                                Spacer(minLength: 12)
-                                if inbox.working == person.playerID {
-                                    ProgressView()
-                                } else {
-                                    Button("Unblock") { Task { await inbox.unblock(person, app: model) } }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                        .disabled(inbox.working != nil)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Blocked")
-                    } footer: {
-                        Text("Neither of you can message the other or send friend requests while they're blocked.")
-                    }
-                }
+            if search.isActive {
+                searchResults
+            } else {
+                inboxRows
             }
         }
         .listStyle(.insetGrouped)
-        .overlay { placeholder }
+        .overlay { if !search.isActive { placeholder } }
+        .searchable(text: $search.query, prompt: "Search Messages")
+        .task(id: search.query) {
+            guard search.isActive else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await search.search(app: model, people: inbox.shown)
+        }
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -200,6 +149,131 @@ struct MessagesView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(inbox.actionError ?? "")
+        }
+    }
+
+    @ViewBuilder private var inboxRows: some View {
+        if PushNotifications.shared.permission == .notAsked && inbox.inbox != nil {
+            Section {
+                NotificationsCard()
+            }
+        }
+        if let data = inbox.inbox {
+            if inbox.error != nil {
+                Section {
+                    Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this iPhone.",
+                          systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if !data.conversations.isEmpty {
+                Section {
+                    ForEach(inbox.shown) { conversation in
+                        NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
+                                                                         name: conversation.with.username)) {
+                            ConversationRow(conversation: conversation,
+                                            draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
+                        }
+                        .disabled(conversation.with.playerID.isEmpty)
+                    }
+                    if inbox.hasMore {
+                        Button {
+                            Task { await inbox.loadOlder(app: model) }
+                        } label: {
+                            HStack {
+                                Text("Show Older Conversations")
+                                if inbox.isLoadingOlder {
+                                    Spacer()
+                                    ProgressView()
+                                }
+                            }
+                        }
+                        .disabled(inbox.isLoadingOlder || !model.isOnline)
+                    }
+                }
+            }
+            if !data.blocked.isEmpty {
+                Section {
+                    ForEach(data.blocked, id: \.playerID) { person in
+                        HStack(spacing: 12) {
+                            Avatar(url: person.pictureURL, size: 36)
+                            Text(person.username)
+                                .oneLineUntilLargeText()
+                            Spacer(minLength: 12)
+                            if inbox.working == person.playerID {
+                                ProgressView()
+                            } else {
+                                Button("Unblock") { Task { await inbox.unblock(person, app: model) } }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                    .disabled(inbox.working != nil)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Blocked")
+                } footer: {
+                    Text("Neither of you can message the other or send friend requests while they're blocked.")
+                }
+            }
+        }
+    }
+
+    private var searchNotes: [String] {
+        var out: [String] = []
+        if search.offline {
+            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this iPhone."
+                                      : "You're offline. Showing encrypted messages found on this iPhone.")
+        }
+        if search.tooShort { out.append("Type a longer word to search every conversation.") }
+        if search.indexing { out.append("Still looking through encrypted conversations on this iPhone\u{2026}") }
+        if search.unsearchable == 1 { out.append("1 encrypted message from before this iPhone had a key can't be searched here.") }
+        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this iPhone had a key can't be searched here.") }
+        return out
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        if !search.hits.isEmpty {
+            Section {
+                ForEach(search.hits) { hit in
+                    NavigationLink(value: MessagesRoute.message(id: hit.person.playerID, name: hit.person.username, messageID: hit.id)) {
+                        SearchHitRow(hit: hit, terms: search.terms)
+                    }
+                    .disabled(hit.person.playerID.isEmpty)
+                }
+                if search.hasMore {
+                    Button {
+                        Task { await search.loadMore(app: model) }
+                    } label: {
+                        HStack {
+                            Text("More Results")
+                            if search.isLoadingMore {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(search.isLoadingMore)
+                }
+            } footer: {
+                if !searchNotes.isEmpty { Text(searchNotes.joined(separator: "\n")) }
+            }
+        } else if search.isSearching || search.searched != search.trimmed {
+            Section {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+            }
+        } else {
+            Section {
+                Text("No messages found.")
+                    .foregroundStyle(.secondary)
+            } footer: {
+                if !searchNotes.isEmpty { Text(searchNotes.joined(separator: "\n")) }
+            }
         }
     }
 
@@ -291,6 +365,46 @@ private struct ConversationRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityValue(conversation.unread > 0 ? "\(conversation.unread) unread" : "")
+    }
+}
+
+/// A search result: who it's with, when, and the words around the match.
+private struct SearchHitRow: View {
+    let hit: MessageSearchModel.Hit
+    let terms: [String]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Avatar(url: hit.person.pictureURL, size: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(hit.person.username)
+                        .font(.body.weight(.semibold))
+                        .oneLineUntilLargeText()
+                    Spacer(minLength: 6)
+                    if let sent = hit.message.sent {
+                        Text(MessageTime.short(sent, now: .now))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if hit.onDevice {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Encrypted, found on this iPhone")
+                    }
+                    Text((hit.message.fromMe ? AttributedString("You: ") : AttributedString())
+                         + MessageSearchModel.marked(hit.message.text, terms: terms))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -508,10 +622,13 @@ struct ConversationView: View {
     @State private var newBelow = false
     /// A reply's quote was tapped: the message it answers, to scroll to.
     @State private var jumpTo: Int?
+    /// Opened from a search: the message to walk back to once it loads.
+    @State private var focus: Int?
     @FocusState private var typing: Bool
 
-    init(id: String, name: String?) {
+    init(id: String, name: String?, focus: Int? = nil) {
         _conversation = State(initialValue: ConversationModel(playerID: id, name: name))
+        _focus = State(initialValue: focus)
     }
 
     private var name: String { conversation.with?.username ?? "them" }
@@ -628,6 +745,22 @@ struct ConversationView: View {
             }
             .onChange(of: typing) { _, focused in
                 if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
+            }
+            // A search result: earlier pages until it is there (at most 60), then scrolled to.
+            .task(id: conversation.loaded) {
+                guard let target = focus, conversation.loaded else { return }
+                var pages = 0
+                while conversation.message(target) == nil, conversation.hasMore, !conversation.olderFailed, pages < 60, !Task.isCancelled {
+                    if conversation.isLoadingOlder {
+                        try? await Task.sleep(for: .milliseconds(150))
+                        continue
+                    }
+                    await conversation.loadOlder(app: model)
+                    pages += 1
+                }
+                focus = nil
+                try? await Task.sleep(for: .milliseconds(100))
+                jumpTo = target
             }
             .onChange(of: jumpTo) { _, id in
                 guard let id else { return }
