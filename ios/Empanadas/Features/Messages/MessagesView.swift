@@ -577,11 +577,19 @@ private struct NewMessageSheet: View {
                                 Avatar(url: friend.pictureURL, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(friend.username)
+                                        .font(.brand(.body, .bold))
                                         .foregroundStyle(.primary)
                                     if let label = friend.label {
-                                        Text(label)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                        HStack(spacing: 5) {
+                                            if let dot = Self.dot(for: friend.state) {
+                                                Circle()
+                                                    .fill(dot)
+                                                    .frame(width: 7, height: 7)
+                                            }
+                                            Text(label)
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -597,6 +605,7 @@ private struct NewMessageSheet: View {
                                     Avatar(url: player.pictureURL, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(player.username)
+                                            .font(.brand(.body, .bold))
                                             .foregroundStyle(.primary)
                                         Text(Self.note(for: player.relation))
                                             .font(.caption)
@@ -669,6 +678,14 @@ private struct NewMessageSheet: View {
                     self.error = error
                 }
             }
+        }
+    }
+
+    private static func dot(for state: String?) -> Color? {
+        switch state {
+        case "online": Palette.online
+        case "idle": Palette.idle
+        default: nil
         }
     }
 
