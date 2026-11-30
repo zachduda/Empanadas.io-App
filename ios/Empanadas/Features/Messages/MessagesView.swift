@@ -63,9 +63,20 @@ enum MessageTime {
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    /// Between two messages far apart.
+    /// Between two messages far apart on the same day.
     static func gap(_ date: Date) -> String {
-        date.formatted(date: .abbreviated, time: .shortened)
+        date.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// Between two days of a conversation: Today, Yesterday, or the date.
+    static func day(_ date: Date, now: Date = Date()) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
+            return date.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+        }
+        return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
     /// A gap this long between two messages gets the time written between them.
@@ -152,10 +163,37 @@ struct MessagesView: View {
         }
     }
 
+    private var asksForNotifications: Bool {
+        PushNotifications.shared.permission == .notAsked && inbox.inbox != nil
+    }
+
+    private var isEmpty: Bool {
+        guard let data = inbox.inbox else { return false }
+        return data.conversations.isEmpty && data.blocked.isEmpty
+    }
+
+    private var emptyInbox: some View {
+        ContentUnavailableView {
+            Label("No Messages Yet", systemImage: "bubble.left.and.bubble.right")
+        } description: {
+            Text("Message a friend and your conversations show up here.")
+        } actions: {
+            Button("New Message") { composing = true }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
     @ViewBuilder private var inboxRows: some View {
-        if PushNotifications.shared.permission == .notAsked && inbox.inbox != nil {
+        if asksForNotifications {
             Section {
                 NotificationsCard()
+            }
+            // Under the card rather than over it.
+            if isEmpty {
+                Section {
+                    emptyInbox
+                }
+                .listRowBackground(Color.clear)
             }
         }
         if let data = inbox.inbox {
@@ -176,6 +214,16 @@ struct MessagesView: View {
                                             draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
                         }
                         .disabled(conversation.with.playerID.isEmpty)
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                            if conversation.unread > 0 {
+                                Button {
+                                    Task { await inbox.markRead(conversation, app: model) }
+                                } label: {
+                                    Label("Mark as Read", systemImage: "envelope.open")
+                                }
+                                .tint(.accentColor)
+                            }
+                        }
                     }
                     if inbox.hasMore {
                         Button {
@@ -279,16 +327,9 @@ struct MessagesView: View {
 
     @ViewBuilder
     private var placeholder: some View {
-        if let data = inbox.inbox {
-            if data.conversations.isEmpty && data.blocked.isEmpty {
-                ContentUnavailableView {
-                    Label("No Messages Yet", systemImage: "bubble.left.and.bubble.right")
-                } description: {
-                    Text("Message a friend and your conversations show up here.")
-                } actions: {
-                    Button("New Message") { composing = true }
-                        .buttonStyle(.borderedProminent)
-                }
+        if inbox.inbox != nil {
+            if isEmpty && !asksForNotifications {
+                emptyInbox
             }
         } else if let error = inbox.error {
             ContentUnavailableView {
@@ -608,6 +649,7 @@ private struct NewMessageSheet: View {
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var conversation: ConversationModel
     @State private var reporting: (message: DirectMessage, reason: ReportReason)?
     @State private var reportNote = ""
@@ -618,8 +660,13 @@ struct ConversationView: View {
     @State private var confirmingEncryption = false
     /// The end of the conversation is on screen: what comes in is scrolled to.
     @State private var atEnd = true
-    /// Something came in while reading further up: the pill that goes down to it.
-    @State private var newBelow = false
+    /// What came in while reading further up: the pill that goes down to it says how many.
+    @State private var newBelow = 0
+    /// A message tapped to show when it was sent.
+    @State private var revealed: Int?
+    /// A message being swiped to reply to, and how far.
+    @State private var swipingID: Int?
+    @State private var swipeOffset: CGFloat = 0
     /// A reply's quote was tapped: the message it answers, to scroll to.
     @State private var jumpTo: Int?
     /// Opened from a search: the message to walk back to once it loads.
@@ -633,14 +680,22 @@ struct ConversationView: View {
 
     private var name: String { conversation.with?.username ?? "them" }
 
-    /// What the scroll view shows, in order: the time before a message far
-    /// from the one before it, the messages, the ones on their way, and Seen.
+    /// A message's place in a run from the same player close together, drawn as one group.
+    private struct Grouping: Equatable {
+        var joinsPrevious = false
+        var joinsNext = false
+    }
+
+    /// What the scroll view shows, in order: the day, the time before a message
+    /// far from the one before it, the messages, the ones on their way, and Seen.
     private enum Row: Identifiable {
         case encrypted
         case devices(NewDevices)
+        case day(Date)
         case gap(Date)
+        case unread
         case event(DirectMessage)
-        case message(DirectMessage)
+        case message(DirectMessage, Grouping)
         case pending(PendingMessage)
         case seen
         case typing
@@ -649,14 +704,25 @@ struct ConversationView: View {
             switch self {
             case .encrypted: "encrypted"
             case .devices: "devices"
+            case .day(let date): "day-\(date.timeIntervalSince1970)"
             case .gap(let date): "gap-\(date.timeIntervalSince1970)"
+            case .unread: "unread"
             case .event(let message): "e-\(message.id)"
-            case .message(let message): "m-\(message.id)"
+            case .message(let message, _): "m-\(message.id)"
             case .pending(let message): "p-\(message.id)"
             case .seen: "seen"
             case .typing: "typing"
             }
         }
+    }
+
+    /// Whether b follows a closely enough to be drawn in the same group.
+    private func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
+        guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, let first = a.sent, let second = b.sent,
+              second.timeIntervalSince(first) < 120, Calendar.current.isDate(first, inSameDayAs: second),
+              a.edited == nil, !a.deleted, !b.deleted, !a.untraced, b.replyTo == nil, a.reactions.isEmpty,
+              b.id != conversation.unreadFrom, revealed != a.id else { return false }
+        return true
     }
 
     private var rows: [Row] {
@@ -665,13 +731,29 @@ struct ConversationView: View {
             out.append(.encrypted)
             if let fresh = conversation.newDevices { out.append(.devices(fresh)) }
         }
+        let calendar = Calendar.current
+        let all = conversation.messages
         var previous: Date?
-        for message in conversation.messages {
-            if let sent = message.sent, previous.map({ sent.timeIntervalSince($0) > MessageTime.gapAfter }) ?? true {
-                out.append(.gap(sent))
+        for (index, message) in all.enumerated() {
+            if let sent = message.sent {
+                if previous.map({ !calendar.isDate($0, inSameDayAs: sent) }) ?? true {
+                    out.append(.day(sent))
+                } else if let last = previous, sent.timeIntervalSince(last) > MessageTime.gapAfter {
+                    out.append(.gap(sent))
+                }
             }
-            out.append(message.kind == nil ? .message(message) : .event(message))
+            if message.id == conversation.unreadFrom { out.append(.unread) }
+            if message.kind == nil {
+                let before = index > 0 ? all[index - 1] : nil
+                let after = index + 1 < all.count ? all[index + 1] : nil
+                out.append(.message(message, Grouping(joinsPrevious: joins(before, message), joinsNext: joins(message, after))))
+            } else {
+                out.append(.event(message))
+            }
             if let sent = message.sent { previous = sent }
+        }
+        if let first = conversation.pending.first, previous.map({ !calendar.isDate($0, inSameDayAs: first.at) }) ?? true {
+            out.append(.day(first.at))
         }
         out += conversation.pending.map { Row.pending($0) }
         if conversation.seenMessageID != nil { out.append(.seen) }
@@ -691,9 +773,10 @@ struct ConversationView: View {
                             .font(.footnote)
                             .padding(.vertical, 8)
                         } else {
+                            // Asked again each time a page lands while it still shows.
                             ProgressView()
                                 .padding(.vertical, 8)
-                                .task { await conversation.loadOlder(app: model) }
+                                .task(id: conversation.messages.first?.id) { await conversation.loadOlder(app: model) }
                         }
                     }
                     ForEach(rows) { row in
@@ -702,7 +785,7 @@ struct ConversationView: View {
                     Color.clear.frame(height: 1).id("end")
                         .onAppear {
                             atEnd = true
-                            newBelow = false
+                            newBelow = 0
                         }
                         .onDisappear { atEnd = false }
                 }
@@ -714,12 +797,12 @@ struct ConversationView: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay { placeholder }
             .overlay(alignment: .bottom) {
-                if newBelow {
+                if newBelow > 0 {
                     Button {
-                        newBelow = false
+                        newBelow = 0
                         withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
                     } label: {
-                        Label("New Message", systemImage: "arrow.down")
+                        Label(newBelow == 1 ? "New Message" : "\(newBelow) New Messages", systemImage: "arrow.down")
                             .font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.borderedProminent)
@@ -729,13 +812,15 @@ struct ConversationView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.smooth, value: newBelow)
+            .animation(.smooth, value: newBelow > 0)
             // What comes in is scrolled to at the end, or yours; further up, the pill says so.
-            .onChange(of: conversation.messages.last?.id) { _, _ in
+            .onChange(of: conversation.messages.last?.id) { old, _ in
                 if atEnd || conversation.messages.last?.fromMe == true {
                     withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
                 } else {
-                    newBelow = true
+                    let after = old ?? Int.max
+                    let came = conversation.messages.filter { !$0.fromMe && $0.kind == nil && $0.id > after }.count
+                    newBelow += max(1, came)
                 }
             }
             // One more on its way (sent from the box): to it. One landing or deleted leaves the reader where they are.
@@ -785,7 +870,7 @@ struct ConversationView: View {
             model.openConversation = conversation.playerID
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
             if let reply = model.takeUnsentReply(for: conversation.playerID), conversation.draft.isEmpty {
-                conversation.draft = reply
+                conversation.restoreDraft(reply)
             }
         }
         .onDisappear {
@@ -821,6 +906,7 @@ struct ConversationView: View {
         .navigationTitle(conversation.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) { titleView }
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
         }
         .navigationDestination(isPresented: $showingProfile) {
@@ -919,6 +1005,26 @@ struct ConversationView: View {
         alerts
     }
 
+    /// The name, and under it whether they're typing or online, as the website and desktop app show.
+    private var titleView: some View {
+        let sub = conversation.theyAreTyping ? "typing\u{2026}" : conversation.with?.label
+        return VStack(spacing: 0) {
+            Text(conversation.title)
+                .font(.headline)
+                .lineLimit(1)
+            if let sub, !sub.isEmpty {
+                Text(sub)
+                    .font(.caption2)
+                    .foregroundStyle(conversation.theyAreTyping ? Color.accentColor : Color.secondary)
+                    .lineLimit(1)
+                    .contentTransition(.opacity)
+            }
+        }
+        .animation(.smooth, value: sub)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private var moreMenu: some View {
         Menu {
             Button { showingProfile = true } label: {
@@ -981,23 +1087,58 @@ struct ConversationView: View {
                 .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
+        case .day(let date):
+            HStack(spacing: 10) {
+                VStack { Divider() }
+                Text(MessageTime.day(date))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+                VStack { Divider() }
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
         case .gap(let date):
             Text(MessageTime.gap(date))
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
-        case .message(let message):
+        case .unread:
+            HStack(spacing: 10) {
+                VStack { Divider().overlay(Color.red.opacity(0.5)) }
+                Text("New Messages")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.red)
+                    .layoutPriority(1)
+                VStack { Divider().overlay(Color.red.opacity(0.5)) }
+            }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+        case .message(let message, let grouping):
             VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 4) {
                 if let replyTo = message.replyTo, !message.deleted {
                     quote(replyTo, fromMe: message.fromMe)
                 }
                 Bubble(text: message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
                        muted: message.deleted || message.sealed,
-                       highlighted: conversation.editing?.id == message.id)
+                       highlighted: conversation.editing?.id == message.id,
+                       joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext)
                     .onTapGesture(count: 2) { heart(message) }
+                    .onTapGesture {
+                        withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
+                    }
                     .contextMenu { messageActions(message) }
                     .accessibilityActions { voiceOverActions(message) }
+                if revealed == message.id, let sent = message.sent {
+                    Text(sent.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
                 if !message.deleted && !message.reactions.isEmpty {
                     reactionsView(message)
                 }
@@ -1017,13 +1158,25 @@ struct ConversationView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
+            .offset(x: swipingID == message.id ? swipeOffset : 0)
+            .overlay(alignment: message.fromMe ? .trailing : .leading) {
+                if swipingID == message.id && abs(swipeOffset) > 12 {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .foregroundStyle(.secondary)
+                        .opacity(min(1, abs(swipeOffset) / Self.swipeToReply))
+                        .accessibilityHidden(true)
+                }
+            }
+            .simultaneousGesture(replySwipe(message))
+            .padding(.top, grouping.joinsPrevious ? -2 : 4)
         case .pending(let message):
             VStack(alignment: .trailing, spacing: 4) {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? "Waiting for a connection" : message.failed == nil ? "Sending" : "Not sent")
+                       status: message.waiting == true ? "Waiting for a connection" : message.failed == nil ? "Sending" : "Not sent",
+                       failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
                 if let failed = message.failed {
@@ -1062,10 +1215,34 @@ struct ConversationView: View {
         }
     }
 
+    /// How far a message is swiped (toward the middle) to reply to it.
+    private static let swipeToReply: CGFloat = 56
+
+    private func replySwipe(_ message: DirectMessage) -> some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                // Toward the middle: theirs to the right, the viewer's to the left.
+                let toward = message.fromMe ? -value.translation.width : value.translation.width
+                guard conversation.canMessage, message.id > 0, !message.deleted,
+                      toward > 0, abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                swipingID = message.id
+                let reach = min(72, toward)
+                if abs(swipeOffset) < Self.swipeToReply && reach >= Self.swipeToReply { Haptics.play("light") }
+                swipeOffset = message.fromMe ? -reach : reach
+            }
+            .onEnded { _ in
+                guard swipingID == message.id else { return }
+                if abs(swipeOffset) >= Self.swipeToReply {
+                    conversation.startReplying(message)
+                    typing = true
+                }
+                withAnimation(.snappy) { swipeOffset = 0 }
+            }
+    }
+
     private func heart(_ message: DirectMessage) {
         guard conversation.canMessage && !message.deleted else { return }
         let love = "\u{2764}\u{FE0F}"
-        Haptics.play("light")
         Task { await conversation.react(message, emoji: message.reactions.mine == love ? "" : love, app: model) }
     }
 
@@ -1079,14 +1256,22 @@ struct ConversationView: View {
             } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
-            Menu {
+            // The reactions in a row, as Messages shows them.
+            Picker("React", selection: Binding(
+                get: { message.reactions.mine ?? "" },
+                set: { emoji in Task { await conversation.react(message, emoji: emoji, app: model) } }
+            )) {
                 ForEach(conversation.reactionChoices, id: \.self) { emoji in
-                    Button(message.reactions.mine == emoji ? "\(emoji) (Take Off)" : emoji) {
-                        Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
-                    }
+                    Text(verbatim: emoji).tag(emoji)
                 }
-            } label: {
-                Label("React", systemImage: "face.smiling")
+            }
+            .pickerStyle(.palette)
+            if let mine = message.reactions.mine {
+                Button {
+                    Task { await conversation.react(message, emoji: "", app: model) }
+                } label: {
+                    Label("Take Off \(mine)", systemImage: "xmark.circle")
+                }
             }
         }
         if !message.deleted && !message.sealed {
@@ -1094,6 +1279,13 @@ struct ConversationView: View {
                 UIPasteboard.general.string = message.text
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
+            }
+            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+                Button {
+                    openURL(url)
+                } label: {
+                    Label("Open \(url.host() ?? "Link")", systemImage: "safari")
+                }
             }
         }
         if message.fromMe && !message.deleted {
@@ -1109,7 +1301,7 @@ struct ConversationView: View {
                 Label("Delete…", systemImage: "trash")
             }
         }
-        if !message.fromMe && !message.deleted {
+        if !message.fromMe && !message.deleted && !message.sealed {
             Menu {
                 ForEach(ReportReason.allCases) { reason in
                     Button(reason.title) { reporting = (message, reason) }
@@ -1170,7 +1362,7 @@ struct ConversationView: View {
             }
             Button("Delete") { deleting = message }
         }
-        if !message.fromMe && !message.deleted {
+        if !message.fromMe && !message.deleted && !message.sealed {
             ForEach(ReportReason.allCases) { reason in
                 Button("Report as \(reason.title)") { reporting = (message, reason) }
             }
@@ -1333,6 +1525,14 @@ struct ConversationView: View {
                     TextField("Message \(name)", text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
+                        // A hardware keyboard (iPad): Return sends, Shift or Option+Return is a new line.
+                        .onKeyPress(.return, phases: .down) { press in
+                            guard !press.modifiers.contains(.shift), !press.modifiers.contains(.option) else { return .ignored }
+                            if conversation.canSend && (model.isOnline || conversation.editing == nil) {
+                                conversation.send(app: model)
+                            }
+                            return .handled
+                        }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Color(uiColor: .secondarySystemBackground),
@@ -1442,8 +1642,28 @@ private struct Bubble: View {
     var highlighted = false
     /// On its way or not sent, for VoiceOver.
     var status: String?
+    /// Not sent: tinted red, as the website and desktop app show it.
+    var failed = false
+    /// In a group with the message before or after it: the corners between them tuck in.
+    var joinsPrevious = false
+    var joinsNext = false
 
     private var bigEmoji: Bool { !muted && MessageText.isEmojiOnly(text) }
+
+    private var shape: UnevenRoundedRectangle {
+        let big: CGFloat = 18, small: CGFloat = 6
+        return UnevenRoundedRectangle(topLeadingRadius: !fromMe && joinsPrevious ? small : big,
+                                      bottomLeadingRadius: !fromMe && joinsNext ? small : big,
+                                      bottomTrailingRadius: fromMe && joinsNext ? small : big,
+                                      topTrailingRadius: fromMe && joinsPrevious ? small : big,
+                                      style: .continuous)
+    }
+
+    private var fill: Color {
+        if muted { return .clear }
+        if failed { return Color.red.opacity(0.16) }
+        return fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)
+    }
 
     var body: some View {
         HStack {
@@ -1471,20 +1691,18 @@ private struct Bubble: View {
     }
 
     private var bubble: some View {
-        Text(verbatim: text)
+        Text(muted ? AttributedString(text) : MessageLinks.attributed(text))
             .italic(muted)
             .padding(.horizontal, 13)
             .padding(.vertical, 8)
-            .foregroundStyle(muted ? Color.secondary : (fromMe ? Color.white : Color.primary))
-            .background(muted ? Color.clear : (fromMe ? Color.myBubble : Color(uiColor: .secondarySystemBackground)),
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .foregroundStyle(muted ? Color.secondary : (fromMe && !failed ? Color.white : Color.primary))
+            .tint(fromMe && !failed ? Color.white : Color.accentColor)
+            .background(fill, in: shape)
             .overlay {
                 if muted {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    shape.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 } else if highlighted {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.orange, lineWidth: 2)
+                    shape.stroke(Color.orange, lineWidth: 2)
                 }
             }
             .opacity(faded ? 0.6 : 1)
