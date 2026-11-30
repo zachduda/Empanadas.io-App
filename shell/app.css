@@ -1120,7 +1120,17 @@ button.dm-conv:hover { background: var(--surface-2); }
 .dm-scroll { flex: 1; overflow-y: auto; padding: 16px 20px 10px; display: flex; flex-direction: column; }
 .dm-older { align-self: center; margin-bottom: 12px; }
 .dm-gap { align-self: center; margin: 14px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.dm-row { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.dm-row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.dm-row.cont { margin-top: 2px; }
+.dm-row.me.cont .dm-bubble { border-top-right-radius: 6px; }
+.dm-row.me.cont-next .dm-bubble { border-bottom-right-radius: 6px; }
+.dm-row:not(.me).cont .dm-bubble { border-top-left-radius: 6px; }
+.dm-row:not(.me).cont-next .dm-bubble { border-bottom-left-radius: 6px; }
+.dm-bubble a { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.dm-day { align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.dm-day::before, .dm-day::after, .dm-unread-line::before, .dm-unread-line::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+.dm-unread-line { align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 11.5px; font-weight: 700; color: var(--danger); }
+.dm-dock { position: relative; flex: 0 0 auto; }
 .dm-row.me { flex-direction: row-reverse; }
 .dm-stack { display: flex; flex-direction: column; align-items: flex-start; max-width: min(70%, 560px); min-width: 0; }
 .dm-row.me .dm-stack { align-items: flex-end; }
@@ -1136,7 +1146,7 @@ button.dm-conv:hover { background: var(--surface-2); }
 .dm-status.waiting { color: var(--muted); }
 .dm-row.deleted .dm-bubble, .dm-row.sealed .dm-bubble { background: transparent; color: var(--muted); border: 1px dashed var(--border); font-style: italic; }
 .dm-row.editing .dm-bubble { outline: 2px solid var(--warning, #f5b544); outline-offset: 2px; }
-.dm-bubble.emoji, .dm-row.me .dm-bubble.emoji, .dm-row.failed .dm-bubble.emoji { background: transparent; color: inherit; padding: 2px 4px; font-size: 36px; line-height: 1.15; }
+.dm-bubble.emoji, .dm-row.me .dm-bubble.emoji, .dm-row.failed .dm-bubble.emoji { background: transparent; color: inherit; padding: 2px 4px; font-size: 36px; line-height: 1.15; box-shadow: none; }
 .dm-edited { margin: 1px 8px 0; font-size: 11px; color: var(--muted); }
 .dm-edited.me { align-self: flex-end; }
 .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -1297,13 +1307,12 @@ button.dm-conv:hover .avatar { transform: scale(1.06); }
 /* Bubbles: sent ones rise from the box, theirs pop in from the side. */
 .dm-row.me .dm-bubble { background: linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 75%, var(--sky)) 100%); box-shadow: 0 2px 8px var(--accent-soft); }
 .dm-bubble { transition: transform .2s var(--spring); }
-.dm-row:hover .dm-bubble { transform: scale(1.01); }
 .dm-row.arrive-me .dm-bubble { animation: dm-send .5s var(--spring) both; transform-origin: 100% 100%; }
 .dm-row.arrive-them .dm-bubble { animation: dm-receive .55s var(--spring) both; transform-origin: 0 100%; }
 @keyframes dm-send { from { opacity: 0; transform: translate(10px, 34px) scale(.6); } }
 @keyframes dm-receive { from { opacity: 0; transform: translateX(-14px) scale(.5); } 60% { opacity: 1; } }
 .dm-row.pending .dm-bubble { opacity: .75; background-size: 200% 100%;
-	background-image: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .28) 50%, transparent 70%), linear-gradient(135deg, var(--accent), var(--accent));
+	background-image: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .28) 50%, transparent 70%), linear-gradient(135deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 75%, var(--sky)) 100%);
 	animation: dm-shimmer 1.2s linear infinite; }
 .dm-row.pending.arrive-me .dm-bubble { animation: dm-send .5s var(--spring) both, dm-shimmer 1.2s linear .5s infinite; }
 .dm-row.me.failed .dm-bubble { background: var(--danger-soft); color: var(--text); box-shadow: none; }
@@ -1323,7 +1332,7 @@ button.dm-conv:hover .avatar { transform: scale(1.06); }
 .dm-seen.fresh svg { animation: dm-bump .6s var(--spring) .1s both; }
 
 .dm-pill {
-	position: absolute; left: 50%; bottom: 76px; z-index: 2; transform: translateX(-50%);
+	position: absolute; left: 50%; bottom: calc(100% + 12px); z-index: 2; transform: translateX(-50%);
 	display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 14px;
 	border: 0; border-radius: 15px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 12.5px;
 	box-shadow: var(--shadow-lg); animation: dm-pill-in .4s var(--spring) both;

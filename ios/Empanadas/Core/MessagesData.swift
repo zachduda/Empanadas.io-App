@@ -695,3 +695,33 @@ enum MessageText {
         (8...32).contains(value.count) && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     }
 }
+
+/// Web addresses in a message: drawn as links, and offered in its menu.
+enum MessageLinks {
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// The http and https addresses in the words, in order.
+    static func urls(in text: String) -> [URL] {
+        matches(in: text).map(\.url)
+    }
+
+    /// The words with each address a link, underlined.
+    static func attributed(_ text: String) -> AttributedString {
+        var out = AttributedString(text)
+        for match in matches(in: text) {
+            guard let range = Range(match.range, in: out) else { continue }
+            out[range].link = match.url
+            out[range].underlineStyle = .single
+        }
+        return out
+    }
+
+    private static func matches(in text: String) -> [(url: URL, range: Range<String.Index>)] {
+        guard let detector, !text.isEmpty else { return [] }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            guard let url = match.url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  let range = Range(match.range, in: text) else { return nil }
+            return (url, range)
+        }
+    }
+}

@@ -16,6 +16,7 @@ import { load, errorState, skeleton } from '../data.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 
+// An open conversation asks every 4 seconds while it's lively, less often the longer it's quiet.
 const THREAD_POLL = 4000;
 const INBOX_POLL = 20000;
 // A gap this long between two messages gets the time written between them.
@@ -313,6 +314,46 @@ function stamp(seconds) {
 	return seconds ? new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 }
 
+function clockTime(seconds) {
+	return seconds ? new Date(seconds * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+}
+
+const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
+
+// Between two days of a conversation: Today, Yesterday, or the date.
+export function dayLabel(seconds, now = new Date()) {
+	const d = new Date(seconds * 1000);
+	if (d.toDateString() === now.toDateString()) return 'Today';
+	const yesterday = new Date(now);
+	yesterday.setDate(now.getDate() - 1);
+	if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+	return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+// Web addresses in a message as links, opened in the browser (main.js opens https only); the rest stays text.
+const LINK = /\b(?:https:\/\/|www\.)[^\s<>"]+/gi;
+export function linked(text) {
+	const words = String(text || '');
+	const out = [];
+	let at = 0;
+	for (const match of words.matchAll(LINK)) {
+		let url = match[0].replace(/[.,!?;:'"]+$/, '');
+		if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1);
+		let href = null;
+		try {
+			const u = new URL(/^www\./i.test(url) ? 'https://' + url : url);
+			if (u.protocol === 'https:') href = u.href;
+		} catch (err) { href = null; }
+		if (!href) continue;
+		const a = h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, url);
+		a.addEventListener('dblclick', (e) => e.stopPropagation());
+		out.push(words.slice(at, match.index), a);
+		at = match.index + url.length;
+	}
+	out.push(words.slice(at));
+	return out;
+}
+
 // The inbox's, as the website and the iOS app write it: Now, the time today, Yesterday, the
 // weekday this week, then the date (with the year when it isn't this one).
 export function shortStamp(seconds, now = new Date()) {
@@ -446,7 +487,8 @@ export function mount(container, { app, params, onClose }) {
 				{ kind: 'quiet small dm-older-inbox', disabled: s.loadingMore }), 'more-hits') : null,
 			notes.map((n) => h('p', { class: 'dm-search-note' }, n)));
 		refocus(list, fk);
-		if (!s.busy) say(s.results.length ? s.results.length + (s.hasMore ? '+' : '') + ' messages found.' : 'No messages found.');
+		const told = s.results.length ? s.results.length + (s.hasMore ? '+' : '') + ' messages found.' : 'No messages found.';
+		if (!s.busy && told !== s.told) { s.told = told; say(told); }
 	}
 
 	function stopSearching() {
@@ -533,6 +575,9 @@ export function mount(container, { app, params, onClose }) {
 	let picking = null;
 	let current = null;
 	let threadTimer = null;
+	let pollGen = 0;
+	let pollWait = THREAD_POLL;
+	let activeAt = Date.now();
 	let editTimer = null;
 	let destroyed = false;
 	let reactions = ['\u{1F44D}', '\u{2764}\u{FE0F}', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F525}'];
@@ -629,7 +674,7 @@ export function mount(container, { app, params, onClose }) {
 		const results = h('div', { class: 'dm-results' }, skeleton(4, 36));
 		const wrap = h('div', { class: 'search-field' }, icon('search'), field);
 		if (searchField) { searchField.value = ''; searchField.parentNode.hidden = true; }
-		if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); searching = null; }
+		if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); searching.wrap.classList.remove('busy'); searching = null; }
 		picking = { friends: null, field, wrap, results, others: [], searched: '', timer: null, seq: 0, shown: '' };
 		newButton.hidden = true;
 		replace(list, h('div', { class: 'dm-picker' }, wrap,
@@ -760,16 +805,18 @@ export function mount(container, { app, params, onClose }) {
 		const head = h('header', { class: 'dm-head' });
 		const scroller = h('div', { class: 'dm-scroll selectable' });
 		const footer = h('div', { class: 'dm-foot' });
-		const pill = h('button', { type: 'button', class: 'dm-pill', hidden: true }, 'New Message', icon('back'));
-		pill.addEventListener('click', () => { pill.hidden = true; scroller.scrollTo({ top: scroller.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }); });
+		const pillText = h('span', null, 'New Message');
+		const pill = h('button', { type: 'button', class: 'dm-pill', hidden: true }, pillText, icon('back'));
+		const hidePill = () => { pill.hidden = true; convo.pillCount = 0; };
+		pill.addEventListener('click', () => { hidePill(); scroller.scrollTo({ top: scroller.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }); });
 		scroller.addEventListener('scroll', () => {
-			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60) pill.hidden = true;
+			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60 && !pill.hidden) hidePill();
 			closePopover();
 		}, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
-		Object.assign(convo, { head, scroller, footer, pill, offline, footerMode: null, field: null });
-		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, pill, footer);
+		Object.assign(convo, { head, scroller, footer, pill, pillText, offline, footerMode: null, field: null });
+		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, h('div', { class: 'dm-dock' }, pill, footer));
 		replace(main, thread);
 		drawThread(true);
 		if (!picking) drawInbox();
@@ -829,13 +876,28 @@ export function mount(container, { app, params, onClose }) {
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
 				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null });
 		convo.pending = convo.pending.concat(waiting);
+		// Where what they sent since you last looked starts, marked until you leave.
+		if (convo.unreadFrom === undefined) {
+			const firstUnread = convo.messages.find((m) => !m.from_me && !m.read && !m.kind && !m.deleted);
+			convo.unreadFrom = firstUnread ? firstUnread.id : 0;
+		}
 		// Opening: to the newest. Caught up later by a poll (back online): where the reader is.
 		drawThread(!!retry);
+		if (retry) revealUnread(convo);
 		markRead();
 		startThreadPoll();
 		if (convo.e2ee.on && convo.plainLeft > 0) sealHistory(convo);
 		for (const m of waiting) if (m.state === 'pending') deliver(m);
 		if (retry && convo.field) convo.field.focus();
+	}
+
+	// Opened with more unread than fit: from the first of them.
+	function revealUnread(convo) {
+		const box = convo.scroller;
+		const line = box.querySelector('.dm-unread-line');
+		if (!line) return;
+		const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+		if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 12);
 	}
 
 	function apply(data, appendOnly) {
@@ -942,6 +1004,7 @@ export function mount(container, { app, params, onClose }) {
 		const cascadeFrom = all.length - 14;
 		let arrivedTheirs = false;
 		let arrivedMine = false;
+		let arrivedCount = 0;
 		const drawn = new Map();
 		const motion = (m, i, el) => {
 			const k = mkey(m);
@@ -955,17 +1018,27 @@ export function mount(container, { app, params, onClose }) {
 			} else if (was === undefined) {
 				el.classList.add(m.from_me ? 'arrive-me' : 'arrive-them');
 				if (m.from_me) arrivedMine = true;
-				else arrivedTheirs = true;
+				else {
+					arrivedTheirs = true;
+					if (!m.kind) arrivedCount++;
+				}
 			} else if (was !== version(m)) {
 				el.classList.add(m.deleted ? 'poof' : 'changed');
 			}
 		};
+		// Messages from the same player close together are drawn as one group.
+		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && a.sent && b.sent && b.sent - a.sent < 120
+			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !b.reply_to
+			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs)) && !(b.id && b.id === current.unreadFrom));
 		let i = -1;
 		for (const m of all) {
 			i++;
-			if (!previous || (m.sent && previous.sent && m.sent - previous.sent > GAP)) {
-				rows.push(h('div', { class: 'dm-gap' }, stamp(m.sent)));
+			if (m.sent && (!previous || !previous.sent || !sameDay(previous.sent, m.sent))) {
+				rows.push(h('div', { class: 'dm-day', role: 'separator', title: stamp(m.sent) }, h('span', null, dayLabel(m.sent))));
+			} else if (m.sent && previous && previous.sent && m.sent - previous.sent > GAP) {
+				rows.push(h('div', { class: 'dm-gap', title: stamp(m.sent) }, clockTime(m.sent)));
 			}
+			if (m.id && m.id === current.unreadFrom) rows.push(h('div', { class: 'dm-unread-line', role: 'separator' }, h('span', null, 'New Messages')));
 			if (m.kind) {
 				const note = h('div', { class: 'dm-event', title: stamp(m.sent) }, icon(m.kind === 'e2ee_off' ? 'unlock' : 'lock'), eventText(m, current.with && current.with.username));
 				motion(m, i, note);
@@ -975,9 +1048,10 @@ export function mount(container, { app, params, onClose }) {
 			}
 			if (canEdit(m)) nextExpiry = Math.min(nextExpiry, m.editable_until);
 			const big = !m.deleted && !m.sealed && isEmojiOnly(m.text);
-			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : ''), title: stamp(m.sent) }, m.text);
+			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : ''), title: stamp(m.sent) }, m.deleted || m.sealed ? m.text : linked(m.text));
 			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
-				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '');
+				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '')
+				+ (joins(all[i - 1], m) ? ' cont' : '') + (joins(m, all[i + 1]) ? ' cont-next' : '');
 			const live = m.id && !m.deleted && current.canMessage;
 			if (live) {
 				bubble.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });
@@ -1040,7 +1114,11 @@ export function mount(container, { app, params, onClose }) {
 		} else {
 			box.scrollTop = follow ? box.scrollHeight : kept;
 		}
-		if (arrivedTheirs && !follow) current.pill.hidden = false;
+		if (arrivedTheirs && !follow) {
+			current.pillCount = (current.pillCount || 0) + Math.max(1, arrivedCount);
+			current.pillText.textContent = current.pillCount === 1 ? 'New Message' : current.pillCount + ' New Messages';
+			current.pill.hidden = false;
+		}
 		clearTimeout(editTimer);
 		if (nextExpiry !== Infinity) {
 			editTimer = setTimeout(() => { if (!destroyed && current) drawMessages(false); }, Math.max(500, (nextExpiry - serverNow()) * 1000 + 250));
@@ -1203,6 +1281,7 @@ export function mount(container, { app, params, onClose }) {
 	function noteTyping(text) {
 		const convo = current;
 		if (!convo || !convo.canMessage) return;
+		noteActivity();
 		if (text.trim()) {
 			if (Date.now() - convo.typingSent < TYPING_EVERY) return;
 			convo.typingSent = Date.now();
@@ -1434,6 +1513,8 @@ export function mount(container, { app, params, onClose }) {
 		stopReplying();
 		setDraft(current.id, '');
 		current.typingSent = 0;
+		current.unreadFrom = 0;
+		noteActivity();
 		current.pending.push(pending);
 		keepUnsent(current.id, pending);
 		const send = current.send;
@@ -1551,7 +1632,10 @@ export function mount(container, { app, params, onClose }) {
 		for (const m of theirs) m.read = true;
 		const row = inbox && Array.isArray(inbox.conversations) && inbox.conversations.find((c) => key(c.with && c.with.id) === convo.id);
 		if (row) row.unread = 0;
-		if (inbox && Number.isInteger(result.data && result.data.unread)) inbox.unread = result.data.unread;
+		if (Number.isInteger(result.data && result.data.unread)) {
+			if (inbox) inbox.unread = result.data.unread;
+			app.setUnreadMessages(result.data.unread);
+		}
 		if (!picking) drawInbox();
 	}
 
@@ -1582,6 +1666,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!wasOn && convo.e2ee.on) sealHistory(convo);
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
+		if (arrived.length || changed || convo.typing) noteActivity();
 		if (arrived.length) {
 			const who = (convo.with && convo.with.username) || 'They';
 			say(arrived.length === 1 ? who + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages from ' + who + '.');
@@ -1618,14 +1703,37 @@ export function mount(container, { app, params, onClose }) {
 	};
 	document.addEventListener('selectionchange', onSelection);
 
+	function pollDelay() {
+		const quiet = (Date.now() - activeAt) / 1000;
+		return quiet < 30 ? THREAD_POLL : quiet < 120 ? 8000 : 15000;
+	}
+
+	function schedulePoll(wait) {
+		clearTimeout(threadTimer);
+		const gen = pollGen;
+		pollWait = wait;
+		threadTimer = setTimeout(async () => {
+			await poll();
+			if (gen === pollGen && !destroyed) schedulePoll(pollDelay());
+		}, wait);
+	}
+
 	function startThreadPoll() {
 		stopThreadPoll();
-		threadTimer = setInterval(poll, THREAD_POLL);
+		activeAt = Date.now();
+		schedulePoll(THREAD_POLL);
 	}
 
 	function stopThreadPoll() {
-		clearInterval(threadTimer);
+		pollGen++;
+		clearTimeout(threadTimer);
 		threadTimer = null;
+	}
+
+	// Something happened here: back to asking often.
+	function noteActivity() {
+		activeAt = Date.now();
+		if (threadTimer && pollWait > THREAD_POLL) schedulePoll(THREAD_POLL);
 	}
 
 	// --- Copy, report and block -----------------------------------------------
@@ -1637,7 +1745,7 @@ export function mount(container, { app, params, onClose }) {
 			if (canEdit(m)) items.push({ id: 'edit', label: 'Edit' });
 			items.push({ id: 'delete', label: 'Delete…' });
 		}
-		if (!m.from_me && m.id) {
+		if (!m.from_me && m.id && !m.sealed) {
 			items.push({ type: 'separator' });
 			for (const r of REPORT_REASONS) items.push({ id: 'report:' + r.id, label: 'Report as ' + r.label + '…' });
 		}
@@ -1714,7 +1822,7 @@ export function mount(container, { app, params, onClose }) {
 
 	// --- Start -----------------------------------------------------------------
 
-	const onVisible = () => { if (!document.hidden) { poll(); loadInbox(); } };
+	const onVisible = () => { if (!document.hidden) { noteActivity(); poll(); loadInbox(); } };
 	document.addEventListener('visibilitychange', onVisible);
 	const onFocus = () => { if (current && current.loaded) markRead(); };
 	window.addEventListener('focus', onFocus);

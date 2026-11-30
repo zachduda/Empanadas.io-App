@@ -88,6 +88,25 @@ final class InboxModel {
         }
     }
 
+    /// Everything in a conversation marked read, from a swipe in the inbox.
+    func markRead(_ conversation: Conversation, app: AppModel) async {
+        do {
+            let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
+            Haptics.play("light")
+            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+                current.conversations[index].unread = 0
+                inbox = current
+            }
+            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].unread = 0 }
+            PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
     func unblock(_ person: MessagePerson, app: AppModel) async {
         guard working == nil else { return }
         working = person.playerID
@@ -295,6 +314,11 @@ final class ConversationModel {
     private var typingSentAt: Date?
     /// What was in the box before an edit took it, put back after.
     private var draftBeforeEdit = ""
+    /// Words put back in the box by the app (after an edit, a reply from a notification), not
+    /// typed: the other player isn't told the viewer is typing for them.
+    @ObservationIgnored private var quietDraft: String?
+    /// Their first message the viewer hadn't read when it opened: a line goes above it.
+    private(set) var unreadFrom: Int?
     /// Devices that appeared since this device last looked, while it is encrypted.
     private(set) var newDevices: NewDevices?
     /// The messages on their way, one after another, so the site stores them in
@@ -409,6 +433,9 @@ final class ConversationModel {
                 }
             }
             scheduleSave()
+            if unreadFrom == nil {
+                unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
+            }
             resendUnsent(app: app)
             if e2ee.on && plainLeft != 0 { Task { await sealHistory(app: app) } }
             await markRead(app: app)
@@ -602,6 +629,7 @@ final class ConversationModel {
         draft = ""
         replying = nil
         typingSentAt = nil
+        unreadFrom = 0
         MessageDrafts.save("", for: playerID)
         pending.append(message)
         UnsentMessages.keep(message, for: playerID)
@@ -745,6 +773,10 @@ final class ConversationModel {
     func draftChanged(app: AppModel) {
         guard editing == nil else { return }
         MessageDrafts.save(draft, for: playerID)
+        if let quiet = quietDraft {
+            quietDraft = nil
+            if quiet == draft { return }
+        }
         guard canMessage, app.isOnline else { return }
         let typed = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if typed {
@@ -821,9 +853,16 @@ final class ConversationModel {
         draft = message.text
     }
 
+    /// Puts words in the box without telling the other player the viewer is typing.
+    func restoreDraft(_ text: String) {
+        quietDraft = text
+        draft = text
+    }
+
     func stopEditing() {
         guard editing != nil else { return }
         editing = nil
+        quietDraft = draftBeforeEdit
         draft = draftBeforeEdit
         draftBeforeEdit = ""
     }
@@ -845,7 +884,7 @@ final class ConversationModel {
             // Not lost: back in the box, to edit again while it still can be, or send as a new one.
             if editing == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let fresh = messages.first(where: { $0.id == message.id }), canEdit(fresh) { startEditing(fresh) }
-                draft = text
+                restoreDraft(text)
             }
         }
     }
