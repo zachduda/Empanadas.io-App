@@ -94,6 +94,17 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(back.conversations, inbox.conversations)
     }
 
+    func testInboxTimesAsTheOtherAppsWriteThem() {
+        let calendar = Calendar.current
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 15))!
+        XCTAssertEqual(MessageTime.short(now.addingTimeInterval(-20), now: now), "Now")
+        XCTAssertEqual(MessageTime.short(now.addingTimeInterval(-86400), now: now), "Yesterday")
+        let lastYear = calendar.date(from: DateComponents(year: 2025, month: 3, day: 4, hour: 12))!
+        XCTAssertTrue(MessageTime.short(lastYear, now: now).contains("2025"))
+        let thisYear = calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 12))!
+        XCTAssertFalse(MessageTime.short(thisYear, now: now).contains("2026"))
+    }
+
     func testOnlyAFewEmojiByThemselvesAreShownLarge() {
         for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
                      "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {

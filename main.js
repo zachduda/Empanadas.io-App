@@ -57,6 +57,7 @@ function createDeviceBook(file) {
 }
 const { createAnswers } = require('./lib/answers');
 const { createMessageCache } = require('./lib/dmcache');
+const { createSealer } = require('./lib/sealedfile');
 const gamebundle = require('./lib/gamebundle');
 const { createGameHandler } = require('./lib/gameprotocol');
 const { createCookieBridge, clearSiteCookies } = require('./lib/cookiebridge');
@@ -458,8 +459,9 @@ function setUpSessions() {
 		userAgent: () => userAgent
 	});
 
-	answers = createAnswers(path.join(userData, 'Answers'));
-	dmCache = createMessageCache(path.join(userData, 'Messages'));
+	const sealer = createSealer(safeStorage);
+	answers = createAnswers(path.join(userData, 'Answers'), { sealer, sealed: ['conversations'] });
+	dmCache = createMessageCache(path.join(userData, 'Messages'), sealer);
 
 	// The screens' files from the site. Off when running from source unless
 	// asked for, so shell/ is what a developer sees; EMPANADAS_RESOURCES=off
@@ -778,6 +780,8 @@ const ACTIONS = {
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
+	keptRead: async () => dmCache.kept(),
+	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
 	deleteMessage: (p) => api.deleteMessage(p.message),
