@@ -979,6 +979,10 @@ export function mount(container, { app, params, onClose }) {
 			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '');
 			const live = m.id && !m.deleted && current.canMessage;
+			if (live) {
+				bubble.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });
+				bubble.addEventListener('dblclick', (e) => { e.preventDefault(); heart(m); });
+			}
 			const row = h('div', { class: classes, 'data-id': m.id || null },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
@@ -1148,6 +1152,12 @@ export function mount(container, { app, params, onClose }) {
 	const onKey = (e) => { if (e.key === 'Escape' && popover) { e.preventDefault(); e.stopPropagation(); closePopover(true); } };
 	document.addEventListener('mousedown', onPointer);
 	document.addEventListener('keydown', onKey, true);
+
+	function heart(m) {
+		const love = '\u{2764}\u{FE0F}';
+		window.getSelection().removeAllRanges();
+		react(m, m.reactions && m.reactions.mine === love ? '' : love);
+	}
 
 	async function react(m, emoji) {
 		const convo = current;

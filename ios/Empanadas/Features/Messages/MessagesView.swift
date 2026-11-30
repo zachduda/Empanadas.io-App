@@ -995,6 +995,7 @@ struct ConversationView: View {
                 Bubble(text: message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id)
+                    .onTapGesture(count: 2) { heart(message) }
                     .contextMenu { messageActions(message) }
                     .accessibilityActions { voiceOverActions(message) }
                 if !message.deleted && !message.reactions.isEmpty {
@@ -1059,6 +1060,13 @@ struct ConversationView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("\(name) is typing")
         }
+    }
+
+    private func heart(_ message: DirectMessage) {
+        guard conversation.canMessage && !message.deleted else { return }
+        let love = "\u{2764}\u{FE0F}"
+        Haptics.play("light")
+        Task { await conversation.react(message, emoji: message.reactions.mine == love ? "" : love, app: model) }
     }
 
     /// What a long press on a message offers.
