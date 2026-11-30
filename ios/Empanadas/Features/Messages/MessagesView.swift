@@ -723,8 +723,8 @@ struct ConversationView: View {
             }
         } message: {
             Text(conversation.e2ee.on
-                 ? "New messages between you and \(name) will be sent as plain text, for both of you. Messages already encrypted stay encrypted."
-                 : "New messages between you and \(name) can only be read on your devices, not by Empanadas.io. It's turned on for \(name) too, and either of you can turn it off.")
+                 ? "New messages between you and \(name) will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted."
+                 : "Messages between you and \(name) can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can't read them. It's turned on for \(name) too, and either of you can turn it off.")
         }
         .confirmationDialog("Delete This Message?", isPresented: Binding(
             get: { deleting != nil },
@@ -1123,7 +1123,9 @@ struct ConversationView: View {
         case "them": " (\(name) turned it on)"
         default: ""
         }
-        return "End-to-end encryption is on\(who). New messages can only be read by you and \(name)."
+        let left = conversation.plainLeft
+        let progress = left > 0 ? " Encrypting earlier messages (\(left) left)…" : left < 0 ? " Encrypting earlier messages…" : ""
+        return "End-to-end encryption is on\(who). New messages can only be read by you and \(name).\(progress)"
     }
 
     @ViewBuilder
