@@ -103,6 +103,8 @@ struct MessagesView: View {
     @State private var picked: MessagePerson?
     /// A conversation swiped to mute: how long is asked.
     @State private var muting: Conversation?
+    /// A conversation swiped or held to delete: what to delete is asked.
+    @State private var deletingConversation: Conversation?
     /// What was typed and not sent, by conversation.
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
@@ -148,6 +150,19 @@ struct MessagesView: View {
             }
         } message: { _ in
             Text("You won't be notified of new messages. They still show here, and they're not told.")
+        }
+        .confirmationDialog(deletingConversation.map { "Delete Conversation with \($0.with.username)?" } ?? "", isPresented: Binding(
+            get: { deletingConversation != nil },
+            set: { if !$0 { deletingConversation = nil } }
+        ), titleVisibility: .visible, presenting: deletingConversation) { conversation in
+            Button("Remove from My Messages") {
+                Task { await inbox.delete(conversation, deleteMine: false, app: model) }
+            }
+            Button("Delete My Messages Too", role: .destructive) {
+                Task { await inbox.delete(conversation, deleteMine: true, app: model) }
+            }
+        } message: { conversation in
+            Text(DeleteConversationText.message(conversation.with.username))
         }
         // While it shows and the app is in front: now, then every 20 seconds.
         .task(id: scenePhase) {
@@ -230,7 +245,34 @@ struct MessagesView: View {
                                             draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
                         }
                         .disabled(conversation.with.playerID.isEmpty)
-                        .swipeActions(edge: .trailing) {
+                        .contextMenu {
+                            if conversation.unread > 0 {
+                                Button {
+                                    Task { await inbox.markRead(conversation, app: model) }
+                                } label: {
+                                    Label("Mark as Read", systemImage: "envelope.open")
+                                }
+                            }
+                            if conversation.isMuted {
+                                Button {
+                                    Task { await inbox.setMuted(conversation, for: nil, app: model) }
+                                } label: {
+                                    Label("Unmute", systemImage: "bell")
+                                }
+                            } else {
+                                Button { muting = conversation } label: {
+                                    Label("Mute", systemImage: "bell.slash")
+                                }
+                            }
+                            Button(role: .destructive) { deletingConversation = conversation } label: {
+                                Label("Delete Conversation", systemImage: "trash")
+                            }
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) { deletingConversation = conversation } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(.red)
                             if conversation.isMuted {
                                 Button {
                                     Task { await inbox.setMuted(conversation, for: nil, app: model) }
@@ -700,8 +742,17 @@ private struct NewMessageSheet: View {
 
 // MARK: - A conversation
 
+/// What deleting a conversation asks, the same from the inbox and the conversation.
+enum DeleteConversationText {
+    static func message(_ name: String) -> String {
+        "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.\n\n"
+            + "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone."
+    }
+}
+
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var conversation: ConversationModel
@@ -709,6 +760,7 @@ struct ConversationView: View {
     @State private var reportNote = ""
     @State private var offeringBlock = false
     @State private var confirmingBlock = false
+    @State private var confirmingDelete = false
     @State private var showingProfile = false
     @State private var deleting: DirectMessage?
     @State private var confirmingEncryption = false
@@ -1009,12 +1061,24 @@ struct ConversationView: View {
         } message: { _ in
             Text("It will be deleted for you and \(name).")
         }
+        .confirmationDialog("Delete Conversation with \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Remove from My Messages") { deleteConversation(deleteMine: false) }
+            Button("Delete My Messages Too", role: .destructive) { deleteConversation(deleteMine: true) }
+        } message: {
+            Text(DeleteConversationText.message(name))
+        }
         .confirmationDialog("Block \(name)?", isPresented: $confirmingBlock, titleVisibility: .visible) {
             Button("Block", role: .destructive) {
                 Task { await conversation.setBlocked(true, app: model) }
             }
         } message: {
             Text("You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told.")
+        }
+    }
+
+    private func deleteConversation(deleteMine: Bool) {
+        Task {
+            if await conversation.deleteConversation(deleteMine: deleteMine, app: model) { dismiss() }
         }
     }
 
@@ -1110,6 +1174,9 @@ struct ConversationView: View {
                     } label: {
                         Label("Mute Notifications", systemImage: "bell.slash")
                     }
+                }
+                Button(role: .destructive) { confirmingDelete = true } label: {
+                    Label("Delete Conversation", systemImage: "trash")
                 }
                 if conversation.blocked {
                     Button { Task { await conversation.setBlocked(false, app: model) } } label: {
