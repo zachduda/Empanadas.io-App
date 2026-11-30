@@ -360,7 +360,23 @@ final class AccountAPI {
         let known = knownDevices(player: raw, keys: thread.keys)
         thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known) }
         thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known) }
+        if thread.e2ee.on || thread.messages.contains(where: \.encrypted) { MessageSearchIndex.person(player: raw, thread.with) }
         return thread
+    }
+
+    /// GET /v2/app/messages.php?search=: what the site can read holding every
+    /// word, newest first (in the conversation `with`, or all of them).
+    /// `before`: the last page's `next`. Its `encrypted` says which
+    /// conversations to search on this device (MessageSearchIndex).
+    func searchMessages(_ text: String, with playerID: String? = nil, before: Int? = nil) async throws -> MessageSearch {
+        let q = MessageText.cleaned(text)
+        guard !q.isEmpty else { throw MessageRefusal(reason: "invalid") }
+        let url = SiteURLs.appMessages(search: q, with: playerID.flatMap(PlayerID.raw), before: before, device: messageKey?.key.device)
+        let (data, response) = try await sendNative(URLRequest(url: url))
+        let answer = try Self.decode(MessageSearch.self, Self.messagesBody(data, status: response.statusCode))
+        remember(answer.csrf)
+        noteMe(answer.me)
+        return answer
     }
 
     /// Every device this device has seen listed for each side of a
@@ -563,15 +579,19 @@ final class AccountAPI {
 
     private func reveal(_ message: DirectMessage, key: MessageCrypto.DeviceKey?, partner: String) -> DirectMessage {
         var out = message
+        if out.deleted { MessageSearchIndex.remove(id: out.id) }
         guard !out.deleted, let cipher = out.cipher else { return out }
         let ctx = context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)
         if let text = openMessage(cipher, key: key, context: ctx) {
             out.text = text
             out.sealed = false
             if let ctx, out.id > 0, let sealed = frankedBySlot[Self.openedKey(cipher, ctx)] { franked[out.id] = sealed }
+            if out.kind == nil { MessageSearchIndex.add(player: partner, message: out) }
         } else {
             out.text = ""
             out.sealed = true
+            // Only once a key was tried: without one yet, it may open later.
+            if key != nil { MessageSearchIndex.unreadable(player: partner, id: out.id) }
         }
         return out
     }

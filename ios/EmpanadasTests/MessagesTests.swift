@@ -1,4 +1,5 @@
 import CryptoKit
+import SwiftUI
 import XCTest
 @testable import Empanadas
 
@@ -488,6 +489,69 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(retraction?.badge, 3)
         XCTAssertEqual(retraction?.unread, 1)
         XCTAssertNil(MessageRetraction(userInfo: ["dm": ["from": "ab12", "message": 42] as [String: Any]]), "a message's own notification isn't one")
+    }
+
+    // MARK: - Search
+
+    func testReadsASearch() throws {
+        let found = try JSONDecoder().decode(MessageSearch.self, from: json(#"""
+        {"ok":true,"api":1,"terms":["cafe"],"results":[
+          {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"SpinQueen"},
+           "message":{"id":42,"from_me":false,"text":"the café on 5th","sent":1764147600}},
+          {"with":{"username":"Nobody"}}
+        ],"has_more":true,"next":42,"too_short":false,"encrypted":["AB12CD34-0000-1111-2222-333344445555","nope"],"csrf":"tok"}
+        """#))
+        XCTAssertEqual(found.results.map(\.message.id), [42], "a bad row is dropped, alone")
+        XCTAssertEqual([found.hasMore, found.tooShort], [true, false])
+        XCTAssertEqual(found.next, 42)
+        XCTAssertEqual(found.encrypted, ["ab12cd34000011112222333344445555"])
+        let url = SiteURLs.appMessages(search: "c++ & café", with: player, before: 42, device: "dd")
+        let items = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: items), ["search": "c++ & café", "with": "ab12cd34000011112222333344445555", "before": "42", "device": "dd"])
+        XCTAssertTrue(url.absoluteString.contains("c%2B%2B"), "a plus isn't a space to PHP")
+    }
+
+    func testSearchesEncryptedMessagesOnThisDevice() throws {
+        OfflineStore.clear()
+        MessageStore.forget()
+        defer {
+            OfflineStore.clear()
+            MessageStore.forget()
+        }
+        MessageStore.noteOwner(MessagesSite.me)
+        let other = "ffffeeeeddddccccbbbbaaaa99998888"
+        MessageSearchIndex.add(player: player, message: DirectMessage(id: 3, fromMe: true, text: "Meet at the Café tomorrow", sent: Date(timeIntervalSince1970: 30)))
+        MessageSearchIndex.add(player: player, message: DirectMessage(id: 5, fromMe: false, text: "cafe is closed", sent: Date(timeIntervalSince1970: 50)))
+        MessageSearchIndex.add(player: other, message: DirectMessage(id: 4, fromMe: false, text: "CAFÉ downtown", sent: nil))
+        XCTAssertEqual(MessageSearchIndex.search("cafe").hits.map(\.id), [5, 4, 3], "any case or accent, newest first")
+        XCTAssertEqual(MessageSearchIndex.search("café TOMORROW").hits.map(\.id), [3], "every word")
+        XCTAssertEqual(MessageSearchIndex.search("cafe", player: player.uppercased()).hits.map(\.id), [5, 3])
+        XCTAssertEqual(MessageSearchIndex.search("cafe", before: 5, after: 3).hits.map(\.id), [4])
+        XCTAssertEqual(MessageSearchIndex.search("cafe").hits.first?.fromMe, false)
+        MessageSearchIndex.add(player: player, message: DirectMessage(id: 5, fromMe: false, text: "now open", sent: nil))
+        XCTAssertEqual(MessageSearchIndex.search("closed").hits, [], "an edit replaces the words")
+        MessageSearchIndex.remove(id: 4)
+        XCTAssertEqual(MessageSearchIndex.search("downtown").hits, [], "a delete takes them out")
+        MessageSearchIndex.unreadable(player: player, id: 9)
+        XCTAssertEqual(MessageSearchIndex.search("anything").unsearchable, 1)
+        MessageSearchIndex.person(player: player, MessagePerson(playerID: player, username: "SpinQueen"))
+        XCTAssertEqual(MessageSearchIndex.person(player: player)?.username, "SpinQueen")
+        MessageSearchIndex.setProgress(player: player, before: 3, done: true)
+        XCTAssertTrue(MessageSearchIndex.progress(player: player) == (3, true))
+        XCTAssertEqual(MessageSearchIndex.newest(player: player), 5)
+        let file = MessageSearchIndex.file(for: MessagesSite.me)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        OfflineStore.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "gone at sign-out")
+    }
+
+    func testMarksEveryMatchInAResult() {
+        let marked = MessageSearchModel.marked("Meet  at the Café,\ncafe!", terms: ["cafe"])
+        XCTAssertEqual(String(marked.characters), "Meet at the Café, cafe!")
+        let highlighted = marked.runs.filter { $0.backgroundColor != nil }.map { String(marked[$0.range].characters) }
+        XCTAssertEqual(highlighted, ["Café", "cafe"])
+        let long = MessageSearchModel.marked(String(repeating: "x ", count: 40) + "target", terms: ["target"])
+        XCTAssertTrue(String(long.characters).hasPrefix("\u{2026}"), "around the first match")
     }
 
     func testUnsentMessagesAreKeptUntilSentOrDeleted() {
