@@ -431,7 +431,6 @@ struct GamePlayerView: View {
                 closeButton
             }
         }
-        .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(item: $model.gameSheet) { WebSheetView(link: $0) }
         .onAppear {
