@@ -846,7 +846,7 @@ select.field { cursor: pointer; }
 .modal { width: min(440px, calc(100vw - 40px)); background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 22px; border: 1px solid var(--border); }
 .modal h2 { font-size: 17px; margin-bottom: 8px; }
 .modal p { color: var(--text-2); }
-.modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.modal .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .modal .field { margin-top: 12px; }
 @keyframes fade { from { opacity: 0; } }
 
@@ -1134,6 +1134,12 @@ button.dm-conv:hover { background: var(--surface-2); }
 .dm-muted { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--muted); }
 .dm-muted svg { width: 13px; height: 13px; }
 .dm-conv .count.muted { background: var(--muted); }
+.dm-conv-wrap { position: relative; }
+.dm-conv-del { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 50%; display: grid; place-items: center;
+	background: var(--surface-2); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+.dm-conv-del svg { width: 15px; height: 15px; }
+.dm-conv-wrap:hover .dm-conv-del, .dm-conv-del:focus-visible { opacity: 1; pointer-events: auto; }
+.dm-conv-del:hover { background: var(--danger); color: #fff; }
 .dm-row.me { flex-direction: row-reverse; }
 .dm-stack { display: flex; flex-direction: column; align-items: flex-start; max-width: min(70%, 560px); min-width: 0; }
 .dm-row.me .dm-stack { align-items: flex-end; }

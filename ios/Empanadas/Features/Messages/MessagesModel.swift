@@ -105,6 +105,29 @@ final class InboxModel {
         }
     }
 
+    /// A conversation out of the inbox until a newer message or it is opened again; `deleteMine`
+    /// also deletes everything the viewer sent in it, for both of them.
+    func delete(_ conversation: Conversation, deleteMine: Bool, app: AppModel) async {
+        do {
+            let unread = try await app.account.hideConversation(conversation.with.playerID, deleteMine: deleteMine)
+            Haptics.play("success")
+            if var current = inbox {
+                current.conversations.removeAll { $0.id == conversation.id }
+                inbox = current
+                MessageCache.save(.init(conversations: current.conversations, hasMore: current.hasMore, next: current.next),
+                                  generation: OfflineStore.generation)
+            }
+            older.removeAll { $0.id == conversation.id }
+            if deleteMine { MessageCache.forget(conversation.with.playerID) }
+            PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
     /// Everything in a conversation marked read, from a swipe in the inbox.
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
@@ -566,7 +589,7 @@ final class ConversationModel {
     }
 
     private func scheduleSave() {
-        guard with != nil else { return }
+        guard with != nil, !removed else { return }
         let generation = OfflineStore.generation
         saving?.cancel()
         saving = Task { [weak self] in
@@ -924,6 +947,35 @@ final class ConversationModel {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Delete the conversation
+
+    /// Deleted from the inbox (see InboxModel.delete). Nothing more is saved for it after.
+    private(set) var removed = false
+
+    /// True when the site has it, and the conversation should close.
+    func deleteConversation(deleteMine: Bool, app: AppModel) async -> Bool {
+        guard !working else { return false }
+        working = true
+        defer { working = false }
+        do {
+            let unread = try await app.account.hideConversation(playerID, deleteMine: deleteMine)
+            Haptics.play("success")
+            if deleteMine {
+                removed = true
+                saving?.cancel()
+                MessageCache.forget(playerID)
+            }
+            PushNotifications.shared.conversationOpened(with: playerID)
+            app.setUnreadMessages(unread)
+            return true
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+            return false
         }
     }
 

@@ -43,8 +43,8 @@ contextBridge.exposeInMainWorld('native', {
 	// ({ page, id, fresh }), conversations, messages ({ id, before, after }).
 	// Each resolves { ok, data, savedAt, fresh, error }. Actions include
 	// sendMessage ({ id, text, nonce }), readMessages ({ id, upTo }),
-	// blockPlayer ({ id, block }), muteConversation ({ id, for }) and reportMessage
-	// ({ message, reason, note }).
+	// blockPlayer ({ id, block }), muteConversation ({ id, for }), hideConversation
+	// ({ id, delete }) and reportMessage ({ message, reason, note }).
 	data: {
 		cached: (key, params) => invoke('data:cached', String(key), params || {}),
 		load: (key, params) => invoke('data:load', String(key), params || {}),

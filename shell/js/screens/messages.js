@@ -664,7 +664,23 @@ export function mount(container, { app, params, onClose }) {
 			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
-			return row;
+			row.addEventListener('keydown', (e) => {
+				if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteConversation(p); }
+			});
+			const wrap = h('div', { class: 'dm-conv-wrap' }, row,
+				withKey(iconButton('trash', 'Delete conversation with ' + (p.username || 'Player'), () => deleteConversation(p), { class: 'dm-conv-del' }), 'del-' + key(p.id)));
+			wrap.addEventListener('contextmenu', (e) => {
+				e.preventDefault();
+				app.contextMenu([
+					{ id: 'open', label: 'Open' },
+					{ type: 'separator' },
+					{ id: 'delete', label: 'Delete Conversation…' }
+				], (choice) => {
+					if (choice === 'open') open(p.id, p);
+					if (choice === 'delete') deleteConversation(p);
+				});
+			});
+			return wrap;
 		});
 		if (inboxFresh) stagger(rows, 32);
 		inboxFresh = false;
@@ -984,8 +1000,10 @@ export function mount(container, { app, params, onClose }) {
 			...(current.muted ? [{ id: 'mute:0', label: 'Unmute' }]
 				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
 			{ type: 'separator' },
+			{ id: 'delete', label: 'Delete Conversation…' },
 			{ id: 'block', label: current.blocked ? 'Unblock ' + p.username : 'Block ' + p.username + '…' }
 		], (choice) => {
+			if (choice === 'delete') deleteConversation(current.with || { id: current.raw, username: p.username });
 			if (choice === 'profile') openProfile();
 			if (choice === 'e2ee') setEncrypted(!current.e2ee.on);
 			if (choice === 'block') setBlocked(current.with, !current.blocked);
@@ -1834,6 +1852,44 @@ export function mount(container, { app, params, onClose }) {
 		app.toast(convo.muted ? mutedText(convo.muted) + '.' : 'Unmuted.', 'success');
 		if (current === convo) drawHead();
 		if (!picking) drawInbox();
+	}
+
+	// Either only out of this player's inbox (back when they open it again or a message arrives), or
+	// that and everything they sent in it deleted for both of them.
+	async function deleteConversation(person) {
+		if (!person || !person.id) return;
+		const name = person.username || 'them';
+		const choice = await app.confirm({
+			title: 'Delete conversation with ' + name + '?',
+			message: 'Remove from My Messages hides it for you only; it comes back if you message ' + name + ' again or they message you. '
+				+ "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.",
+			other: 'Remove from My Messages',
+			confirm: 'Delete My Messages Too',
+			danger: true
+		});
+		if (!choice || destroyed) return;
+		const mine = choice === true;
+		const result = await window.native.data.act('hideConversation', { id: person.id, delete: mine });
+		if (destroyed) return;
+		if (!result.ok) {
+			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to delete conversations.'
+				: (result.error && result.error.message) || "Couldn't delete that.", 'error');
+			return;
+		}
+		const id = key(person.id);
+		const gone = (c) => key(c.with && c.with.id) !== id;
+		if (inbox && Array.isArray(inbox.conversations)) inbox.conversations = inbox.conversations.filter(gone);
+		older.list = older.list.filter(gone);
+		if (result.data && Number.isInteger(result.data.unread)) app.setUnreadMessages(result.data.unread);
+		app.toast(mine ? 'Conversation and your messages deleted.' : 'Conversation removed.', 'success');
+		if (current && current.id === id) {
+			stopThreadPoll();
+			stopTyping(current);
+			current = null;
+			placeholder();
+		}
+		if (!picking && !searching) drawInbox();
+		loadInbox();
 	}
 
 	async function setBlocked(person, block, btn = null, sure = false) {

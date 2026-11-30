@@ -110,7 +110,8 @@ const MESSAGES_POLL = 60 * 1000;
 // text, editMessage, deleteMessage, reactMessage, typingMessage,
 // prepareMessages, setEncrypted, and messages' since). Grown in place before
 // any release had it; the next change it needs is 3. muteConversation came
-// later: the screens say to update when an older main process doesn't know it.
+// later, as did hideConversation: the screens say to update when an older main
+// process doesn't know them.
 const SHELL_API = 2;
 // How long the loading screen waits for the site's list of the screens'
 // files, and for any that changed, before carrying on with what is on disk
@@ -895,6 +896,7 @@ const ACTIONS = {
 	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
 	muteConversation: (p) => api.muteConversation(p.id, p.for),
+	hideConversation: (p) => api.hideConversation(p.id, p.delete === true),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
 	deleteMessage: (p) => api.deleteMessage(p.message),
 	prepareMessages: () => api.prepareMessages(),

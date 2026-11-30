@@ -618,6 +618,8 @@ check('read, block, unblock and report post what the site takes', async () => {
 	await client.muteConversation(id, 3600);
 	await client.muteConversation(id, 'forever');
 	await client.muteConversation(id, 0);
+	await client.hideConversation(id, false);
+	await client.hideConversation(id, true);
 	await client.reportMessage(99, 'harassment', 'not nice\r\n');
 	await client.reportMessage('100', 'made-up');
 	assert.deepStrictEqual(posted, [
@@ -628,6 +630,8 @@ check('read, block, unblock and report post what the site takes', async () => {
 		{ action: 'mute', with: id, for: '3600', csrf: 't' },
 		{ action: 'mute', with: id, for: 'forever', csrf: 't' },
 		{ action: 'mute', with: id, for: '0', csrf: 't' },
+		{ action: 'hide', with: id, delete: '0', csrf: 't' },
+		{ action: 'hide', with: id, delete: '1', csrf: 't' },
 		{ action: 'report', message: '99', reason: 'harassment', note: 'not nice', text: '', franking: '', csrf: 't' },
 		{ action: 'report', message: '100', reason: 'other', note: '', text: '', franking: '', csrf: 't' }
 	]);
