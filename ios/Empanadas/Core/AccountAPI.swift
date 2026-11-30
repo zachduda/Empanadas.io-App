@@ -665,6 +665,14 @@ final class AccountAPI {
         return try Self.decode(MuteChange.self, reply).muted
     }
 
+    /// POST action=hide: the conversation out of the viewer's inbox (and marked read) until a newer
+    /// message or it is opened again. `deleteMine` also deletes everything they sent in it, for both.
+    func hideConversation(_ playerID: String, deleteMine: Bool) async throws -> Int? {
+        let with = try Self.uuidField(playerID)
+        let reply = try await messagesPost([("action", "hide"), ("with", with), ("delete", deleteMine ? "1" : "0")])
+        return Self.unreadCount(reply)
+    }
+
     /// POST action=report: files a message the player received in the
     /// admin panel's User Feedback.
     /// `text`: an encrypted message as this device opened it, since the site

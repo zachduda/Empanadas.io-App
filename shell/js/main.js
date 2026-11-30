@@ -106,8 +106,8 @@ export const app = {
 	},
 
 	// A sheet over the window. Resolves true/false, or the typed text when
-	// `input` is given.
-	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null }) {
+	// `input` is given. `other` adds a second choice, which resolves 'other'.
+	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null }) {
 		return new Promise((resolve) => {
 			const root = $('modal-root');
 			let field = null;
@@ -134,7 +134,8 @@ export const app = {
 					h('h2', null, title),
 					message ? h('p', null, message) : null,
 					field,
-					h('div', { class: 'actions' }, button(cancel, () => close(input ? null : false)), ok)));
+					h('div', { class: 'actions' }, button(cancel, () => close(input ? null : false)),
+						other ? button(other, () => close('other')) : null, ok)));
 			backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(input ? null : false); });
 			replace(root, backdrop);
 			(field || ok).focus();

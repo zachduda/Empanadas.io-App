@@ -75,6 +75,13 @@ enum MessageCache {
         write(thread, conversation(playerID), generation: generation)
     }
 
+    /// The conversation's saved copy goes (it was deleted).
+    static func forget(_ playerID: String) {
+        guard let url = file(conversation(playerID)) else { return }
+        memory[url] = nil
+        try? FileManager.default.removeItem(at: url)
+    }
+
     static func inbox() -> InboxCopy? {
         read(InboxCopy.self, "inbox")
     }
