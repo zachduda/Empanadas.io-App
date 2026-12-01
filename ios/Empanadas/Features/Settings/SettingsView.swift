@@ -78,6 +78,9 @@ struct SettingsView: View {
                         .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
                                             titleVisibility: .visible) {
                             Button("Sign Out", role: .destructive) { model.signOut() }
+                            Button("Sign Out and Forget This iPhone", role: .destructive) { model.signOutForgettingMessageKey() }
+                        } message: {
+                            Text("On an iPhone others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
                         }
                 }
 
