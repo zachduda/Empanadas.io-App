@@ -148,7 +148,7 @@ struct MainTabView: View {
     @Environment(AppModel.self) private var model
 
     /// In the tab bar's order.
-    private static let tabs: [AppTab] = [.home, .games, .messages, .leaderboard, .settings]
+    private static let tabs: [AppTab] = [.home, .games, .messages, .leaderboard]
 
     var body: some View {
         @Bindable var model = model
@@ -173,10 +173,6 @@ struct MainTabView: View {
                 .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
                 .tabItem { Label("Leaderboards", systemImage: "trophy.fill") }
                 .tag(AppTab.leaderboard)
-            SettingsView()
-                .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(AppTab.settings)
         }
         // A tick for every change of tab: a tap on the tab bar, a swipe, or
         // the app's own (a deep link, Home's "Play a Game").
