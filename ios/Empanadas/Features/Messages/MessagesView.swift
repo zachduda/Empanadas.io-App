@@ -643,7 +643,7 @@ private struct NewMessageSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(friend.username)
                                         .font(.brand(.body, .bold))
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(Color.primary)
                                     if let label = friend.label {
                                         HStack(spacing: 5) {
                                             if let dot = Self.dot(for: friend.state) {
@@ -654,7 +654,7 @@ private struct NewMessageSheet: View {
                                             Text(label)
                                         }
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                     }
                                 }
                             }
@@ -671,10 +671,10 @@ private struct NewMessageSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(player.username)
                                             .font(.brand(.body, .bold))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(Color.primary)
                                         Text(Self.note(for: player.relation))
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                     }
                                     Spacer(minLength: 8)
                                     Image(systemName: "chevron.right")
