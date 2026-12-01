@@ -748,7 +748,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	// What this player shares while messaging: Seen (read receipts) and the typing dots. Turned off,
-	// nobody sees that from them; they still see it from others.
+	// nobody sees that from them, and they don't see it from others.
 	function settingsMenu() {
 		const now = (inbox && inbox.settings) || { read_receipts: true, typing: true };
 		const receipts = now.read_receipts !== false;
@@ -768,8 +768,8 @@ export function mount(container, { app, params, onClose }) {
 			}
 			if (inbox) inbox.settings = result.data.settings;
 			app.toast(choice === 'receipts'
-				? (result.data.settings.read_receipts ? 'Read receipts are on.' : 'Read receipts are off. Nobody sees when you\'ve read their messages.')
-				: (result.data.settings.typing ? 'The typing indicator is on.' : 'The typing indicator is off. Nobody sees when you\'re typing.'), 'success');
+				? (result.data.settings.read_receipts ? 'Read receipts are on.' : 'Read receipts are off. Nobody sees when you\'ve read theirs, and you don\'t see when they\'ve read yours.')
+				: (result.data.settings.typing ? 'The typing indicator is on.' : 'The typing indicator is off. Nobody sees when you\'re typing, and you don\'t see when they are.'), 'success');
 		});
 	}
 

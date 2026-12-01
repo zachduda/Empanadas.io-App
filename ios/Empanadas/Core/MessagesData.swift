@@ -179,8 +179,8 @@ struct ConversationEncryption: Decodable, Equatable {
 /// (nil: until it is turned off). Only theirs: the other player isn't told. Nil where a
 /// conversation isn't muted.
 /// What the player shares while messaging (the site's dm_settings): Seen
-/// (read receipts) and the typing dots. Turned off, nobody sees that from them;
-/// they still see it from others.
+/// (read receipts) and the typing dots, both ways: turned off, nobody sees
+/// that from them, and they don't see it from others.
 struct MessageSettings: Decodable, Equatable, Sendable {
     var readReceipts = true
     var typing = true
