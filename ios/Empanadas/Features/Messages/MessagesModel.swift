@@ -331,7 +331,7 @@ enum MessageKeptFile {
 /// doesn't lose them. Cleared at sign-out (AppModel).
 @MainActor
 enum UnsentMessages {
-    static let key = "unsentMessages"
+    nonisolated static let key = "unsentMessages"
 
     private static func all() -> [String: [PendingMessage]] {
         guard let data = MessageKeptFile.data(MessageStore.key(Self.key)),
@@ -376,7 +376,7 @@ enum UnsentMessages {
 /// sign-out (AppModel).
 @MainActor
 enum MessageDrafts {
-    static let key = "messageDrafts"
+    nonisolated static let key = "messageDrafts"
 
     static func all() -> [String: String] {
         MessageKeptFile.data(MessageStore.key(Self.key)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
