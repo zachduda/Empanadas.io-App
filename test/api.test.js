@@ -637,6 +637,67 @@ check('read, block, unblock and report post what the site takes', async () => {
 	]);
 });
 
+check('a search walks a conversation back without opening it; a result opens around its message', async () => {
+	const site = fakeFetch([[/v2\/app\/messages\.php/, () => json({ ok: true, api: 1, messages: [], csrf: 't' })]]);
+	const client = api.createApi({ fetch: site.fetch });
+	const id = 'ab12cd34000011112222333344445555';
+	await client.thread(id, { before: 40, peek: true });
+	assert.ok(site.calls[0].url.endsWith('with=' + id + '&before=40&peek=1'));
+	await client.thread(id, { around: 77 });
+	assert.ok(site.calls[1].url.endsWith('with=' + id + '&around=77'));
+	await client.thread(id, { around: 'nope', peek: false });
+	assert.ok(site.calls[2].url.endsWith('with=' + id));
+});
+
+check('message settings, and forgetting this computer\'s key, post what the site takes', async () => {
+	const posted = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => {
+			if (init.body) posted.push(Object.fromEntries(new URLSearchParams(init.body)));
+			return json({ ok: true, api: 1, settings: { read_receipts: false, typing: true }, csrf: 't' });
+		}]
+	]);
+	const store = new Map([['42', { jwk: {}, publicKey: 'x', device: 'd'.repeat(32) }]]);
+	const dmKeys = { load: (a) => store.get(String(a)) || null, save: (a, v) => store.set(String(a), v), forget: (a) => store.delete(String(a)) };
+	const client = api.createApi({ fetch: site.fetch, dmKeys });
+	await client.messageSettings({ readReceipts: false });
+	await client.messageSettings({ typing: true });
+	await client.forgetMessageKey();
+	assert.deepStrictEqual(posted, [
+		{ action: 'settings', read_receipts: '0', csrf: 't' },
+		{ action: 'settings', typing: '1', csrf: 't' },
+		{ action: 'forget_key', device: 'd'.repeat(32), csrf: 't' }
+	]);
+	assert.strictEqual(store.has('42'), false, 'the key is gone from this computer');
+});
+
+check('a message of nothing to see is refused before anything is sent', async () => {
+	const site = fakeFetch([]);
+	const client = api.createApi({ fetch: site.fetch });
+	for (const blank of ['\u200B', '\u3164', '\u2800 \u2800', '\u200E']) {
+		await assert.rejects(client.sendMessage('ab12cd34000011112222333344445555', blank), (e) => e.code === 'empty', JSON.stringify(blank));
+	}
+	assert.strictEqual(site.calls.length, 0);
+	assert.strictEqual(api.messageText('a\u200Bb\u2060c'), 'abc', 'invisible breaks inside words go');
+});
+
+check('a deleted conversation\'s words go from this computer\'s copy and search', () => {
+	const dir = fs.mkdtempSync(path.join(tmp, 'gone-'));
+	const cache = dmcache.createMessageCache(dir);
+	const a = '0123456789abcdef0123456789abcdef', p = 'ab12cd34000011112222333344445555';
+	cache.record(a, p, { messages: [{ id: 1, from_me: true, text: 'mine' }], has_more: false });
+	assert.ok(cache.thread(a, p));
+	cache.forget(a, p);
+	assert.strictEqual(cache.thread(a, p), null);
+	const keysFile = path.join(dir, 'keys.json');
+	const keys = require('../lib/dmkeys').createKeyStore(keysFile);
+	keys.save(7, { jwk: { k: 1 }, publicKey: 'pk', device: 'd'.repeat(32) });
+	assert.ok(keys.load(7));
+	keys.forget(7);
+	assert.strictEqual(keys.read(7).status, 'missing');
+});
+
 check('the site\'s reasons for a message become sentences the screen can switch on', () => {
 	const refused = (reason, extra = {}, status = 403) => {
 		try {

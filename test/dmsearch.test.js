@@ -143,6 +143,17 @@ check('a search asks the site with the words and the conversation, and opens not
 	await assert.rejects(client.searchMessages('   '), (e) => e.code === 'invalid');
 });
 
+check('deleting what the player sent in a conversation takes it out of search, theirs stays', () => {
+	const index = createSearchIndex(fs.mkdtempSync(path.join(dir, 'mine-')));
+	index.add(ME, THEM, { id: 1, text: 'my secret plan', sent: 1, from_me: true });
+	index.add(ME, THEM, { id: 2, text: 'their secret reply', sent: 2, from_me: false });
+	index.add(ME, OTHER, { id: 3, text: 'another secret', sent: 3, from_me: true });
+	index.removeMine(ME, THEM);
+	assert.deepStrictEqual(index.search(ME, 'secret').results.map((r) => r.id), [3, 2]);
+	index.removeMine(ME, 'not a player');
+	assert.strictEqual(index.search(ME, 'secret').results.length, 2);
+});
+
 Promise.all(pending).then(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 	if (failures.length) {

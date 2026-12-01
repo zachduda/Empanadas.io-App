@@ -148,7 +148,10 @@ enum SiteURLs {
     /// `before`, or only what is newer than message `after`.
     /// `device`: this device's key id, which keeps it fresh on the site (and
     /// is answered with whether the site has it).
-    static func appMessages(with id: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, device: String? = nil) -> URL {
+    /// `around`: the page with that message in the middle (a search result, a quoted message).
+    /// `peek`: walked back to search it, not opened, so one taken out of the inbox stays out.
+    static func appMessages(with id: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
+                            peek: Bool = false, device: String? = nil) -> URL {
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
         var items = [URLQueryItem(name: "with", value: PlayerID.raw(id) ?? id.lowercased())]
         if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
@@ -156,6 +159,8 @@ enum SiteURLs {
         if let after, after > 0, let since, since.timeIntervalSince1970 >= 1 {
             items.append(URLQueryItem(name: "since", value: String(Int(since.timeIntervalSince1970))))
         }
+        if let around, around > 0 { items.append(URLQueryItem(name: "around", value: String(around))) }
+        if peek { items.append(URLQueryItem(name: "peek", value: "1")) }
         if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
         components.queryItems = items
         return components.url!

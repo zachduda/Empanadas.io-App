@@ -28,6 +28,7 @@ const {
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const updater = require('./updater');
 
 const {
@@ -97,9 +98,10 @@ const BUNDLE_FRESH_FOR_PLAY = 30 * 60 * 1000;
 // Home is kept fresh while the app is open: friend requests, presence.
 const DASHBOARD_POLL = 3 * 60 * 1000;
 // How often the inbox is asked about while the app is open, for the Dock
-// badge, the sidebar and a notification of a new message. An open
-// conversation asks far more often itself (shell/js/screens/messages.js).
-const MESSAGES_POLL = 60 * 1000;
+// badge, the sidebar and a notification of a new message: as often as the
+// Messages screen's own inbox, so a notification is never more than this late.
+// An open conversation asks far more often itself (shell/js/screens/messages.js).
+const MESSAGES_POLL = 20 * 1000;
 
 // The screens' own files can come from the site (lib/resources.js). SHELL_API
 // is the contract between them and this main process and its preload: bump
@@ -706,8 +708,11 @@ function keptAccountId() {
 // A conversation's page: older ones from this computer when it has them, else the site's,
 // kept as they come. After the newest page meets what was kept, what was edited or deleted
 // among the kept ones since is asked for, so their older pages are current too.
-async function loadThread({ id, before, after, since }) {
+async function loadThread({ id, before, after, since, around }) {
 	const account = keptAccountId();
+	// A page from the middle (a search result, a quoted message): not kept, since what is kept is
+	// always one unbroken run of the newest.
+	if (around) return api.thread(id, { around });
 	if (before && account) {
 		const page = dmCache.older(account, id, before);
 		if (page) {
@@ -730,17 +735,27 @@ async function loadThread({ id, before, after, since }) {
 // Message search: the site's answer (what it can read) with what this computer opened of the
 // encrypted conversations (lib/dmsearch.js), newest first, one page at a time. Encrypted ones on
 // this computer go with the site's page they fall in, so pages stay in order; offline, all of them.
-async function searchMessages({ q, id, before }) {
+// The site's last answer, for a search asked again while encrypted conversations are walked
+// (refresh): only what this computer found since is new, so the site isn't asked again.
+let lastSiteSearch = null;
+
+async function searchMessages({ q, id, before, refresh }) {
 	if (!searchTerms(q)) throw new ApiError('invalid', 'Type something to search for.');
 	const account = keptAccountId();
 	if (account) api.knowAccount(account);
 	let site = null;
 	let failed = null;
-	try {
-		site = await api.searchMessages(q, { id, before });
-	} catch (err) {
-		if (err instanceof ApiError && err.code === 'invalid') throw err;
-		failed = err;
+	const asked = JSON.stringify([account, q, id || null, before || null]);
+	if (refresh && lastSiteSearch && lastSiteSearch.asked === asked) {
+		site = lastSiteSearch.site;
+	} else {
+		try {
+			site = await api.searchMessages(q, { id, before });
+			lastSiteSearch = { asked, site };
+		} catch (err) {
+			if (err instanceof ApiError && err.code === 'invalid') throw err;
+			failed = err;
+		}
 	}
 	const raw = id ? String(id).toLowerCase().replace(/-/g, '') : null;
 	const encrypted = site && Array.isArray(site.encrypted) ? site.encrypted.map((u) => String(u).toLowerCase().replace(/-/g, '')) : null;
@@ -797,7 +812,8 @@ function startBackfill(account, players) {
 			if (at.done) {
 				// Caught up with what came since it was walked, 100 at a time.
 				const from = backfill.after.get(player) || searchIndex.newest(account, player);
-				const body = await api.thread(player, { after: from || undefined });
+				// peek: walked to search it, not opened, so one taken out of the inbox stays out of it.
+				const body = await api.thread(player, { after: from || undefined, peek: true });
 				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
 				if (from && ids.length >= 100) backfill.after.set(player, Math.max(...ids));
 				else {
@@ -805,7 +821,7 @@ function startBackfill(account, players) {
 					backfill.queue.shift();
 				}
 			} else {
-				const body = await api.thread(player, { before: at.before || undefined });
+				const body = await api.thread(player, { before: at.before || undefined, peek: true });
 				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
 				const oldest = ids.length ? Math.min(...ids) : null;
 				if (searchIndex.generation === generation) searchIndex.setProgress(account, player, { before: oldest, done: !body.has_more || !oldest });
@@ -896,9 +912,20 @@ const ACTIONS = {
 	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
 	muteConversation: (p) => api.muteConversation(p.id, p.for),
-	hideConversation: (p) => api.hideConversation(p.id, p.delete === true),
+	hideConversation: async (p) => {
+		const reply = await api.hideConversation(p.id, p.delete === true);
+		// What they sent in it is deleted for both: not kept or found on this computer either.
+		const account = keptAccountId();
+		if (p.delete === true && account) {
+			dmCache.forget(account, p.id);
+			searchIndex.removeMine(account, p.id);
+		}
+		return reply;
+	},
+	messageSettings: (p) => api.messageSettings({ readReceipts: p.readReceipts, typing: p.typing }),
+	forgetMessageKey: () => api.forgetMessageKey(),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
-	deleteMessage: (p) => api.deleteMessage(p.message),
+	deleteMessage: (p) => api.deleteMessage(p.message, p.id),
 	prepareMessages: () => api.prepareMessages(),
 	setEncrypted: (p) => api.setEncrypted(p.id, p.on === true),
 	reportMessage: (p) => api.reportMessage(p.message, p.reason, p.note, p.text),
@@ -971,7 +998,12 @@ function afterConversations(body) {
 		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted);
 		let note = null;
 		if (fresh.length === 1) {
-			note = notify(String(fresh[0].with.username || 'New message'), String(fresh[0].last.preview || ''), { screen: 'messages', id: fresh[0].with.id });
+			// The words only when they may show: never an encrypted conversation's (as on an
+			// iPhone), and not at all with Message Previews off.
+			const c = fresh[0];
+			const words = !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
+			note = notify(String(c.with.username || 'New message'), words, { screen: 'messages', id: c.with.id },
+				{ to: c.with.id, name: c.with.username, message: Number(c.last.id) || 0 });
 		} else if (fresh.length > 1) {
 			note = notify('New messages', 'From ' + fresh.length + ' friends.', { screen: 'messages' });
 		}
@@ -988,10 +1020,13 @@ function setBadge(count) {
 	}
 }
 
-function notify(title, body, route) {
+// reply: { to, name, message } for one message's notification, which a Mac answers in place.
+function notify(title, body, route, reply = null) {
 	try {
 		if (!Notification.isSupported()) return;
-		const note = new Notification({ title, body, silent: false });
+		const answerable = !!(reply && isMac);
+		const note = new Notification(Object.assign({ title, body, silent: false }, answerable ? { hasReply: true, replyPlaceholder: 'Message' } : {}));
+		if (answerable) note.on('reply', (_event, text) => replyFromNotification(reply, text));
 		note.on('click', () => {
 			if (bg) {
 				leaveBackground({ open: true });
@@ -1006,6 +1041,35 @@ function notify(title, body, route) {
 		// The badge says so too.
 		return null;
 	}
+}
+
+// A reply typed in a message's notification: sent as the conversation's box sends it, then what
+// they sent is read. One that doesn't go says so, and a click opens the conversation.
+async function replyFromNotification(reply, text) {
+	const words = String(text || '').trim();
+	if (!words || !isSignedIn()) return;
+	const nonce = crypto.randomBytes(16).toString('hex');
+	let failure = null;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			await api.sendMessage(reply.to, words, nonce);
+			failure = null;
+			break;
+		} catch (err) {
+			failure = err;
+			if (!(err instanceof ApiError) || err.code !== 'network') break;
+		}
+	}
+	if (failure) {
+		notify("Your reply to " + (reply.name || 'them') + " wasn't sent", (failure.message || 'Try again.') + ' Click to open the conversation.',
+			{ screen: 'messages', id: reply.to });
+		return;
+	}
+	try {
+		const read = await api.readMessages(reply.to, reply.message || undefined);
+		if (read && Number.isInteger(read.unread)) setUnreadMessages(read.unread);
+	} catch (err) { /* read next time it opens */ }
+	if (win && !win.isDestroyed()) sendToShell('data', { key: 'conversations', result: await loadScreen('conversations') });
 }
 
 let dashboardTimer = null;
@@ -1938,17 +2002,19 @@ app.on('web-contents-created', (_event, contents) => {
 // The app's own screens stay on app://shell: a link to the site goes through
 // followSiteLink(), anything else to the browser.
 function guardShell(contents) {
+	// A link in a message can be http as well as https, as on the website and the iPhone: the
+	// browser opens it, never this window.
 	const guard = (event, url) => {
 		if (url.startsWith(SHELL_ORIGIN + '/')) return;
 		event.preventDefault();
 		if (isAppUrl(url)) followSiteLink(url);
-		else if (/^https:\/\//i.test(url)) shell.openExternal(url);
+		else if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 	};
 	contents.on('will-navigate', guard);
 	contents.on('will-redirect', guard);
 	contents.setWindowOpenHandler(({ url }) => {
 		if (isAppUrl(url)) followSiteLink(url);
-		else if (/^https:\/\//i.test(url)) shell.openExternal(url);
+		else if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 		return { action: 'deny' };
 	});
 }
@@ -2672,6 +2738,7 @@ function registerIpcHandlers() {
 	handle('prefs:set', (patch) => {
 		const clean = {};
 		if (patch && typeof patch.notifications === 'boolean') clean.notifications = patch.notifications;
+		if (patch && typeof patch.messagePreviews === 'boolean') clean.messagePreviews = patch.messagePreviews;
 		return prefs.set(clean);
 	});
 	handle('theme:set', (value) => {
@@ -2861,7 +2928,7 @@ app.on('ready', () => {
 	}
 	const userData = app.getPath('userData');
 	accountState = jsonfile.createStore(path.join(userData, 'account.json'), { signedIn: false, username: '' });
-	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true });
+	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true });
 	playHistory = jsonfile.createStore(path.join(userData, 'play-history.json'), {});
 	pendingSignIn = signin.createPendingStore(path.join(userData, 'signin.json'));
 	backgroundSettings = background.createSettings(path.join(userData, 'background.json'));

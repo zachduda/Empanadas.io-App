@@ -165,6 +165,22 @@ final class MessagesTests: XCTestCase {
         XCTAssertTrue(MessageLinks.urls(in: "no links here").isEmpty)
     }
 
+    func testLinksAreWrittenOnesAndNeverHideTheirSite() {
+        XCTAssertTrue(MessageLinks.urls(in: "see example.com today").isEmpty, "a bare name stays text, as on the website and the desktop")
+        XCTAssertEqual(MessageLinks.urls(in: "http://example.com").count, 1)
+        XCTAssertTrue(MessageLinks.urls(in: "https://good.com@evil.com/login").isEmpty, "a name before an @ reads as another site")
+    }
+
+    func testNothingToSeeIsNothingToSend() {
+        for blank in ["\u{200B}", "\u{3164}", "\u{2800} \u{2800}", "\u{200E}\u{200F}", "\u{FE0F}", "\u{115F}\u{1160}"] {
+            XCTAssertFalse(MessageText.canSend(blank), blank.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " "))
+        }
+        for shown in ["\u{2764}\u{FE0F}", "\u{D55C}", "a", "\u{1F468}\u{200D}\u{1F469}"] {
+            XCTAssertTrue(MessageText.canSend(shown), shown)
+        }
+        XCTAssertEqual(MessageText.cleaned("a\u{200B}b\u{2060}c\u{180E}d"), "abcd", "invisible breaks inside words go, as the site takes them out")
+    }
+
     func testOnlyAFewEmojiByThemselvesAreShownLarge() {
         for text in ["\u{1F525}", "\u{1F602}\u{1F602}", " \u{1F44D}\u{1F3FD} \u{2764}\u{FE0F} ", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
                      "\u{1F1FA}\u{1F1F8}", "1\u{FE0F}\u{20E3}"] {
@@ -532,6 +548,28 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(MessageRetraction(userInfo: ["dm": ["from": "ab12", "message": 42] as [String: Any]]), "a message's own notification isn't one")
     }
 
+    func testAConversationReadOnAnotherDevice() {
+        let sync = MessageReadSync(userInfo: ["aps": ["content-available": 1] as [String: Any],
+                                              "dm": ["read": "AB12CD34000011112222333344445555", "up_to": 42, "badge": 3, "unread": 1] as [String: Any]])
+        XCTAssertEqual(sync?.from, "ab12cd34000011112222333344445555")
+        XCTAssertEqual(sync?.upTo, 42)
+        XCTAssertEqual(sync?.badge, 3)
+        XCTAssertEqual(sync?.unread, 1)
+        XCTAssertEqual(MessageReadSync(userInfo: ["dm": ["read": "ab12cd34000011112222333344445555"] as [String: Any]])?.upTo, 0, "all of it")
+        XCTAssertNil(MessageReadSync(userInfo: ["dm": ["retract": 42, "from": "ab12cd34000011112222333344445555"] as [String: Any]]))
+        XCTAssertNil(MessageNotification(userInfo: ["dm": ["read": "ab12cd34000011112222333344445555", "up_to": 1] as [String: Any]]),
+                     "nothing to open")
+    }
+
+    func testReadsTheViewersMessageSettingsAndAPageAroundAMessage() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"settings":{"read_receipts":false,"typing":true}}"#))
+        XCTAssertEqual(inbox.settings, MessageSettings(readReceipts: false, typing: true))
+        XCTAssertNil(try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[]}"#)).settings, "a site from before says nothing")
+        let around = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"messages":[],"has_more":true,"has_newer":true}"#))
+        XCTAssertTrue(around.hasNewer)
+        XCTAssertFalse(try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#)).hasNewer)
+    }
+
     // MARK: - Search
 
     func testReadsASearch() throws {
@@ -652,6 +690,11 @@ final class MessagesTests: XCTestCase {
         let changes = SiteURLs.appMessages(with: player, after: 41, since: Date(timeIntervalSince1970: 1764147600))
         XCTAssertEqual(SiteURLs.queryValue("since", in: changes), "1764147600")
         XCTAssertNil(SiteURLs.queryValue("after", in: SiteURLs.appMessages(with: player, after: 0)))
+        let around = SiteURLs.appMessages(with: player, around: 77)
+        XCTAssertEqual(SiteURLs.queryValue("around", in: around), "77")
+        XCTAssertNil(SiteURLs.queryValue("peek", in: around), "a result is opened")
+        let walked = SiteURLs.appMessages(with: player, before: 40, peek: true)
+        XCTAssertEqual(SiteURLs.queryValue("peek", in: walked), "1", "a search walking it back doesn't open it")
     }
 
     // MARK: - Links

@@ -336,10 +336,14 @@ final class AccountAPI {
     /// GET /v2/app/messages.php?with=: one conversation, oldest first. With
     /// `after`, only what is newer than that message (an open conversation
     /// asks every few seconds), and with `since` too, what was edited or
-    /// deleted since the last answer's `now`; with `before`, the page older.
-    func thread(with playerID: String, before: Int? = nil, after: Int? = nil, since: Date? = nil) async throws -> MessageThread {
+    /// deleted since the last answer's `now`; with `before`, the page older;
+    /// with `around`, the page with that message in the middle. `peek`: walked
+    /// back to search it, not opened, so one taken out of the inbox stays out.
+    func thread(with playerID: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
+                peek: Bool = false) async throws -> MessageThread {
         let raw = try Self.uuidField(playerID)
-        let url = SiteURLs.appMessages(with: playerID, before: before, after: after, since: since, device: messageKey?.key.device)
+        let url = SiteURLs.appMessages(with: playerID, before: before, after: after, since: since, around: around, peek: peek,
+                                       device: messageKey?.key.device)
         let (data, response) = try await sendNative(URLRequest(url: url))
         var thread = try Self.decode(MessageThread.self, Self.messagesBody(data, status: response.statusCode))
         remember(thread.csrf)
@@ -430,7 +434,7 @@ final class AccountAPI {
     func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil) async throws -> SentMessage {
         let to = try Self.uuidField(playerID)
         let body = MessageText.cleaned(text)
-        guard !body.isEmpty else { throw MessageRefusal(reason: "empty") }
+        guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
         let nonce = MessageText.isNonce(nonce) ? nonce : MessageText.nonce()
         guard MessageText.length(body) <= MessageText.maxLength else { throw MessageRefusal(reason: "too_long") }
         var fields = [("action", "send"), ("to", to), ("nonce", nonce)]
@@ -452,7 +456,7 @@ final class AccountAPI {
         let with = try Self.uuidField(playerID)
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
         let body = MessageText.cleaned(text)
-        guard !body.isEmpty else { throw MessageRefusal(reason: "empty") }
+        guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
         let reply = try await wordsPost(with, text: body, fields: [("action", "edit"), ("message", String(messageID))],
                                         seal: encrypted, nonce: nonce ?? "")
         let message = try Self.decode(ChangedMessage.self, reply).message
@@ -532,9 +536,33 @@ final class AccountAPI {
     /// POST action=delete: one of the player's own, for both of them.
     func deleteMessage(_ messageID: Int) async throws -> DirectMessage {
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
-        // A deleted message has nothing in it to open.
+        // A deleted message has nothing in it to open, and isn't to be found on this device either.
         let reply = try await messagesPost([("action", "delete"), ("message", String(messageID))])
-        return try Self.decode(ChangedMessage.self, reply).message
+        let message = try Self.decode(ChangedMessage.self, reply).message
+        MessageSearchIndex.remove(id: message.id)
+        return message
+    }
+
+    /// POST action=settings: what the player shares while messaging (nil
+    /// leaves one as it is).
+    func messageSettings(readReceipts: Bool? = nil, typing: Bool? = nil) async throws -> MessageSettings {
+        var fields = [("action", "settings")]
+        if let readReceipts { fields.append(("read_receipts", readReceipts ? "1" : "0")) }
+        if let typing { fields.append(("typing", typing ? "1" : "0")) }
+        return try Self.decode(SettingsChange.self, try await messagesPost(fields)).settings
+    }
+
+    /// Signing out and forgetting this iPhone: the site stops sealing messages
+    /// for its key, and the key is deleted from the Keychain, so nothing sent
+    /// after can be read here. Signing in again makes a new one.
+    func forgetMessageKey() async {
+        var account = messageKey?.account
+        if account == nil { account = try? await snapshot().account.id }
+        if let device = messageKey?.key.device ?? account.flatMap({ MessageKeychain.existing(for: $0)?.device }) {
+            _ = try? await messagesPost([("action", "forget_key"), ("device", device)])
+        }
+        if let account { MessageKeychain.forget(account) }
+        messageKey = nil
     }
 
     /// This device's key, handed to the site once a launch so messages are
@@ -670,6 +698,8 @@ final class AccountAPI {
     func hideConversation(_ playerID: String, deleteMine: Bool) async throws -> Int? {
         let with = try Self.uuidField(playerID)
         let reply = try await messagesPost([("action", "hide"), ("with", with), ("delete", deleteMine ? "1" : "0")])
+        // What they sent in it is deleted for both: not to be found on this device either.
+        if deleteMine { MessageSearchIndex.removeMine(player: with) }
         return Self.unreadCount(reply)
     }
 

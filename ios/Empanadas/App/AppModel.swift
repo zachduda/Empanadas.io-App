@@ -270,6 +270,16 @@ final class AppModel {
         setSession(.signedOut, signingOut: true)
     }
 
+    /// Signs out, having the site forget this iPhone's message key and
+    /// deleting it first, so encrypted messages sent after can't be read here
+    /// (signing in again makes a new one, which can't read what came before).
+    func signOutForgettingMessageKey() {
+        Task {
+            await account.forgetMessageKey()
+            signOut()
+        }
+    }
+
     /// Signs the site out as well: /v2/auth/logout.php, in a page nobody sees.
     /// That ends the session and clears what the site's scripts keep about
     /// the account in the web views' storage. Kept until the page has gone

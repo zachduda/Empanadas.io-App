@@ -159,6 +159,12 @@ enum MessageSearchIndex {
         run("DELETE FROM unreadable WHERE id = ?", bind: { sqlite3_bind_int64($0, 1, Int64(id)) })
     }
 
+    /// Everything the viewer sent in a conversation, gone: they deleted it, for both of them.
+    static func removeMine(player: String) {
+        guard let player = PlayerID.raw(player), MessageStore.owner != nil else { return }
+        run("DELETE FROM found WHERE player = ? AND from_me = 1", bind: { bind($0, 1, player) })
+    }
+
     /// Who a conversation is with, for results found here alone.
     static func person(player: String, _ who: MessagePerson) {
         guard let player = PlayerID.raw(player), !who.username.isEmpty else { return }

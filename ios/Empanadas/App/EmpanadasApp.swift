@@ -71,12 +71,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// A notification with nothing to show (content-available): a deleted
-    /// message's, to take off the lock screen.
+    /// message's, to take off the lock screen, or a conversation read on
+    /// another device, whose notifications come off this one.
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
-        guard let retraction = MessageRetraction(userInfo: userInfo) else { return .noData }
-        await PushNotifications.shared.retract(retraction)
-        return .newData
+        if let retraction = MessageRetraction(userInfo: userInfo) {
+            await PushNotifications.shared.retract(retraction)
+            return .newData
+        }
+        if let sync = MessageReadSync(userInfo: userInfo) {
+            await PushNotifications.shared.readElsewhere(sync)
+            return .newData
+        }
+        return .noData
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
