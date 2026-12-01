@@ -239,7 +239,7 @@ private struct LeaderboardBanner: View {
                     .minimumScaleFactor(0.6)
             }
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
-            .frame(maxWidth: .infinity)
+            .frame(minWidth: 0, maxWidth: .infinity)
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
             .background(Color.white.opacity(selected ? 1 : 0.14), in: shape)
