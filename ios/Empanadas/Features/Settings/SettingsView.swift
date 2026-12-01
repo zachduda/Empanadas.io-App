@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Settings, pushed on Home from the account menu.
+enum SettingsRoute: Hashable {
+    case main
+}
+
+extension View {
+    func settingsDestinations() -> some View {
+        navigationDestination(for: SettingsRoute.self) { _ in SettingsView() }
+    }
+}
+
 /// Native replacement for the site's /v2/account page. The everyday settings
 /// are native controls; the parts that need the web (passkeys, connected
 /// accounts, email and username changes) open the site's page for them.
@@ -20,111 +31,107 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var settings = model.settings
 
-        NavigationStack {
-            Form {
-                if showsOfflineNotice {
-                    Section {
-                        OfflineNotice(isOnline: model.isOnline, updatedAt: settings.updatedAt,
-                                      refreshFailed: settings.loadError != nil) {
-                            Task { await settings.load(app: model) }
-                        }
-                    } footer: {
-                        if !model.isOnline {
-                            Text("Your settings can be changed again once you're back online.")
-                        }
-                    }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                }
-
-                accountHeader
-
-                if settings.snapshot != nil {
-                    Group {
-                        appearanceSection
-                        privacySection
-                        emailSection
-                    }
-                    // A change has to reach the site to count.
-                    .disabled(!model.isOnline)
-                } else if settings.isLoading {
-                    Section {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                } else if let error = settings.loadError {
-                    Section {
-                        Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
-                        Button("Try Again") { Task { await settings.load(app: model) } }
-                    } footer: {
-                        Text("Everything can still be changed under Account below.")
-                    }
-                }
-
-                accountSection
-                notificationsSection
-                appSection
-                gameCenterSection
-                aboutSection
-                serverStatusSection
-
+        Form {
+            if showsOfflineNotice {
                 Section {
-                    Button("Sign Out", role: .destructive) {
-                        Haptics.play("warning")
-                        confirmingSignOut = true
-                    }
-                        // On the button rather than the screen: on an iPad or
-                        // a Mac the question is a popover, and it points at
-                        // whatever it is attached to.
-                        .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
-                                            titleVisibility: .visible) {
-                            Button("Sign Out", role: .destructive) { model.signOut() }
-                            Button("Sign Out and Forget This iPhone", role: .destructive) { model.signOutForgettingMessageKey() }
-                        } message: {
-                            Text("On an iPhone others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
-                        }
-                }
-
-                Section {
-                    // Always native: the modal fetches the account's csrf
-                    // token itself if Settings could not load it.
-                    Button("Delete Account", role: .destructive) {
-                        Haptics.play("warning")
-                        deletingAccount = true
+                    OfflineNotice(isOnline: model.isOnline, updatedAt: settings.updatedAt,
+                                  refreshFailed: settings.loadError != nil) {
+                        Task { await settings.load(app: model) }
                     }
                 } footer: {
-                    Text("Deleting your account removes your profile, friends and game stats. It can't be undone.")
+                    if !model.isOnline {
+                        Text("Your settings can be changed again once you're back online.")
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
+            accountHeader
+
+            if settings.snapshot != nil {
+                Group {
+                    appearanceSection
+                    privacySection
+                    emailSection
+                }
+                // A change has to reach the site to count.
+                .disabled(!model.isOnline)
+            } else if settings.isLoading {
+                Section {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            } else if let error = settings.loadError {
+                Section {
+                    Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                    Button("Try Again") { Task { await settings.load(app: model) } }
+                } footer: {
+                    Text("Everything can still be changed under Account below.")
                 }
             }
-            .disabled(settings.savingField != nil)
-            .readableListWidth()
-            .navigationTitle("Settings")
-            .glassNavigationBar()
-            .profileDestinations()
-            .gameDataDestinations()
-            .task { await settings.load(app: model, maxAge: CacheAge.account) }
-            .refreshable {
-                Task { await model.serverStatus.refresh(force: true) }
-                await settings.load(app: model)
+
+            accountSection
+            notificationsSection
+            appSection
+            gameCenterSection
+            aboutSection
+            serverStatusSection
+
+            Section {
+                Button("Sign Out", role: .destructive) {
+                    Haptics.play("warning")
+                    confirmingSignOut = true
+                }
+                    // On the button rather than the screen: on an iPad or
+                    // a Mac the question is a popover, and it points at
+                    // whatever it is attached to.
+                    .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
+                                        titleVisibility: .visible) {
+                        Button("Sign Out", role: .destructive) { model.signOut() }
+                        Button("Sign Out and Forget This iPhone", role: .destructive) { model.signOutForgettingMessageKey() }
+                    } message: {
+                        Text("On an iPhone others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                    }
             }
-            .onChange(of: model.isOnline) { _, online in
-                if online { Task { await settings.load(app: model) } }
+
+            Section {
+                // Always native: the modal fetches the account's csrf
+                // token itself if Settings could not load it.
+                Button("Delete Account", role: .destructive) {
+                    Haptics.play("warning")
+                    deletingAccount = true
+                }
+            } footer: {
+                Text("Deleting your account removes your profile, friends and game stats. It can't be undone.")
             }
-            .navigationDestination(isPresented: $settings.needsCaptcha) {
-                WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
-            }
-            .alert("Couldn't Save", isPresented: Binding(
-                // DeleteAccountView shows its own errors while it is up.
-                get: { settings.saveError != nil && !deletingAccount },
-                set: { if !$0 { settings.saveError = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(settings.saveError ?? "")
-            }
-            .sheet(isPresented: $deletingAccount) {
-                DeleteAccountView(settings: settings)
-                    .presentationDetents([.medium, .large])
-            }
+        }
+        .disabled(settings.savingField != nil)
+        .readableListWidth()
+        .navigationTitle("Settings")
+        .glassNavigationBar()
+        .task { await settings.load(app: model, maxAge: CacheAge.account) }
+        .refreshable {
+            Task { await model.serverStatus.refresh(force: true) }
+            await settings.load(app: model)
+        }
+        .onChange(of: model.isOnline) { _, online in
+            if online { Task { await settings.load(app: model) } }
+        }
+        .navigationDestination(isPresented: $settings.needsCaptcha) {
+            WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
+        }
+        .alert("Couldn't Save", isPresented: Binding(
+            // DeleteAccountView shows its own errors while it is up.
+            get: { settings.saveError != nil && !deletingAccount },
+            set: { if !$0 { settings.saveError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(settings.saveError ?? "")
+        }
+        .sheet(isPresented: $deletingAccount) {
+            DeleteAccountView(settings: settings)
+                .presentationDetents([.medium, .large])
         }
     }
 

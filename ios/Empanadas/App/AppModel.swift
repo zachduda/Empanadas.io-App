@@ -6,7 +6,6 @@ enum AppTab: Hashable {
     case games
     case messages
     case leaderboard
-    case settings
 }
 
 enum SessionState: Equatable {
@@ -378,8 +377,11 @@ final class AppModel {
             activeGame = nil
             selectedTab = .leaderboard
         case .settings:
+            guard session == .signedIn else { return }
             activeGame = nil
-            selectedTab = .settings
+            selectedTab = .home
+            homePath = NavigationPath()
+            homePath.append(SettingsRoute.main)
         case .game(let game):
             guard session == .signedIn else { return }
             activeGame = game
