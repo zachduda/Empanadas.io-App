@@ -196,18 +196,18 @@ struct MessagesView: View {
     }
 
     /// What the viewer shares while messaging: Seen (read receipts) and the
-    /// typing dots. Turned off, nobody sees that from them; they still see it
-    /// from others.
+    /// typing dots, both ways: turned off, nobody sees that from them, and they
+    /// don't see it from others.
     private var settingsMenu: some View {
         Menu {
-            Section("Others See") {
+            Section("Shared Both Ways") {
                 Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
                                      set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
-                    Label("When I've Read Their Messages", systemImage: "checkmark.message")
+                    Label("Read Receipts", systemImage: "checkmark.message")
                 }
                 Toggle(isOn: Binding(get: { inbox.settings.typing },
                                      set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
-                    Label("When I'm Typing", systemImage: "ellipsis.message")
+                    Label("Typing Indicator", systemImage: "ellipsis.message")
                 }
             }
         } label: {
