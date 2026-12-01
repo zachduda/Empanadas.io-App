@@ -178,6 +178,39 @@ struct ConversationEncryption: Decodable, Equatable {
 /// The viewer muted a conversation (POST action=mute): its messages don't notify until `until`
 /// (nil: until it is turned off). Only theirs: the other player isn't told. Nil where a
 /// conversation isn't muted.
+/// What the player shares while messaging (the site's dm_settings): Seen
+/// (read receipts) and the typing dots, both ways: turned off, nobody sees
+/// that from them, and they don't see it from others.
+struct MessageSettings: Decodable, Equatable, Sendable {
+    var readReceipts = true
+    var typing = true
+
+    enum CodingKeys: String, CodingKey {
+        case typing
+        case readReceipts = "read_receipts"
+    }
+
+    /// The viewer's, as the inbox last said: a conversation doesn't tell them
+    /// typing when they don't share it.
+    @MainActor static var known = MessageSettings()
+
+    init(readReceipts: Bool = true, typing: Bool = true) {
+        self.readReceipts = readReceipts
+        self.typing = typing
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        readReceipts = c.lenient(.readReceipts, true)
+        typing = c.lenient(.typing, true)
+    }
+}
+
+/// action=settings's answer.
+struct SettingsChange: Decodable {
+    let settings: MessageSettings
+}
+
 struct ConversationMute: Decodable, Equatable {
     var until: Date?
 
@@ -353,9 +386,11 @@ struct Inbox: Decodable, Equatable {
     /// More conversations after these, from `next` (?before=).
     var hasMore = false
     var next: Int?
+    /// What the viewer shares while messaging; nil from a site from before.
+    var settings: MessageSettings?
 
     enum CodingKeys: String, CodingKey {
-        case conversations, unread, blocked, csrf, me, next
+        case conversations, unread, blocked, csrf, me, next, settings
         case maxLength = "max_length"
         case deviceKnown = "device_known"
         case hasMore = "has_more"
@@ -374,6 +409,7 @@ struct Inbox: Decodable, Equatable {
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         hasMore = c.lenient(.hasMore, false)
         next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
+        settings = (try? c.decodeIfPresent(MessageSettings.self, forKey: .settings)) ?? nil
     }
 
     /// One row per player: the site can list a conversation twice, and
@@ -450,6 +486,9 @@ struct MessageThread: Decodable, Equatable {
     var messages: [DirectMessage] = []
     /// Older messages remain (?before=).
     var hasMore = false
+    /// Newer messages remain that this answer doesn't hold: below a page
+    /// opened around a message, or a poll that reached its most.
+    var hasNewer = false
     /// The newest of the viewer's messages the other player has read.
     var seenUpTo = 0
     var maxLength = MessageText.maxLength
@@ -486,6 +525,7 @@ struct MessageThread: Decodable, Equatable {
         case plainLeft = "plain_left"
         case canMessage = "can_message"
         case hasMore = "has_more"
+        case hasNewer = "has_newer"
         case seenUpTo = "seen_up_to"
         case maxLength = "max_length"
         case seenAt = "seen_at"
@@ -500,6 +540,7 @@ struct MessageThread: Decodable, Equatable {
         blocked = c.lenient(.blocked, false)
         messages = c.lenient(.messages, [Lenient<DirectMessage>]()).compactMap(\.value)
         hasMore = c.lenient(.hasMore, false)
+        hasNewer = c.lenient(.hasNewer, false)
         seenUpTo = c.lenient(.seenUpTo, 0)
         maxLength = c.lenient(.maxLength, MessageText.maxLength)
         csrf = c.lenient(.csrf, "")
@@ -721,18 +762,36 @@ enum MessageText {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// No control characters but the line break, and none of the ones that
+    /// No control characters but the line break, none of the ones that
     /// reorder the text around them (they can make a message read as
-    /// something else), as dmBody() leaves it.
+    /// something else), and none of the invisible breaks that hide inside
+    /// words from search (zero-width space, word joiner, Mongolian vowel
+    /// separator), as dmBody() leaves it.
     static func withoutControls(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
             let v = scalar.value
             let drop = v == 0xFEFF || (v <= 0x1F && v != 0x0A) || (0x7F...0x9F).contains(v)
                 || (0x202A...0x202E).contains(v) || (0x2066...0x2069).contains(v)
+                || v == 0x200B || v == 0x2060 || v == 0x180E
             if !drop { scalars.append(scalar) }
         }
         return String(scalars)
+    }
+
+    /// Whether a message shows anything (dmVisible()): not only spaces,
+    /// marks, format characters or the letters that draw nothing (Hangul
+    /// fillers, the blank Braille pattern), which make an empty bubble.
+    static func isVisible(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.properties.generalCategory {
+            case .spaceSeparator, .lineSeparator, .paragraphSeparator, .control, .format,
+                 .nonspacingMark, .spacingMark, .enclosingMark:
+                return false
+            default:
+                return ![0x3164, 0x115F, 0x1160, 0xFFA0, 0x2800].contains(scalar.value)
+            }
+        }
     }
 
     /// An encrypted message as it is shown: the site can't tidy what it
@@ -753,6 +812,11 @@ enum MessageText {
     /// String.count gives (one emoji with a skin tone is two of them).
     static func length(_ text: String) -> Int {
         cleaned(text).unicodeScalars.count
+    }
+
+    /// Something to send: there is something to see once tidied.
+    static func canSend(_ text: String) -> Bool {
+        isVisible(cleaned(text))
     }
 
     /// The first `scalars` code points of `text`, as the site cuts it (never
@@ -794,11 +858,18 @@ enum MessageLinks {
         return out
     }
 
+    /// As the website and the desktop app link them: written with http://,
+    /// https:// or www. (a bare name like example.com stays text), and never
+    /// one with a name before an @ (https://good.com@evil.com), which reads
+    /// as another site.
     private static func matches(in text: String) -> [(url: URL, range: Range<String.Index>)] {
         guard let detector, !text.isEmpty else { return [] }
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
             guard let url = match.url, let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  url.user == nil, url.password == nil,
                   let range = Range(match.range, in: text) else { return nil }
+            let written = text[range].lowercased()
+            guard written.hasPrefix("http://") || written.hasPrefix("https://") || written.hasPrefix("www.") else { return nil }
             return (url, range)
         }
     }

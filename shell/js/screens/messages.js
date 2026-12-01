@@ -29,8 +29,14 @@ function tidy(text) {
 	return String(text === undefined || text === null ? '' : text)
 		.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u2028\u2029]/g, '\n')
 		.replace(/(\p{M}{4})\p{M}+/gu, '$1')
-		.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+		.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\uFEFF\u200B\u2060\u180E]/g, '')
 		.replace(/[ \u00A0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Whether a message shows anything once tidied (dmVisible()): not only spaces, marks, format
+// characters or the letters that draw nothing, which make an empty bubble.
+export function visible(text) {
+	return /[^\p{Z}\p{Cc}\p{Cf}\p{M}\u3164\u115F\u1160\uFFA0\u2800]/u.test(String(text || ''));
 }
 
 // How long the site counts a message as: code points once tidied, not UTF-16 units.
@@ -57,7 +63,17 @@ function reasonText(reason, name) {
 	case 'too_long': return 'That message is too long. Keep it under 1,000 characters.';
 	case 'empty': return 'Type a message first.';
 	case 'invalid': return "That message couldn't be sent.";
-	default: return "You can't message " + who + '.';
+	case 'rate_limited': return "You're sending messages too quickly. Wait a minute and try again.";
+	case 'too_late': return "Messages can only be edited for a minute after they're sent.";
+	case 'keys_changed': return 'Their devices changed. Try again.';
+	case 'encryption_required': return 'This conversation is end-to-end encrypted now. Try again.';
+	case 'self': return "You can't message yourself.";
+	case 'not_found': return "That message couldn't be found.";
+	case 'deleted': return 'That message was deleted.';
+	case 'csrf': return 'Your session needs refreshing. Try again.';
+	case 'network': return "Couldn't reach Empanadas.io. Check your connection.";
+	case 'server_error': return 'Something went wrong on our end. Try again in a moment.';
+	default: return 'Something went wrong. Try again.';
 	}
 }
 
@@ -346,8 +362,9 @@ export function dayLabel(seconds, now = new Date()) {
 	return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
-// Web addresses in a message as links, opened in the browser (main.js opens https only); the rest stays text.
-const LINK = /\b(?:https:\/\/|www\.)[^\s<>"]+/gi;
+// Web addresses in a message as links (http, https and www., as the website and the iPhone),
+// opened in the browser; the rest stays text.
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
 export function linked(text) {
 	const words = String(text || '');
 	const out = [];
@@ -356,14 +373,14 @@ export function linked(text) {
 		let url = match[0].replace(/[.,!?;:'"]+$/, '');
 		if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1);
 		let href = null;
+		let host = '';
 		try {
 			const u = new URL(/^www\./i.test(url) ? 'https://' + url : url);
-			if (u.protocol === 'https:') href = u.href;
+			// Not one with a name before an @ (https://good.com@evil.com), which reads as another site.
+			if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password) { href = u.href; host = u.host; }
 		} catch (err) { href = null; }
 		if (!href) continue;
-		const a = h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, url);
-		a.addEventListener('dblclick', (e) => e.stopPropagation());
-		out.push(words.slice(at, match.index), a);
+		out.push(words.slice(at, match.index), h('a', { href, target: '_blank', rel: 'noopener noreferrer', title: 'Opens ' + host }, url));
 		at = match.index + url.length;
 	}
 	out.push(words.slice(at));
@@ -396,9 +413,11 @@ export function mount(container, { app, params, onClose }) {
 	let searchField = null;
 	const list = h('div', { class: 'dm-list' });
 	const newButton = iconButton('pencil', 'New Message', () => startPicking(), { class: 'dm-new' });
+	const settingsButton = iconButton('sliders', 'Message Settings', () => settingsMenu(), { class: 'dm-new dm-settings' });
 	const side = h('aside', { class: 'dm-side', 'aria-label': 'Conversations' },
 		h('div', { class: 'dm-side-head' },
 			h('h1', null, 'Messages'),
+			settingsButton,
 			newButton,
 			onClose ? iconButton('close', 'Close Messages', onClose, { class: 'dm-close' }) : null),
 		searchWrap(),
@@ -427,7 +446,8 @@ export function mount(container, { app, params, onClose }) {
 		return wrap;
 	}
 
-	async function runSearch(q, more = false) {
+	// refresh: asked again while encrypted conversations are walked: the site's answer is reused.
+	async function runSearch(q, more = false, refresh = false) {
 		const s = searching;
 		if (!s || destroyed) return;
 		clearTimeout(s.retry);
@@ -436,7 +456,7 @@ export function mount(container, { app, params, onClose }) {
 		s.loadingMore = more;
 		s.wrap.classList.add('busy');
 		if (!more && !s.results.length) drawSearch();
-		const result = await window.native.data.load('messageSearch', more ? { q: s.q, before: s.next } : { q });
+		const result = await window.native.data.load('messageSearch', more ? { q: s.q, before: s.next } : refresh ? { q, refresh: true } : { q });
 		if (searching !== s || seq !== s.seq || destroyed) return;
 		s.wrap.classList.remove('busy');
 		s.busy = false;
@@ -455,7 +475,7 @@ export function mount(container, { app, params, onClose }) {
 		Object.assign(s, { next: d.next, hasMore: !!d.has_more, tooShort: !!d.too_short, offline: !!d.offline, indexing: !!d.indexing, unsearchable: Number(d.unsearchable) || 0 });
 		drawSearch();
 		// Still walking encrypted conversations back on this computer: asked again for what turned up.
-		if (s.indexing && !more && s.rounds++ < 30) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q); }, 4000);
+		if (s.indexing && !more && s.rounds++ < 30) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q, false, true); }, 4000);
 	}
 
 	function personOf(r) {
@@ -517,15 +537,10 @@ export function mount(container, { app, params, onClose }) {
 		drawInbox();
 	}
 
-	// A result: its conversation, walked back until the message is there, then shown.
+	// A result: its conversation, opened at the message.
 	async function openAt(person, id) {
 		if (!current || current.id !== key(person.id)) await open(person.id, person);
-		const convo = current;
-		for (let pages = 0; convo && current === convo && !destroyed && pages < 40; pages++) {
-			if (convo.messages.some((m) => m.id === id) || !convo.hasMore) break;
-			if (!(await olderPage(convo))) break;
-		}
-		if (current === convo && !destroyed) jumpTo(id);
+		if (current && current.id === key(person.id) && !destroyed) goTo(id);
 	}
 
 	let inbox = null;
@@ -664,21 +679,16 @@ export function mount(container, { app, params, onClose }) {
 			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
+			// Delete asks first; Backspace, easy to press by mistake, does nothing here.
 			row.addEventListener('keydown', (e) => {
-				if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteConversation(p); }
+				if (e.key === 'Delete') { e.preventDefault(); deleteConversation(p); }
+				else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); convMenu(c); }
 			});
 			const wrap = h('div', { class: 'dm-conv-wrap' }, row,
 				withKey(iconButton('trash', 'Delete conversation with ' + (p.username || 'Player'), () => deleteConversation(p), { class: 'dm-conv-del' }), 'del-' + key(p.id)));
 			wrap.addEventListener('contextmenu', (e) => {
 				e.preventDefault();
-				app.contextMenu([
-					{ id: 'open', label: 'Open' },
-					{ type: 'separator' },
-					{ id: 'delete', label: 'Delete Conversation…' }
-				], (choice) => {
-					if (choice === 'open') open(p.id, p);
-					if (choice === 'delete') deleteConversation(p);
-				});
+				convMenu(c);
 			});
 			return wrap;
 		});
@@ -698,6 +708,69 @@ export function mount(container, { app, params, onClose }) {
 				h('div', { class: 'main' }, h('div', { class: 'name' }, p.username || 'Player')),
 				withKey(button('Unblock', (e) => setBlocked(p, false, e.currentTarget), { kind: 'small' }), 'unblock-' + key(p.id)))));
 		refocus(list, fk);
+	}
+
+	// An inbox row's menu: open it, mark it read, mute it, or delete it (asked first).
+	function convMenu(c) {
+		const p = c.with || {};
+		app.contextMenu([
+			{ id: 'open', label: 'Open' },
+			...(Number(c.unread) > 0 ? [{ id: 'read', label: 'Mark as Read' }] : []),
+			{ type: 'separator' },
+			...(c.muted ? [{ id: 'mute:0', label: 'Unmute' }]
+				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
+			{ type: 'separator' },
+			{ id: 'delete', label: 'Delete Conversation…' }
+		], (choice) => {
+			if (choice === 'open') open(p.id, p);
+			if (choice === 'read') markConversationRead(c);
+			if (choice === 'delete') deleteConversation(p);
+			if (String(choice).startsWith('mute:')) muteConversation(p, String(choice).slice(5));
+		});
+	}
+
+	// Everything they sent marked read, from the inbox.
+	async function markConversationRead(c) {
+		const p = c.with || {};
+		const result = await window.native.data.act('readMessages', { id: p.id });
+		if (destroyed) return;
+		if (!result.ok) {
+			app.toast((result.error && result.error.message) || "Couldn't mark that read.", 'error');
+			return;
+		}
+		c.unread = 0;
+		if (current && current.id === key(p.id)) for (const m of current.messages) if (!m.from_me) m.read = true;
+		if (result.data && Number.isInteger(result.data.unread)) {
+			if (inbox) inbox.unread = result.data.unread;
+			app.setUnreadMessages(result.data.unread);
+		}
+		if (!picking && !searching) drawInbox();
+	}
+
+	// What this player shares while messaging: Seen (read receipts) and the typing dots. Turned off,
+	// nobody sees that from them, and they don't see it from others.
+	function settingsMenu() {
+		const now = (inbox && inbox.settings) || { read_receipts: true, typing: true };
+		const receipts = now.read_receipts !== false;
+		const typing = now.typing !== false;
+		app.contextMenu([
+			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On (Turn Off)' : 'Off (Turn On)') },
+			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On (Turn Off)' : 'Off (Turn On)') }
+		], async (choice) => {
+			const fields = choice === 'receipts' ? { readReceipts: !receipts } : choice === 'typing' ? { typing: !typing } : null;
+			if (!fields) return;
+			const result = await window.native.data.act('messageSettings', fields);
+			if (destroyed) return;
+			if (!result.ok || !result.data || !result.data.settings) {
+				app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to change message settings.'
+					: (result.error && result.error.message) || "Couldn't change that.", 'error');
+				return;
+			}
+			if (inbox) inbox.settings = result.data.settings;
+			app.toast(choice === 'receipts'
+				? (result.data.settings.read_receipts ? 'Read receipts are on.' : 'Read receipts are off. Nobody sees when you\'ve read theirs, and you don\'t see when they\'ve read yours.')
+				: (result.data.settings.typing ? 'The typing indicator is on.' : 'The typing indicator is off. Nobody sees when you\'re typing, and you don\'t see when they are.'), 'success');
+		});
 	}
 
 	// --- New message: one of your friends ---------------------------------------
@@ -828,7 +901,7 @@ export function mount(container, { app, params, onClose }) {
 		stopThreadPoll();
 		stopTyping(current);
 		const convo = {
-			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, seenUpTo: 0,
+			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
 			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), sending: Promise.resolve(), newDevices: null,
 			replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map()
@@ -966,6 +1039,8 @@ export function mount(container, { app, params, onClose }) {
 			current.messages = incoming;
 			current.hasMore = !!data.has_more;
 		}
+		// Newer ones the site has that aren't here: below a jump back (around=), or a poll past its most.
+		if (!appendOnly || data.has_newer !== undefined) current.hasNewer = !!data.has_newer;
 	}
 
 	// An edit or delete, from here or the other side.
@@ -990,12 +1065,13 @@ export function mount(container, { app, params, onClose }) {
 				h('div', { class: 'name' }, p.username || '…', mutedIcon(current.muted)),
 				current.typing ? h('div', { class: 'sub' }, 'typing\u2026') : p.label ? h('div', { class: 'sub' }, p.label) : null));
 		who.addEventListener('click', openProfile);
-		const lock = current.loaded ? button(current.e2ee.on ? 'Encrypted' : 'Encrypt', () => setEncrypted(!current.e2ee.on),
+		// Only while they can message each other: neither changes it for the other after that.
+		const lock = current.loaded && current.canMessage ? button(current.e2ee.on ? 'Encrypted' : 'Encrypt', () => setEncrypted(!current.e2ee.on),
 			{ kind: 'small' + (current.e2ee.on ? ' primary' : ''), icon: current.e2ee.on ? 'lock' : 'unlock',
 				title: current.e2ee.on ? 'End-to-end encryption is on. Turn it off' : 'Turn on end-to-end encryption' }) : null;
 		const more = current.loaded ? iconButton('more', 'More', () => app.contextMenu([
 			{ id: 'profile', label: 'View Profile' },
-			{ id: 'e2ee', label: current.e2ee.on ? 'Turn Off End-to-End Encryption…' : 'Turn On End-to-End Encryption…' },
+			...(current.canMessage ? [{ id: 'e2ee', label: current.e2ee.on ? 'Turn Off End-to-End Encryption…' : 'Turn On End-to-End Encryption…' }] : []),
 			{ type: 'separator' },
 			...(current.muted ? [{ id: 'mute:0', label: 'Unmute' }]
 				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
@@ -1007,7 +1083,7 @@ export function mount(container, { app, params, onClose }) {
 			if (choice === 'profile') openProfile();
 			if (choice === 'e2ee') setEncrypted(!current.e2ee.on);
 			if (choice === 'block') setBlocked(current.with, !current.blocked);
-			if (String(choice).startsWith('mute:')) setMuted(String(choice).slice(5));
+			if (String(choice).startsWith('mute:')) muteConversation(current.with || { id: current.raw }, String(choice).slice(5));
 		})) : null;
 		replace(current.head, who, h('div', { class: 'spacer' }), lock, more);
 	}
@@ -1093,22 +1169,21 @@ export function mount(container, { app, params, onClose }) {
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '')
 				+ (joins(all[i - 1], m) ? ' cont' : '') + (joins(m, all[i + 1]) ? ' cont-next' : '');
 			const live = m.id && !m.deleted && current.canMessage;
-			if (live) {
-				bubble.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });
-				bubble.addEventListener('dblclick', (e) => { e.preventDefault(); heart(m); });
-			}
+			// Theirs can be reported even once deleted: the site kept it a while for that. A
+			// double-click selects a word, as anywhere else (React and the menu react).
+			const reportable = !!(!m.from_me && m.id && m.deleted);
 			const row = h('div', { class: classes, 'data-id': m.id || null },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
-				m.id && !m.deleted ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id)
+				m.id && (!m.deleted || reportable) ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id)
 					: !m.id ? withKey(iconButton('more', 'Message options', () => unsentMenu(m), { class: 'dm-more' }), 'more-' + mkey(m)) : null);
 			motion(m, i, row);
 			if (m.id && current.landed.has(mkey(m))) {
 				row.classList.add('landed');
 				current.landed.delete(mkey(m));
 			}
-			if (m.id && !m.deleted) row.addEventListener('contextmenu', (e) => { e.preventDefault(); messageMenu(m); });
+			if (m.id && (!m.deleted || reportable)) row.addEventListener('contextmenu', (e) => { e.preventDefault(); messageMenu(m); });
 			else if (!m.id) row.addEventListener('contextmenu', (e) => { e.preventDefault(); unsentMenu(m); });
 			rows.push(row);
 			if (untraced(m)) {
@@ -1126,14 +1201,18 @@ export function mount(container, { app, params, onClose }) {
 			}
 			previous = m;
 		}
+		if (current.hasNewer) {
+			const convo = current;
+			rows.push(h('div', { class: 'dm-older' }, withKey(button('Show Latest Messages', () => showLatest(convo), { kind: 'small' }), 'newer')));
+		}
 		const newest = newestOwnCandidate(current.messages);
-		if (newest && newest.from_me && current.seenUpTo >= newest.id && !current.pending.length) {
+		if (newest && newest.from_me && current.seenUpTo >= newest.id && !current.pending.length && !current.hasNewer) {
 			const fresh = current.seenShown !== newest.id && !first;
 			current.seenShown = newest.id;
 			rows.push(h('div', { class: 'dm-status dm-seen' + (fresh ? ' fresh' : ''), title: current.seenAt ? stamp(current.seenAt) : null },
 				icon('check'), h('span', { 'data-seen': current.seenAt || null }, 'Seen' + seenWhen(current.seenAt))));
 		}
-		if (current.typing) {
+		if (current.typing && !current.hasNewer) {
 			const who = (current.with && current.with.username) || 'They';
 			rows.push(h('div', { class: 'dm-row dm-typing dm-enter', role: 'img', 'aria-label': who + ' is typing' },
 				h('div', { class: 'dm-stack' }, h('div', { class: 'dm-bubble' }, h('span', { class: 'dm-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))))));
@@ -1147,7 +1226,9 @@ export function mount(container, { app, params, onClose }) {
 			current.drawn = drawn;
 			current.primed = true;
 		}
-		const follow = toEnd || nearEnd || arrivedMine;
+		// Filling in below a jump back: the reader stays where they are.
+		const follow = !current.holdScroll && (toEnd || nearEnd || arrivedMine);
+		current.holdScroll = false;
 		if (follow && !first && (arrivedMine || arrivedTheirs) && !calm()) {
 			box.scrollTop = kept;
 			box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
@@ -1185,14 +1266,21 @@ export function mount(container, { app, params, onClose }) {
 		const quote = h('button', { type: 'button', class: 'dm-quote', title: 'Show the message this answers', 'data-fk': 'quote-' + m.id },
 			h('b', null, icon('reply'), target ? (target.from_me ? 'You' : name) : 'Reply'),
 			h('span', null, target ? oneLine(target.text) : 'An earlier message'));
-		quote.addEventListener('click', () => jumpTo(m.reply_to));
+		quote.addEventListener('click', () => goTo(m.reply_to));
 		return quote;
 	}
 
-	function jumpTo(id) {
-		const row = current && current.scroller.querySelector('.dm-row[data-id="' + Number(id) + '"]');
+	// A message scrolled to and flashed: when it isn't loaded, its page first (around=), however far
+	// back it is.
+	async function goTo(id) {
+		const convo = current;
+		if (!convo) return;
+		const find = () => convo.scroller.querySelector('.dm-row[data-id="' + Number(id) + '"]');
+		if (!find() && convo.hasMore) await showAround(convo, id);
+		if (current !== convo || destroyed) return;
+		const row = find();
 		if (!row) {
-			app.toast(current && current.hasMore ? 'That message is further back. Load earlier messages to see it.' : "That message isn't here any more.", 'info');
+			app.toast("That message isn't here any more.", 'info');
 			return;
 		}
 		row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
@@ -1271,12 +1359,6 @@ export function mount(container, { app, params, onClose }) {
 	document.addEventListener('mousedown', onPointer);
 	document.addEventListener('keydown', onKey, true);
 
-	function heart(m) {
-		const love = '\u{2764}\u{FE0F}';
-		window.getSelection().removeAllRanges();
-		react(m, m.reactions && m.reactions.mine === love ? '' : love);
-	}
-
 	async function react(m, emoji) {
 		const convo = current;
 		const before = m.reactions || { mine: null, theirs: null };
@@ -1322,6 +1404,8 @@ export function mount(container, { app, params, onClose }) {
 		const convo = current;
 		if (!convo || !convo.canMessage) return;
 		noteActivity();
+		// Not shared (Message Settings): the site would drop it anyway.
+		if (inbox && inbox.settings && inbox.settings.typing === false) return;
 		if (text.trim()) {
 			if (Date.now() - convo.typingSent < TYPING_EVERY) return;
 			convo.typingSent = Date.now();
@@ -1463,7 +1547,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 		if (!ok) return;
 		const convo = current;
-		const result = await window.native.data.act('deleteMessage', { message: m.id });
+		const result = await window.native.data.act('deleteMessage', { message: m.id, id: convo.raw });
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');
@@ -1502,7 +1586,7 @@ export function mount(container, { app, params, onClose }) {
 			const left = limit - typedLength(field.value);
 			count.textContent = left < 100 ? String(left) : '';
 			count.classList.toggle('over', left < 0);
-			send.disabled = !field.value.trim() || left < 0;
+			send.disabled = !visible(tidy(field.value)) || left < 0;
 		};
 		field.addEventListener('input', sync);
 		field.addEventListener('input', () => {
@@ -1541,7 +1625,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!field) return;
 		// Tidied as the site will keep it, so the bubble doesn't change when the stored copy lands.
 		const text = tidy(field.value);
-		if (!text || typedLength(text) > current.limit) return;
+		if (!text || !visible(text) || typedLength(text) > current.limit) return;
 		if (current.editing) {
 			saveEdit(current.editing, text);
 			return;
@@ -1565,13 +1649,15 @@ export function mount(container, { app, params, onClose }) {
 		}
 		drawMessages(true);
 		field.focus();
-		deliver(pending);
+		const convo = current;
+		// After a jump back, the newest page first, so it lands after what came before it.
+		if (convo.hasNewer) showLatest(convo).then(() => deliver(pending, convo));
+		else deliver(pending, convo);
 	}
 
 	// One conversation's messages go one after another, so the site stores them in the order they
 	// were written (each waits for the one before, sent or not).
-	function deliver(pending) {
-		const convo = current;
+	function deliver(pending, convo = current) {
 		convo.sending = convo.sending.then(() => deliverNow(convo, pending)).catch(() => {});
 		return convo.sending;
 	}
@@ -1633,6 +1719,40 @@ export function mount(container, { app, params, onClose }) {
 		deliver(m);
 	}
 
+	// The page with message `id` in the middle (around=), in place of what shows: the rest of the
+	// conversation is still above it and, unless it reaches the newest, below it (hasNewer).
+	async function showAround(convo, id) {
+		const result = await window.native.data.load('messages', { id: convo.raw, around: id });
+		if (destroyed || current !== convo || !result.ok) return false;
+		const list = Array.isArray(result.data.messages) ? result.data.messages : [];
+		if (!list.some((m) => m.id === id)) {
+			// An app from before around= hands back the newest page: earlier ones until it's there.
+			for (let pages = 0; current === convo && !destroyed && pages < 40 && convo.hasMore && !convo.messages.some((m) => m.id === id); pages++) {
+				if (!(await olderPage(convo))) break;
+			}
+			return current === convo;
+		}
+		for (const m of list) convo.drawn.set(mkey(m), version(m));
+		apply(result.data, false);
+		drawThread(false);
+		return true;
+	}
+
+	// Back to the newest page after a jump back, so what is sent or comes next follows on from it.
+	async function showLatest(convo) {
+		const result = await window.native.data.load('messages', { id: convo.raw });
+		if (destroyed || current !== convo) return false;
+		if (!result.ok) {
+			app.toast((result.error && result.error.message) || "Couldn't load the latest messages.", 'error');
+			return false;
+		}
+		for (const m of Array.isArray(result.data.messages) ? result.data.messages : []) convo.drawn.set(mkey(m), version(m));
+		apply(result.data, false);
+		drawThread(true);
+		markRead();
+		return true;
+	}
+
 	async function loadOlder(e) {
 		const btn = e.currentTarget;
 		btn.disabled = true;
@@ -1692,7 +1812,7 @@ export function mount(container, { app, params, onClose }) {
 		}
 		setOffline(convo, false);
 		sendWaiting(convo);
-		const state = () => [convo.messages.length, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
+		const state = () => [convo.messages.length, convo.hasNewer, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
 			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices, JSON.stringify(convo.muted || null)];
 		const before = state();
 		const changed = (Array.isArray(result.data.changed) ? result.data.changed : []).some((m) => {
@@ -1701,13 +1821,19 @@ export function mount(container, { app, params, onClose }) {
 		});
 		const had = new Set(convo.messages.map((m) => m.id));
 		const wasOn = convo.e2ee.on;
+		// Below a jump back, a poll fills in what is between (up to its most at a time): not news.
+		const catchingUp = !!convo.hasNewer;
 		apply(result.data, true);
 		// They turned it on: what was sent before gets sealed from here too.
 		if (!wasOn && convo.e2ee.on) sealHistory(convo);
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
+		if (catchingUp) {
+			for (const m of convo.messages) if (!had.has(m.id)) convo.drawn.set(mkey(m), version(m));
+			convo.holdScroll = true;
+		}
 		if (arrived.length || changed || convo.typing) noteActivity();
-		if (arrived.length) {
+		if (arrived.length && !catchingUp) {
 			const who = (convo.with && convo.with.username) || 'They';
 			say(arrived.length === 1 ? who + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages from ' + who + '.');
 		}
@@ -1779,14 +1905,14 @@ export function mount(container, { app, params, onClose }) {
 	// --- Copy, report and block -----------------------------------------------
 
 	function messageMenu(m) {
-		const items = m.sealed ? [] : [{ id: 'copy', label: 'Copy' }];
+		const items = m.sealed || m.deleted ? [] : [{ id: 'copy', label: 'Copy' }];
 		if (m.id && !m.deleted && current.canMessage) items.unshift({ id: 'reply', label: 'Reply' });
 		if (m.from_me && m.id && !m.deleted) {
 			if (canEdit(m)) items.push({ id: 'edit', label: 'Edit' });
 			items.push({ id: 'delete', label: 'Delete…' });
 		}
-		if (!m.from_me && m.id && !m.sealed) {
-			items.push({ type: 'separator' });
+		if (!m.from_me && m.id && (m.deleted || !m.sealed)) {
+			if (items.length) items.push({ type: 'separator' });
 			for (const r of REPORT_REASONS) items.push({ id: 'report:' + r.id, label: 'Report as ' + r.label + '…' });
 		}
 		app.contextMenu(items, (choice) => {
@@ -1823,7 +1949,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 		if (note === null) return;
 		// The site can't read it: the report carries it as this computer opened it.
-		const result = await window.native.data.act('reportMessage', { message: m.id, reason, note, text: m.encrypted && !m.sealed ? m.text : '' });
+		const result = await window.native.data.act('reportMessage', { message: m.id, reason, note, text: m.encrypted && !m.sealed && !m.deleted ? m.text : '' });
 		if (!result.ok) {
 			app.toast(result.error.code === 'rate_limited' ? "You've reported a lot today. Try again tomorrow, or write to us from Feedback." : result.error.message, 'error');
 			return;
@@ -1835,23 +1961,24 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// The open conversation's notifications, for this player only: for seconds, 'forever', or 0 to
-	// unmute. Its messages still count as unread.
-	async function setMuted(length) {
-		const convo = current;
-		const result = await window.native.data.act('muteConversation', { id: convo.raw, for: length === 'forever' ? 'forever' : Number(length) });
+	// A conversation's notifications, from the inbox or the conversation, for this player only: for
+	// seconds, 'forever', or 0 to unmute. Its messages still count as unread.
+	async function muteConversation(person, length) {
+		const id = key(person && person.id);
+		if (!id) return;
+		const result = await window.native.data.act('muteConversation', { id: person.id, for: length === 'forever' ? 'forever' : Number(length) });
 		if (destroyed) return;
 		if (!result.ok) {
 			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to mute conversations.'
 				: (result.error && result.error.message) || "Couldn't change that.", 'error');
 			return;
 		}
-		convo.muted = (result.data && result.data.muted) || null;
-		const row = shownConversations().find((c) => key(c.with && c.with.id) === convo.id);
-		if (row) row.muted = convo.muted;
-		app.toast(convo.muted ? mutedText(convo.muted) + '.' : 'Unmuted.', 'success');
-		if (current === convo) drawHead();
-		if (!picking) drawInbox();
+		const muted = (result.data && result.data.muted) || null;
+		const row = shownConversations().find((c) => key(c.with && c.with.id) === id);
+		if (row) row.muted = muted;
+		app.toast(muted ? mutedText(muted) + '.' : 'Unmuted.', 'success');
+		if (current && current.id === id) { current.muted = muted; drawHead(); }
+		if (!picking && !searching) drawInbox();
 	}
 
 	// Either only out of this player's inbox (back when they open it again or a message arrives), or
@@ -1859,16 +1986,17 @@ export function mount(container, { app, params, onClose }) {
 	async function deleteConversation(person) {
 		if (!person || !person.id) return;
 		const name = person.username || 'them';
+		// The choice that can be undone is the main button; deleting for both is the red one beside it.
 		const choice = await app.confirm({
 			title: 'Delete conversation with ' + name + '?',
 			message: 'Remove from My Messages hides it for you only; it comes back if you message ' + name + ' again or they message you. '
 				+ "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.",
-			other: 'Remove from My Messages',
-			confirm: 'Delete My Messages Too',
-			danger: true
+			other: 'Delete My Messages Too',
+			otherDanger: true,
+			confirm: 'Remove from My Messages'
 		});
 		if (!choice || destroyed) return;
-		const mine = choice === true;
+		const mine = choice === 'other';
 		const result = await window.native.data.act('hideConversation', { id: person.id, delete: mine });
 		if (destroyed) return;
 		if (!result.ok) {

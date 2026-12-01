@@ -78,6 +78,7 @@ final class InboxModel {
             let fresh = try await app.account.conversations()
             inbox = fresh
             error = nil
+            if let settings = fresh.settings { MessageSettings.known = settings }
             MessageCache.save(.init(conversations: fresh.conversations, hasMore: fresh.hasMore, next: fresh.next),
                               generation: generation)
             app.setUnreadMessages(fresh.unread)
@@ -147,6 +148,27 @@ final class InboxModel {
         }
     }
 
+    /// What the viewer shares while messaging, as the site last said.
+    var settings: MessageSettings { inbox?.settings ?? MessageSettings.known }
+
+    /// Read receipts or the typing indicator on or off (nil leaves one as it is).
+    func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, app: AppModel) async {
+        do {
+            let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing)
+            Haptics.play("light")
+            if var current = inbox {
+                current.settings = fresh
+                inbox = current
+            }
+            MessageSettings.known = fresh
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = (error as? MessageRefusal)?.reason == "unknown_action"
+                ? "Message settings aren't available yet. Try again later." : error.localizedDescription
+        }
+    }
+
     func unblock(_ person: MessagePerson, app: AppModel) async {
         guard working == nil else { return }
         working = person.playerID
@@ -196,14 +218,14 @@ enum MessageStore {
 
     /// The signed-in account, from an answer. What was kept before they were
     /// by account was the account signed in then, as sign-out clears them.
+    @MainActor
     static func noteOwner(_ uuid: String?) {
         guard let uuid, let raw = PlayerID.raw(uuid), raw != owner else { return }
-        let defaults = UserDefaults.standard
-        defaults.set(raw, forKey: ownerKey)
+        UserDefaults.standard.set(raw, forKey: ownerKey)
         for base in [UnsentMessages.key, MessageDrafts.key] {
-            if let old = defaults.object(forKey: base) {
-                if defaults.object(forKey: base + "." + raw) == nil { defaults.set(old, forKey: base + "." + raw) }
-                defaults.removeObject(forKey: base)
+            if let old = MessageKeptFile.data(base) {
+                if MessageKeptFile.data(base + "." + raw) == nil { MessageKeptFile.set(old, for: base + "." + raw) }
+                MessageKeptFile.set(nil, for: base)
             }
         }
     }
@@ -212,25 +234,107 @@ enum MessageStore {
         owner.map { base + "." + $0 } ?? base
     }
 
+    static func isKept(_ name: String) -> Bool {
+        [UnsentMessages.key, MessageDrafts.key].contains { name == $0 || name.hasPrefix($0 + ".") }
+    }
+
     /// Every account's, and whose they were: at sign-out.
+    @MainActor
     static func forget() {
+        MessageKeptFile.removeAll()
+        UserDefaults.standard.removeObject(forKey: ownerKey)
+    }
+}
+
+/// Where drafts and unsent messages are kept (MessageDrafts, UnsentMessages):
+/// a file of their own in OfflineStore's folder, out of backups and the app's
+/// preferences, locked by the passcode until the device is first unlocked.
+/// Read once into memory. What UserDefaults held from before is moved over
+/// the first time it is asked for.
+@MainActor
+enum MessageKeptFile {
+    private static var memory: [String: Data]?
+
+    private static var url: URL {
+        OfflineStore.directory.appending(path: "messages-kept.json", directoryHint: .notDirectory)
+    }
+
+    private static func load() -> [String: Data] {
+        if let memory { return memory }
+        guard FileManager.default.fileExists(atPath: url.path()) else {
+            memory = [:]
+            return [:]
+        }
+        // There but not readable now (before the first unlock after a restart): asked again
+        // next time, and nothing written over it meanwhile.
+        guard let raw = try? Data(contentsOf: url), let all = try? JSONDecoder().decode([String: Data].self, from: raw) else { return [:] }
+        memory = all
+        return all
+    }
+
+    private static func write(_ all: [String: Data]) {
+        guard memory != nil else { return }
+        memory = all
+        if all.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(all) else { return }
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// From before: a copy UserDefaults held, taken out of it.
+    private static func legacy(_ key: String) -> Data? {
         let defaults = UserDefaults.standard
-        for name in defaults.dictionaryRepresentation().keys
-        where [UnsentMessages.key, MessageDrafts.key].contains(where: { name == $0 || name.hasPrefix($0 + ".") }) {
+        guard let old = defaults.object(forKey: key) else { return nil }
+        defaults.removeObject(forKey: key)
+        if let data = old as? Data { return data }
+        if let drafts = old as? [String: String] { return try? JSONEncoder().encode(drafts) }
+        return nil
+    }
+
+    static func data(_ key: String) -> Data? {
+        var all = load()
+        if all[key] == nil, let old = legacy(key) {
+            all[key] = old
+            write(all)
+        }
+        return all[key]
+    }
+
+    static func set(_ data: Data?, for key: String) {
+        var all = load()
+        if all[key] == data { return }
+        all[key] = data
+        write(all)
+    }
+
+    /// Every account's, and what UserDefaults still held from before.
+    static func removeAll() {
+        let defaults = UserDefaults.standard
+        for name in defaults.dictionaryRepresentation().keys where MessageStore.isKept(name) {
             defaults.removeObject(forKey: name)
         }
-        defaults.removeObject(forKey: ownerKey)
+        let kept = load()
+        if memory == nil {
+            // Unreadable now: gone all the same, at a sign-out.
+            try? FileManager.default.removeItem(at: url)
+            memory = [:]
+            return
+        }
+        write(kept.filter { !MessageStore.isKept($0.key) })
     }
 }
 
 /// Messages not sent yet, kept on this device by account (MessageStore) and
 /// conversation until the site has them or they're deleted, so closing the app
 /// doesn't lose them. Cleared at sign-out (AppModel).
+@MainActor
 enum UnsentMessages {
     static let key = "unsentMessages"
 
     private static func all() -> [String: [PendingMessage]] {
-        guard let data = UserDefaults.standard.data(forKey: MessageStore.key(Self.key)),
+        guard let data = MessageKeptFile.data(MessageStore.key(Self.key)),
               let decoded = try? JSONDecoder().decode([String: [PendingMessage]].self, from: data) else { return [:] }
         return decoded
     }
@@ -263,18 +367,19 @@ enum UnsentMessages {
     private static func save(_ list: [PendingMessage], for playerID: String) {
         var everything = all()
         everything[conversation(playerID)] = list.isEmpty ? nil : list
-        if let data = try? JSONEncoder().encode(everything) { UserDefaults.standard.set(data, forKey: MessageStore.key(Self.key)) }
+        MessageKeptFile.set(everything.isEmpty ? nil : (try? JSONEncoder().encode(everything)), for: MessageStore.key(Self.key))
     }
 }
 
 /// What was typed and not sent yet, by account (MessageStore) and
 /// conversation, kept on this device until it is sent or cleared. Cleared at
 /// sign-out (AppModel).
+@MainActor
 enum MessageDrafts {
     static let key = "messageDrafts"
 
     static func all() -> [String: String] {
-        (UserDefaults.standard.dictionary(forKey: MessageStore.key(Self.key)) as? [String: String]) ?? [:]
+        MessageKeptFile.data(MessageStore.key(Self.key)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
     }
 
     static func conversation(_ playerID: String) -> String {
@@ -289,7 +394,7 @@ enum MessageDrafts {
         var everything = all()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         everything[conversation(playerID)] = trimmed.isEmpty ? nil : String(text.prefix(MessageText.maxLength + 200))
-        UserDefaults.standard.set(everything, forKey: MessageStore.key(Self.key))
+        MessageKeptFile.set(everything.isEmpty ? nil : (try? JSONEncoder().encode(everything)), for: MessageStore.key(Self.key))
     }
 
     static func clear() {
@@ -312,6 +417,12 @@ final class ConversationModel {
     private(set) var pending: [PendingMessage] = []
     /// Older messages to show: kept on this device, or on the site.
     private(set) var hasMore = false
+    /// Newer messages the site has that aren't here: below a page opened
+    /// around a message (showAround), until polls fill it in or showLatest.
+    private(set) var hasNewer = false
+    /// Messages a poll just filled in below a jump back: not news, so the
+    /// conversation neither scrolls to them nor counts them as new.
+    @ObservationIgnored private var quietAppend = false
     /// Older messages kept on this device (MessageCache) and not shown yet,
     /// oldest first: shown a page at a time as the top comes into view.
     @ObservationIgnored private var stored: [DirectMessage] = []
@@ -437,7 +548,7 @@ final class ConversationModel {
     /// What the box can send now: something, and not too much.
     var canSend: Bool {
         let length = MessageText.length(draft)
-        return (canMessage || editing != nil) && length > 0 && length <= maxLength
+        return (canMessage || editing != nil) && MessageText.canSend(draft) && length <= maxLength
     }
 
     /// Shown under the box as the limit nears.
@@ -448,8 +559,8 @@ final class ConversationModel {
 
     /// The viewer's newest message, when the other player has read it.
     var seenMessageID: Int? {
-        // Not a deleted one: the site doesn't count those as seen.
-        guard pending.isEmpty, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe, seenUpTo >= newest.id else { return nil }
+        // Not a deleted one: the site doesn't count those as seen. Only at the newest.
+        guard pending.isEmpty, !hasNewer, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe, seenUpTo >= newest.id else { return nil }
         return newest.id
     }
 
@@ -496,6 +607,8 @@ final class ConversationModel {
         guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
             let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: since)
+            // Below a jump back, a poll fills in what is between (up to its most at a time).
+            let fillingIn = hasNewer
             offline = false
             apply(thread)
             for message in thread.changed { replace(message) }
@@ -504,9 +617,10 @@ final class ConversationModel {
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
             if e2ee.on && plainLeft != 0 && !sealingHistory { Task { await sealHistory(app: app) } }
             if !fresh.isEmpty {
+                quietAppend = fillingIn
                 messages.append(contentsOf: fresh)
                 messages.sort { $0.id < $1.id }
-                if fresh.contains(where: { !$0.fromMe }) { Haptics.play("light") }
+                if fresh.contains(where: { !$0.fromMe }) && !fillingIn { Haptics.play("light") }
                 await markRead(app: app)
             }
         } catch {
@@ -545,7 +659,48 @@ final class ConversationModel {
         }
     }
 
+    /// Whether what a poll just added filled in below a jump back (asked once).
+    func takeQuietAppend() -> Bool {
+        defer { quietAppend = false }
+        return quietAppend
+    }
+
+    /// The page with message `id` in the middle (around=), in place of what
+    /// shows: the rest of the conversation is still above it and, unless it
+    /// reaches the newest, below it (hasNewer). False when the site didn't
+    /// answer with it (or is from before around=).
+    func showAround(_ id: Int, app: AppModel) async -> Bool {
+        guard let thread = try? await app.account.thread(with: playerID, around: id),
+              thread.messages.contains(where: { $0.id == id }) else { return false }
+        stored = []
+        hasNewer = thread.hasNewer
+        messages = thread.messages
+        siteHasMore = thread.hasMore
+        hasMore = thread.hasMore
+        olderFailed = false
+        apply(thread)
+        return true
+    }
+
+    /// Back to the newest page after a jump back, so what is sent or comes
+    /// next follows on from it.
+    func showLatest(app: AppModel) async {
+        guard let thread = try? await app.account.thread(with: playerID) else {
+            actionError = "Couldn't load the latest messages."
+            return
+        }
+        stored = []
+        hasNewer = false
+        messages = thread.messages
+        siteHasMore = thread.hasMore
+        hasMore = thread.hasMore
+        apply(thread)
+        scheduleSave()
+        await markRead(app: app)
+    }
+
     private func apply(_ thread: MessageThread) {
+        hasNewer = thread.hasNewer
         with = thread.with
         canMessage = thread.canMessage
         reason = thread.reason
@@ -589,7 +744,8 @@ final class ConversationModel {
     }
 
     private func scheduleSave() {
-        guard with != nil, !removed else { return }
+        // Not while a page from the middle shows: what is kept is the newest.
+        guard with != nil, !removed, !hasNewer else { return }
         let generation = OfflineStore.generation
         saving?.cancel()
         saving = Task { [weak self] in
@@ -678,7 +834,15 @@ final class ConversationModel {
         MessageDrafts.save("", for: playerID)
         pending.append(message)
         UnsentMessages.keep(message, for: playerID)
-        enqueue(message, app: app)
+        // After a jump back, the newest page first, so it lands after what came before it.
+        if hasNewer {
+            Task {
+                await showLatest(app: app)
+                enqueue(message, app: app)
+            }
+        } else {
+            enqueue(message, app: app)
+        }
     }
 
     func retry(_ message: PendingMessage, app: AppModel) {
@@ -824,6 +988,8 @@ final class ConversationModel {
         }
         guard canMessage, app.isOnline else { return }
         let typed = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // Not shared (Message Settings): the site would drop it anyway.
+        if typed && !MessageSettings.known.typing { return }
         if typed {
             if let sent = typingSentAt, Date().timeIntervalSince(sent) < 3 { return }
             typingSentAt = Date()

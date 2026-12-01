@@ -30,6 +30,28 @@ struct MessageRetraction: Equatable, Sendable {
     }
 }
 
+/// Read on another device, or removed or blocked there (the site's
+/// pushReadPayload()): a silent notification ("dm": read, up_to, badge,
+/// unread). That conversation's notifications come off up to the message read
+/// (all of them for 0), and the badge is what still waits.
+struct MessageReadSync: Equatable, Sendable {
+    /// The other player: whose messages were read.
+    let from: String
+    let upTo: Int
+    let badge: Int?
+    let unread: Int?
+
+    /// Nil for anything else.
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let dm = userInfo["dm"] as? [String: Any],
+              let from = dm["read"] as? String, PlayerID.isValid(from) else { return nil }
+        self.from = from.lowercased()
+        upTo = max(0, (dm["up_to"] as? NSNumber)?.intValue ?? 0)
+        badge = (dm["badge"] as? NSNumber)?.intValue
+        unread = (dm["unread"] as? NSNumber)?.intValue
+    }
+}
+
 struct MessageNotification: Equatable, Sendable {
     /// The sender's player id.
     let from: String
@@ -351,6 +373,14 @@ final class PushNotifications: NSObject {
         if let unread = retraction.unread { app?.setUnreadMessages(unread) }
     }
 
+    /// Read on another device (MessageReadSync): what was read there comes off
+    /// this one, and the badge follows.
+    func readElsewhere(_ sync: MessageReadSync) async {
+        await Self.removeDelivered(thread: MessageNotification.threadID(for: sync.from), upTo: sync.upTo)
+        if let badge = sync.badge { await Self.setBadge(badge) }
+        if let unread = sync.unread { app?.setUnreadMessages(unread) }
+    }
+
     /// A conversation is on screen: its notifications have been seen.
     func conversationOpened(with playerID: String) {
         let thread = MessageNotification.threadID(for: playerID)
@@ -502,6 +532,24 @@ final class PushNotifications: NSObject {
         }
         let ids = await center.deliveredNotifications()
             .filter { $0.request.content.threadIdentifier == thread }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    /// One conversation's notifications up to a message (by "dm" "message"),
+    /// or with 0 all of them.
+    private nonisolated static func removeDelivered(thread: String, upTo: Int) async {
+        guard upTo > 0 else {
+            await removeDelivered(thread: thread)
+            return
+        }
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications()
+            .filter { note in
+                guard note.request.content.threadIdentifier == thread else { return false }
+                let id = ((note.request.content.userInfo["dm"] as? [String: Any])?["message"] as? NSNumber)?.intValue ?? 0
+                return id > 0 && id <= upTo
+            }
             .map(\.request.identifier)
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }

@@ -106,8 +106,9 @@ export const app = {
 	},
 
 	// A sheet over the window. Resolves true/false, or the typed text when
-	// `input` is given. `other` adds a second choice, which resolves 'other'.
-	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null }) {
+	// `input` is given. `other` adds a second choice, which resolves 'other'
+	// (red with `otherDanger`, for when the main choice is the safe one).
+	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null, otherDanger = false }) {
 		return new Promise((resolve) => {
 			const root = $('modal-root');
 			let field = null;
@@ -135,18 +136,23 @@ export const app = {
 					message ? h('p', null, message) : null,
 					field,
 					h('div', { class: 'actions' }, button(cancel, () => close(input ? null : false)),
-						other ? button(other, () => close('other')) : null, ok)));
+						other ? button(other, () => close('other'), otherDanger ? { kind: 'danger solid' } : {}) : null, ok)));
 			backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(input ? null : false); });
 			replace(root, backdrop);
 			(field || ok).focus();
 		});
 	},
 
-	// Asks first, then signs out (the session event shows the welcome screen).
+	// Asks first, then signs out (the session event shows the welcome screen). Forgetting this
+	// computer also deletes its message key, so encrypted messages sent after can't be read here
+	// (signing in again makes a new one, which can't read what came before).
 	async signOut() {
-		const sure = await app.confirm({ title: 'Sign out of Empanadas.io?', message: 'Your games stay downloaded on this computer.', confirm: 'Sign Out', danger: true });
+		const sure = await app.confirm({ title: 'Sign out of Empanadas.io?',
+			message: 'Your games stay downloaded on this computer. On a computer others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.',
+			confirm: 'Sign Out', danger: true, other: 'Sign Out and Forget' });
+		if (sure === 'other') await native.data.act('forgetMessageKey', {}).catch(() => null);
 		if (sure) await native.session.signOut();
-		return sure;
+		return !!sure;
 	},
 
 	// A native context menu: items [{ id, label, enabled }], run(id).

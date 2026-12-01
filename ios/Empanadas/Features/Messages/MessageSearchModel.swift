@@ -120,10 +120,11 @@ final class MessageSearchModel {
                     if at.done {
                         // Caught up with what came since it was walked.
                         let newest = MessageSearchIndex.newest(player: player)
-                        if newest > 0 { _ = try? await app.account.thread(with: player, after: newest) }
+                        if newest > 0 { _ = try? await app.account.thread(with: player, after: newest, peek: true) }
                         break
                     }
-                    guard let thread = try? await app.account.thread(with: player, before: at.before) else { break }
+                    // peek: walked to search it, not opened, so one taken out of the inbox stays out of it.
+                    guard let thread = try? await app.account.thread(with: player, before: at.before, peek: true) else { break }
                     guard generation == MessageSearchIndex.generation else { break }
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
                     at = (oldest, !thread.hasMore || oldest == nil)

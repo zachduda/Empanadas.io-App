@@ -134,6 +134,7 @@ struct MessagesView: View {
                     .accessibilityLabel("New Message")
                     .disabled(!model.isOnline)
             }
+            ToolbarItem(placement: .topBarLeading) { settingsMenu }
         }
         .refreshable { await inbox.load(app: model) }
         .onAppear {
@@ -192,6 +193,28 @@ struct MessagesView: View {
         } message: {
             Text(inbox.actionError ?? "")
         }
+    }
+
+    /// What the viewer shares while messaging: Seen (read receipts) and the
+    /// typing dots, both ways: turned off, nobody sees that from them, and they
+    /// don't see it from others.
+    private var settingsMenu: some View {
+        Menu {
+            Section("Shared Both Ways") {
+                Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
+                                     set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
+                    Label("Read Receipts", systemImage: "checkmark.message")
+                }
+                Toggle(isOn: Binding(get: { inbox.settings.typing },
+                                     set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
+                    Label("Typing Indicator", systemImage: "ellipsis.message")
+                }
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel("Message Settings")
+        .disabled(!model.isOnline || inbox.inbox == nil)
     }
 
     private var asksForNotifications: Bool {
@@ -803,6 +826,7 @@ struct ConversationView: View {
         case event(DirectMessage)
         case message(DirectMessage, Grouping)
         case pending(PendingMessage)
+        case newer
         case seen
         case typing
 
@@ -816,6 +840,7 @@ struct ConversationView: View {
             case .event(let message): "e-\(message.id)"
             case .message(let message, _): "m-\(message.id)"
             case .pending(let message): "p-\(message.id)"
+            case .newer: "newer"
             case .seen: "seen"
             case .typing: "typing"
             }
@@ -862,8 +887,9 @@ struct ConversationView: View {
             out.append(.day(first.at))
         }
         out += conversation.pending.map { Row.pending($0) }
+        if conversation.hasNewer { out.append(.newer) }
         if conversation.seenMessageID != nil { out.append(.seen) }
-        if conversation.theyAreTyping { out.append(.typing) }
+        if conversation.theyAreTyping && !conversation.hasNewer { out.append(.typing) }
         return out
     }
 
@@ -921,6 +947,8 @@ struct ConversationView: View {
             .animation(.smooth, value: newBelow > 0)
             // What comes in is scrolled to at the end, or yours; further up, the pill says so.
             .onChange(of: conversation.messages.last?.id) { old, _ in
+                // Filled in below a jump back: the reader stays where they are.
+                if conversation.takeQuietAppend() { return }
                 if atEnd || conversation.messages.last?.fromMe == true {
                     withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
                 } else {
@@ -937,9 +965,11 @@ struct ConversationView: View {
             .onChange(of: typing) { _, focused in
                 if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            // A search result: earlier pages until it is there (at most 60), then scrolled to.
+            // A search result: its page (around=), else earlier pages until it is there (at most
+            // 60, from a site before around=), then scrolled to.
             .task(id: conversation.loaded) {
                 guard let target = focus, conversation.loaded else { return }
+                if conversation.message(target) == nil { _ = await conversation.showAround(target, app: model) }
                 var pages = 0
                 while conversation.message(target) == nil, conversation.hasMore, !conversation.olderFailed, pages < 60, !Task.isCancelled {
                     if conversation.isLoadingOlder {
@@ -956,12 +986,17 @@ struct ConversationView: View {
             .onChange(of: jumpTo) { _, id in
                 guard let id else { return }
                 jumpTo = nil
-                if conversation.message(id) != nil {
-                    withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
-                } else {
-                    conversation.actionError = conversation.hasMore
-                        ? "That message is further back. Scroll up to load earlier messages."
-                        : "That message isn't here any more."
+                Task {
+                    // Not loaded: its page first (around=), however far back it is.
+                    if conversation.message(id) == nil, conversation.hasMore {
+                        _ = await conversation.showAround(id, app: model)
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                    if conversation.message(id) != nil {
+                        withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
+                    } else {
+                        conversation.actionError = "That message isn't here any more."
+                    }
                 }
             }
         }
@@ -1157,9 +1192,12 @@ struct ConversationView: View {
                 Label("View Profile", systemImage: "person.crop.circle")
             }
             if conversation.loaded {
-                Button { confirmingEncryption = true } label: {
-                    Label(conversation.e2ee.on ? "Turn Off End-to-End Encryption" : "Turn On End-to-End Encryption",
-                          systemImage: conversation.e2ee.on ? "lock.open" : "lock")
+                // Only while they can message each other: neither changes it for the other after that.
+                if conversation.canMessage {
+                    Button { confirmingEncryption = true } label: {
+                        Label(conversation.e2ee.on ? "Turn Off End-to-End Encryption" : "Turn On End-to-End Encryption",
+                              systemImage: conversation.e2ee.on ? "lock.open" : "lock")
+                    }
                 }
                 if conversation.isMuted {
                     Button { Task { await conversation.setMuted(nil, app: model) } } label: {
@@ -1343,6 +1381,18 @@ struct ConversationView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+        case .newer:
+            Button {
+                Task { await conversation.showLatest(app: model) }
+            } label: {
+                Label("Show Latest Messages", systemImage: "arrow.down")
+                    .font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
         case .seen:
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 Label(MessageTime.seen(conversation.seenAt, now: context.date), systemImage: "checkmark")
@@ -1444,7 +1494,8 @@ struct ConversationView: View {
                 Label("Delete…", systemImage: "trash")
             }
         }
-        if !message.fromMe && !message.deleted && !message.sealed {
+        // Theirs can be reported even once deleted: the site kept it a while for that.
+        if !message.fromMe && message.id > 0 && (message.deleted || !message.sealed) {
             Menu {
                 ForEach(ReportReason.allCases) { reason in
                     Button(reason.title) { reporting = (message, reason) }
@@ -1505,7 +1556,7 @@ struct ConversationView: View {
             }
             Button("Delete") { deleting = message }
         }
-        if !message.fromMe && !message.deleted && !message.sealed {
+        if !message.fromMe && message.id > 0 && (message.deleted || !message.sealed) {
             ForEach(ReportReason.allCases) { reason in
                 Button("Report as \(reason.title)") { reporting = (message, reason) }
             }

@@ -310,6 +310,23 @@ enum MessageKeychain {
         }
     }
 
+    /// The account's key when the Keychain has one now, never making one.
+    static func existing(for account: Int) -> MessageCrypto.DeviceKey? {
+        guard account > 0, case .found(let raw) = read(account) else { return nil }
+        return (try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw)).map { MessageCrypto.DeviceKey(privateKey: $0) }
+    }
+
+    /// The account's key gone from the Keychain: signing out and forgetting
+    /// this iPhone. The next one made can't read what was sealed for this one.
+    static func forget(_ account: Int) {
+        guard account > 0 else { return }
+        if inMemory != nil {
+            inMemory?[account] = nil
+            return
+        }
+        SecItemDelete(query(account) as CFDictionary)
+    }
+
     private static func query(_ account: Int) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,

@@ -41,7 +41,7 @@ export function mountAppPart(inner, { app }) {
 	let cacheBytes = null;
 	let clearing = false;
 	let looks = null;
-	let prefs = { notifications: true };
+	let prefs = { notifications: true, messagePreviews: true };
 	let serverLevel = 'checking';
 	const hasStatus = !!(window.native && window.native.status);
 	const offs = [];
@@ -232,7 +232,12 @@ export function mountAppPart(inner, { app }) {
 				setting('Notifications', 'Friend requests and messages, when the app is in the background.', toggle(prefs.notifications !== false, async (on) => {
 					prefs = await window.native.prefs.set({ notifications: on });
 					return true;
-				}, { label: 'Notifications' }))
+				}, { label: 'Notifications' })),
+				setting('Message Previews', "What a message says, in its notification. Encrypted conversations' never show.", toggle(prefs.messagePreviews !== false, async (on) => {
+					prefs = await window.native.prefs.set({ messagePreviews: on });
+					// An app from before the setting keeps no such preference.
+					return prefs.messagePreviews === on;
+				}, { label: 'Message Previews' }))
 			]),
 			group('Storage', storageRows()),
 			group('About This App', aboutRows()),
