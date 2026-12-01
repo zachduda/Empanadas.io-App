@@ -58,6 +58,7 @@ struct HomeView: View {
             .profileDestinations()
             .updatesDestinations()
             .gameDataDestinations()
+            .settingsDestinations()
             .refreshable {
             await dashboard.reload(app: model)
             Haptics.play("light")
@@ -109,6 +110,7 @@ struct HomeView: View {
         Menu {
             Button { show(.player(id: nil, name: nil)) } label: { Label("My Profile", systemImage: "person.crop.circle") }
             Button { show(.findFriends) } label: { Label("Find Friends", systemImage: "magnifyingglass") }
+            Button { model.homePath.append(SettingsRoute.main) } label: { Label("Settings", systemImage: "gearshape") }
         } label: {
             Avatar(url: data?.pictureURL, size: 30)
         }
