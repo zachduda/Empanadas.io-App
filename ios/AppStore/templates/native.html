@@ -21,6 +21,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=block" rel="stylesheet">
 <script src="icons.js"></script>
 <style>
+  /* Poppins, as the app bundles it (Shared/Fonts), for Font.brand */
+  @font-face { font-family: Poppins; font-weight: 600; font-display: block; src: url(../../Shared/Fonts/Poppins-SemiBold.ttf); }
+  @font-face { font-family: Poppins; font-weight: 700; font-display: block; src: url(../../Shared/Fonts/Poppins-Bold.ttf); }
+  @font-face { font-family: Poppins; font-weight: 800; font-display: block; src: url(../../Shared/Fonts/Poppins-ExtraBold.ttf); }
+  .brand { font-family: Poppins, sans-serif; letter-spacing: 0; }
   :root {
     --bg: #F2F2F7;            /* systemGroupedBackground */
     --card: #FFFFFF;          /* secondarySystemGroupedBackground */
@@ -67,10 +72,10 @@
   .bell { font-size: 19px; color: #1c1c1e; }
   .bell .badge { position: absolute; top: 10px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: #FF3B30;
     box-shadow: 0 0 0 1.5px #fff; }
-  .nav h1 { font-size: 34px; font-weight: 700; letter-spacing: 0.2px; padding: 2px 16px 10px; line-height: 41px; }
+  .nav h1 { font-family: Poppins, sans-serif; font-size: 34px; font-weight: 800; letter-spacing: 0; padding: 2px 16px 10px; line-height: 41px; }
   .nav.inline { background: linear-gradient(to bottom, rgba(242,242,247,0.96) 70%, rgba(242,242,247,0)); }
   .nav.inline .bar { justify-content: center; align-items: flex-end; height: 106px; padding-bottom: 16px; position: relative; }
-  .nav.inline .bar .title { font-size: 17px; font-weight: 600; }
+  .nav.inline .bar .title { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; }
   .nav.inline .bar .glass { position: absolute; right: 16px; bottom: 6px; }
   .pad .nav .bar { height: 32px; }
   .pad .nav h1 { padding: 76px 24px 10px; }
@@ -94,6 +99,10 @@
     font-size: 15px; font-weight: 600; color: #1c1c1e; }
   .pad .tab .ico { font-size: 16px; }
   .pad .tab.on { background: rgba(120,120,128,0.14); color: var(--accent); }
+  .tab .tbadge { position: relative; display: inline-flex; }
+  .tab .tbadge b { position: absolute; top: -5px; left: 13px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #FF3B30; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
+  .pad .tab .tbadge b { position: static; display: block; margin-left: -2px; }
   .homeind { position: absolute; z-index: 40; bottom: 8px; left: 50%; transform: translateX(-50%); width: 146px; height: 5px;
     border-radius: 3px; background: #000; }
   .pad .homeind { width: 320px; bottom: 7px; }
@@ -103,18 +112,60 @@
   .pad .scroll { top: 166px; padding: 0 24px; }
   .stack { display: flex; flex-direction: column; gap: 16px; }
   .card { background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .card-h { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 600; }
-  .card-h .ico { margin-right: 4px; }
-  .card-h .aside { margin-left: auto; font-size: 15px; font-weight: 400; color: var(--secondary); }
+  /* Card's heading: the symbol on a tile of its colour, the title in Poppins */
+  .card-h { display: flex; align-items: center; gap: 10px; font-family: Poppins, sans-serif; font-size: 17px; font-weight: 600; letter-spacing: 0; }
+  .card-h .ctile { width: 28px; height: 28px; border-radius: 8.4px; display: grid; place-items: center; color: #fff; font-size: 14px; flex: none; }
+  .card-h .aside { margin-left: auto; font-family: -apple-system, "SF Pro Text", "Inter", sans-serif; font-size: 15px; font-weight: 400;
+    letter-spacing: -0.2px; color: var(--secondary); }
+  .card-h.game { gap: 8px; }
+  .card-h.game .ico { margin-right: 4px; }
 
-  .hero { border-radius: 24px; padding: 20px; color: #fff; display: flex; flex-direction: column; gap: 16px;
-    background: linear-gradient(135deg, var(--brand), #4A5BF0); }
+  /* The site's wave banner (Brand.swift), drawn by wave() once laid out */
+  .wave { position: relative; isolation: isolate; color: #fff; }
+  .wave > svg.wavebg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+  .wave.shadow { box-shadow: 0 6px 24px rgba(54,28,193,0.22); }
+
+  .hero { border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
   .hero .top { display: flex; gap: 16px; align-items: center; }
-  .hero h2 { font-size: 22px; font-weight: 700; letter-spacing: 0; }
-  .hero p { font-size: 15px; opacity: 0.85; margin-top: 4px; line-height: 20px; }
+  .hero .ring { padding: 3px; border-radius: 50%; background: rgba(255,255,255,0.9); box-shadow: 0 4px 18px rgba(0,0,0,0.22); flex: none; }
+  .hero h2 { font-family: Poppins, sans-serif; font-size: 28px; font-weight: 800; letter-spacing: 0; line-height: 36px; white-space: nowrap; }
+  .hero p { font-size: 15px; opacity: 0.9; margin-top: 4px; line-height: 20px; }
   .hero .btns { display: flex; gap: 10px; }
-  .hero .btn { font-size: 15px; font-weight: 600; padding: 9px 14px; border-radius: 99px; background: rgba(255,255,255,0.18);
-    display: flex; gap: 6px; align-items: center; }
+  .capsule { font-size: 15px; font-weight: 600; padding: 9px 14px; border-radius: 99px; background: rgba(255,255,255,0.16);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.38); display: flex; gap: 6px; align-items: center; }
+
+  /* Daily Reward (DailyRewardCard.swift) */
+  .daily { background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 16px;
+    background-image: radial-gradient(ellipse 80% 80% at 100% 0, rgba(255,122,47,0.124), rgba(255,122,47,0)); }
+  .daily .dh { display: flex; gap: 12px; align-items: flex-start; }
+  .daily .dbadge { width: 36px; height: 36px; border-radius: 10.8px; display: grid; place-items: center; color: #fff; font-size: 17px; flex: none;
+    background: linear-gradient(135deg, #FF9A42, #FF5F36); }
+  .daily .dt { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .daily .dtrow { display: flex; align-items: center; gap: 8px; }
+  .daily .dtrow b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 24px; }
+  .daily .chip { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; font-size: 12px; font-weight: 700; color: #C2410C;
+    background: rgba(255,122,47,0.14); padding: 5px 10px; border-radius: 99px; white-space: nowrap; }
+  .daily .chip .ico { font-size: 10px; }
+  .daily .dt p { font-size: 15px; line-height: 20px; color: var(--secondary); }
+  .days { display: flex; gap: 6px; }
+  .day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 3px; border-radius: 12px;
+    background: rgba(118,118,128,0.12); }
+  .day.done { background: rgba(255,122,47,0.12); box-shadow: inset 0 0 0 1px rgba(255,122,47,0.32); }
+  .day.today { box-shadow: inset 0 0 0 2px #FF7A2F; }
+  .day small { font-size: 11px; font-weight: 600; color: var(--secondary); white-space: nowrap; }
+  .day .fl { height: 30px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
+  .day .fl svg { display: block; }
+  .day b { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .day b.big { color: #8A5A00; }
+  .daily .hint { font-size: 13px; line-height: 18px; color: var(--secondary); margin-bottom: -4px; }
+  .daily .claim { font-size: 17px; font-weight: 700; color: #fff; text-align: center; padding: 12px; border-radius: 99px;
+    background: linear-gradient(135deg, #D0450F, #B23409); }
+
+  /* Home's footer, on the wave banner */
+  .hfoot { margin-top: 10px; border-radius: 18px; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+  .hfoot b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 26px; }
+  .hfoot small { font-size: 12px; opacity: 0.9; }
+  .hfoot small .ico { color: #FF8985; }
 
   .avatar { border-radius: 50%; display: grid; place-items: center; flex: none; overflow: hidden;
     font-family: "Apple Color Emoji", "Noto Color Emoji", sans-serif; line-height: 1; }
@@ -124,8 +175,8 @@
   .tiles { gap: 12px; }
   .tile { background: var(--card); border-radius: 16px; padding: 12px; display: flex; gap: 12px; align-items: center; }
   .tile .badge { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-size: 17px; flex: none; }
-  .tile b { font-size: 17px; font-weight: 600; display: block; line-height: 21px; }
-  .tile b span { color: var(--secondary); font-weight: 600; }
+  .tile b { font-family: Poppins, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 0; display: block; line-height: 24px; }
+  .tile b span { color: var(--secondary); font-weight: 700; }
   .tile small { font-size: 12px; color: var(--secondary); display: block; }
 
   .cards { gap: 16px; }
@@ -155,10 +206,21 @@
 
   /* Leaderboard: an inset grouped list */
   .pad .lb { max-width: 720px; margin: 0 auto; }  /* readableListWidth() */
-  .lb .seg { margin: 0 0 14px; font-size: 14px; }
-  .lb .seg div { padding: 7px 0; }
-  .sechead { display: flex; justify-content: space-between; text-transform: uppercase; font-size: 13px; color: var(--secondary);
-    padding: 0 16px 7px; letter-spacing: 0; }
+  /* LeaderboardBanner: the board's name, how fresh it is, and a place a board, which picks it */
+  .lban { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+  .lban .lt { display: flex; align-items: center; justify-content: space-between; }
+  .lban .ti { width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,0.18); display: grid; place-items: center; font-size: 17px; }
+  .lban .live { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 99px;
+    background: rgba(0,0,0,0.2); }
+  .lban .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--online); }
+  .lban h2 { font-family: Poppins, sans-serif; font-size: 22px; font-weight: 800; letter-spacing: 0; line-height: 30px; }
+  .lban p { font-size: 15px; line-height: 20px; opacity: 0.9; margin-top: 6px; }
+  .lban .places { display: flex; gap: 8px; }
+  .lban .place { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px;
+    background: rgba(255,255,255,0.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3); }
+  .lban .place.on { background: #fff; box-shadow: none; color: #361CC1; }
+  .lban .place span { display: flex; gap: 4px; align-items: center; font-size: 12px; font-weight: 700; }
+  .lban .place b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 24px; }
   .list { background: var(--card); border-radius: 26px; overflow: hidden; }
   .lrow { display: flex; gap: 12px; align-items: center; padding: 8px 16px; min-height: 64px; position: relative; }
   .lrow + .lrow::before { content: ""; position: absolute; top: 0; left: 112px; right: 0; height: 0.5px; background: var(--separator); }
@@ -179,10 +241,10 @@
   .chart { height: 220px; position: relative; }
   .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .sum { display: flex; justify-content: space-between; align-items: baseline; }
-  .sum b { font-size: 22px; font-weight: 700; display: block; font-variant-numeric: tabular-nums; }
+  .sum b { font-family: Poppins, sans-serif; font-size: 22px; font-weight: 800; letter-spacing: 0; display: block; }
   .sum small { font-size: 12px; color: var(--secondary); }
   .sum .gain { text-align: right; }
-  .sum .gain b { font-size: 17px; font-weight: 600; color: var(--flappy); }
+  .sum .gain b { font-size: 17px; font-weight: 700; color: var(--flappy); }
   /* Spin Progress's footer: Manage Game Data (SpinChartCard.manageSavesFooter),
      side by side where they fit, the button under the question where not */
   .divider { height: 0.5px; background: var(--separator); }
@@ -206,11 +268,10 @@
   .pad .nav.inline .bar .title { position: absolute; left: 80px; top: 41px; line-height: 44px; }
   /* Cards on the grouped background, as SavePointsView draws them */
   .gd { display: flex; flex-direction: column; gap: 16px; }
-  .gd .ghero { border-radius: 24px; padding: 18px; color: #fff; display: flex; gap: 14px; align-items: flex-start;
-    background: linear-gradient(135deg, var(--brand), #4A5BF0); }
+  .gd .ghero { border-radius: 24px; padding: 18px; display: flex; gap: 14px; align-items: flex-start; }
   .gd .ghero .gi { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,0.18); display: grid; place-items: center;
     font-size: 22px; flex: none; }
-  .gd .ghero b { display: block; font-size: 17px; font-weight: 600; line-height: 22px; }
+  .gd .ghero b { display: block; font-family: Poppins, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 24px; }
   .gd .ghero p { font-size: 15px; line-height: 20px; opacity: 0.9; margin-top: 4px; }
   .gd .gsec { font-size: 20px; font-weight: 700; display: flex; gap: 8px; align-items: center; padding: 4px 4px 0; }
   .gd .gsec .ico { color: var(--accent); }
@@ -247,7 +308,8 @@
     border-radius: 99px; color: var(--spin); background: rgba(46,130,239,0.14); }
   .pad .gd { max-width: 720px; margin: 0 auto; }  /* readableListWidth() */
 
-  .xp { display: flex; gap: 8px; font-size: 20px; font-weight: 600; align-items: center; }
+  .xp { display: flex; gap: 8px; font-size: 20px; align-items: center; }
+  .xp .brand { font-weight: 700; }
   .xp .e { font-family: "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 
   /* Games tab: Jump Back In, a card a game, then the links */
@@ -255,7 +317,7 @@
   .jump .jicon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 23px; flex: none; }
   .jump .jtxt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .jump .kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--secondary); letter-spacing: 0; }
-  .jump b { font-size: 17px; font-weight: 600; line-height: 22px; }
+  .jump b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 24px; }
   .jump small { font-size: 12px; color: var(--secondary); }
   .jump .jplay { font-size: 15px; font-weight: 700; color: #fff; padding: 9px 16px; border-radius: 99px; display: flex; gap: 6px; align-items: center; }
   .jump .jplay .ico { font-size: 12px; }
@@ -270,7 +332,7 @@
   .gicon { width: 56px; height: 56px; border-radius: 16px; background: rgba(255,255,255,0.2); display: grid; place-items: center;
     font-size: 25px; flex: none; }
   .gtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .gtitle b { font-size: 20px; font-weight: 700; line-height: 25px; }
+  .gtitle b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 27px; }
   .gtitle small { font-size: 13px; line-height: 18px; opacity: 0.85; }
   .gplay { width: 36px; height: 36px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 14px;
     flex: none; margin-left: 8px; padding-left: 2px; }
@@ -280,7 +342,7 @@
   .pill .ico { font-size: 11px; }
   .gnums { display: flex; align-items: center; padding: 10px 4px; border-radius: 14px; background: rgba(0,0,0,0.14); margin-top: auto; }
   .gnums > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .gnums b { font-size: 17px; font-weight: 600; line-height: 22px; font-variant-numeric: tabular-nums; }
+  .gnums b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 24px; }
   .gnums small { font-size: 11px; font-weight: 500; line-height: 13px; opacity: 0.85; }
   .gnums > i { width: 1px; height: 28px; background: rgba(255,255,255,0.25); flex: none; }
 
@@ -317,14 +379,14 @@
   .wsmall .wplay { width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 10px; padding-left: 1px; }
   .wsmall .space { flex: 1; min-height: 6px; }
   .wsmall .k { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.8; line-height: 13px; }
-  .wsmall b { font-size: 20px; font-weight: 700; line-height: 24px; }
+  .wsmall b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 26px; }
   .wsmall .st { font-size: 12px; font-weight: 600; line-height: 15px; font-variant-numeric: tabular-nums; }
   .wsmall small { font-size: 11px; line-height: 13px; opacity: 0.85; white-space: nowrap; }
   .wtile { flex: 1; min-width: 0; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
   .wtile .wsym { width: 30px; height: 30px; border-radius: 9px; font-size: 15px; }
   .wtile .space { flex: 1; min-height: 4px; }
-  .wtile b { font-size: 15px; font-weight: 700; line-height: 19px; }
-  .wtile .v { font-size: 17px; font-weight: 600; line-height: 21px; font-variant-numeric: tabular-nums; }
+  .wtile b { font-family: Poppins, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 0; line-height: 20px; }
+  .wtile .v { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 22px; }
   .wtile .l { font-size: 11px; line-height: 13px; opacity: 0.85; }
   .wtile small { font-size: 10px; font-weight: 500; line-height: 12px; opacity: 0.8; white-space: nowrap; }
   .appicon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 4px; }
@@ -391,9 +453,10 @@ const statusBar = () => device === 'phone'
     </span></div>`;
 
 const tabs = active => {
-  const items = [['house', 'Home'], ['gamecontroller', 'Games'], ['trophy', 'Leaderboards'], ['gear', 'Settings']];
-  return `<div class="tabbar">${items.map(([i, t]) =>
-    `<div class="tab ${t === active ? 'on' : ''}">${icon(i)}<span>${t}</span></div>`).join('')}</div>`;
+  // Settings is in Home's account menu now; Messages has a tab, with the unread count.
+  const items = [['house', 'Home'], ['gamecontroller', 'Games'], ['comments', 'Messages', 2], ['trophy', 'Leaderboards']];
+  return `<div class="tabbar">${items.map(([i, t, badge]) =>
+    `<div class="tab ${t === active ? 'on' : ''}">${badge && device === 'phone' ? `<span class="tbadge">${icon(i)}<b>${badge}</b></span>` : icon(i)}<span>${t}</span>${badge && device === 'pad' ? `<span class="tbadge"><b>${badge}</b></span>` : ''}</div>`).join('')}</div>`;
 };
 
 // trailing: the toolbar's items on the right, which share one glass capsule.
@@ -411,9 +474,12 @@ const tile = (title, value, ic, color, suffix = '', emoji = '') => `
   <div class="tile"><div class="badge" style="background:linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))">${emoji ? `<span style="font-family:'Apple Color Emoji','Noto Color Emoji'">${emoji}</span>` : icon(ic)}</div>
     <div><b class="num">${fmt(value)}${suffix ? `<span>${suffix}</span>` : ''}</b><small>${title}</small></div></div>`;
 
+// Card's heading (Components.swift): the symbol on a tile of its colour.
+const cardHead = (title, ic, tint, aside = '') => `<div class="card-h"><span class="ctile" style="background:${deepen(tint)}">${icon(ic)}</span>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</div>`;
+
 const gameCard = (title, ic, color, rows, pct, label, value) => `
   <div class="card">
-    <div class="card-h" style="align-items:center"><span style="color:${color}">${icon(ic)}</span>${title}
+    <div class="card-h game"><span style="color:${color}">${icon(ic)}</span>${title}
       <span class="play" style="color:${color}">Play ${icon('chevron')}</span></div>
     <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><b class="num">${fmt(v)}</b></div>`).join('')}</div>
     <div class="meter"><i style="width:${pct}%;background:linear-gradient(${color}, color-mix(in srgb, ${color} 80%, #fff))"></i></div>
@@ -421,11 +487,36 @@ const gameCard = (title, ic, color, rows, pct, label, value) => `
   </div>`;
 
 const hero = () => `
-  <div class="hero">
-    <div class="top">${avatar('mateo', 72, 'box-shadow:0 0 0 2px rgba(255,255,255,0.7)')}
-      <div><h2>Hey mateo 👋</h2><p>You've been an Empanada for 412 days.</p></div></div>
-    <div class="btns"><div class="btn">${icon('person')} My Profile</div><div class="btn">${icon('search')} Find Friends</div></div>
+  <div class="hero wave shadow">
+    <div class="top"><div class="ring">${avatar('mateo', 72)}</div>
+      <div><h2>Hey mateo 👋</h2><p>You've been an Empanada for <b>412</b> days.</p></div></div>
+    <div class="btns"><div class="capsule">${icon('person')} My Profile</div><div class="capsule">${icon('search')} Find Friends</div></div>
   </div>`;
+
+// The daily reward (DailyRewardCard): day 5 of a streak, not claimed yet, so
+// four flames lit and the Claim button. Each day's flame a little bigger
+// toward day 7, which pays the bigger reward.
+const flame = (lit, heat) => {
+  const size = 13 + 13 * heat, [w, h, d] = ICONS.flame;
+  const glow = lit ? `filter:drop-shadow(0 0 ${(size * (0.12 + 0.22 * heat)).toFixed(1)}px rgba(255,170,0,${(0.35 + 0.4 * heat).toFixed(2)}))` : '';
+  return `<svg width="${(size * w / h).toFixed(1)}" height="${size.toFixed(1)}" viewBox="0 0 ${w} ${h}" style="${glow}"><path d="${d}" fill="${lit ? 'url(#fire)' : 'rgba(60,60,67,0.3)'}"/></svg>`;
+};
+const dailyCard = () => {
+  const today = 5, days = Array.from({ length: 7 }, (_, i) => i + 1);
+  return `<div class="daily">
+    <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="fire" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#FFE35C"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF3D00"/></linearGradient></defs></svg>
+    <div class="dh"><div class="dbadge">${icon('gift')}</div>
+      <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${icon('bolt')}4-day streak</span></div>
+        <p>Claim today's 10 peppers to keep your 4-day streak alive.</p></div></div>
+    <div class="days">${days.map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
+      <small>Day ${n}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${n === 7 ? 50 : 10}</b></div>`).join('')}</div>
+    <div class="hint">Reach day 7 for 50 peppers every day. 2 days to go. Your best streak: 9 days.</div>
+    <div class="claim">Claim 10 Peppers</div>
+  </div>`;
+};
+
+const homeFooter = () => `<div class="hfoot wave"><b>Empanadas.io</b><small>Made with ${icon('heart')} by <b style="font:inherit;font-weight:700">Zach</b></small></div>`;
 
 const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12">
   ${tile('Peppers', 1113, 'flame', 'var(--peppers)')}
@@ -469,7 +560,7 @@ function spinChart(W) {
 
 const chartCard = () => `
   <div class="card">
-    <div class="card-h"><span style="color:var(--chart)">${icon('chart')}</span>Spin Progress</div>
+    ${cardHead('Spin Progress', 'chart', 'var(--chart)')}
     <div class="sum"><div><b>83,254</b><small>Lifetime spins</small></div><div class="gain"><b>+4,812</b><small>This Month</small></div></div>
     <div class="seg"><div class="on">Total</div><div>Per Day</div></div>
     <div class="chart"></div>
@@ -484,7 +575,7 @@ const friendRow = (who, state, label) => `
 
 const friendsCard = () => `
   <div class="card">
-    <div class="card-h"><span style="color:var(--friends)">${icon('friends')}</span>Friends<span class="aside">4 online</span></div>
+    ${cardHead('Friends', 'friends', 'var(--friends)', '4 online')}
     <div class="pending">${icon('personplus')}<span><b>2</b> friend requests waiting</span><span style="margin-left:auto;font-size:11px">${icon('chevron')}</span></div>
     <div>
       ${friendRow('luna', 'online', 'Online')}
@@ -499,8 +590,8 @@ const friendsCard = () => `
 
 const xpCard = () => `
   <div class="card">
-    <div class="card-h"><span style="color:var(--experience)">${icon('star')}</span>Experience<span class="aside">742 XP</span></div>
-    <div class="xp"><span class="e">🔥</span>Grand Empanada</div>
+    ${cardHead('Experience', 'star', 'var(--experience)', '742 XP')}
+    <div class="xp"><span class="e">🔥</span><span class="brand">Grand Empanada</span></div>
     <div class="meter"><i style="width:48%;background:linear-gradient(#2DD67F,#5fe39c)"></i></div>
     <div class="foot"><span>258 XP to Eldest Empanada</span><span>48%</span></div>
     <div class="bordered">View Breakdown</div>
@@ -555,9 +646,9 @@ const gameData = () => {
     ['Oct 3', 'Saturday, 5:58 PM', '6 weeks ago', [92, 1, 68120, null, null, null], true],
   ];
   return `<div class="gd">
-    <div class="ghero"><div class="gi">${icon('history')}</div><div><b>Your Progress, Backed Up</b>
+    <div class="ghero wave shadow"><div class="gi">${icon('history')}</div><div><b>Your Progress, Backed Up</b>
       <p>Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.</p></div></div>
-    <div class="card"><div class="card-h"><span style="color:var(--spin)">${icon('gamecontroller')}</span>Your Current Save</div>${statsGrid(NOW)}</div>
+    <div class="card">${cardHead('Your Current Save', 'gamecontroller', 'var(--spin)')}${statsGrid(NOW)}</div>
     <div class="gsec">${icon('history')} Save Points</div>
     ${points.map(savePoint).join('')}
     <div class="gnote">${icon('info')}<span>Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.</span></div>
@@ -586,8 +677,11 @@ function leaderboard() {
   const medal = ['var(--gold)', 'var(--silver)', 'var(--bronze)'];
   const names = { 6: 'nico.spins', 4: 'beatriz', 3: 'chefcarla', 11: 'julesy', 12: 'bea_bakes', 13: 'carlita', 14: 'pacoloco', 15: 'kikiflaps' };
   return `<div class="lb">
-    <div class="seg"><div class="on">Spin</div><div>Flappy</div><div>Tower</div></div>
-    <div class="sechead"><span>Most Manual Spins</span><span style="text-transform:none">Updated just now</span></div>
+    <div class="lban wave">
+      <div class="lt"><span class="ti">${icon('trophy')}</span><span class="live"><i></i>Updated just now</span></div>
+      <div><h2>Most Manual Spins</h2><p>Who has spun the most, flapped the furthest and stacked the highest. Everybody who plays is on here somewhere.</p></div>
+      <div class="places">${GAMES.map((g, i) => `<div class="place ${i ? '' : 'on'}"><span>${icon(g.ic)}${g.title}</span><b>#${g.rank}</b></div>`).join('')}</div>
+    </div>
     <div class="list">${rows.map(([who, score, detail, you], i) => `
       <div class="lrow ${you ? 'you' : ''}">
         <div class="rank ${i < 3 ? 'medal' : ''}" style="${i < 3 ? `background:linear-gradient(${medal[i]}, color-mix(in srgb, ${medal[i]} 78%, #000))` : ''}">${i + 1}</div>
@@ -644,7 +738,6 @@ const gamesTab = () => `<div class="stack">
   ${jumpBackIn(LAST)}
   <div class="balanced games" data-min="260" data-gap="16">${GAMES.map(playCard).join('')}</div>
   <div class="links">
-    ${link('Leaderboards', 'See where you rank in every game', 'trophy', 'var(--gold)')}
     ${link('Send Feedback', "Found a bug or got an idea? We'd love to hear it.", 'comments', 'var(--friends)')}
   </div>
 </div>`;
@@ -696,13 +789,13 @@ if (screen === 'widgets') {
   html = statusBar();
   if (screen === 'home') {
     html += nav('Home', { trailing: homeToolbar });
-    html += `<div class="scroll"><div class="stack">${hero()}${tiles()}${gameCards()}${device === 'pad'
-      ? `<div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>` : ''}</div></div>`;
+    html += `<div class="scroll"><div class="stack">${hero()}${tiles()}${dailyCard()}${gameCards()}${device === 'pad'
+      ? `<div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}` : ''}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'friends') {
     // Home, scrolled down past the game cards.
     html += nav('Home', { inline: true, trailing: homeToolbar });
-    html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px"><div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div></div>`;
+    html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px"><div class="stack"><div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'games') {
     html += nav('Games');
@@ -748,6 +841,31 @@ document.querySelectorAll('.masonry').forEach(box => {
 // Manage Game Data's footer: the question and button side by side if they fit (ViewThatFits).
 document.querySelectorAll('.saves').forEach(row => {
   if (row.scrollWidth > row.clientWidth) row.classList.add('stacked');
+});
+
+// The wave banner (WaveBanner in Brand.swift): indigo to blue, under
+// banner-bg.svg's waves laid over it at cover, 30% 30%, as the site does.
+const WAVE = {
+  w: 1920.183, h: 1075.636,
+  wave: 'M-0.03,607.52C-0.03,607.52 95.24,811.71 401.18,768.66C707.12,725.62 820.84,736.56 945.37,865.56C1069.9,994.55 1289.34,973.1 1518.28,932.62C1747.21,892.15 1878.47,1000.78 1920.07,1075.59L1919.99,-0.03L-0.01,-0.02Z',
+  shadow: 'M-0.09,607.36C-0.09,607.36 100.34,847.31 401.12,798.84C701.89,750.37 843.18,808.42 938.75,913.78C1034.31,1019.15 1290.84,1008.11 1519.73,966.16C1748.63,924.2 1882.9,1007.95 1920.09,1075.59L1919.72,-0.01L-0.05,-0.04Z',
+  swoosh: 'M25.63,687.7C25.63,687.7 199.87,295.65 843.07,432.67C1486.26,569.68 1712.48,510.14 1899.23,-31.31',
+};
+document.querySelectorAll('.wave').forEach((el, n) => {
+  const W = el.offsetWidth, H = el.offsetHeight, r = parseFloat(getComputedStyle(el).borderRadius) || 0;
+  const k = Math.max(W / WAVE.w, H / WAVE.h), ox = (W - WAVE.w * k) * 0.3, oy = (H - WAVE.h * k) * 0.3;
+  const top = '#361CC1', bottom = '#2E82EF';
+  el.insertAdjacentHTML('afterbegin', `<svg class="wavebg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <defs><linearGradient id="wb${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>
+      <linearGradient id="wa${n}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${WAVE.h}"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>
+      <clipPath id="wr${n}"><rect width="${W}" height="${H}" rx="${r}"/></clipPath>
+      <clipPath id="ww${n}"><path d="${WAVE.wave}"/></clipPath></defs>
+    <g clip-path="url(#wr${n})"><rect width="${W}" height="${H}" fill="url(#wb${n})"/>
+      <g transform="translate(${ox} ${oy}) scale(${k})">
+        <path d="${WAVE.shadow}" fill="url(#wa${n})" opacity="0.11"/>
+        <path d="${WAVE.wave}" fill="url(#wa${n})"/>
+        <g clip-path="url(#ww${n})"><path d="${WAVE.swoosh}" fill="none" stroke="${top}" stroke-width="128" opacity="0.14"/></g>
+      </g></g></svg>`);
 });
 
 // The chart is drawn at the width its card ended up, so its labels aren't stretched.

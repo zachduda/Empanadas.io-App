@@ -2,7 +2,7 @@
 // Draws the App Store screenshots and creative assets in ios/AppStore/. See
 // README.md.
 //
-//   node ios/AppStore/render.mjs [--site ../Empanadas-io/html] [--compose-only]
+//   node ios/AppStore/render.mjs [--site ../Empanadas-io/html] [--compose-only | --skip-games]
 //
 // Two steps:
 //
@@ -18,7 +18,8 @@
 //
 // --compose-only skips step 1 and uses whatever is in screens/, so a capture
 // from the Simulator can take the place of any screen: save it under the
-// same name and run again.
+// same name and run again. --skip-games captures only the native screens and
+// keeps the games' screens as they are, so it needs no site checkout.
 //
 // Needs Playwright and its Chromium:  npm i --no-save playwright && npx playwright install chromium
 
@@ -87,16 +88,18 @@ const DEVICES = {
 const browser = await chromium.launch();
 try {
 	if (!flag('--compose-only')) {
-		if (!fs.existsSync(path.join(SITE, 'spin.html'))) {
+		const games = ['spin', 'flappy', 'tower'];
+		if (!flag('--skip-games') && !fs.existsSync(path.join(SITE, 'spin.html'))) {
 			throw new Error(`No site checkout at ${SITE}. Pass --site <Empanadas-io/html>, or --compose-only.`);
 		}
 		for (const [device, spec] of Object.entries(DEVICES)) {
 			const dir = path.join(HERE, 'screens', device);
 			fs.mkdirSync(dir, { recursive: true });
 			for (const { screen } of shotsFor(device)) {
+				if (games.includes(screen) && flag('--skip-games')) continue;
 				console.log(`screen  ${device}/${screen}`);
 				const out = path.join(dir, `${screen}.png`);
-				if (['spin', 'flappy', 'tower'].includes(screen)) await captureGame(screen, spec, out);
+				if (games.includes(screen)) await captureGame(screen, spec, out);
 				else await captureNative(screen, spec, out);
 			}
 		}
