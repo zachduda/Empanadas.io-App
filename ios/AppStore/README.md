@@ -38,6 +38,8 @@ is short there, three cards across, so the iPad is drawn larger and runs off
 the bottom. The widgets float on the backdrop on their own, beside the app's
 icon as on a Home Screen, rather than on a drawing of one.
 
+Home shows the Daily Reward card on day 5 of a streak, not yet claimed.
+
 Home is drawn as it is most of the year: pumpkins are only in season in
 September and October (`pumpkin_season` on the site), so there is no
 Pumpkins tile or card, and Home ends with the Peppers card. Home scrolled
@@ -131,6 +133,13 @@ zachduda/Empanadas-io next to this repository (or pass `--site`).
 ```sh
 npm i --no-save playwright && npx playwright install chromium
 node ios/AppStore/render.mjs --site ../Empanadas-io/html
+```
+
+To redraw only the native screens and keep the games' screens as they are
+(no site checkout needed):
+
+```sh
+node ios/AppStore/render.mjs --skip-games
 ```
 
 It takes a couple of minutes, most of it the Tower autopilot stacking. If
