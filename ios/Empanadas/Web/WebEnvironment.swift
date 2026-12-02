@@ -26,10 +26,33 @@ enum WebEnvironment {
         // The sign-in buttons call window.open() after a fetch, which is no
         // longer inside the tap that started it.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        allowFullFrameRate(configuration.preferences)
         if bridge {
             configuration.userContentController.addUserScript(bridgeScript)
         }
         return configuration
+    }
+
+    /// WebKit holds requestAnimationFrame to 60 a second by default ("Prefer
+    /// Page Rendering Updates near 60fps"), so on a 120Hz ProMotion screen the
+    /// games drew half the frames it could show. The preference has no public
+    /// setting: it is found by its key among WebKit's features and turned off,
+    /// and a WebKit without it is left alone. Info.plist's
+    /// CADisableMinimumFrameDurationOnPhone lets the app go past 60Hz at all.
+    private static func allowFullFrameRate(_ preferences: WKPreferences) {
+        let cls: AnyClass = WKPreferences.self
+        let list = NSSelectorFromString("_features")
+        let set = NSSelectorFromString("_setEnabled:forFeature:")
+        guard let listMethod = class_getClassMethod(cls, list),
+              let setMethod = class_getInstanceMethod(cls, set) else { return }
+        typealias Features = @convention(c) (AnyClass, Selector) -> Unmanaged<NSArray>?
+        typealias SetEnabled = @convention(c) (WKPreferences, Selector, Bool, NSObject) -> Void
+        let features = unsafeBitCast(method_getImplementation(listMethod), to: Features.self)
+        let setEnabled = unsafeBitCast(method_getImplementation(setMethod), to: SetEnabled.self)
+        guard let all = features(cls, list)?.takeUnretainedValue() as? [NSObject] else { return }
+        for feature in all where (feature.value(forKey: "key") as? String) == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+            setEnabled(preferences, set, false, feature)
+        }
     }
 
     /// Resources/bridge.js, which defines window.empanadasApp on the site's
