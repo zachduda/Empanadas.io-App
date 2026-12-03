@@ -37,7 +37,7 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "games", tab: .games),
         Screen(name: "messages", tab: .messages),
         Screen(name: "leaderboard", tab: .leaderboard),
-        Screen(name: "settings", tab: .settings),
+        Screen(name: "settings", route: SettingsRoute.main),
         Screen(name: "profile", route: ProfileRoute.player(id: nil, name: nil)),
         Screen(name: "updates", route: UpdatesRoute.all),
         Screen(name: "save-points", route: GameDataRoute.savePoints),
