@@ -1130,6 +1130,19 @@ function withTimeout(promise, ms) {
 
 // --- The game player ---------------------------------------------------------
 
+// Settings' Game Frame Rate: 0 is Auto (the display's own rate).
+const FRAME_RATES = [0, 30, 60, 120];
+
+function gameFrameRate() {
+	const value = prefs ? prefs.get().frameRate : 0;
+	return FRAME_RATES.includes(value) ? value : 0;
+}
+
+function displayRefreshRate() {
+	const display = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+	return Math.round(display.displayFrequency) || 60;
+}
+
 function layoutGame() {
 	if (!game || !win || win.isDestroyed()) return;
 	const [width, height] = win.getContentSize();
@@ -1179,6 +1192,7 @@ async function playGame(name) {
 		webPreferences: {
 			partition: PLAY_PARTITION,
 			preload: GAME_PRELOAD,
+			additionalArguments: ['--empanadas-fps=' + gameFrameRate()],
 			sandbox: true,
 			contextIsolation: true,
 			nodeIntegration: false,
@@ -2728,12 +2742,13 @@ function registerIpcHandlers() {
 	handle('cache:size', () => appCacheSize());
 	handle('cache:clear', () => clearAppCache());
 
-	handle('prefs:get', () => prefs.get());
+	handle('prefs:get', () => Object.assign(prefs.get(), { refreshRate: displayRefreshRate() }));
 	handle('prefs:set', (patch) => {
 		const clean = {};
+		if (patch && FRAME_RATES.includes(patch.frameRate)) clean.frameRate = patch.frameRate;
 		if (patch && typeof patch.notifications === 'boolean') clean.notifications = patch.notifications;
 		if (patch && typeof patch.messagePreviews === 'boolean') clean.messagePreviews = patch.messagePreviews;
-		return prefs.set(clean);
+		return Object.assign(prefs.set(clean), { refreshRate: displayRefreshRate() });
 	});
 	handle('theme:set', (value) => {
 		const v = Math.floor(Number(value));
@@ -2922,7 +2937,7 @@ app.on('ready', () => {
 	}
 	const userData = app.getPath('userData');
 	accountState = jsonfile.createStore(path.join(userData, 'account.json'), { signedIn: false, username: '' });
-	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true });
+	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true, frameRate: 0 });
 	playHistory = jsonfile.createStore(path.join(userData, 'play-history.json'), {});
 	pendingSignIn = signin.createPendingStore(path.join(userData, 'signin.json'));
 	backgroundSettings = background.createSettings(path.join(userData, 'background.json'));

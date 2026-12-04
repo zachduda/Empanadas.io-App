@@ -135,6 +135,8 @@ enum Haptics {
 
 enum Preferences {
     static let hapticsKey = "haptics"
+    /// Settings' Game Frame Rate: 0 for Auto, else a cap (FrameRate).
+    static let frameRateKey = "games.frameRate"
     static let signedInKey = "signedIn"
     /// Signed out in the app, but the site has not been told yet.
     static let signOutPendingKey = "signOutPending"
