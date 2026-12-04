@@ -97,6 +97,9 @@ final class WebPage: NSObject, Identifiable {
         let configuration = WebEnvironment.makeConfiguration()
         let bridge = NativeBridge()
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
+        if case .game? = options.ownRoute, let cap = FrameRate.userScript() {
+            configuration.userContentController.addUserScript(cap)
+        }
         webView = WKWebView(frame: .zero, configuration: configuration)
         self.bridge = bridge
         self.app = app
