@@ -221,11 +221,13 @@ export function mountAppPart(inner, { app }) {
 	// An app from before Game Frame Rate keeps no such preference.
 	function frameRateRow() {
 		if (!('frameRate' in prefs)) return null;
-		const current = Number(prefs.frameRate) || 0;
+		// Caps above what the display shows are hidden, and the same as Auto.
+		const caps = [30, 60, 120].filter((fps) => !prefs.refreshRate || fps <= prefs.refreshRate);
+		const current = caps.includes(Number(prefs.frameRate)) ? Number(prefs.frameRate) : 0;
 		const auto = 'Auto' + (prefs.refreshRate ? ' (' + prefs.refreshRate + ')' : '');
 		return setting('Game Frame Rate', 'Auto matches your display. A lower cap can save power. Applies from the next game you open.',
 			h('div', { class: 'segmented', role: 'group', 'aria-label': 'Game Frame Rate' },
-				[[auto, 0], ['30', 30], ['60', 60], ['120', 120]].map(([label, value]) => h('button', {
+				[[auto, 0]].concat(caps.map((fps) => [String(fps), fps])).map(([label, value]) => h('button', {
 					type: 'button',
 					'aria-pressed': String(current === value),
 					onclick: async () => {

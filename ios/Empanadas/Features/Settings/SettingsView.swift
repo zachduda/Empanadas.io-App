@@ -303,9 +303,13 @@ struct SettingsView: View {
             Toggle("Haptics", isOn: $haptics)
                 // On: a tap to show it. Off: it goes quiet, as the switch says.
                 .onChange(of: haptics) { _, on in if on { Haptics.play("medium") } }
-            Picker("Game Frame Rate", selection: $frameRate) {
+            // A cap above what the screen shows is the same as Auto.
+            Picker("Game Frame Rate", selection: Binding(
+                get: { FrameRate.supportedChoices.contains(frameRate) ? frameRate : 0 },
+                set: { frameRate = $0 }
+            )) {
                 Text("Auto (\(FrameRate.screenMaximum) FPS)").tag(0)
-                ForEach(FrameRate.choices, id: \.self) { fps in
+                ForEach(FrameRate.supportedChoices, id: \.self) { fps in
                     Text("\(fps) FPS").tag(fps)
                 }
             }

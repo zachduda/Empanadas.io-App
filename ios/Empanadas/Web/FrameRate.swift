@@ -12,6 +12,13 @@ enum FrameRate {
         return choices.contains(value) ? value : 0
     }
 
+    /// The caps this screen can reach; the rest are hidden.
+    @MainActor
+    static var supportedChoices: [Int] {
+        let maximum = screenMaximum
+        return choices.filter { $0 <= maximum }
+    }
+
     @MainActor
     static var screenMaximum: Int {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
