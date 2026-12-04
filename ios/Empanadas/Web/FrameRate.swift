@@ -25,6 +25,7 @@ enum FrameRate {
         return scene?.screen.maximumFramesPerSecond ?? 60
     }
 
+    @MainActor
     static func userScript() -> WKUserScript? {
         let fps = cap
         guard fps > 0 else { return nil }
