@@ -17,6 +17,7 @@ extension View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.hapticsKey) private var haptics = true
+    @AppStorage(Preferences.frameRateKey) private var frameRate = 0
 
     @State private var confirmingSignOut = false
     @State private var confirmingAnalyticsOptOut = false
@@ -302,6 +303,12 @@ struct SettingsView: View {
             Toggle("Haptics", isOn: $haptics)
                 // On: a tap to show it. Off: it goes quiet, as the switch says.
                 .onChange(of: haptics) { _, on in if on { Haptics.play("medium") } }
+            Picker("Game Frame Rate", selection: $frameRate) {
+                Text("Auto (\(FrameRate.screenMaximum) FPS)").tag(0)
+                ForEach(FrameRate.choices, id: \.self) { fps in
+                    Text("\(fps) FPS").tag(fps)
+                }
+            }
             Button(action: clearCache) {
                 LabeledContent("Clear Cache") {
                     HStack(spacing: 6) {
@@ -332,7 +339,7 @@ struct SettingsView: View {
         } header: {
             Text("App")
         } footer: {
-            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too.")
+            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Game Frame Rate applies from the next game you open.")
         }
     }
 
