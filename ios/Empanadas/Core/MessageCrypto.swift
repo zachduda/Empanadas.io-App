@@ -317,7 +317,7 @@ enum MessageCrypto {
                 }
             }
         }
-        guard status == kCCSuccess else { throw Failure.badPin }
+        guard status == Int32(kCCSuccess) else { throw Failure.badPin }
         let hk = SymmetricKey(data: master)
         master.resetBytes(in: 0..<master.count)
         let auth = HKDF<SHA256>.deriveKey(inputKeyMaterial: hk, salt: salt, info: Data("empanadas-dm/recovery/auth".utf8), outputByteCount: 32)
