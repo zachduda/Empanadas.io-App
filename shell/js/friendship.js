@@ -55,7 +55,13 @@ export function relationButtons(app, { id, username, relation, acceptsRequests =
 	};
 	switch (relation) {
 	case 'friends':
-		return [button('Friends', null, { kind: 'small', icon: 'check', disabled: true }), button('Unfriend', run('unfriend'), { kind: 'small danger' })];
+	{
+		const friends = button('Friends', () => app.contextMenu([{ id: 'unfriend', label: 'Unfriend ' + (username || 'this player') + '…' }], (id) => {
+			if (id === 'unfriend') run('unfriend')({ currentTarget: friends });
+		}), { kind: 'small', icon: 'check', title: 'Friends. Click for options' });
+		friends.setAttribute('aria-haspopup', 'menu');
+		return [friends];
+	}
 	case 'incoming':
 		return [button('Accept', run('accept'), { kind: 'small primary', icon: 'check' }), button('Decline', run('decline'), { kind: 'small' })];
 	case 'outgoing':

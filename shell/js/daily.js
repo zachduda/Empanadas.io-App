@@ -94,7 +94,7 @@ export function dailyCard({ claim, toast, stale }) {
 		}
 		const amount = now === 'due' ? daily.tomorrow : now === 'lapsed' ? daily.base_reward : daily.reward;
 		const b = button(claiming ? 'Claiming...' : 'Claim ' + num(amount) + ' Peppers', onClaim,
-			{ kind: 'pill large daily-claim' + (claiming ? '' : ' is-ready'), disabled: claiming || !navigator.onLine });
+			{ kind: 'primary pill large daily-claim' + (claiming ? '' : ' is-ready'), disabled: claiming || !navigator.onLine });
 		if (!navigator.onLine) b.title = 'Needs a connection';
 		return b;
 	}
