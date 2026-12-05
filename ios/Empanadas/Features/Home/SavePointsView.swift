@@ -22,7 +22,7 @@ extension View {
 /// them after asking (RestoreSheet).
 ///
 /// Drawn as cards on the grouped background, like Home: a brand header, the
-/// current save as coloured tiles, and each save point with a solid Restore
+/// current save as coloured tiles, and each save point with a tinted Restore
 /// button and +/− pills for what restoring it changes.
 struct SavePointsView: View {
     @Environment(AppModel.self) private var model
@@ -248,6 +248,12 @@ private var restoreFill: LinearGradient {
                    startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
+/// The Restore buttons on the rows: the brand blue on a wash of it, a
+/// step below the solid fill the confirm in RestoreSheet keeps.
+private let restoreInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0x8A / 255, green: 0x9B / 255, blue: 0xFF / 255, alpha: 1)
+    : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
+
 // MARK: - Rows
 
 /// When a save point was saved, in the device's time and words, or as the
@@ -279,7 +285,7 @@ private struct SavedWhen {
     }
 }
 
-/// One save point: a calendar badge, when, a solid Restore button, and its
+/// One save point: a calendar badge, when, a tinted Restore button, and its
 /// numbers against now.
 private struct SavePointCard: View {
     let point: SavePoint
@@ -318,10 +324,10 @@ private struct SavePointCard: View {
                 if point.restorable {
                     Label("Restore", systemImage: "arrow.counterclockwise")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(restoreInk)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(restoreFill, in: Capsule())
+                        .background(restoreInk.opacity(0.14), in: Capsule())
                 } else {
                     Image(systemName: "lock.fill")
                         .font(.subheadline)

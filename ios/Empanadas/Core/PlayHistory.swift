@@ -1,7 +1,7 @@
 import Foundation
 
 /// When each game was last played in the app, kept on the device: the Games
-/// tab's "Played 2 hours ago" and its Jump Back In. The site keeps no such
+/// tab's "Played 2 hours ago" and its last-played pill. The site keeps no such
 /// time (a save has none), so a round played on the website or the desktop
 /// app does not count here. Cleared at sign-out with the rest of what
 /// describes the account (AppModel.setSession).

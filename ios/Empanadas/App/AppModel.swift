@@ -49,7 +49,7 @@ final class AppModel {
         }
     }
     /// When each game was last played here (PlayHistory): the Games tab's
-    /// "Played 2 hours ago" and its Jump Back In.
+    /// "Played 2 hours ago" and its last-played pill.
     private(set) var lastPlayed: [Game: Date]
     /// The board the Leaderboard tab shows. Here so another tab can open it
     /// on a game's board (showLeaderboard).
