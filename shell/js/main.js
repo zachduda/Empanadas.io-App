@@ -119,7 +119,7 @@ export const app = {
 			};
 			const ok = button(confirm, () => close(input ? field.value : true), { kind: danger ? 'danger solid' : 'primary' });
 			if (input) {
-				field = h('input', { class: 'field', type: 'text', placeholder: input.placeholder || '', autocomplete: 'off', spellcheck: 'false' });
+				field = h('input', { class: 'field', type: input.type === 'password' ? 'password' : 'text', inputmode: input.inputmode || null, placeholder: input.placeholder || '', autocomplete: 'off', spellcheck: 'false' });
 				if (input.match) {
 					ok.disabled = true;
 					field.addEventListener('input', () => { ok.disabled = field.value !== input.match; });

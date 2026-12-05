@@ -109,6 +109,13 @@ enum MessageCache {
         try? data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
+    /// This account's copies go: this device can read more now (its history arrived).
+    static func forgetAccount() {
+        guard let folder else { return }
+        memory = memory.filter { !$0.key.path.hasPrefix(folder.path) }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     static func clear() {
         memory = [:]
         try? FileManager.default.removeItem(at: root)

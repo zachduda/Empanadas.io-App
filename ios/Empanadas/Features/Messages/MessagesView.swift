@@ -108,6 +108,7 @@ struct MessagesView: View {
     /// What was typed and not sent, by conversation.
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
+    @State private var showingHistory = false
 
     var body: some View {
         List {
@@ -176,6 +177,9 @@ struct MessagesView: View {
                 await inbox.load(app: model)
             }
         }
+        .sheet(isPresented: $showingHistory) {
+            MessageHistoryView { showingHistory = false; Task { await inbox.load(app: model) } }
+        }
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
                 composing = false
@@ -208,6 +212,11 @@ struct MessagesView: View {
                 Toggle(isOn: Binding(get: { inbox.settings.typing },
                                      set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
                     Label("Typing Indicator", systemImage: "ellipsis.message")
+                }
+            }
+            Section("Encrypted Message History") {
+                Button { showingHistory = true } label: {
+                    Label("Message Recovery and History…", systemImage: "key.horizontal")
                 }
             }
         } label: {
@@ -787,6 +796,8 @@ struct ConversationView: View {
     @State private var showingProfile = false
     @State private var deleting: DirectMessage?
     @State private var confirmingEncryption = false
+    @State private var gettingHistory = false
+    @State private var historyHintSeen = false
     /// The end of the conversation is on screen: what comes in is scrolled to.
     @State private var atEnd = true
     /// What came in while reading further up: the pill that goes down to it says how many.
@@ -820,6 +831,7 @@ struct ConversationView: View {
     private enum Row: Identifiable {
         case encrypted
         case devices(NewDevices)
+        case history
         case day(Date)
         case gap(Date)
         case unread
@@ -834,6 +846,7 @@ struct ConversationView: View {
             switch self {
             case .encrypted: "encrypted"
             case .devices: "devices"
+            case .history: "history"
             case .day(let date): "day-\(date.timeIntervalSince1970)"
             case .gap(let date): "gap-\(date.timeIntervalSince1970)"
             case .unread: "unread"
@@ -861,6 +874,9 @@ struct ConversationView: View {
         if conversation.loaded && conversation.e2ee.on {
             out.append(.encrypted)
             if let fresh = conversation.newDevices { out.append(.devices(fresh)) }
+        }
+        if conversation.loaded, !historyHintSeen, conversation.messages.contains(where: { $0.sealed && !$0.deleted }) {
+            out.append(.history)
         }
         let calendar = Calendar.current
         let all = conversation.messages
@@ -1144,6 +1160,14 @@ struct ConversationView: View {
         } message: {
             Text("Do you want to block \(name) too? You won't be able to message each other.")
         }
+        .sheet(isPresented: $gettingHistory) {
+            MessageHistoryView {
+                gettingHistory = false
+                historyHintSeen = true
+                conversation = ConversationModel(playerID: conversation.playerID, name: conversation.with?.username)
+                Task { await conversation.load(app: model) }
+            }
+        }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { conversation.actionError != nil },
             set: { if !$0 { conversation.actionError = nil } }
@@ -1258,6 +1282,25 @@ struct ConversationView: View {
             .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.bottom, 6)
             .accessibilityElement(children: .combine)
+        case .history:
+            VStack(spacing: 12) {
+                Label("Some messages were sent before this \(AccountAPI.deviceLabel) could read them. Another device of yours, or your Recovery PIN, can unlock them.",
+                      systemImage: "lock.rotation")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    Button("Get History") { gettingHistory = true }
+                    Button("Not Now") { historyHintSeen = true }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
         case .event(let message):
             Label(eventText(message), systemImage: message.kind == "e2ee_on" ? "lock.fill" : "lock.open.fill")
                 .font(.caption.weight(.semibold))
@@ -1632,8 +1675,13 @@ struct ConversationView: View {
         let said = fresh.theirs > 0
             ? name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + (mine.isEmpty ? "" : ", and " + mine)
             : mine.prefix(1).uppercased() + mine.dropFirst()
-        let them = fresh.theirs + fresh.mine == 1 ? "it" : "them"
-        return said + ". New messages are encrypted for \(them) too. If that's unexpected, check with \(name) before sending anything private."
+        let count = fresh.theirs + fresh.mine
+        let them = count == 1 ? "it" : "them"
+        let recovery = [fresh.theirsRecovery ? name + " turned on Message Recovery" : "",
+                        fresh.mineRecovery ? "Message Recovery was turned on for your account" : ""].filter { !$0.isEmpty }.joined(separator: ", and ")
+        return (count > 0 ? said + ". New messages are encrypted for \(them) too. " : "")
+            + (recovery.isEmpty ? "" : recovery + ": new messages are also backed up, locked with a PIN. ")
+            + "If that's unexpected, check with \(name) before sending anything private."
     }
 
     /// A note that one of them turned encryption on or off.
