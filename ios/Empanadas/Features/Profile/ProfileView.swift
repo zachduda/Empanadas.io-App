@@ -819,7 +819,7 @@ private struct FriendIdentity: View {
                     if friend.state != nil {
                         Circle()
                             .fill(PresenceDot.color(friend.state))
-                            .frame(width: 11, height: 11)
+                            .scaledSquare(11, relativeTo: .caption)
                             .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                     }
                 }

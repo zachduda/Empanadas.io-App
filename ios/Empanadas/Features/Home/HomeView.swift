@@ -510,21 +510,13 @@ private struct FriendsCard: View {
 private struct FriendRow: View {
     let friend: Dashboard.Friend
 
-    private var dot: Color {
-        switch friend.state {
-        case "online": Palette.online
-        case "idle": Palette.idle
-        default: Color.gray.opacity(0.6)
-        }
-    }
-
     var body: some View {
         HStack(spacing: 12) {
             Avatar(url: SiteURLs.resolve(friend.pfp), size: 38)
                 .overlay(alignment: .bottomTrailing) {
                     Circle()
-                        .fill(dot)
-                        .frame(width: 11, height: 11)
+                        .fill(PresenceDot.color(friend.state))
+                        .scaledSquare(11, relativeTo: .caption)
                         .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                 }
             VStack(alignment: .leading, spacing: 1) {
@@ -605,7 +597,7 @@ private struct PumpkinCard: View {
 /// The site dashboard's footer, on its wave banner.
 private struct HomeFooter: View {
     var body: some View {
-        let heart = Text(Image(systemName: "heart.fill")).foregroundStyle(Color(hex: 0xFF8985))
+        let heart = Text(Image(systemName: "heart.fill")).foregroundStyle(Palette.heart)
         VStack(spacing: 4) {
             Text("Empanadas.io")
                 .font(.brand(.title3, .extraBold))

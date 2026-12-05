@@ -26,6 +26,9 @@ enum Palette {
     static let experience = Color(hex: 0x2DD67F)
     static let chart = Color(hex: 0x4FB9FF)
     static let pumpkin = Color(hex: 0xF08000)
+    static let ascensions = Color(hex: 0x0E9AA7)
+    /// The footer's heart, a soft red that reads on the banner.
+    static let heart = Color(hex: 0xFF8985)
     static let online = Color(hex: 0x2DD67F)
     static let idle = Color(hex: 0xF0AD4E)
 
@@ -35,6 +38,21 @@ enum Palette {
     static let bannerBottom = Color(hex: 0x2E82EF)
     static let bannerTopContrast = Color(hex: 0x2A1599)
     static let bannerBottomContrast = Color(hex: 0x1F5FC4)
+
+    /// White text on this reads at 4.5:1 or more (system red is about 3.6:1).
+    static let badge = Color(hex: 0xC62828)
+
+    /// Warning and success as text or a small symbol on the grouped
+    /// backgrounds: a deeper shade in light mode (system orange and green
+    /// are about 2–3:1 there), the system colour in dark.
+    static let warningText = adaptive(light: 0xB45309, dark: .orange)
+    static let successText = adaptive(light: 0x1B7A34, dark: .green)
+
+    private static func adaptive(light: UInt32, dark: Color) -> Color {
+        let light = UIColor(Color(hex: light))
+        let dark = UIColor(dark)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
 
     static let gold = Color(hex: 0xF5B301)
     static let silver = Color(hex: 0xA7B1BC)
@@ -691,4 +709,24 @@ extension View {
     func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
         modifier(OneLineUntilLargeText(lines: lines))
     }
+}
+
+#Preview("Components") {
+    ScrollView {
+        VStack(spacing: 16) {
+            Card("Experience", systemImage: "star.fill", tint: Palette.experience, aside: "1,240 XP") {
+                Meter(value: 64, tint: Palette.experience)
+            }
+            StatTile(title: "Peppers", value: 1234, suffix: "k", systemImage: "flame.fill", tint: Palette.peppers)
+            OfflineNotice(isOnline: false, updatedAt: .now.addingTimeInterval(-600), refreshFailed: false)
+            OfflineNotice(isOnline: true, updatedAt: .now, refreshFailed: true, retry: {})
+            Text("Welcome back")
+                .font(.brand(.title2, .bold))
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .waveBanner()
+        }
+        .padding()
+    }
+    .background(Color(uiColor: .systemGroupedBackground))
 }

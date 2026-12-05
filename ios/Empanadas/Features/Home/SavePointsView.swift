@@ -222,7 +222,7 @@ private extension SaveStat {
     var tint: Color {
         switch self {
         case .prestige: Palette.friends
-        case .ascensions: Color(hex: 0x0E9AA7)
+        case .ascensions: Palette.ascensions
         case .manualSpins: Palette.spin
         case .peppers: Palette.peppers
         case .flappyBest: Palette.flappy
