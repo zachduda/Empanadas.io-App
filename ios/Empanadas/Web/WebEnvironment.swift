@@ -79,6 +79,10 @@ enum WebEnvironment {
     /// for it, including those that ask while it is still on its way.
     private static var userAgentRead: Task<String, Never>?
 
+    /// Which read userAgentRead is, so one that failed lets go of it only if
+    /// nothing replaced it meanwhile (adopt).
+    private static var readID = UUID()
+
     /// Reads the user agent from a web view of its own, once. Called at
     /// launch (AppModel.init), outside any Swift task: a web view made
     /// inside one may set off the system's "unsafeForcedSync called from
@@ -92,24 +96,80 @@ enum WebEnvironment {
         // spares making a web view, and starting its processes, at every
         // launch, before anything needs one.
         let defaults = UserDefaults.standard
-        let stamp = UIDevice.current.systemVersion + " " + AppConfig.userAgentSuffix
-        if defaults.string(forKey: userAgentStampKey) == stamp,
+        if defaults.string(forKey: userAgentStampKey) == userAgentStamp,
            let saved = defaults.string(forKey: userAgentKey), !saved.isEmpty {
             let read = Task { saved }
             userAgentRead = read
             return read
         }
-        let probe = WKWebView(frame: .zero, configuration: makeConfiguration())
+        let first = WKWebView(frame: .zero, configuration: makeConfiguration())
+        let id = UUID()
+        readID = id
         let read = Task {
-            let agent = (try? await probe.evaluateJavaScript("navigator.userAgent")) as? String
-            if let agent, !agent.isEmpty {
-                UserDefaults.standard.set(agent, forKey: userAgentKey)
-                UserDefaults.standard.set(stamp, forKey: userAgentStampKey)
+            if let agent = await agent(of: first) { return agent }
+            // A launch in the background (a notification, the first after an
+            // update) may get no answer from the web view's process at once.
+            for _ in 0..<2 {
+                if let agent = await agent(of: await makeProbe(after: 1.5)) { return agent }
             }
-            return agent ?? "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 \(AppConfig.userAgentSuffix)"
+            // Read again at the next request, rather than send a guess for
+            // the rest of the launch: the session is tied to the user agent.
+            if readID == id { userAgentRead = nil }
+            return estimatedUserAgent(saved: UserDefaults.standard.string(forKey: userAgentKey),
+                                      suffix: AppConfig.userAgentSuffix,
+                                      systemVersion: UIDevice.current.systemVersion,
+                                      isPad: UIDevice.current.userInterfaceIdiom == .pad)
         }
         userAgentRead = read
         return read
+    }
+
+    /// The user agent a web view of the app's reported for itself
+    /// (SessionCheck): what the native requests send from now on.
+    static func adopt(_ agent: String) {
+        guard !agent.isEmpty else { return }
+        readID = UUID()
+        userAgentRead = Task { agent }
+        save(agent)
+    }
+
+    private static var userAgentStamp: String {
+        UIDevice.current.systemVersion + " " + AppConfig.userAgentSuffix
+    }
+
+    private static func save(_ agent: String) {
+        UserDefaults.standard.set(agent, forKey: userAgentKey)
+        UserDefaults.standard.set(userAgentStamp, forKey: userAgentStampKey)
+    }
+
+    private static func agent(of probe: WKWebView) async -> String? {
+        guard let agent = (try? await probe.evaluateJavaScript("navigator.userAgent")) as? String,
+              !agent.isEmpty else { return nil }
+        save(agent)
+        return agent
+    }
+
+    /// A probe made outside any Swift task (see readUserAgent).
+    private static func makeProbe(after delay: TimeInterval) async -> WKWebView {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                MainActor.assumeIsolated {
+                    continuation.resume(returning: WKWebView(frame: .zero, configuration: makeConfiguration()))
+                }
+            }
+        }
+    }
+
+    /// The best guess when no web view answered: the last one read with
+    /// this version's token, which is right when only the app was updated.
+    nonisolated static func estimatedUserAgent(saved: String?, suffix: String,
+                                               systemVersion: String, isPad: Bool) -> String {
+        if let saved, let range = saved.range(of: #"EmpanadasiOS/\S+ native-app"#, options: .regularExpression) {
+            return saved.replacingCharacters(in: range, with: suffix)
+        }
+        let os = systemVersion.replacingOccurrences(of: ".", with: "_")
+        let device = isPad ? "iPad; CPU OS \(os)" : "iPhone; CPU iPhone OS \(os)"
+        return "Mozilla/5.0 (\(device) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 \(suffix)"
     }
 
     /// The user agent the web views send. Native requests to the site must

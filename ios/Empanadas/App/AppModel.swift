@@ -117,6 +117,8 @@ final class AppModel {
     @ObservationIgnored private var cookieCleanup: Task<Void, Never>?
     @ObservationIgnored private var backgroundPages: [WebPage] = []
     @ObservationIgnored private var checkingSession = false
+    /// A session check asked for while in the background (observe).
+    @ObservationIgnored private var sessionCheckDeferred = false
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// The connection has been heard from since launch: until then isOnline
     /// is a guess.
@@ -188,13 +190,35 @@ final class AppModel {
             // The login page came up while signed in: ask the site rather
             // than throwing the player out on a guess.
             guard session == .signedIn, !checkingSession else { return }
+            // In the background (a notification's action, a silent
+            // notification) the web views' process may not answer, and the
+            // native requests may be sending a guessed user agent: asked
+            // again once the app is in front (becameActive).
+            guard UIApplication.shared.applicationState == .active else {
+                sessionCheckDeferred = true
+                return
+            }
             checkingSession = true
             Task {
-                let signedIn = await account.isSignedIn()
-                checkingSession = false
-                if signedIn == false { setSession(.signedOut) }
+                defer { checkingSession = false }
+                guard await account.isSignedIn() == false else { return }
+                // The native request's "no" may only be a user agent the
+                // session was not signed in with: the pages' word decides.
+                let page = await SessionCheck.run()
+                if page.signedIn == true, let agent = page.userAgent {
+                    WebEnvironment.adopt(agent)
+                }
+                if page.signedIn == false, session == .signedIn { setSession(.signedOut) }
             }
         }
+    }
+
+    /// The app has come to the front: a session check put off in the
+    /// background runs now.
+    func becameActive() {
+        guard sessionCheckDeferred else { return }
+        sessionCheckDeferred = false
+        observe(.unsure)
     }
 
     /// `signingOut`: the session may still be live on the site, so the site
@@ -218,6 +242,7 @@ final class AppModel {
             // So friends' messages are sealed for this device from now on.
             Task { try? await self.account.ownMessageKey() }
         case .signedOut:
+            sessionCheckDeferred = false
             activeGame = nil
             popup = nil
             webSheet = nil

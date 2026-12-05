@@ -208,6 +208,13 @@ enum SiteURLs {
         return components.url!
     }
 
+    /// "1" to a signed-in session, "no_session" otherwise (SessionCheck).
+    static var sessionCheck: URL {
+        var components = URLComponents(url: page("/v2/getdata.php"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "type", value: "session")]
+        return components.url!
+    }
+
     static func page(_ path: String) -> URL {
         site.appending(path: path)
     }
