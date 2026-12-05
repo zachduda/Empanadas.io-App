@@ -96,7 +96,6 @@ private struct FeaturedGameView: View {
             Text(game.lastPlayed == nil ? "Play" : "Jump Back In")
                 .font(.caption2.weight(.bold))
                 .textCase(.uppercase)
-                .opacity(0.8)
             Text(game.title)
                 .font(.brand(.title3, .extraBold))
             if let stat = game.stats.first {
@@ -106,7 +105,6 @@ private struct FeaturedGameView: View {
             }
             Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? game.subtitle)
                 .font(.caption2)
-                .opacity(0.85)
                 .lineLimit(1)
         }
         .foregroundStyle(.white)
@@ -153,11 +151,9 @@ private struct GameTile: View {
                     .minimumScaleFactor(0.7)
                 Text(stat.label)
                     .font(.caption2)
-                    .opacity(0.85)
             }
             Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? "Not played here yet")
                 .font(.system(size: 10, weight: .medium))
-                .opacity(0.8)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
@@ -192,14 +188,15 @@ private struct SignedOutView: View {
     }
 }
 
-/// A game's colour, deepening towards the corner, as on the Games tab.
+/// A game's colour (the deep shade the app sends, for the white on it),
+/// deepening towards the corner, as on the Games tab.
 private struct GameBackground: View {
     let tint: UInt32
 
     var body: some View {
         ZStack {
             Color(hex: tint)
-            LinearGradient(colors: [.white.opacity(0.14), .black.opacity(0.2)],
+            LinearGradient(colors: [.clear, .black.opacity(0.18)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
@@ -218,10 +215,10 @@ private extension GamesSnapshot {
     /// The widget gallery's picture, before the app has said anything.
     static let sample = GamesSnapshot(games: [
         Entry(id: "spin", title: "Spin", subtitle: "Spin the empanada", systemImage: "arrow.triangle.2.circlepath",
-              tint: 0x2E82EF, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),
+              tint: 0x1F6AD0, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),
         Entry(id: "flappy", title: "Flappy", subtitle: "Fly between the pipes", systemImage: "bird.fill",
-              tint: 0x17A673, stats: [Stat(label: "Best", text: "41")], lastPlayed: Date().addingTimeInterval(-7200)),
+              tint: 0x0F7A55, stats: [Stat(label: "Best", text: "41")], lastPlayed: Date().addingTimeInterval(-7200)),
         Entry(id: "tower", title: "Tower", subtitle: "Stack it as high as you can", systemImage: "square.stack.3d.up.fill",
-              tint: 0xE0891B, stats: [Stat(label: "Tallest", text: "18")], lastPlayed: nil),
+              tint: 0xA85A0C, stats: [Stat(label: "Tallest", text: "18")], lastPlayed: nil),
     ])
 }

@@ -244,9 +244,9 @@ private struct DayTile: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text("Day \(day.day)")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Text(day.today ? "Today" : "Day \(day.day)")
+                .font(.caption2.weight(day.today ? .bold : .semibold))
+                .foregroundStyle(day.today ? DailyColors.ink : Color.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .allowsTightening(true)
@@ -270,6 +270,16 @@ private struct DayTile: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(day.today ? DailyColors.ember : (day.done ? DailyColors.ember.opacity(0.32) : Color.clear),
                               lineWidth: day.today ? 2 : 1)
+        }
+        // Claimed reads by more than colour: a check in the corner.
+        .overlay(alignment: .topTrailing) {
+            if day.done {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption2.weight(.bold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, DailyColors.ink)
+                    .offset(x: 4, y: -4)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Day \(day.day), \(day.reward) peppers" + (day.done ? ", claimed" : day.today ? ", today" : ""))

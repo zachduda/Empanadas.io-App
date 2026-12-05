@@ -48,16 +48,10 @@ struct GamesView: View {
 
     private func content(now: Date) -> some View {
         let dashboard = model.dashboard.data
+        let latest = PlayHistory.latest(model.lastPlayed)?.game
         return VStack(spacing: 16) {
             if !model.isOnline {
                 offlineNotice
-            }
-
-            if let recent = PlayHistory.latest(model.lastPlayed) {
-                JumpBackInCard(game: recent.game, label: PlayHistory.label(recent.date, now: now)) {
-                    play(recent.game)
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             // One a row on a phone; side by side once there is room for all
@@ -65,7 +59,7 @@ struct GamesView: View {
             // width, as on Home.
             BalancedGrid(minItemWidth: 260, fillsLastRow: true) {
                 ForEach(Game.allCases) { game in
-                    card(game, dashboard: dashboard, now: now)
+                    card(game, dashboard: dashboard, now: now, isLatest: game == latest)
                 }
             }
 
@@ -86,12 +80,13 @@ struct GamesView: View {
             .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    private func card(_ game: Game, dashboard: Dashboard?, now: Date) -> some View {
+    private func card(_ game: Game, dashboard: Dashboard?, now: Date, isLatest: Bool) -> some View {
         Button {
             play(game)
         } label: {
             GameCard(game: game, stats: dashboard?.quickStats(for: game),
-                     status: status(of: game, dashboard: dashboard, now: now), rank: rank(in: game))
+                     status: status(of: game, dashboard: dashboard, now: now), rank: rank(in: game),
+                     isLatest: isLatest)
         }
         .buttonStyle(PressableCardStyle())
         .hoverEffect(.lift)
@@ -147,55 +142,6 @@ struct GamesView: View {
     }
 }
 
-/// The game played last, to go straight back into.
-private struct JumpBackInCard: View {
-    let game: Game
-    /// "Played 2 hours ago".
-    let label: String
-    let play: () -> Void
-
-    private static let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-
-    var body: some View {
-        Button(action: play) {
-            HStack(spacing: 14) {
-                Image(systemName: game.systemImage)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .scaledSquare(52, relativeTo: .title2)
-                    .background(game.tint.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Jump Back In")
-                        .font(.caption.weight(.bold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
-                    Text(game.title)
-                        .font(.brand(.headline, .bold))
-                    Text(label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                Label("Play", systemImage: "play.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(game.tint, in: Capsule())
-            }
-            .foregroundStyle(.primary)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Self.shape)
-            .contentShape(Self.shape)
-        }
-        .buttonStyle(PressableCardStyle())
-        .hoverEffect(.lift)
-        .accessibilityLabel("Jump back in: \(game.title), \(label)")
-        .accessibilityHint("Plays \(game.title)")
-    }
-}
-
 /// A game: its name, how it is going (when it was last played here, the
 /// player's place on its board) and three of the player's numbers in it.
 private struct GameCard: View {
@@ -211,6 +157,9 @@ private struct GameCard: View {
     let stats: [GameStat]?
     let status: Status?
     let rank: Int?
+    /// The game played last: its "Played ..." pill stands out, in place of a
+    /// separate Jump Back In card above the three.
+    var isLatest = false
 
     static let cornerRadius: CGFloat = 22
     private static let shape = RoundedRectangle(cornerRadius: GameCard.cornerRadius, style: .continuous)
@@ -247,13 +196,12 @@ private struct GameCard: View {
                     .font(.brand(.title3, .extraBold))
                 Text(game.subtitle)
                     .font(.footnote)
-                    .opacity(0.85)
                     .lineLimit(2)
             }
             Spacer(minLength: 8)
             Image(systemName: "play.fill")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(game.tint)
+                .foregroundStyle(game.deepTint)
                 .scaledSquare(36, relativeTo: .subheadline)
                 .background(.white, in: Circle())
                 .accessibilityHidden(true)
@@ -263,6 +211,15 @@ private struct GameCard: View {
     private var badges: some View {
         HStack(spacing: 8) {
             switch status {
+            case .played(let text)? where isLatest:
+                Label(text, systemImage: "clock.fill")
+                    .font(.caption.weight(.bold))
+                    .lineLimit(1)
+                    .foregroundStyle(game.deepTint)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(.white, in: Capsule())
+                    .accessibilityLabel("\(text), last of your games")
             case .played(let text)?:
                 pill(text, systemImage: "clock.fill")
             case .new?:
@@ -283,7 +240,7 @@ private struct GameCard: View {
             .lineLimit(1)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(.white.opacity(0.2), in: Capsule())
+            .background(.black.opacity(0.18), in: Capsule())
     }
 
     /// Three numbers side by side, on a darker band so they read on every
@@ -305,7 +262,6 @@ private struct GameCard: View {
                         .contentTransition(.numericText(value: Double(stat.value)))
                     Text(stat.label)
                         .font(.caption2.weight(.medium))
-                        .opacity(0.85)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -325,8 +281,8 @@ private struct GameCard: View {
     /// white text's contrast with it.
     private var backdrop: some View {
         ZStack(alignment: .bottomTrailing) {
-            game.tint
-            LinearGradient(colors: [.white.opacity(0.14), .black.opacity(0.2)],
+            game.deepTint
+            LinearGradient(colors: [.clear, .black.opacity(0.18)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: game.systemImage)
                 .font(.system(size: 132, weight: .bold))

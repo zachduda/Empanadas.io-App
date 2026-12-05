@@ -26,7 +26,7 @@ enum HomeScreenWidget {
                 title: game.title,
                 subtitle: game.subtitle,
                 systemImage: game.systemImage,
-                tint: game.tintHex,
+                tint: game.deepTintHex,
                 stats: dashboard?.quickStats(for: game).map { GamesSnapshot.Stat(label: $0.label, text: $0.text) } ?? [],
                 lastPlayed: lastPlayed[game]
             )

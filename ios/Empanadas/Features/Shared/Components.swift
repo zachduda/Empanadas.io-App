@@ -42,8 +42,7 @@ enum Palette {
 }
 
 extension Game {
-    /// The game's colour, 0xRRGGBB: the site dashboard's, and what the Home
-    /// Screen widget is told (GamesSnapshot).
+    /// The game's colour, 0xRRGGBB: the site dashboard's.
     var tintHex: UInt32 {
         switch self {
         case .spin: 0x2E82EF
@@ -53,6 +52,26 @@ extension Game {
     }
 
     var tint: Color { Color(hex: tintHex) }
+
+    /// A shade of the tint that white text reads on at 4.5:1 or more: the
+    /// game cards, any white-on-tint capsule, and the Home Screen widget.
+    var deepTintHex: UInt32 {
+        switch self {
+        case .spin: 0x1F6AD0
+        case .flappy: 0x0F7A55
+        case .tower: 0xA85A0C
+        }
+    }
+
+    var deepTint: Color { Color(hex: deepTintHex) }
+
+    /// The tint as text on the grouped cards: the deep shade in light mode,
+    /// the bright one (a lighter blue for Spin) in dark, both 4.5:1 or more.
+    var textTint: Color {
+        let light = UIColor(deepTint)
+        let dark = UIColor(self == .spin ? Color(hex: 0x4F9BFF) : tint)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
 }
 
 extension View {

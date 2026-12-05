@@ -162,9 +162,8 @@ private struct LeaderboardBanner: View {
                     .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text("Who has spun the most, flapped the furthest and stacked the highest. Everybody who plays is on here somewhere.")
+                Text(Self.subtitle(for: game))
                     .font(.subheadline)
-                    .opacity(0.9)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -182,6 +181,14 @@ private struct LeaderboardBanner: View {
         case .spin: "Most Manual Spins"
         case .flappy: "Best Flappy Scores"
         case .tower: "Tallest Towers"
+        }
+    }
+
+    static func subtitle(for game: Game) -> String {
+        switch game {
+        case .spin: "Ranked by spins made by hand."
+        case .flappy: "Ranked by each player's best run."
+        case .tower: "Ranked by each player's tallest stack."
         }
     }
 
@@ -294,7 +301,7 @@ private struct LeaderboardRow: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(game.tint, in: Capsule())
+                            .background(game.deepTint, in: Capsule())
                     }
                 }
                 let detail = row.detail(for: game)

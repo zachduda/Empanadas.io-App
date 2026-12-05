@@ -82,7 +82,7 @@ final class PlayHistoryTests: XCTestCase {
         XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower"])
         let flappy = try XCTUnwrap(snapshot.games.first { $0.id == "flappy" })
         XCTAssertEqual(flappy.title, "Flappy")
-        XCTAssertEqual(flappy.tint, Game.flappy.tintHex)
+        XCTAssertEqual(flappy.tint, Game.flappy.deepTintHex)
         XCTAssertEqual(flappy.stats.first, GamesSnapshot.Stat(label: "Best", text: GameStat.format(41)))
         XCTAssertEqual(flappy.lastPlayed, played)
         XCTAssertEqual(snapshot.featured?.id, "flappy", "the one to jump back into")

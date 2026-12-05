@@ -149,8 +149,11 @@ private struct DashboardContent: View {
         VStack(spacing: 16) {
             HeroCard(account: data.account, pictureURL: data.pictureURL, show: show, open: open)
 
-            // Wide enough for "Lifetime Spins" and "Friends Online": on an
-            // iPad in portrait, six tiles in a row cut them short.
+            // The one thing to do every day, before the numbers.
+            dailyReward
+
+            // Wide enough for "Lifetime Spins": on an iPad in portrait, six
+            // tiles in a row cut them short. Friends online is in FriendsCard.
             BalancedGrid(minItemWidth: 165, spacing: 12) {
                 StatTile(title: "Peppers", value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
                 StatTile(title: "Lifetime Spins", value: data.spin.lifetime,
@@ -159,26 +162,9 @@ private struct DashboardContent: View {
                          systemImage: Game.flappy.systemImage, tint: Palette.flappy)
                 StatTile(title: "Tower Best", value: data.tower.high,
                          systemImage: Game.tower.systemImage, tint: Palette.tower)
-                Button { show(.player(id: nil, name: nil)) } label: {
-                    StatTile(title: "Friends Online", value: data.friends.online,
-                             suffix: "/\(data.friends.total.formatted())",
-                             systemImage: "person.2.fill", tint: Palette.friends)
-                }
-                .buttonStyle(.plain)
                 if PumpkinSeason.isNow {
                     StatTile(title: "Pumpkins", value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
-                }
-            }
-
-            // The daily reward, the whole width under the tiles, where the
-            // site's dashboard has its banner.
-            if let daily = data.daily {
-                DailyRewardCard(daily: daily,
-                                asOf: model.dashboard.updatedAt,
-                                isOnline: model.isOnline,
-                                isClaiming: model.dashboard.isClaimingDaily) {
-                    claimDaily()
                 }
             }
 
@@ -210,6 +196,17 @@ private struct DashboardContent: View {
             }
 
             HomeFooter()
+        }
+    }
+
+    @ViewBuilder private var dailyReward: some View {
+        if let daily = data.daily {
+            DailyRewardCard(daily: daily,
+                            asOf: model.dashboard.updatedAt,
+                            isOnline: model.isOnline,
+                            isClaiming: model.dashboard.isClaimingDaily) {
+                claimDaily()
+            }
         }
     }
 
@@ -412,7 +409,7 @@ private struct GameStatsCard: View {
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(game.tint)
+                    .foregroundStyle(game.textTint)
                 }
 
                 VStack(spacing: 6) {
