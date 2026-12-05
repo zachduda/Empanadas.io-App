@@ -10,6 +10,12 @@ import { checkForNew } from './updates.js';
 import { dailyCard } from '../daily.js';
 
 const pct = (value) => Math.max(0, Math.min(100, Number(value) || 0)) + '%';
+const tileGrid = (tiles) => {
+	const grid = h('div', { class: 'grid tiles home-tiles' }, tiles);
+	grid.style.setProperty('--cols', String(tiles.length));
+	grid.style.setProperty('--half', String(Math.ceil(tiles.length / 2)));
+	return grid;
+};
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function mount(container, { app }) {
@@ -172,7 +178,6 @@ export function mount(container, { app }) {
 			h('div', { style: { marginTop: '10px' } }, button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { kind: 'quiet small pill', icon: 'search' })));
 
 		const hero = h('section', { class: 'home-hero greeting' },
-			h('div', { class: 'bubbles', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map((n) => h('span', { class: 'bubble b' + n }))),
 			h('div', { class: 'hero-avatar' }, avatar(account.pfp, 'lg')),
 			h('div', { class: 'hero-text' },
 				h('div', { class: 'hero-eyebrow' }, greeting()),
@@ -190,7 +195,7 @@ export function mount(container, { app }) {
 			account.email_verified === false ? rise(h('div', { class: 'banner warn' }, icon('mail'),
 				'Verify your email address to unlock your bio, friend requests and more.',
 				h('div', { class: 'actions' }, button('Verify', () => window.native.site.open('verifyEmail'), { kind: 'small' })))) : null,
-			h('div', { class: 'grid tiles home-tiles' }, tiles.map(rise)),
+			tileGrid(tiles.map(rise)),
 			d.daily ? rise(daily.el) : null,
 			h('div', { class: 'stack' },
 				miniGames,

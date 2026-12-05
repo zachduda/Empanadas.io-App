@@ -7,7 +7,6 @@ import { num, ago, GAMES, GAME_ORDER } from '../format.js';
 import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { playerRow } from '../components.js';
 
-const MEDALS = ['🥇', '🥈', '🥉'];
 
 export function mount(container, { app, params }) {
 	const inner = h('div', { class: 'content-inner narrow' });
@@ -49,7 +48,7 @@ export function mount(container, { app, params }) {
 		replace(inner, staleBanner(result, refresh), head,
 			h('div', { class: 'card flush' }, rows.length ? h('div', { class: 'list' }, rows.map((row) => {
 				const r = Number(row.rank) || 0;
-				const rank = h('div', { class: 'rank' + (r <= 3 ? ' medal' : '') }, r <= 3 ? MEDALS[r - 1] : String(r));
+				const rank = h('div', { class: 'rank' + (r >= 1 && r <= 3 ? ' medal r' + r : '') }, String(r));
 				const el = playerRow(row, {
 					subtitle: subtitle(game, row),
 					me: row.id === you,

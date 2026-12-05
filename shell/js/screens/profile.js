@@ -88,6 +88,7 @@ export function mount(container, { app, params }) {
 				h('div', { class: 'actions' }, actions)));
 
 		const blocks = [];
+		const side = new Map();
 		if (xp) {
 			blocks.push(h('div', { class: 'card' },
 				h('div', { class: 'card-title' }, 'Experience', h('span', { class: 'aside' }, num(xp.total) + ' XP')),
@@ -106,7 +107,9 @@ export function mount(container, { app, params }) {
 			if (stats.tower) cells.push(stat('Tower Best', stats.tower.high), stat('Tower Rounds', stats.tower.played), stat('Best Streak', stats.tower.best_streak), stat('Perfect Drops', stats.tower.perfects));
 			if (stats.peppers) cells.push(stat('Peppers', stats.peppers.current), stat('Peppers Earned', stats.peppers.lifetime));
 			if (pumpkinSeason()) cells.push(stat('Pumpkins', stats.pumpkins));
-			blocks.push(h('div', { class: 'card' }, h('div', { class: 'card-title' }, 'Stats'), h('div', { class: 'stat-grid' }, cells)));
+			const statsCard = h('div', { class: 'card' }, h('div', { class: 'card-title' }, 'Stats'), h('div', { class: 'stat-grid' }, cells));
+			side.set(statsCard, 'right');
+			blocks.push(statsCard);
 		}
 		if (p.star_sign && p.star_sign.name) {
 			blocks.push(h('div', { class: 'card' }, h('div', { class: 'card-title' }, 'Star Sign'),
@@ -115,16 +118,20 @@ export function mount(container, { app, params }) {
 		}
 		if (friends && Array.isArray(friends.list)) {
 			const list = friends.list.filter((f) => f.relation === 'friends' || !self);
-			blocks.push(h('div', { class: 'card flush' },
+			const friendsCard = h('div', { class: 'card flush' },
 				h('div', { class: 'card-title', style: { padding: '16px 16px 4px' } }, 'Friends', h('span', { class: 'aside' }, num(friends.total))),
 				list.length ? h('div', { class: 'list' }, list.slice(0, 50).map((f) => playerRow(f, {
 					subtitle: f.is_you ? 'You' : (f.label || null),
 					onOpen: f.is_you ? () => app.navigate({ screen: 'profile' }) : () => app.navigate({ screen: 'profile', id: f.id })
-				}))) : h('div', { class: 'list-empty' }, self ? 'No friends yet.' : 'No friends to show.')));
+				}))) : h('div', { class: 'list-empty' }, self ? 'No friends yet.' : 'No friends to show.'));
+			side.set(friendsCard, 'right');
+			blocks.push(friendsCard);
 		}
 
 		replace(inner, staleBanner(result, refresh), head,
-			blocks.length ? h('div', { class: 'grid two' }, blocks) : (p.private ? h('div', { class: 'empty-state' }, icon('shield'), h('h2', null, 'Private profile'), h('p', null, 'Only their friends can see more.')) : null));
+			blocks.length ? h('div', { class: 'grid two profile-grid' },
+				h('div', { class: 'stack' }, blocks.filter((b) => side.get(b) !== 'right')),
+				h('div', { class: 'stack' }, blocks.filter((b) => side.get(b) === 'right'))) : (p.private ? h('div', { class: 'empty-state' }, icon('shield'), h('h2', null, 'Private profile'), h('p', null, 'Only their friends can see more.')) : null));
 	}
 
 	function render(result) {
