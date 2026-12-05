@@ -1488,6 +1488,8 @@ export function mount(container, { app, params, onClose }) {
 	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
+		// Opened through a grant: only one of this player's own devices (or recovery key) gives one.
+		if (m.granter && !current.known.mine.includes(m.granter)) return true;
 		// Sealed later (sent before encryption was on): by a device of either of them, and the site
 		// checked it holds the words it had.
 		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));

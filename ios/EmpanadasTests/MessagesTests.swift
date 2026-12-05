@@ -423,6 +423,8 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(try MessageCrypto.open(granted, with: fresh, context: context), "from before")
         XCTAssertEqual(try MessageCrypto.open(granted, with: old, context: context), "from before")
         XCTAssertEqual(MessageCrypto.sealedBy(granted), old.device)
+        XCTAssertEqual(MessageCrypto.granter(granted, device: fresh.device), old.device, "traced to the device that granted it")
+        XCTAssertNil(MessageCrypto.granter(granted, device: old.device), "sealed for it, not granted")
         XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: fresh, to: target)) { XCTAssertEqual($0 as? MessageCrypto.Failure, .notForDevice) }
         XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: old, to: MessageKeys.Device(device: fresh.device, key: theirs.publicKey))) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badKey)

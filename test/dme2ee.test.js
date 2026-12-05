@@ -50,6 +50,8 @@ check('a grant from a device that opens it lets it', async () => {
 	const o = await dme2ee.opening(granted, fresh, ctx);
 	assert.strictEqual(o.franking.length > 0, true, 'franking still there for a report');
 	assert.strictEqual(await dme2ee.sealedBy(granted), old.device, 'still traced to the device that sealed it');
+	assert.strictEqual(o.granter, old.device, 'and says which key granted it, to check it is one of the player\'s');
+	assert.strictEqual((await dme2ee.opening(granted, old, ctx)).granter, null, 'sealed for it, not granted');
 	assert.strictEqual(await dme2ee.open(granted, old, ctx), 'from before', 'the others still open it as before');
 });
 

@@ -268,6 +268,14 @@ enum MessageCrypto {
         return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
     }
 
+    /// The key that granted an envelope to `device` (its id), when that is how it opens there
+    /// (not sealed for it in k): one of the player's own, or the site could have made it.
+    static func granter(_ cipher: String, device: String) -> String? {
+        guard let parsed = try? envelope(cipher), (parsed.0["k"] as? [String: Any])?[device] == nil,
+              let g = grant(of: parsed.0, device), let raw = data(base64URL: g.s) else { return nil }
+        return deviceID(raw)
+    }
+
     /// A grant (g) of an envelope for one more device of the same player:
     /// `granter` (this device's key, or the recovery key) opens its message key
     /// and seals it again for `target`, checked against its id.

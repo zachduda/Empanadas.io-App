@@ -412,6 +412,10 @@ final class AccountAPI {
         } else {
             out.untraced = true
         }
+        // Opened through a grant: only one of this player's own devices (or recovery key) gives one.
+        if let own = messageKey?.key.device, let granter = MessageCrypto.granter(cipher, device: own), !known.mine.contains(granter) {
+            out.untraced = true
+        }
         return out
     }
 
