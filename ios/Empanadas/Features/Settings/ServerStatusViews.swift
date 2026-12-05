@@ -179,7 +179,7 @@ struct ServerStatusAlert: View {
             ZStack {
                 Circle()
                     .fill(level.color.opacity(0.16))
-                    .frame(width: 60, height: 60)
+                    .scaledSquare(60, relativeTo: .title3)
                 StatusDot(color: level.color, size: 18, reach: 3.1)
             }
             .padding(.top, 4)

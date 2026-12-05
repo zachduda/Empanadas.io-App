@@ -165,7 +165,7 @@ struct SettingsView: View {
                         if let pending = account.pendingEmail {
                             Text("Confirm \(pending) from your inbox")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Palette.warningText)
                         }
                     } else if settings.isLoading {
                         // Shaped like the real thing while it loads.
@@ -320,7 +320,7 @@ struct SettingsView: View {
                             ProgressView()
                         } else if cacheCleared {
                             Image(systemName: "checkmark")
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Palette.successText)
                                 .transition(.opacity)
                         } else if let cacheSize {
                             Text(cacheSize.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)))
@@ -437,7 +437,7 @@ struct SettingsView: View {
             } label: {
                 HStack(spacing: 12) {
                     statusLight
-                        .frame(width: 24, height: 24)
+                        .scaledSquare(24)
                     VStack(alignment: .leading, spacing: 2) {
                         // Colours of their own, not the hierarchical
                         // .primary and .secondary: inside a button those are

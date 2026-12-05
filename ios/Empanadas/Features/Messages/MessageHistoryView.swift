@@ -310,7 +310,7 @@ struct MessageHistoryView: View {
                 let typed = MessageCrypto.pin(history.pin)
                 if let typed, typed.count < MessageCrypto.pinSuggested {
                     Text("Short PINs are easier to guess. Your PIN only gets \(MessageHistoryModel.tries) tries, but if our servers were ever broken into, a PIN under \(MessageCrypto.pinSuggested) digits could be guessed.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warningText)
                 }
             }
         }
@@ -342,7 +342,7 @@ struct MessageHistoryView: View {
     private func showCode(_ code: String) -> some View {
         Section {
             Text(code)
-                .font(.system(size: 32, weight: .bold, design: .monospaced))
+                .font(.system(.largeTitle, design: .monospaced, weight: .bold))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
