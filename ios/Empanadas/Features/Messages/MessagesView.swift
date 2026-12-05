@@ -1576,6 +1576,11 @@ struct ConversationView: View {
     /// What the long-press menu offers, as VoiceOver actions on the bubble.
     @ViewBuilder
     private func voiceOverActions(_ message: DirectMessage) -> some View {
+        if message.sent != nil {
+            Button(revealed == message.id ? "Hide Time" : "Show Time") {
+                withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
+            }
+        }
         if conversation.canMessage && !message.deleted {
             Button("Reply") {
                 conversation.startReplying(message)

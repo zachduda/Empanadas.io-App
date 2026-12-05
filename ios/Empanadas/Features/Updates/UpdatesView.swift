@@ -248,7 +248,7 @@ struct AnnouncementCard: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.red, in: Capsule())
+                        .background(Palette.badge, in: Capsule())
                 }
                 Text(title)
                     .font(.brand(.title3, .bold))
@@ -275,7 +275,7 @@ struct AnnouncementCard: View {
                             .font(.caption.weight(.bold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
-                            .background(Color.red, in: Capsule())
+                            .background(Palette.badge, in: Capsule())
                     }
                 }
                 Text(title)
