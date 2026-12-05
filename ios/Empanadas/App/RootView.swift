@@ -52,6 +52,7 @@ struct RootView: View {
         // may be due an update.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            model.becameActive()
             model.saveGamesForOffline()
             await model.refreshTheme(maxAge: CacheAge.account)
         }
