@@ -389,6 +389,112 @@ final class MessagesTests: XCTestCase {
         XCTAssertThrowsError(try MessageCrypto.open(sealed, with: key, context: MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "another-one")))
     }
 
+    // MARK: - History on a new device
+
+    /// Granted by the site's dm_e2ee.js: a device added later opens what was sent before it.
+    func testOpensAGrantTheWebsiteMade() throws {
+        let raw = try XCTUnwrap(Data(base64Encoded: "y3JWD4s7wVqy8q1QF0ZINA6DTMp4O8fYC6RzQ754pyY="))
+        let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
+        XCTAssertEqual(key.device, "40af3336d8bcbedff74727cdc356a2c0")
+        let granted = #"{"v":3,"epk":"BFsskjYgNlhlDBx5iqdLliYGyX3bNMrZfsVCC9DmC97YwoFsu51dEW_uQMOxzoSWcmTdrsZcUSE4btsKXc3v5fw","spk":"BLtpB907CqiincGiyxvy4T1nszxWzedgSWy2_aZEUveXVhSW_93GPdmvVs9XVKnRZdgr2Q687fJbyCEeK7ASh2M","c":"WfQcTl8N6KVXOgkAh3IgLpBkAYKdcVyAbJWIuQ0rttdHWv7MUmQxdbnHQCvD3yqgf08ukIhbUtvSVugzHIW2AulC-hRRQBreTAZ0uS4XHAQvNPrq_gTWRy6z5Cnmvh9Sb8uXfGIrWZpp-ulQsBWjQdHW8ANujWcukdT0AnYPtvG_iTnlj67iSYHdZJlqPpb_KL8fD5kX6DxryQzFxRv3zpoM8D7GbY5m75VoH8WGDSMKVQNnuYVetriRrd_Ih8dhXhC1OIKOEMJA0HDxPJQz0VxQCTlbDOJxWaQKVP47EqaMHpjtD97uUhR_iA6npRqS6u0t5cDvAlcHIdToOZutXi5zbwJHQ-3pj6iHGOWA6nBpKdVcV_CjlcExtcM","k":{"4c99760dc7df6106d5b10563e72f429e":"-XBvLS6TbZIj3pZCzSzEoj3IC05_duJ8qxEI1GIoVYVV0ru5Rr520yx6MqGyVQqfqawg4oBuhV4nFqwy","4fc2b2a343a91cebd683c607bcd1fc8a":"WT6GBzWomnyK0W1m0eLHvfFiFhxjDAjChaELM0dO5TnJOfm08XZOAxc7-m4l_hDyT-PYccrUiqeehQvP"},"m":"XR2DwaDqPsrQP3eOjwdeNGmoZ-pfYB-ZGsXYb5q6dkE","g":{"40af3336d8bcbedff74727cdc356a2c0":{"e":"BPDkxzDBZUD6WI-NrOUAUeeo2SWxcCOEjNuYwLeQSHcylx0l5L2OztJJK54pYTiP_X4KS6ELMmrsDRKDPqd3OWo","s":"BHnj9UbqOCk4OpDOaiFiYpyZbvCozjXxzb2o0zSiO_IYP1Q4SyNyMuhrqMjAMQYDazoAqs6mPCM7Ph-dGodQPtI","k":"syTxQVDFb3M8IYbocV3mM2JDZSxSSXMXPaRt8U4TpTV9xmoO9PYXda3Rcd53Y6KTN-QN1-hK676_K9T5"}}}"#
+        let context = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "nonce-grant1")
+        XCTAssertTrue(MessageCrypto.reaches(granted, device: key.device))
+        XCTAssertEqual(try MessageCrypto.open(granted, with: key, context: context), "granted ✓")
+        XCTAssertThrowsError(try MessageCrypto.open(granted, with: key, context: MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "another")))
+        let stranger = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        XCTAssertThrowsError(try MessageCrypto.open(granted, with: stranger, context: context)) {
+            XCTAssertEqual($0 as? MessageCrypto.Failure, .notForDevice)
+        }
+    }
+
+    func testAGrantMadeHereOpensOnlyForItsDevice() throws {
+        let old = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let theirs = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let fresh = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let context = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "n1")
+        let devices = [old, theirs].map { MessageKeys.Device(device: $0.device, key: $0.publicKey) }
+        let cipher = try MessageCrypto.seal("from before", for: devices, from: old, context: context)
+        XCTAssertFalse(MessageCrypto.reaches(cipher, device: fresh.device))
+        let target = MessageKeys.Device(device: fresh.device, key: fresh.publicKey)
+        let grant = try MessageCrypto.grant(cipher, from: old, to: target)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any])
+        object["g"] = [fresh.device: grant]
+        let granted = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        XCTAssertEqual(try MessageCrypto.open(granted, with: fresh, context: context), "from before")
+        XCTAssertEqual(try MessageCrypto.open(granted, with: old, context: context), "from before")
+        XCTAssertEqual(MessageCrypto.sealedBy(granted), old.device)
+        XCTAssertEqual(MessageCrypto.granter(granted, device: fresh.device), old.device, "traced to the device that granted it")
+        XCTAssertNil(MessageCrypto.granter(granted, device: old.device), "sealed for it, not granted")
+        XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: fresh, to: target)) { XCTAssertEqual($0 as? MessageCrypto.Failure, .notForDevice) }
+        XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: old, to: MessageKeys.Device(device: fresh.device, key: theirs.publicKey))) {
+            XCTAssertEqual($0 as? MessageCrypto.Failure, .badKey)
+        }
+        object["g"] = [theirs.device: grant]
+        let moved = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        let elsewhere = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        object["g"] = [elsewhere.device: grant]
+        let stolen = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        XCTAssertThrowsError(try MessageCrypto.open(stolen, with: elsewhere, context: context))
+        XCTAssertEqual(try MessageCrypto.open(moved, with: theirs, context: context), "from before", "its own k still opens it")
+    }
+
+    /// Made by the site's dm_e2ee.js with PIN 482913: the same auth key, and the same key back.
+    func testOpensARecoveryKeyTheWebsiteMade() throws {
+        let salt = try XCTUnwrap(MessageCrypto.data(base64URL: "DWJTutDtxGLgm4f0lsmVKw"))
+        let keys = try MessageCrypto.pinKeys("482 913", salt: salt, iterations: 1000)
+        XCTAssertEqual(MessageCrypto.base64URL(keys.auth), "Z4RntvSwXB01TPBd2lr-UYgQ6Tj2TNgTb-Yw8FBSy9c")
+        let key = try MessageCrypto.openRecovery(device: "3af8b9933db5e94d1647d01c7444be5a", key: "BDEZbkdfsXx1WNZ4mhdEhguAyHsY3f7-OhUNyIsDZ9A38IFlN_XBpB6LbKfzc1mSzyXfz_VdEWC7VvmCDqqN8Yo",
+                                                 sealed: "fUcMUI-bqz4JRRwj3tadqCOM1PK2l2_oQtuc1oYVYKxjyHPt3G1WqwnWRqvzfGJmWgX_R4xHKsiOZnmW", wrap: keys.wrap)
+        XCTAssertEqual(key.device, "3af8b9933db5e94d1647d01c7444be5a")
+        let wrong = try MessageCrypto.pinKeys("482914", salt: salt, iterations: 1000)
+        XCTAssertNotEqual(wrong.auth, keys.auth)
+        XCTAssertThrowsError(try MessageCrypto.openRecovery(device: "3af8b9933db5e94d1647d01c7444be5a", key: "BDEZbkdfsXx1WNZ4mhdEhguAyHsY3f7-OhUNyIsDZ9A38IFlN_XBpB6LbKfzc1mSzyXfz_VdEWC7VvmCDqqN8Yo",
+                                                            sealed: "fUcMUI-bqz4JRRwj3tadqCOM1PK2l2_oQtuc1oYVYKxjyHPt3G1WqwnWRqvzfGJmWgX_R4xHKsiOZnmW", wrap: wrong.wrap))
+        XCTAssertThrowsError(try MessageCrypto.openRecovery(device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE",
+                                                            sealed: "fUcMUI-bqz4JRRwj3tadqCOM1PK2l2_oQtuc1oYVYKxjyHPt3G1WqwnWRqvzfGJmWgX_R4xHKsiOZnmW", wrap: keys.wrap), "a key the site swapped")
+    }
+
+    func testARecoveryKeyMadeHereComesBackWithItsPIN() throws {
+        let made = try MessageCrypto.newRecovery("4829", iterations: 1000)
+        let fields = Dictionary(uniqueKeysWithValues: made.request)
+        XCTAssertEqual(fields["iterations"], "1000")
+        XCTAssertEqual(MessageCrypto.data(base64URL: fields["salt"])?.count, 16)
+        let keys = try MessageCrypto.pinKeys("4829", salt: try XCTUnwrap(MessageCrypto.data(base64URL: fields["salt"])), iterations: 1000)
+        XCTAssertEqual(MessageCrypto.base64URL(keys.auth), fields["auth"])
+        let back = try MessageCrypto.openRecovery(device: made.key.device, key: try XCTUnwrap(fields["public_key"]), sealed: try XCTUnwrap(fields["sealed"]), wrap: keys.wrap)
+        XCTAssertEqual(back.privateKey.rawRepresentation, made.key.privateKey.rawRepresentation)
+        XCTAssertThrowsError(try MessageCrypto.newRecovery("12", iterations: 1000))
+    }
+
+    func testAPINIsFourOrMoreDigits() {
+        XCTAssertEqual(MessageCrypto.pin("4829"), "4829")
+        XCTAssertEqual(MessageCrypto.pin(" 482 913 "), "482913")
+        XCTAssertNil(MessageCrypto.pin("123"))
+        XCTAssertNil(MessageCrypto.pin("12a4"))
+        XCTAssertNil(MessageCrypto.pin("１２３４"))
+        XCTAssertNil(MessageCrypto.pin(String(repeating: "1", count: 33)))
+    }
+
+    func testAPairingCodeAndItsTagMatchTheWebsites() {
+        XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE"), "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI")
+        XCTAssertTrue(MessageCrypto.pairMatches("ABCDE 12345", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
+        XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12346", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
+        XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12345", device: "3af8b9933db5e94d1647d01c7444be5a", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
+        XCTAssertEqual(MessageCrypto.pairCode("oIl23 45678"), "0112345678")
+        XCTAssertNil(MessageCrypto.pairCode("ABCDE1234U"))
+        XCTAssertEqual(MessageCrypto.formatPairCode("ABCDE12345"), "ABCDE-12345")
+        let code = MessageCrypto.newPairCode()
+        XCTAssertEqual(MessageCrypto.pairCode(code), code)
+    }
+
+    func testARecoveryKeyIsSaidAsSuch() throws {
+        let keys = try JSONDecoder().decode(MessageKeys.self, from: json(#"{"mine":[{"device":"a","key":"x"}],"theirs":[{"device":"b","key":"y","recovery":true}]}"#))
+        XCTAssertEqual(keys.theirs.first?.recovery, true)
+        XCTAssertNil(keys.mine.first?.recovery)
+        XCTAssertEqual((refusal(#"{"ok":false,"api":1,"reason":"wrong_pin","attempts_left":3}"#, status: 403) as? MessageRefusal)?.attemptsLeft, 3)
+        XCTAssertEqual((refusal(#"{"ok":false,"api":1,"reason":"locked","attempts_left":0}"#, status: 403) as? MessageRefusal)?.reason, "locked")
+    }
+
     func testAV3EnvelopeIsPaddedAndCommittedTo() throws {
         let mine = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
         let theirs = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())

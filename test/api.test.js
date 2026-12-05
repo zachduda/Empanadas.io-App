@@ -808,8 +808,10 @@ check('a device that appears in an encrypted conversation is said once', async (
 	await client.prepareMessages();
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'nothing the first time');
 	theirs = theirs.concat([{ device: 'b'.repeat(32), key: 'y' }]);
-	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 1, mine: 0 });
+	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 1, mine: 0, theirsRecovery: false, mineRecovery: false });
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'and then it is known');
+	theirs = theirs.concat([{ device: 'c'.repeat(32), key: 'z', recovery: true }]);
+	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 0, mine: 0, theirsRecovery: true, mineRecovery: false }, 'a recovery key is said as such');
 });
 
 check('a conversation says which device sealed each message, and every device seen for each side', async () => {

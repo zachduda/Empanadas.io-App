@@ -755,8 +755,15 @@ export function mount(container, { app, params, onClose }) {
 		const typing = now.typing !== false;
 		app.contextMenu([
 			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On (Turn Off)' : 'Off (Turn On)') },
-			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On (Turn Off)' : 'Off (Turn On)') }
+			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On (Turn Off)' : 'Off (Turn On)') },
+			{ type: 'separator' },
+			{ id: 'recovery', label: 'Message Recovery…' },
+			{ id: 'history', label: 'Get History on This Computer…' },
+			{ id: 'send', label: 'Send History to a New Device…' }
 		], async (choice) => {
+			if (choice === 'recovery') return recoverySettings();
+			if (choice === 'history') return getHistory();
+			if (choice === 'send') return sendHistory();
 			const fields = choice === 'receipts' ? { readReceipts: !receipts } : choice === 'typing' ? { typing: !typing } : null;
 			if (!fields) return;
 			const result = await window.native.data.act('messageSettings', fields);
@@ -772,6 +779,225 @@ export function mount(container, { app, params, onClose }) {
 				: (result.data.settings.typing ? 'The typing indicator is on.' : 'The typing indicator is off. Nobody sees when you\'re typing, and you don\'t see when they are.'), 'success');
 		});
 	}
+
+	// --- Encrypted history on a new device ------------------------------------------------
+	// A device of this player's that can open a message seals its key again for another of theirs
+	// (lib/api.js historyStep): another device sends it, once the player types the code this one
+	// shows, or the Message Recovery key does, unlocked with their PIN. The main process does the
+	// sealing; this only asks and shows how far it has got.
+
+	const RECOVERY_TRIES = 10;
+	const PIN_MIN = 4;
+	const PIN_SUGGESTED = 6;
+	let historyBusy = false;
+	let historyHintSeen = false;
+	const errorText = (result, fallback) => (result && result.error && result.error.message === 'Unknown action.'
+		? 'Update Empanadas.io to move your message history.' : (result && result.error && result.error.message) || fallback);
+	const countText = (n) => (n === 1 ? '1 message' : n.toLocaleString() + ' messages');
+	const digits = (text) => String(text || '').replace(/[\s-]/g, '');
+
+	// A sheet that says how far something has got, with a way out while it waits.
+	function sheet(title, message, { cancel = null, code = null } = {}) {
+		const root = document.getElementById('modal-root');
+		const text = h('p', null, message);
+		let onCancel = null;
+		const onKey = (e) => { if (e.key === 'Escape' && cancel) { e.preventDefault(); e.stopPropagation(); if (onCancel) onCancel(); } };
+		document.addEventListener('keydown', onKey, true);
+		replace(root, h('div', { class: 'modal-backdrop' },
+			h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+				h('h2', null, title),
+				code ? h('p', { class: 'dm-pair-code', style: 'font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; user-select: all; text-align: center' }, code) : null,
+				h('p', { role: 'status' }, text),
+				cancel ? h('div', { class: 'actions' }, button(cancel, () => { if (onCancel) onCancel(); })) : null)));
+		return {
+			set(more) { text.textContent = more; },
+			onCancel(fn) { onCancel = fn; },
+			close() { document.removeEventListener('keydown', onKey, true); replace(root); }
+		};
+	}
+
+	// Asks the main process for batches until the job is done.
+	async function runHistory(title, verb) {
+		const s = sheet(title, 'Starting…');
+		try {
+			for (let i = 0; i < 2000; i++) {
+				const result = await window.native.data.act('historyStep', {});
+				if (!result.ok) {
+					if (result.error && result.error.code === 'rate_limited') { s.set('Waiting a moment…'); await new Promise((r) => setTimeout(r, 20000)); continue; }
+					s.close();
+					app.toast(errorText(result, "Couldn't finish that. Try again."), 'error');
+					return null;
+				}
+				const step = result.data || {};
+				s.set(verb + ' ' + countText(step.granted || 0) + '…');
+				if (step.done) { s.close(); return step; }
+			}
+		} catch (err) { /* below */ }
+		s.close();
+		return null;
+	}
+
+	async function askNewPin(changing) {
+		const pin = await app.confirm({
+			title: changing ? 'Change Recovery PIN' : 'Turn on Message Recovery',
+			message: changing ? "This makes a new backup from the messages this computer can read. Anything only your other devices could read isn't in it."
+				: 'Your encrypted messages are backed up, locked with a PIN only you know, so a new device can read them. After ' + RECOVERY_TRIES + ' wrong PINs the backup is deleted.',
+			confirm: 'Next', input: { placeholder: 'New PIN (' + PIN_MIN + ' or more digits)', type: 'password', inputmode: 'numeric' }
+		});
+		if (pin === null) return null;
+		if (!new RegExp('^[0-9]{' + PIN_MIN + ',32}$').test(digits(pin))) { app.toast('Use ' + PIN_MIN + ' or more digits.', 'error'); return null; }
+		const again = await app.confirm({ title: 'Confirm your PIN', message: 'Type it once more.', confirm: changing ? 'Change PIN' : 'Turn On',
+			input: { placeholder: 'Confirm PIN', type: 'password', inputmode: 'numeric' } });
+		if (again === null) return null;
+		if (digits(again) !== digits(pin)) { app.toast("The PINs don't match.", 'error'); return null; }
+		if (digits(pin).length < PIN_SUGGESTED && !(await app.confirm({ title: 'Use a ' + digits(pin).length + '-digit PIN?',
+			message: 'Short PINs are easier to guess. Your PIN only gets ' + RECOVERY_TRIES + ' tries, but if our servers were ever broken into, a PIN under ' + PIN_SUGGESTED + ' digits could be guessed. Longer is safer.',
+			confirm: 'Use It Anyway', danger: true }))) return null;
+		return digits(pin);
+	}
+
+	async function recoverySettings() {
+		if (historyBusy) return;
+		const state = await window.native.data.act('recoveryState', {});
+		if (destroyed) return;
+		if (!state.ok || !state.data) { app.toast(errorText(state, "Couldn't check Message Recovery."), 'error'); return; }
+		if (!state.data.available) { app.toast("Message Recovery isn't available right now.", 'error'); return; }
+		let changing = false;
+		if (state.data.set) {
+			const choice = await app.confirm({ title: 'Message Recovery is on',
+				message: 'Your encrypted messages are backed up under your Recovery PIN, so a new device can read them. After ' + RECOVERY_TRIES + ' wrong PINs the backup is deleted.',
+				confirm: 'Change PIN', cancel: 'Close', other: 'Turn Off', otherDanger: true });
+			if (choice === 'other') {
+				if (!(await app.confirm({ title: 'Turn off Message Recovery?', message: 'The backup is deleted. A new device will only be able to get your history from a device you still have.', confirm: 'Turn Off', danger: true }))) return;
+				const off = await window.native.data.act('recoveryOff', {});
+				app.toast(off.ok ? 'Message Recovery is off.' : errorText(off, "Couldn't turn it off."), off.ok ? 'success' : 'error');
+				return;
+			}
+			if (choice !== true) return;
+			changing = true;
+		}
+		const pin = await askNewPin(changing);
+		if (!pin || destroyed) return;
+		historyBusy = true;
+		try {
+			const s = sheet('Backing up…', 'Locking the backup with your PIN…');
+			const made = await window.native.data.act('setUpRecovery', { pin });
+			s.close();
+			if (!made.ok) { app.toast(errorText(made, "Couldn't turn on Message Recovery."), 'error'); return; }
+			const done = await runHistory('Backing up…', 'Backed up');
+			if (done) await app.confirm({ title: 'Message Recovery is on', cancel: 'Close', confirm: 'OK',
+				message: (done.granted ? countText(done.granted) + ' backed up. ' : '') + "New messages are backed up as they arrive. Keep your PIN somewhere safe: we can't reset it." });
+		} finally {
+			historyBusy = false;
+		}
+	}
+
+	// This computer can read more now: what it kept sealed goes, and everything is fetched again.
+	async function afterReceived(done) {
+		if (!done) await window.native.data.act('historyReceived', {});
+		await app.confirm({ title: 'History unlocked', cancel: 'Close', confirm: 'OK',
+			message: done ? countText(done.granted) + ' can be read here now.' + (done.unopenable ? ' ' + countText(done.unopenable) + " were sent before your backup had them, and can't be." : '')
+				: 'Your other device sent this computer your message history.' });
+		if (destroyed) return;
+		historyHintSeen = true;
+		loadInbox();
+		if (current) open(current.raw, current.with);
+	}
+
+	async function getHistory() {
+		if (historyBusy) return;
+		const state = await window.native.data.act('recoveryState', {});
+		if (destroyed) return;
+		if (!state.ok) { app.toast(errorText(state, "Couldn't check your message history."), 'error'); return; }
+		const pinOk = !!(state.data && state.data.available && state.data.set);
+		const choice = await app.confirm({ title: 'Get your message history',
+			message: 'Encrypted messages sent before this computer had a key can be sealed again for it, ' + (pinOk ? 'with your Recovery PIN or ' : '') + 'from another device of yours that can read them.',
+			confirm: 'Use Another Device', other: pinOk ? 'Use Recovery PIN' : null });
+		if (choice === 'other') return restoreWithPin(state.data);
+		if (choice === true) return pairThisComputer();
+	}
+
+	async function restoreWithPin(state) {
+		let left = state.attempts_left;
+		for (;;) {
+			const pin = await app.confirm({ title: 'Enter your Recovery PIN', confirm: 'Unlock',
+				message: Number.isInteger(left) && left < RECOVERY_TRIES ? (left === 1 ? '1 try' : left + ' tries') + ' left before the backup is deleted.' : 'The PIN you chose when you turned on Message Recovery.',
+				input: { placeholder: 'Recovery PIN', type: 'password', inputmode: 'numeric' } });
+			if (pin === null || destroyed) return;
+			historyBusy = true;
+			const s = sheet('Unlocking…', 'Checking your PIN…');
+			const opened = await window.native.data.act('openRecovery', { pin: digits(pin) });
+			s.close();
+			historyBusy = false;
+			if (opened.ok) break;
+			const code = opened.error && opened.error.code;
+			if (code === 'locked') {
+				await app.confirm({ title: 'Backup deleted', cancel: 'Close', confirm: 'OK',
+					message: 'That was the last try, so the backup is gone. You can still get your history from another device of yours, and turn Message Recovery on again.' });
+				return;
+			}
+			if (code === 'wrong_pin') { left = opened.error.attemptsLeft; app.toast("That's not your Recovery PIN.", 'error'); continue; }
+			app.toast(errorText(opened, "Couldn't unlock your messages."), 'error');
+			return;
+		}
+		historyBusy = true;
+		try {
+			const done = await runHistory('Recovering…', 'Unlocked');
+			if (done) await afterReceived(done);
+		} finally {
+			historyBusy = false;
+		}
+	}
+
+	async function pairThisComputer() {
+		const asked = await window.native.data.act('pairRequest', {});
+		if (destroyed) return;
+		if (!asked.ok || !asked.data) { app.toast(errorText(asked, "Couldn't ask for your history."), 'error'); return; }
+		const until = Date.now() + (asked.data.seconds || 900) * 1000;
+		const s = sheet('Type this code on your other device',
+			'On a device that can read your messages, open Messages, then Message Settings, then Send History to a New Device.', { cancel: 'Cancel', code: asked.data.code });
+		let stopped = false;
+		s.onCancel(() => { stopped = true; });
+		let state = 'waiting';
+		while (!stopped && !destroyed && Date.now() < until) {
+			await new Promise((r) => setTimeout(r, 3000));
+			if (stopped || destroyed) break;
+			const now = await window.native.data.act('pairState', {});
+			if (now.ok && now.data && now.data.state !== 'waiting') { state = now.data.state; break; }
+		}
+		s.close();
+		window.native.data.act('pairCancel', {});
+		if (state === 'done') {
+			await afterReceived(null);
+			return;
+		}
+		if (!stopped && !destroyed) app.toast('That code expired. Try again.', 'error');
+	}
+
+	async function sendHistory() {
+		if (historyBusy) return;
+		const code = await app.confirm({ title: 'Send history to a new device', confirm: 'Next',
+			message: 'On your new device, choose Get History, then Use Another Device. Type the code it shows.',
+			input: { placeholder: 'XXXXX-XXXXX' } });
+		if (code === null || destroyed) return;
+		const found = await window.native.data.act('pairFind', { code });
+		if (destroyed) return;
+		if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't find that device."), 'error'); return; }
+		const label = found.data.label || 'this device';
+		if (!(await app.confirm({ title: 'Send your history to ' + label + '?', confirm: 'Send History',
+			message: "It will be able to read every encrypted message this computer can. Only do this for a device that's yours." }))) {
+			window.native.data.act('cancelHistory', {});
+			return;
+		}
+		historyBusy = true;
+		try {
+			const done = await runHistory('Sending…', 'Sent');
+			if (done) app.toast(countText(done.granted) + ' can be read on ' + label + ' now.', 'success');
+		} finally {
+			historyBusy = false;
+		}
+	}
+
 
 	// --- New message: one of your friends ---------------------------------------
 
@@ -1109,10 +1335,22 @@ export function mount(container, { app, params, onClose }) {
 				const mine = n.mine ? (n.mine === 1 ? 'a new device of yours' : n.mine + ' new devices of yours') + ' can read new messages here' : '';
 				const said = n.theirs ? name + (n.theirs === 1 ? ' has a new device' : ' has ' + n.theirs + ' new devices') + (mine ? ', and ' + mine : '')
 					: mine.charAt(0).toUpperCase() + mine.slice(1);
+				const recovery = [n.theirsRecovery ? name + ' turned on Message Recovery' : '', n.mineRecovery ? 'Message Recovery was turned on for your account' : ''].filter(Boolean).join(', and ');
+				const count = (n.theirs || 0) + (n.mine || 0);
 				const gotIt = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-ok' }, 'Got It');
 				gotIt.addEventListener('click', () => { current.newDevices = null; drawMessages(false); });
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
-					said + '. New messages are encrypted for ' + (n.theirs + n.mine === 1 ? 'it' : 'them') + " too. If that's unexpected, check with " + name + ' before sending anything private. ', gotIt));
+					(count ? said + '. New messages are encrypted for ' + (count === 1 ? 'it' : 'them') + ' too. ' : '')
+					+ (recovery ? recovery + ': new messages are also backed up, locked with a PIN. ' : '')
+					+ "If that's unexpected, check with " + name + ' before sending anything private. ', gotIt));
+			}
+			if (!historyHintSeen && all.some((m) => m.sealed && !m.deleted)) {
+				const get = h('button', { type: 'button', class: 'link', 'data-fk': 'history-get' }, 'Get History');
+				get.addEventListener('click', () => getHistory());
+				const later = h('button', { type: 'button', class: 'link', 'data-fk': 'history-later' }, 'Not Now');
+				later.addEventListener('click', () => { historyHintSeen = true; drawMessages(false); });
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
+					'Some messages were sent before this computer could read them. Another device of yours, or your Recovery PIN, can unlock them. ', get, ' ', later));
 			}
 		}
 		let nextExpiry = Infinity;
@@ -1250,6 +1488,8 @@ export function mount(container, { app, params, onClose }) {
 	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
+		// Opened through a grant: only one of this player's own devices (or recovery key) gives one.
+		if (m.granter && !current.known.mine.includes(m.granter)) return true;
 		// Sealed later (sent before encryption was on): by a device of either of them, and the site
 		// checked it holds the words it had.
 		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));

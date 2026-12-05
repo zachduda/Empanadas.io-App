@@ -1,3 +1,4 @@
+import CommonCrypto
 import CryptoKit
 import Foundation
 import Security
@@ -26,6 +27,13 @@ import Security
 // keyInfoV3) with SHA-256(c) as additional data: only the sending device (or
 // the device it is for) could have made it, and only for that c.
 //
+// History on a new device: g, beside k, holds grants, {<device id>: {e, s, k}}: the
+// message key sealed again, later, by a key of the same player that opens it (a
+// device, or the Message Recovery key), for one more of theirs. As k's, with a
+// one-time key e and the granting key s, info grantInfo. The recovery key's private
+// half is sealed under a PIN (PBKDF2-SHA256, then HKDF into an auth key the site
+// checks and a wrap key it never sees).
+//
 // Still opened, from clients before them: v2 (no m, no padding, bound to
 // Context.data, info keyInfoV2) and v1 (no spk; ECDH(one-time, device) alone,
 // salt epk | device key, info keyInfo, nothing bound).
@@ -34,6 +42,13 @@ enum MessageCrypto {
     static let keyInfo = Data("empanadas-dm/v1/key".utf8)
     static let keyInfoV2 = Data("empanadas-dm/v2/key".utf8)
     static let keyInfoV3 = Data("empanadas-dm/v3/key".utf8)
+    static let grantInfo = Data("empanadas-dm/grant".utf8)
+    static let recoveryIterations = 600_000
+    static let pinMin = 4
+    static let pinMax = 32
+    static let pinSuggested = 6
+    static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+    static let pairLength = 10
     /// What v3 pads to (DM_PAD on the site).
     static let pad = 256
 
@@ -97,6 +112,10 @@ enum MessageCrypto {
         case notForDevice
         /// Damaged, tampered with, or not an envelope.
         case badPayload
+        /// A grant's target that isn't the key its id names.
+        case badKey
+        /// Not a PIN: digits, pinMin to pinMax of them.
+        case badPin
     }
 
     static func deviceID(_ rawPublicKey: Data) -> String {
@@ -174,23 +193,15 @@ enum MessageCrypto {
     /// `context`, what the site says it is, and opens only if it was sealed as
     /// that; a v3 one also only if its words are what m commits to.
     static func opening(_ cipher: String, with key: DeviceKey, context: Context? = nil) throws -> Opened {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
-              let version = object["v"] as? Int, (1...3).contains(version),
-              let sealedKeys = object["k"] as? [String: Any] else { throw Failure.badPayload }
-        guard let sealedKey = sealedKeys[key.device] as? String else { throw Failure.notForDevice }
+        let (object, version) = try envelope(cipher)
+        guard reaches(object, key.device) else { throw Failure.notForDevice }
         do {
-            guard let epk = data(base64URL: object["epk"] as? String), let wrapped = data(base64URL: sealedKey),
-                  let body = data(base64URL: object["c"] as? String) else { throw Failure.badPayload }
-            let other = try P256.KeyAgreement.PublicKey(x963Representation: epk)
+            guard let body = data(base64URL: object["c"] as? String) else { throw Failure.badPayload }
+            let keyBytes = try messageKey(object, version: version, key: key, body: body)
             if version >= 2 {
-                guard let context, context.isValid, let spkRaw = data(base64URL: object["spk"] as? String),
-                      spkRaw.count == 65, spkRaw.first == 4 else { throw Failure.badPayload }
-                let spk = try P256.KeyAgreement.PublicKey(x963Representation: spkRaw)
+                guard let context, context.isValid else { throw Failure.badPayload }
                 let m = version == 3 ? data(base64URL: object["m"] as? String) : nil
                 if version == 3 { guard m?.count == 32 else { throw Failure.badPayload } }
-                let wrap = try wrapKeyV2(key.privateKey, other, key.privateKey, spk, salt: epk + spkRaw + key.rawPublicKey,
-                                         info: version == 3 ? keyInfoV3 : keyInfoV2)
-                let keyBytes = try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: Data(SHA256.hash(data: body)))
                 let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes),
                                              authenticating: m.map { context.dataV3($0) } ?? context.data)
                 guard let m else {
@@ -202,14 +213,174 @@ enum MessageCrypto {
                       let words = String(data: bytes, encoding: .utf8) else { throw Failure.badPayload }
                 return Opened(text: MessageText.shown(words), words: words, franking: base64URL(franking), version: 3)
             }
-            let wrap = try wrapKey(key.privateKey, other, salt: epk + key.rawPublicKey)
-            let messageKey = SymmetricKey(data: try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap))
-            let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: messageKey)
+            let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes))
             guard let words = String(data: plain, encoding: .utf8) else { throw Failure.badPayload }
             return Opened(text: MessageText.shown(words), words: words, franking: nil, version: 1)
         } catch {
             throw Failure.badPayload
         }
+    }
+
+    private static func envelope(_ cipher: String) throws -> ([String: Any], Int) {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
+              let version = object["v"] as? Int, (1...3).contains(version),
+              object["k"] is [String: Any] else { throw Failure.badPayload }
+        return (object, version)
+    }
+
+    private static func grant(of object: [String: Any], _ device: String) -> (e: String, s: String, k: String)? {
+        guard let g = (object["g"] as? [String: Any])?[device] as? [String: Any],
+              let e = g["e"] as? String, let s = g["s"] as? String, let k = g["k"] as? String else { return nil }
+        return (e, s, k)
+    }
+
+    private static func reaches(_ object: [String: Any], _ device: String) -> Bool {
+        (object["k"] as? [String: Any])?[device] is String || grant(of: object, device) != nil
+    }
+
+    /// Whether an envelope opens with a device's key: sealed for it (k) or granted to it since (g).
+    static func reaches(_ cipher: String, device: String) -> Bool {
+        guard let parsed = try? envelope(cipher) else { return false }
+        return reaches(parsed.0, device)
+    }
+
+    /// The message key (32 bytes) of a parsed envelope for `key`, through k or g.
+    private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> Data {
+        let bound = Data(SHA256.hash(data: body))
+        if let sealedKey = (object["k"] as? [String: Any])?[key.device] as? String {
+            guard let epk = data(base64URL: object["epk"] as? String), let wrapped = data(base64URL: sealedKey) else { throw Failure.badPayload }
+            let other = try P256.KeyAgreement.PublicKey(x963Representation: epk)
+            if version >= 2 {
+                guard let spkRaw = data(base64URL: object["spk"] as? String), spkRaw.count == 65, spkRaw.first == 4 else { throw Failure.badPayload }
+                let spk = try P256.KeyAgreement.PublicKey(x963Representation: spkRaw)
+                let wrap = try wrapKeyV2(key.privateKey, other, key.privateKey, spk, salt: epk + spkRaw + key.rawPublicKey,
+                                         info: version == 3 ? keyInfoV3 : keyInfoV2)
+                return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
+            }
+            return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: try wrapKey(key.privateKey, other, salt: epk + key.rawPublicKey))
+        }
+        guard let g = grant(of: object, key.device) else { throw Failure.notForDevice }
+        guard let eRaw = data(base64URL: g.e), let sRaw = data(base64URL: g.s), let wrapped = data(base64URL: g.k),
+              eRaw.count == 65, eRaw.first == 4, sRaw.count == 65, sRaw.first == 4 else { throw Failure.badPayload }
+        let e = try P256.KeyAgreement.PublicKey(x963Representation: eRaw)
+        let s = try P256.KeyAgreement.PublicKey(x963Representation: sRaw)
+        let wrap = try wrapKeyV2(key.privateKey, e, key.privateKey, s, salt: eRaw + sRaw + key.rawPublicKey, info: grantInfo)
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
+    }
+
+    /// The key that granted an envelope to `device` (its id), when that is how it opens there
+    /// (not sealed for it in k): one of the player's own, or the site could have made it.
+    static func granter(_ cipher: String, device: String) -> String? {
+        guard let parsed = try? envelope(cipher), (parsed.0["k"] as? [String: Any])?[device] == nil,
+              let g = grant(of: parsed.0, device), let raw = data(base64URL: g.s) else { return nil }
+        return deviceID(raw)
+    }
+
+    /// A grant (g) of an envelope for one more device of the same player:
+    /// `granter` (this device's key, or the recovery key) opens its message key
+    /// and seals it again for `target`, checked against its id.
+    static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device) throws -> [String: String] {
+        let (object, version) = try envelope(cipher)
+        guard reaches(object, granter.device) else { throw Failure.notForDevice }
+        guard let raw = data(base64URL: target.key), raw.count == 65, raw.first == 4, deviceID(raw) == target.device,
+              let to = try? P256.KeyAgreement.PublicKey(x963Representation: raw) else { throw Failure.badKey }
+        guard let body = data(base64URL: object["c"] as? String),
+              let keyBytes = try? messageKey(object, version: version, key: granter, body: body) else { throw Failure.badPayload }
+        let once = P256.KeyAgreement.PrivateKey()
+        let e = once.publicKey.x963Representation
+        let wrap = try wrapKeyV2(once, to, granter.privateKey, to, salt: e + granter.rawPublicKey + raw, info: grantInfo)
+        guard let sealed = try AES.GCM.seal(keyBytes, using: wrap, authenticating: Data(SHA256.hash(data: body))).combined else { throw Failure.badPayload }
+        return ["e": base64URL(e), "s": granter.publicKey, "k": base64URL(sealed)]
+    }
+
+    // MARK: Message Recovery
+
+    /// A recovery PIN as typed, or nil: digits only, pinMin to pinMax of them.
+    static func pin(_ text: String) -> String? {
+        let out = text.filter { !$0.isWhitespace && $0 != "-" }
+        guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+        return out
+    }
+
+    /// What a PIN stretches to: the auth key the site checks and the wrap key it never sees.
+    static func pinKeys(_ code: String, salt: Data, iterations: Int) throws -> (auth: Data, wrap: SymmetricKey) {
+        guard let typed = pin(code), iterations > 0 else { throw Failure.badPin }
+        let password = Data(typed.utf8)
+        var master = Data(count: 32)
+        let status = master.withUnsafeMutableBytes { out in
+            salt.withUnsafeBytes { saltBytes in
+                password.withUnsafeBytes { pw in
+                    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), pw.baseAddress?.assumingMemoryBound(to: CChar.self), password.count,
+                                         saltBytes.baseAddress?.assumingMemoryBound(to: UInt8.self), salt.count,
+                                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(iterations),
+                                         out.baseAddress?.assumingMemoryBound(to: UInt8.self), 32)
+                }
+            }
+        }
+        guard status == Int32(kCCSuccess) else { throw Failure.badPin }
+        let hk = SymmetricKey(data: master)
+        master.resetBytes(in: 0..<master.count)
+        let auth = HKDF<SHA256>.deriveKey(inputKeyMaterial: hk, salt: salt, info: Data("empanadas-dm/recovery/auth".utf8), outputByteCount: 32)
+        let wrap = HKDF<SHA256>.deriveKey(inputKeyMaterial: hk, salt: salt, info: Data("empanadas-dm/recovery/wrap".utf8), outputByteCount: 32)
+        return (auth.withUnsafeBytes { Data($0) }, wrap)
+    }
+
+    private static func recoveryData(_ publicKey: String) -> Data {
+        Data(("empanadas-dm/recovery/key\n" + publicKey).utf8)
+    }
+
+    /// A new recovery key for a PIN, and what action=recovery_set takes.
+    static func newRecovery(_ code: String, iterations: Int = recoveryIterations) throws -> (key: DeviceKey, request: [(String, String)]) {
+        let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
+        let keys = try pinKeys(code, salt: salt, iterations: iterations)
+        let key = DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        guard let sealed = try AES.GCM.seal(key.privateKey.rawRepresentation, using: keys.wrap, authenticating: recoveryData(key.publicKey)).combined
+        else { throw Failure.badPayload }
+        return (key, [("public_key", key.publicKey), ("salt", base64URL(salt)), ("iterations", String(iterations)),
+                      ("auth", base64URL(keys.auth)), ("sealed", base64URL(sealed))])
+    }
+
+    /// The recovery key, from action=recovery_open's answer and the wrap key
+    /// pinKeys() gave; throws badPayload when it doesn't open or isn't the key it says.
+    static func openRecovery(device: String, key publicKey: String, sealed: String, wrap: SymmetricKey) throws -> DeviceKey {
+        guard let raw = data(base64URL: publicKey), raw.count == 65, raw.first == 4, deviceID(raw) == device,
+              let box = data(base64URL: sealed),
+              let d = try? AES.GCM.open(AES.GCM.SealedBox(combined: box), using: wrap, authenticating: recoveryData(publicKey)),
+              let privateKey = try? P256.KeyAgreement.PrivateKey(rawRepresentation: d),
+              privateKey.publicKey.x963Representation == raw else { throw Failure.badPayload }
+        return DeviceKey(privateKey: privateKey)
+    }
+
+    // MARK: Pairing
+
+    /// A pairing code for a new device to show: pairLength characters of pairAlphabet (50 bits).
+    static func newPairCode() -> String {
+        String((0..<pairLength).map { _ in pairAlphabet[Int(UInt8.random(in: .min ... .max) & 31)] })
+    }
+
+    /// A pairing code as typed, or nil: case, spaces and dashes don't matter, O reads as 0, I and L as 1.
+    static func pairCode(_ text: String) -> String? {
+        let out = String(text.uppercased().filter { !$0.isWhitespace && $0 != "-" }.map { $0 == "O" ? "0" : ($0 == "I" || $0 == "L") ? "1" : $0 })
+        guard out.count == pairLength, out.allSatisfy({ pairAlphabet.contains($0) }) else { return nil }
+        return out
+    }
+
+    static func formatPairCode(_ code: String) -> String {
+        String(code.prefix(5)) + "-" + String(code.dropFirst(5))
+    }
+
+    /// What a new device posts with its ask: HMAC-SHA256 under the code over its key.
+    static func pairTag(_ code: String, publicKey: String) -> String? {
+        guard let typed = pairCode(code) else { return nil }
+        return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))
+    }
+
+    /// Whether a typed code matches an ask the site lists: its key under its id, and its tag.
+    static func pairMatches(_ code: String, device: String, key publicKey: String, tag: String) -> Bool {
+        guard let typed = pairCode(code), let raw = data(base64URL: publicKey), raw.count == 65, raw.first == 4,
+              deviceID(raw) == device, let mac = data(base64URL: tag) else { return false }
+        return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: Data(("empanadas-dm/pair\n" + publicKey).utf8),
+                                                      using: SymmetricKey(data: Data(typed.utf8)))
     }
 
     /// The device a v2 or v3 envelope was sealed on (its id), or nil for v1

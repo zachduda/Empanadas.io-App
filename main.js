@@ -671,7 +671,10 @@ function markSignedOut(why) {
 // --- Screens' data -----------------------------------------------------------
 
 function errorOf(err) {
-	if (err instanceof ApiError) return Object.assign({ code: err.code, message: err.message }, Number.isInteger(err.status) ? { status: err.status } : {});
+	if (err instanceof ApiError) {
+		return Object.assign({ code: err.code, message: err.message }, Number.isInteger(err.status) ? { status: err.status } : {},
+			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {});
+	}
 	return { code: 'unknown', message: (err && err.message) || 'Something went wrong.' };
 }
 
@@ -908,6 +911,28 @@ const ACTIONS = {
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
 	sealHistory: (p) => api.sealHistory(p.id, p.after),
+	recoveryState: () => api.recoveryState(),
+	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
+	recoveryOff: () => api.recoveryOff(),
+	openRecovery: (p) => api.openRecovery(String(p.pin || '')),
+	pairRequest: () => api.pairRequest(),
+	pairState: () => api.pairState(),
+	pairCancel: () => api.pairCancel(),
+	pairFind: (p) => api.pairFind(String(p.code || '')),
+	historyStep: async () => {
+		const step = await api.historyStep();
+		// This computer can read more now: what it kept sealed is fetched again.
+		const account = keptAccountId();
+		if (step.received && account) dmCache.forgetAccount(account);
+		return step;
+	},
+	cancelHistory: async () => api.cancelHistory(),
+	// Another device sent this computer its history.
+	historyReceived: async () => {
+		const account = keptAccountId();
+		if (account) dmCache.forgetAccount(account);
+		return api.historyReceived();
+	},
 	keptRead: async () => dmCache.kept(),
 	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
