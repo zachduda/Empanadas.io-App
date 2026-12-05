@@ -37,6 +37,7 @@
     --accent: #3756E9;
     --brand: #1E1E91;
     --spin: #2E82EF; --flappy: #17A673; --tower: #E0891B; --friends: #7952B3;
+    --spin-deep: #1F6AD0; --flappy-deep: #0F7A55; --tower-deep: #A85A0C; /* Game.deepTint */
     --peppers: #D9534F; --experience: #2DD67F; --chart: #4FB9FF; --pumpkin: #F08000;
     --online: #2DD67F; --idle: #F0AD4E;
     --gold: #F5B301; --silver: #A7B1BC; --bronze: #C8834B;
@@ -152,7 +153,10 @@
     background: rgba(118,118,128,0.12); }
   .day.done { background: rgba(255,122,47,0.12); box-shadow: inset 0 0 0 1px rgba(255,122,47,0.32); }
   .day.today { box-shadow: inset 0 0 0 2px #FF7A2F; }
+  .day { position: relative; }
   .day small { font-size: 11px; font-weight: 600; color: var(--secondary); white-space: nowrap; }
+  .day.today small { font-weight: 700; color: #C2410C; }
+  .day .chk { position: absolute; top: -4px; right: -4px; width: 13px; height: 13px; display: block; }
   .day .fl { height: 30px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
   .day .fl svg { display: block; }
   .day b { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -214,7 +218,7 @@
     background: rgba(0,0,0,0.2); }
   .lban .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--online); }
   .lban h2 { font-family: Poppins, sans-serif; font-size: 22px; font-weight: 800; letter-spacing: 0; line-height: 30px; }
-  .lban p { font-size: 15px; line-height: 20px; opacity: 0.9; margin-top: 6px; }
+  .lban p { font-size: 15px; line-height: 20px; margin-top: 6px; }
   .lban .places { display: flex; gap: 8px; }
   .lban .place { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px;
     background: rgba(255,255,255,0.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3); }
@@ -231,7 +235,7 @@
   .lrow .who { flex: 1; min-width: 0; }
   .lrow .who b { font-size: 17px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
   .lrow .who small { font-size: 12px; color: var(--secondary); white-space: nowrap; }
-  .youtag { font-size: 11px; font-weight: 700; color: #fff; background: var(--spin); padding: 2px 6px; border-radius: 99px; }
+  .youtag { font-size: 11px; font-weight: 700; color: #fff; background: var(--spin-deep); padding: 2px 6px; border-radius: 99px; }
   .score { text-align: right; }
   .score b { display: block; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .score small { font-size: 11px; color: var(--secondary); }
@@ -300,8 +304,8 @@
   .cal i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; text-align: center; line-height: 17px;
     background: linear-gradient(135deg, #3756E9, #4A5BF0); }
   .cal span { flex: 1; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
-  .sp .restore { margin-left: auto; font-size: 15px; font-weight: 600; color: #fff; display: flex; gap: 6px; align-items: center;
-    padding: 8px 12px; border-radius: 99px; background: linear-gradient(135deg, #3756E9, #4A5BF0); white-space: nowrap; }
+  .sp .restore { margin-left: auto; font-size: 15px; font-weight: 600; color: #3756E9; display: flex; gap: 6px; align-items: center;
+    padding: 8px 12px; border-radius: 99px; background: rgba(55,86,233,0.14); white-space: nowrap; }
   .sp .restore .ico { font-size: 13px; }
   .sp hr { border: 0; height: 0.5px; background: var(--separator); }
   .tag { align-self: flex-start; display: inline-flex; gap: 4px; align-items: center; font-size: 11px; font-weight: 600; padding: 4px 8px;
@@ -312,20 +316,11 @@
   .xp .brand { font-weight: 700; }
   .xp .e { font-family: "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 
-  /* Games tab: Jump Back In, a card a game, then the links */
-  .jump { background: var(--card); border-radius: 20px; padding: 14px; display: flex; gap: 14px; align-items: center; }
-  .jump .jicon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 23px; flex: none; }
-  .jump .jtxt { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-  .jump .kicker { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--secondary); letter-spacing: 0; }
-  .jump b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0; line-height: 24px; }
-  .jump small { font-size: 12px; color: var(--secondary); }
-  .jump .jplay { font-size: 15px; font-weight: 700; color: #fff; padding: 9px 16px; border-radius: 99px; display: flex; gap: 6px; align-items: center; }
-  .jump .jplay .ico { font-size: 12px; }
-
+  /* Games tab: a card a game (the one played last with its pill in white), then the links */
   .games { gap: 16px; }
   .gcard { position: relative; overflow: hidden; isolation: isolate; border-radius: 22px; padding: 16px; color: #fff;
     display: flex; flex-direction: column; gap: 14px; }
-  .gshade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom right, rgba(255,255,255,0.14), rgba(0,0,0,0.2)); }
+  .gshade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom right, transparent, rgba(0,0,0,0.18)); }
   .gmark { position: absolute; z-index: -1; right: -28px; bottom: -22px; font-size: 124px; opacity: 0.1; transform: rotate(-14deg); }
   .gmark .ico { display: block; }
   .ghead { display: flex; gap: 14px; align-items: flex-start; }
@@ -333,17 +328,18 @@
     font-size: 25px; flex: none; }
   .gtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .gtitle b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 27px; }
-  .gtitle small { font-size: 13px; line-height: 18px; opacity: 0.85; }
+  .gtitle small { font-size: 13px; line-height: 18px; }
   .gplay { width: 36px; height: 36px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 14px;
     flex: none; margin-left: 8px; padding-left: 2px; }
   .gbadges { display: flex; gap: 8px; }
   .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 99px;
-    background: rgba(255,255,255,0.2); white-space: nowrap; }
+    background: rgba(0,0,0,0.18); white-space: nowrap; }
   .pill .ico { font-size: 11px; }
+  .pill.latest { font-weight: 700; background: #fff; }
   .gnums { display: flex; align-items: center; padding: 10px 4px; border-radius: 14px; background: rgba(0,0,0,0.14); margin-top: auto; }
   .gnums > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .gnums b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 24px; }
-  .gnums small { font-size: 11px; font-weight: 500; line-height: 13px; opacity: 0.85; }
+  .gnums small { font-size: 11px; font-weight: 500; line-height: 13px; }
   .gnums > i { width: 1px; height: 28px; background: rgba(255,255,255,0.25); flex: none; }
 
   .links { background: var(--card); border-radius: 20px; padding: 0 16px; }
@@ -371,24 +367,24 @@
   .wrow { display: flex; align-items: flex-start; }
   .widget { border-radius: 24px; overflow: hidden; position: relative; isolation: isolate; color: #fff; }
   .wbg { position: absolute; inset: 0; z-index: -1; }
-  .wbg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom right, rgba(255,255,255,0.14), rgba(0,0,0,0.2)); }
+  .wbg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom right, transparent, rgba(0,0,0,0.18)); }
   .wmedium { width: 364px; height: 170px; padding: 16px; display: flex; gap: 8px; background: #EFEFF0; }
   .wsmall { width: 170px; height: 170px; padding: 16px; display: flex; flex-direction: column; gap: 2px; }
   .wsmall .top { display: flex; justify-content: space-between; align-items: flex-start; }
   .wsym { width: 38px; height: 38px; border-radius: 11px; background: rgba(255,255,255,0.2); display: grid; place-items: center; font-size: 19px; }
   .wsmall .wplay { width: 26px; height: 26px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 10px; padding-left: 1px; }
   .wsmall .space { flex: 1; min-height: 6px; }
-  .wsmall .k { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.8; line-height: 13px; }
+  .wsmall .k { font-size: 11px; font-weight: 700; text-transform: uppercase; line-height: 13px; }
   .wsmall b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 26px; }
   .wsmall .st { font-size: 12px; font-weight: 600; line-height: 15px; font-variant-numeric: tabular-nums; }
-  .wsmall small { font-size: 11px; line-height: 13px; opacity: 0.85; white-space: nowrap; }
+  .wsmall small { font-size: 11px; line-height: 13px; white-space: nowrap; }
   .wtile { flex: 1; min-width: 0; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
   .wtile .wsym { width: 30px; height: 30px; border-radius: 9px; font-size: 15px; }
   .wtile .space { flex: 1; min-height: 4px; }
   .wtile b { font-family: Poppins, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 0; line-height: 20px; }
   .wtile .v { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 22px; }
-  .wtile .l { font-size: 11px; line-height: 13px; opacity: 0.85; }
-  .wtile small { font-size: 10px; font-weight: 500; line-height: 12px; opacity: 0.8; white-space: nowrap; }
+  .wtile .l { font-size: 11px; line-height: 13px; }
+  .wtile small { font-size: 10px; font-weight: 500; line-height: 12px; white-space: nowrap; }
   .appicon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 4px; }
   .appicon img { width: 64px; height: 64px; display: block; }
   .appicon span { font-size: 12px; font-weight: 500; color: #fff; letter-spacing: 0; }
@@ -477,10 +473,10 @@ const tile = (title, value, ic, color, suffix = '', emoji = '') => `
 // Card's heading (Components.swift): the symbol on a tile of its colour.
 const cardHead = (title, ic, tint, aside = '') => `<div class="card-h"><span class="ctile" style="background:${deepen(tint)}">${icon(ic)}</span>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</div>`;
 
-const gameCard = (title, ic, color, rows, pct, label, value) => `
+const gameCard = (title, ic, color, rows, pct, label, value, ink) => `
   <div class="card">
     <div class="card-h game"><span style="color:${color}">${icon(ic)}</span>${title}
-      <span class="play" style="color:${color}">Play ${icon('chevron')}</span></div>
+      <span class="play" style="color:${ink}">Play ${icon('chevron')}</span></div>
     <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><b class="num">${fmt(v)}</b></div>`).join('')}</div>
     <div class="meter"><i style="width:${pct}%;background:linear-gradient(${color}, color-mix(in srgb, ${color} 80%, #fff))"></i></div>
     <div class="foot"><span>${label}</span><span class="num">${value}</span></div>
@@ -501,6 +497,8 @@ const flame = (lit, heat) => {
   const glow = lit ? `filter:drop-shadow(0 0 ${(size * (0.12 + 0.22 * heat)).toFixed(1)}px rgba(255,170,0,${(0.35 + 0.4 * heat).toFixed(2)}))` : '';
   return `<svg width="${(size * w / h).toFixed(1)}" height="${size.toFixed(1)}" viewBox="0 0 ${w} ${h}" style="${glow}"><path d="${d}" fill="${lit ? 'url(#fire)' : 'rgba(60,60,67,0.3)'}"/></svg>`;
 };
+// Claimed days: a check in the corner (checkmark.circle.fill, white on the ink).
+const check = '<svg class="chk" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#C2410C"/><path d="M5.8 10.4l2.8 2.8 5.6-6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const dailyCard = () => {
   const today = 5, days = Array.from({ length: 7 }, (_, i) => i + 1);
   return `<div class="daily">
@@ -510,7 +508,7 @@ const dailyCard = () => {
       <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${icon('bolt')}4-day streak</span></div>
         <p>Claim today's 10 peppers to keep your 4-day streak alive.</p></div></div>
     <div class="days">${days.map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
-      <small>Day ${n}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${n === 7 ? 50 : 10}</b></div>`).join('')}</div>
+      ${n < today ? check : ''}<small>${n === today ? 'Today' : `Day ${n}`}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${n === 7 ? 50 : 10}</b></div>`).join('')}</div>
     <div class="hint">Reach day 7 for 50 peppers every day. 2 days to go. Your best streak: 9 days.</div>
     <div class="claim">Claim 10 Peppers</div>
   </div>`;
@@ -523,13 +521,12 @@ const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12">
   ${tile('Lifetime Spins', 83254, 'spin', 'var(--spin)')}
   ${tile('Flappy Best', 189, 'bird', 'var(--flappy)')}
   ${tile('Tower Best', 31, 'stack', 'var(--tower)')}
-  ${tile('Friends Online', 4, 'friends', 'var(--friends)', '/12')}
 </div>`;
 
 const gameCards = () => `<div class="balanced cards" data-min="250" data-gap="16">
-  ${gameCard('Spin', 'spin', 'var(--spin)', [['Manual spins', 83254], ['Prestige', 12], ['Ascensions', 2]], 12, 'Prestige 12 of 100', '12.0% to Ascension')}
-  ${gameCard('Flappy', 'bird', 'var(--flappy)', [['Highest score', 189], ['Most recent', 143], ['Rounds played', 212]], 76, 'Last round vs. your best', '76%')}
-  ${gameCard('Tower', 'stack', 'var(--tower)', [['Tallest tower', 31], ['Most recent', 24], ['Runs played', 97]], 77, 'Last tower vs. your best', '77%')}
+  ${gameCard('Spin', 'spin', 'var(--spin)', [['Manual spins', 83254], ['Prestige', 12], ['Ascensions', 2]], 12, 'Prestige 12 of 100', '12.0% to Ascension', 'var(--spin-deep)')}
+  ${gameCard('Flappy', 'bird', 'var(--flappy)', [['Highest score', 189], ['Most recent', 143], ['Rounds played', 212]], 76, 'Last round vs. your best', '76%', 'var(--flappy-deep)')}
+  ${gameCard('Tower', 'stack', 'var(--tower)', [['Tallest tower', 31], ['Most recent', 24], ['Runs played', 97]], 77, 'Last tower vs. your best', '77%', 'var(--tower-deep)')}
 </div>`;
 
 // 30 days of lifetime spins, for the Spin Progress chart.
@@ -679,7 +676,7 @@ function leaderboard() {
   return `<div class="lb">
     <div class="lban wave">
       <div class="lt"><span class="ti">${icon('trophy')}</span><span class="live"><i></i>Updated just now</span></div>
-      <div><h2>Most Manual Spins</h2><p>Who has spun the most, flapped the furthest and stacked the highest. Everybody who plays is on here somewhere.</p></div>
+      <div><h2>Most Manual Spins</h2><p>Ranked by spins made by hand.</p></div>
       <div class="places">${GAMES.map((g, i) => `<div class="place ${i ? '' : 'on'}"><span>${icon(g.ic)}${g.title}</span><b>#${g.rank}</b></div>`).join('')}</div>
     </div>
     <div class="list">${rows.map(([who, score, detail, you], i) => `
@@ -698,24 +695,18 @@ function leaderboard() {
 // The three games as the player's account has them: the same numbers as on
 // Home (quickStats, 83,254 spins written short as 83K), when each was last
 // played in the app, and their places on the boards (8th in Spin, as on the
-// Leaderboard screen).
+// Leaderboard screen). tint is the deep shade (Game.deepTint) the cards and
+// the widget are drawn in.
 const GAMES = [
-  { key: 'spin', title: 'Spin', sub: 'Spin the empanada', ic: 'spin', tint: '#2E82EF',
+  { key: 'spin', title: 'Spin', sub: 'Spin the empanada', ic: 'spin', tint: '#1F6AD0',
     played: 'Played yesterday', rank: 8, stats: [['83K', 'Spins'], ['12', 'Prestige'], ['2', 'Ascensions']] },
-  { key: 'flappy', title: 'Flappy', sub: 'Fly between the pipes', ic: 'bird', tint: '#17A673',
+  { key: 'flappy', title: 'Flappy', sub: 'Fly between the pipes', ic: 'bird', tint: '#0F7A55',
     played: 'Played 2 hours ago', rank: 5, stats: [['189', 'Best'], ['143', 'Last'], ['212', 'Rounds']] },
-  { key: 'tower', title: 'Tower', sub: 'Stack it as high as you can', ic: 'stack', tint: '#E0891B',
+  { key: 'tower', title: 'Tower', sub: 'Stack it as high as you can', ic: 'stack', tint: '#A85A0C',
     played: 'Played 3 days ago', rank: 14, stats: [['31', 'Tallest'], ['24', 'Last'], ['97', 'Runs']] },
 ];
 const LAST = GAMES[1]; // played last: Flappy
 const deepen = (color, k = 82) => `linear-gradient(${color}, color-mix(in srgb, ${color} ${k}%, #000))`; // Color.gradient
-
-const jumpBackIn = g => `
-  <div class="jump">
-    <div class="jicon" style="background:${deepen(g.tint)}">${icon(g.ic)}</div>
-    <div class="jtxt"><span class="kicker">Jump Back In</span><b>${g.title}</b><small>${g.played}</small></div>
-    <div class="jplay" style="background:${g.tint}">${icon('play')}Play</div>
-  </div>`;
 
 const playCard = g => `
   <div class="gcard" data-game="${g.key}" style="background:${g.tint}">
@@ -726,7 +717,7 @@ const playCard = g => `
       <div class="gtitle"><b>${g.title}</b><small>${g.sub}</small></div>
       <div class="gplay" style="color:${g.tint}">${icon('play')}</div>
     </div>
-    <div class="gbadges"><span class="pill">${icon('clock')}${g.played}</span><span class="pill">${icon('trophy')}#${g.rank}</span></div>
+    <div class="gbadges"><span class="pill ${g === LAST ? 'latest' : ''}" style="${g === LAST ? `color:${g.tint}` : ''}">${icon('clock')}${g.played}</span><span class="pill">${icon('trophy')}#${g.rank}</span></div>
     <div class="gnums">${g.stats.map(([v, l], i) => `${i ? '<i></i>' : ''}<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
   </div>`;
 
@@ -735,7 +726,6 @@ const link = (title, detail, ic, tint) => `
     <div class="ltxt"><b>${title}</b><small>${detail}</small></div><span class="chev">${icon('chevron')}</span></div>`;
 
 const gamesTab = () => `<div class="stack">
-  ${jumpBackIn(LAST)}
   <div class="balanced games" data-min="260" data-gap="16">${GAMES.map(playCard).join('')}</div>
   <div class="links">
     ${link('Send Feedback', "Found a bug or got an idea? We'd love to hear it.", 'comments', 'var(--friends)')}
@@ -789,7 +779,7 @@ if (screen === 'widgets') {
   html = statusBar();
   if (screen === 'home') {
     html += nav('Home', { trailing: homeToolbar });
-    html += `<div class="scroll"><div class="stack">${hero()}${tiles()}${dailyCard()}${gameCards()}${device === 'pad'
+    html += `<div class="scroll"><div class="stack">${hero()}${dailyCard()}${tiles()}${gameCards()}${device === 'pad'
       ? `<div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}` : ''}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'friends') {
