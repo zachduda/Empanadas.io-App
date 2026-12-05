@@ -336,8 +336,8 @@ async function main() {
 		await win.click('.titlebar button:has-text("Home")');
 		await until('the game to close', () => win.evaluate(() => window.native.games.state()).then((s) => s === null));
 		assert.ok(!electronApp.context().pages().some((p) => p.url().startsWith('https://empanadas.io/spin')));
-		// Games now offers to jump back in to the game just played.
-		await win.waitForSelector('.hero .game-art.spin svg.game-glyph');
+		// Games marks the game just played to jump back in to.
+		await win.waitForSelector('.game-card.recent .game-art.spin svg.game-glyph');
 		await shot('04-games-jump-back-in');
 	});
 

@@ -250,6 +250,7 @@ function openMessages(route) {
 	$('content').classList.add('behind-panel');
 	panel.screen = messages.mount(body, { params: route, app, onClose: () => closeMessages() });
 	drawSidebar();
+	drawTitlebar();
 }
 
 function closeMessages(instant = false) {
@@ -262,6 +263,7 @@ function closeMessages(instant = false) {
 	$('content').classList.remove('behind-panel');
 	try { panel.screen.destroy(); } catch (err) { console.error(err); }
 	drawSidebar();
+	drawTitlebar();
 	if (instant || getComputedStyle(panel.body).animationName === 'none') {
 		finishClose(panel);
 		return;
@@ -352,6 +354,22 @@ function drawSidebar() {
 
 // --- The title bar ----------------------------------------------------------
 
+// The title in the bar shows once the screen's own big heading has scrolled
+// out of view, so the two never show at once.
+let headingFrame = 0;
+function syncHeading() {
+	if (headingFrame) return;
+	headingFrame = requestAnimationFrame(() => {
+		headingFrame = 0;
+		const root = $('app');
+		const content = $('content');
+		const heading = !(state.panel && !state.panel.closing) && !root.classList.contains('playing')
+			? content.querySelector('.page-head h1, .home-hero h1, .profile-head h1') : null;
+		root.classList.toggle('has-heading', !!heading);
+		root.classList.toggle('scrolled', !!heading && heading.getBoundingClientRect().bottom < content.getBoundingClientRect().top + 4);
+	});
+}
+
 function drawTitlebar() {
 	const lead = $('titlebar-lead');
 	const title = $('titlebar-title');
@@ -380,10 +398,12 @@ function drawTitlebar() {
 	}
 
 	root.classList.remove('playing');
-	if (state.stack.length) {
+	const inMessages = state.panel && !state.panel.closing;
+	if (state.stack.length && !inMessages) {
 		lead.appendChild(iconButton('back', 'Back', () => app.back()));
 	}
-	replace(title, state.title || '');
+	replace(title, inMessages ? 'Messages' : state.title || '');
+	syncHeading();
 
 	if (g && g.hidden) {
 		trail.appendChild(button('Return to ' + g.title, () => native.games.show(), { kind: 'primary small', icon: 'play' }));
@@ -429,6 +449,9 @@ async function start() {
 	state.info = await native.info();
 	document.documentElement.classList.add('platform-' + state.info.platform);
 	document.documentElement.style.setProperty('--titlebar', state.info.titlebar + 'px');
+	const content = $('content');
+	content.addEventListener('scroll', syncHeading, { passive: true });
+	new MutationObserver(syncHeading).observe(content, { childList: true, subtree: true });
 
 	native.on('session', (session) => applySession(session));
 	native.on('signin', (signin) => {

@@ -1,4 +1,4 @@
-// Games: Jump Back In for the game played last, then a card per game with
+// Games: a card per game, the one played last marked Jump Back In, with
 // when it was played here, the player's place on its leaderboard, three of
 // their numbers, and whether it is downloaded for offline play. A
 // right-click offers its leaderboard and Report a Problem.
@@ -58,13 +58,14 @@ export function mount(container, { app }) {
 		});
 	}
 
-	function card(name) {
+	function card(name, recent) {
 		const history = (status && status.history) || {};
 		const rank = rankIn(name);
 		const playing = status && status.playing === name;
-		const el = h('div', { class: 'card game-card' },
+		const el = h('div', { class: 'card game-card' + (recent ? ' recent' : '') },
 			gameArt(name, { badge: rank ? h('span', { class: 'badge' }, '#' + num(rank)) : null }),
 			h('div', null,
+				recent ? h('div', { class: 'eyebrow' }, 'Jump back in') : null,
 				h('h3', { style: { fontSize: '16px' } }, GAMES[name].full),
 				h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
 			h('div', { class: 'stats' }, statsOf(name).map(([k, v]) =>
@@ -75,7 +76,7 @@ export function mount(container, { app }) {
 			h('div', { class: 'foot' },
 				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'primary', icon: 'play' }),
 				h('div', { class: 'spacer' }),
-				h('button', { type: 'button', class: 'icon-btn', title: 'More', 'aria-label': 'More', onclick: () => menu(name) }, icon('more'))));
+				h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))));
 		el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(name); });
 		return el;
 	}
@@ -84,14 +85,6 @@ export function mount(container, { app }) {
 		const history = (status && status.history) || {};
 		const recent = GAME_ORDER.slice().sort((a, b) => (history[b] || 0) - (history[a] || 0))[0];
 		const hasRecent = !!history[recent];
-
-		const hero = hasRecent ? h('div', { class: 'card hero', style: { marginBottom: '18px' } },
-			gameArt(recent),
-			h('div', null,
-				h('div', { class: 'eyebrow' }, 'Jump back in'),
-				h('h2', null, GAMES[recent].full),
-				h('p', { class: 'muted', style: { margin: '4px 0 14px' } }, 'Played ' + ago(history[recent]) + '. ' + GAMES[recent].blurb),
-				button('Play ' + GAMES[recent].name, () => app.play(recent), { kind: 'primary large', icon: 'play' }))) : null;
 
 		const foot = status ? h('div', { class: 'muted small games-foot' },
 			icon('download'),
@@ -108,8 +101,7 @@ export function mount(container, { app }) {
 
 		replace(inner,
 			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'), h('div', { class: 'sub' }, 'Kept on this computer, so they start fast and work offline.'))),
-			hero,
-			h('div', { class: 'grid three' }, GAME_ORDER.map(card)),
+			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
 
