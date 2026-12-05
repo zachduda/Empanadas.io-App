@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import UIKit
 import WebKit
 
 /// The settings the native Settings screen shows. Field names are the ones
@@ -193,6 +195,10 @@ final class AccountAPI {
     private var franked: [Int: (words: String, franking: String)] = [:]
     /// The account's uuid, as envelopes name players (messages.php's `me`).
     private var me: String?
+    /// Message Recovery keys this device set up, this launch: no note about them in conversations.
+    private var ownRecovery = Set<String>()
+    /// The history being sealed again (historyStep()).
+    private var historyJob: HistoryJob?
 
     /// `protocolClasses` answer instead of the site: the screenshot tests'
     /// made-up account.
@@ -356,7 +362,8 @@ final class AccountAPI {
             await registerAgain()
         }
         if let account = messageKey?.account {
-            let fresh = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device)
+            let fresh = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device,
+                                                     ownRecovery: ownRecovery)
             if thread.e2ee.on { thread.newDevices = fresh }
         }
         var key: MessageCrypto.DeviceKey?
@@ -572,9 +579,190 @@ final class AccountAPI {
         if let messageKey { return messageKey.key }
         let account = try await snapshot().account.id
         guard let key = MessageKeychain.key(for: account) else { throw AccountError.unavailable("no message key") }
-        _ = try await messagesPost([("action", "register_key"), ("public_key", key.publicKey)])
+        _ = try await messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
         messageKey = (account, key)
         return key
+    }
+
+    static var deviceLabel: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    }
+
+    // MARK: - Encrypted history on a new device
+
+    /// A device of this player's (or the Message Recovery key) that opens a
+    /// message seals its key again for another of theirs: a grant.
+    struct HistoryJob {
+        var granter: MessageCrypto.DeviceKey
+        var target: MessageKeys.Device
+        var pair: String?
+        var after = 0
+        var granted = 0
+        var unopenable = 0
+    }
+
+    struct HistoryProgress: Equatable {
+        var granted = 0
+        var unopenable = 0
+        var done = false
+        /// This device got its history: what it couldn't open is opened again.
+        var received = false
+    }
+
+    struct RecoveryState: Equatable {
+        var available = false
+        var set = false
+        var attemptsLeft: Int?
+        var salt: String?
+        var iterations: Int?
+    }
+
+    struct HistoryFailure: LocalizedError {
+        let errorDescription: String?
+        init(_ text: String) { errorDescription = text }
+    }
+
+    struct PairAsk: Equatable {
+        var device: String
+        var key: String
+        var label: String
+    }
+
+    private func messagesGet(_ query: [(String, String)]) async throws -> [String: Any] {
+        var components = URLComponents(url: SiteURLs.appMessages, resolvingAgainstBaseURL: false)!
+        components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
+        let (data, response) = try await sendNative(URLRequest(url: components.url!))
+        let body = try Self.messagesBody(data, status: response.statusCode)
+        return (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+    }
+
+    private static func object(_ data: Data) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
+    /// GET ?recovery=1: this account's Message Recovery.
+    func recoveryState() async throws -> RecoveryState {
+        try await ownMessageKey()
+        let r = try await messagesGet([("recovery", "1")])["recovery"] as? [String: Any] ?? [:]
+        return RecoveryState(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
+                             attemptsLeft: Self.intValue(r["attempts_left"]), salt: r["salt"] as? String,
+                             iterations: Self.intValue(r["iterations"]))
+    }
+
+    /// Message Recovery on, or a new PIN: a new recovery key whose private
+    /// half is sealed under the PIN on this device. Then historyStep() backs
+    /// up what this device can read.
+    func setUpRecovery(pin: String) async throws {
+        guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
+        let key = try await ownMessageKey()
+        let made = try await Task.detached(priority: .userInitiated) {
+            let made = try MessageCrypto.newRecovery(typed)
+            return (made.key.device, made.key.publicKey, made.request)
+        }.value
+        _ = try await messagesPost([("action", "recovery_set")] + made.2)
+        ownRecovery.insert(made.0)
+        historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: made.0, key: made.1))
+    }
+
+    func recoveryOff() async throws {
+        _ = try await messagesPost([("action", "recovery_off")])
+    }
+
+    /// The recovery key back with the PIN (one of the site's tries); then
+    /// historyStep() unlocks this device's history with it.
+    func openRecovery(pin: String) async throws {
+        guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
+        let key = try await ownMessageKey()
+        let state = try await recoveryState()
+        guard state.set, let saltText = state.salt, let salt = MessageCrypto.data(base64URL: saltText),
+              let iterations = state.iterations else { throw MessageRefusal(reason: "not_found") }
+        let keys = try await Task.detached(priority: .userInitiated) {
+            let keys = try MessageCrypto.pinKeys(typed, salt: salt, iterations: iterations)
+            return (keys.auth, keys.wrap.withUnsafeBytes { Data($0) })
+        }.value
+        let answer = Self.object(try await messagesPost([("action", "recovery_open"), ("auth", MessageCrypto.base64URL(keys.0))]))
+        guard let device = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
+              let recovery = try? MessageCrypto.openRecovery(device: device, key: publicKey, sealed: sealed, wrap: SymmetricKey(data: keys.1))
+        else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+    }
+
+    /// This device asks for its history: a code to type on another device of the player's.
+    func pairRequest() async throws -> (code: String, seconds: Int) {
+        let key = try await ownMessageKey()
+        let code = MessageCrypto.newPairCode()
+        guard let tag = MessageCrypto.pairTag(code, publicKey: key.publicKey) else { throw MessageRefusal(reason: "invalid") }
+        _ = try await messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
+        let reply = Self.object(try await messagesPost([("action", "pair_request"), ("device", key.device), ("tag", tag)]))
+        return (MessageCrypto.formatPairCode(code), Self.intValue(reply["pair_seconds"]) ?? 900)
+    }
+
+    /// Where this device's ask is: waiting, done, expired or none.
+    func pairState() async throws -> String {
+        let key = try await ownMessageKey()
+        return try await messagesGet([("pairing", "1"), ("device", key.device)])["state"] as? String ?? "none"
+    }
+
+    func pairCancel() async {
+        guard let key = try? await ownMessageKey() else { return }
+        _ = try? await messagesPost([("action", "pair_cancel"), ("device", key.device)])
+    }
+
+    /// The device showing the code the player typed, which historyStep() then
+    /// sends this device's history to. The code proves the key is that
+    /// device's, not one the site made.
+    func pairFind(code: String) async throws -> PairAsk {
+        guard MessageCrypto.pairCode(code) != nil else { throw MessageRefusal(reason: "invalid") }
+        let key = try await ownMessageKey()
+        let asks = try await messagesGet([("pairing", "1")])["pairing"] as? [[String: Any]] ?? []
+        for ask in asks {
+            guard let device = ask["device"] as? String, device != key.device, let publicKey = ask["key"] as? String,
+                  let tag = ask["tag"] as? String, MessageCrypto.pairMatches(code, device: device, key: publicKey, tag: tag) else { continue }
+            historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: device, key: publicKey), pair: device)
+            return PairAsk(device: device, key: publicKey, label: ask["label"] as? String ?? "")
+        }
+        throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
+    }
+
+    /// One batch of the history job: what the granter opens and the target
+    /// doesn't, sealed for it. Asked again until done.
+    func historyStep() async throws -> HistoryProgress {
+        guard var job = historyJob else { return HistoryProgress(done: true) }
+        let todo = try await messagesGet([("grants", "1"), ("for", job.target.device), ("from", job.granter.device), ("after", String(job.after))])
+        job.unopenable += Self.intValue(todo["unopenable"]) ?? 0
+        var items: [[String: Any]] = []
+        for item in todo["items"] as? [[String: Any]] ?? [] {
+            guard let id = Self.intValue(item["id"]), let cipher = item["cipher"] as? String,
+                  let grant = try? MessageCrypto.grant(cipher, from: job.granter, to: job.target) else { job.unopenable += 1; continue }
+            items.append(["id": id, "grant": grant])
+        }
+        if !items.isEmpty {
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
+            let reply = Self.object(try await messagesPost([("action", "grant"), ("for", job.target.device), ("items", json)]))
+            job.granted += (reply["granted"] as? [Any])?.count ?? 0
+        }
+        let next = Self.intValue(todo["next"]) ?? 0
+        let done = (todo["done"] as? Bool ?? false) || next <= job.after
+        job.after = next
+        guard done else {
+            historyJob = job
+            return HistoryProgress(granted: job.granted, unopenable: job.unopenable)
+        }
+        historyJob = nil
+        if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair)]) }
+        let received = job.target.device == messageKey?.key.device
+        if received { historyReceived() }
+        return HistoryProgress(granted: job.granted, unopenable: job.unopenable, done: true, received: received)
+    }
+
+    func cancelHistory() {
+        historyJob = nil
+    }
+
+    /// This device can read more now: what it couldn't open is opened again when shown.
+    func historyReceived() {
+        opened = [:]
+        frankedBySlot = [:]
     }
 
     /// Signed out, or someone else in: the last account's key and conversations go.
@@ -773,7 +961,8 @@ final class AccountAPI {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let extra = try? JSONDecoder().decode(RefusalKeys.self, from: data)
             throw MessageRefusal(reason: reason, maxLength: intValue(object?["max_length"]) ?? MessageText.maxLength,
-                                 keys: extra?.keys, e2ee: extra?.e2ee, sealed: extra?.sealed ?? false, status: status)
+                                 keys: extra?.keys, e2ee: extra?.e2ee, sealed: extra?.sealed ?? false,
+                                 attemptsLeft: intValue(object?["attempts_left"]), status: status)
         default:
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
             throw AccountError.unavailable(reason)
@@ -1339,7 +1528,7 @@ enum MessageDeviceBook {
     /// New devices since last time, or nil (and nil the first time); what is
     /// seen now is remembered.
     @MainActor
-    static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?) -> NewDevices? {
+    static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
         let defaults = UserDefaults.standard
         var all = (defaults.data(forKey: key)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
         let slot = String(account) + ":" + player
@@ -1353,8 +1542,13 @@ enum MessageDeviceBook {
         all[slot] = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine))
         if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
         guard let was else { return nil }
-        let fresh = NewDevices(theirs: theirs.filter { !was.theirs.contains($0) }.count, mine: mine.filter { !was.mine.contains($0) }.count)
-        return fresh.theirs + fresh.mine > 0 ? fresh : nil
+        func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {
+            list.filter { ($0.recovery ?? false) == recovery && $0.device != own && !ownRecovery.contains($0.device) && !seen.contains($0.device) }.count
+        }
+        let fresh = NewDevices(theirs: added(keys.theirs, was.theirs, recovery: false), mine: added(keys.mine, was.mine, recovery: false),
+                               theirsRecovery: added(keys.theirs, was.theirs, recovery: true) > 0,
+                               mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
+        return fresh.theirs + fresh.mine > 0 || fresh.theirsRecovery || fresh.mineRecovery ? fresh : nil
     }
 }
 

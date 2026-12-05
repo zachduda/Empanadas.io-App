@@ -499,6 +499,15 @@ try {
 	failures.push('lib/dmsearch.js test suite failed');
 }
 
+// --- message history on a new device ------------------------------------
+console.log('message history on a new device');
+
+try {
+	execFileSync(process.execPath, [path.join(root, 'test', 'dme2ee.test.js')], { stdio: 'inherit' });
+} catch (err) {
+	failures.push('lib/dme2ee.js history-transfer test suite failed');
+}
+
 // --- the games kept on this computer -------------------------------------
 console.log('games kept on this computer');
 

@@ -287,6 +287,8 @@ struct MessageKeys: Decodable, Equatable {
     struct Device: Decodable, Equatable, Hashable {
         var device: String
         var key: String
+        /// The account's Message Recovery key, listed beside its devices.
+        var recovery: Bool? = nil
     }
 
     var mine: [Device] = []
@@ -474,6 +476,9 @@ struct MessageSearch: Decodable {
 struct NewDevices: Equatable, Sendable {
     var theirs = 0
     var mine = 0
+    /// A Message Recovery key appeared (one this device set up isn't said).
+    var theirsRecovery = false
+    var mineRecovery = false
 }
 
 /// GET /v2/app/messages.php?with=<id>: one conversation, oldest first.
@@ -650,12 +655,15 @@ struct MessageRefusal: LocalizedError, Equatable {
     var e2ee: ConversationEncryption?
     /// With encryption_required: the message being edited was encrypted, so the edit must be.
     var sealed = false
+    /// With wrong_pin: tries left before the backup is deleted.
+    var attemptsLeft: Int?
     /// The HTTP status it came with, when it came from the site.
     var status: Int?
 
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
+        "wrong_pin", "locked", "recovery_unavailable",
     ]
 
     /// The other player can't be sent anything from here on (the box goes).
@@ -697,6 +705,9 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "too_late": return "Messages can only be edited for a minute after they're sent."
         case "deleted": return "That message was deleted."
         case "encryption_required": return "This conversation is end-to-end encrypted now. Try again."
+        case "wrong_pin": return "That's not your Recovery PIN."
+        case "locked": return "That was the last try, so your message backup was deleted."
+        case "recovery_unavailable": return "Message Recovery isn't available right now."
         case "invalid": return "That message couldn't be sent. Try again."
         default: return "You can't message \(who)."
         }
