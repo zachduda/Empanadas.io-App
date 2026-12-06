@@ -248,14 +248,34 @@ function migrateFromWebShell() {
 	return result;
 }
 
+// The camera only for the app's own screens (pairing QR codes), never the microphone.
+const isShellUrl = (url) => typeof url === 'string' && (url === SHELL_ORIGIN || url.startsWith(SHELL_ORIGIN + '/'));
+const videoOnly = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'video');
+
+async function cameraAllowed() {
+	if (!isMac) return true;
+	try {
+		return systemPreferences.getMediaAccessStatus('camera') === 'granted' || await systemPreferences.askForMediaAccess('camera');
+	} catch (err) {
+		return false;
+	}
+}
+
 function lockDownPermissions(ses) {
 	const ALLOWED = new Set(['fullscreen', 'pointerLock']);
 	ses.setPermissionRequestHandler((contents, permission, callback, details) => {
 		const origin = (details && details.requestingUrl) || contents.getURL();
+		if (permission === 'media') {
+			if (!isShellUrl(origin) || !videoOnly(details && details.mediaTypes)) { callback(false); return; }
+			cameraAllowed().then(callback, () => callback(false));
+			return;
+		}
 		callback(ALLOWED.has(permission) && isAppUrl(origin));
 	});
-	ses.setPermissionCheckHandler((_contents, permission, origin) =>
-		ALLOWED.has(permission) && isAppUrl(origin));
+	ses.setPermissionCheckHandler((_contents, permission, origin, details) => {
+		if (permission === 'media') return isShellUrl(origin) && !!details && details.mediaType === 'video';
+		return ALLOWED.has(permission) && isAppUrl(origin);
+	});
 	ses.setDevicePermissionHandler(() => false);
 	if (ses.setBluetoothPairingHandler) ses.setBluetoothPairingHandler(() => {});
 }

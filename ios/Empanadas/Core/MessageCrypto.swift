@@ -346,6 +346,19 @@ enum MessageCrypto {
         String(code.prefix(5)) + "-" + String(code.dropFirst(5))
     }
 
+    /// The site's Messages with the code after the #, so opening it never sends the code.
+    static func pairLink(_ code: String) -> String? {
+        guard let typed = pairCode(code) else { return nil }
+        return SiteURLs.site.absoluteString + "/v2/messages#pair=" + typed
+    }
+
+    static func pairCode(scanned text: String) -> String? {
+        if let range = text.range(of: #"[#?&]pair=[0-9A-Za-z-]+"#, options: .regularExpression) {
+            return pairCode(String(text[range].drop(while: { $0 != "=" }).dropFirst()))
+        }
+        return pairCode(text)
+    }
+
     static func pairTag(_ code: String, publicKey: String) -> String? {
         guard let typed = pairCode(code) else { return nil }
         return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))

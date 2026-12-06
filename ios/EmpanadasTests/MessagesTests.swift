@@ -477,6 +477,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageCrypto.pairCode(code), code)
     }
 
+    func testAPairingQRCodeHoldsTheCodeAfterTheHash() throws {
+        let link = try XCTUnwrap(MessageCrypto.pairLink("abcde-12345"))
+        XCTAssertEqual(link, "https://empanadas.io/v2/messages#pair=ABCDE12345")
+        XCTAssertNil(URL(string: link)?.query)
+        XCTAssertEqual(MessageCrypto.pairCode(scanned: link), "ABCDE12345")
+        XCTAssertEqual(MessageCrypto.pairCode(scanned: "http://localhost:8080/v2/messages#pair=ABCDE12345"), "ABCDE12345")
+        XCTAssertEqual(MessageCrypto.pairCode(scanned: "ABCDE-12345"), "ABCDE12345")
+        XCTAssertNil(MessageCrypto.pairCode(scanned: "https://empanadas.io/v2/messages#pair=ABCDE1234"))
+        XCTAssertNil(MessageCrypto.pairCode(scanned: "https://example.com/"))
+        XCTAssertNil(MessageCrypto.pairLink("nope"))
+    }
+
     func testARecoveryKeyIsSaidAsSuch() throws {
         let keys = try JSONDecoder().decode(MessageKeys.self, from: json(#"{"mine":[{"device":"a","key":"x"}],"theirs":[{"device":"b","key":"y","recovery":true}]}"#))
         XCTAssertEqual(keys.theirs.first?.recovery, true)

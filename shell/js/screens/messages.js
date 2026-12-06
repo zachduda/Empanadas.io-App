@@ -5,6 +5,7 @@ import { h, replace, icon, iconButton, avatar, button } from '../dom.js';
 import { load, errorState, skeleton } from '../data.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
+import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
 
 // Slower the longer a conversation is quiet.
 const THREAD_POLL = 4000;
@@ -648,7 +649,7 @@ export function mount(container, { app, params, onClose }) {
 				else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); convMenu(c); }
 			});
 			const wrap = h('div', { class: 'dm-conv-wrap' }, row,
-				withKey(iconButton('trash', 'Delete conversation with ' + (p.username || 'Player'), () => deleteConversation(p), { class: 'dm-conv-del' }), 'del-' + key(p.id)));
+				withKey(iconButton('more', 'Options for conversation with ' + (p.username || 'Player'), () => convMenu(c), { class: 'dm-conv-more' }), 'more-' + key(p.id)));
 			wrap.addEventListener('contextmenu', (e) => {
 				e.preventDefault();
 				convMenu(c);
@@ -714,8 +715,8 @@ export function mount(container, { app, params, onClose }) {
 		const receipts = now.read_receipts !== false;
 		const typing = now.typing !== false;
 		app.contextMenu([
-			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On (Turn Off)' : 'Off (Turn On)') },
-			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On (Turn Off)' : 'Off (Turn On)') },
+			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On' : 'Off') },
+			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On' : 'Off') },
 			{ type: 'separator' },
 			{ id: 'recovery', label: 'Message Recovery…' },
 			{ id: 'history', label: 'Get History on This Computer…' },
@@ -752,7 +753,7 @@ export function mount(container, { app, params, onClose }) {
 	const countText = (n) => (n === 1 ? '1 message' : n.toLocaleString() + ' messages');
 	const digits = (text) => String(text || '').replace(/[\s-]/g, '');
 
-	function sheet(title, message, { cancel = null, code = null } = {}) {
+	function sheet(title, message, { cancel = null, code = null, qr = null, body = null } = {}) {
 		const root = document.getElementById('modal-root');
 		const text = h('p', null, message);
 		let onCancel = null;
@@ -761,7 +762,9 @@ export function mount(container, { app, params, onClose }) {
 		replace(root, h('div', { class: 'modal-backdrop' },
 			h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
 				h('h2', null, title),
-				code ? h('p', { class: 'dm-pair-code', style: 'font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; user-select: all; text-align: center' }, code) : null,
+				qr ? h('div', { class: 'dm-pair-qr' }, qr) : null,
+				body,
+				code ? h('p', { class: 'dm-pair-code' }, code) : null,
 				h('p', { role: 'status' }, text),
 				cancel ? h('div', { class: 'actions' }, button(cancel, () => { if (onCancel) onCancel(); })) : null)));
 		return {
@@ -908,8 +911,10 @@ export function mount(container, { app, params, onClose }) {
 		if (destroyed) return;
 		if (!asked.ok || !asked.data) { app.toast(errorText(asked, "Couldn't ask for your history."), 'error'); return; }
 		const until = Date.now() + (asked.data.seconds || 900) * 1000;
-		const s = sheet('Type this code on your other device',
-			'On a device that can read your messages, open Messages, then Message Settings, then Send History to a New Device.', { cancel: 'Cancel', code: asked.data.code });
+		let qr = null;
+		try { qr = qrCanvas(asked.data.link || PAIR_LINK + digits(asked.data.code), 180); } catch (err) { /* the code is enough */ }
+		const s = sheet(qr ? 'Scan or type this code on your other device' : 'Type this code on your other device',
+			'On a device that can read your messages, open Messages, then Message Settings, then Send History to a New Device.', { cancel: 'Cancel', code: asked.data.code, qr });
 		let stopped = false;
 		s.onCancel(() => { stopped = true; });
 		let state = 'waiting';
@@ -928,11 +933,45 @@ export function mount(container, { app, params, onClose }) {
 		if (!stopped && !destroyed) app.toast('That code expired. Try again.', 'error');
 	}
 
+	async function scanPairCode() {
+		let stream;
+		try {
+			stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+		} catch (err) {
+			app.toast(err && err.name === 'NotAllowedError' ? 'Allow Empanadas.io to use the camera to scan the code, or type it instead.' : "Couldn't use the camera. Type the code instead.", 'error');
+			return null;
+		}
+		const video = h('video', { class: 'dm-scan-video', autoplay: true, playsinline: true, 'aria-label': 'Camera' });
+		video.muted = true;
+		video.srcObject = stream;
+		return new Promise((resolve) => {
+			let scanner = null, done = false;
+			const s = sheet('Scan the QR code', 'Point your camera at the QR code your new device shows.', { cancel: 'Cancel', body: video });
+			const finish = (text) => {
+				if (done) return;
+				done = true;
+				if (scanner) scanner.stop();
+				for (const track of stream.getTracks()) track.stop();
+				s.close();
+				resolve(text ? pairCodeFrom(text) : null);
+			};
+			s.onCancel(() => finish(null));
+			video.play().catch(() => {});
+			startScan(video, (text) => !!pairCodeFrom(text), finish).then((started) => {
+				scanner = started;
+				if (done) started.stop();
+			}, () => { finish(null); app.toast("Couldn't scan here. Type the code instead.", 'error'); });
+		});
+	}
+
 	async function sendHistory() {
 		if (historyBusy) return;
-		const code = await app.confirm({ title: 'Send history to a new device', confirm: 'Next',
-			message: 'On your new device, choose Get History, then Use Another Device. Type the code it shows.',
-			input: { placeholder: 'XXXXX-XXXXX' } });
+		const scan = await canScan();
+		if (destroyed) return;
+		let code = await app.confirm({ title: 'Send history to a new device', confirm: 'Next',
+			message: 'On your new device, choose Get History, then Use Another Device. ' + (scan ? 'Scan the QR code it shows, or type its code.' : 'Type the code it shows.'),
+			input: { placeholder: 'XXXXX-XXXXX' }, other: scan ? 'Scan QR Code' : null });
+		if (code === 'other') code = await scanPairCode();
 		if (code === null || destroyed) return;
 		const found = await window.native.data.act('pairFind', { code });
 		if (destroyed) return;
