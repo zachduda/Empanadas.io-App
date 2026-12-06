@@ -1,27 +1,9 @@
 #!/usr/bin/env node
-// Draws the App Store screenshots and creative assets in ios/AppStore/. See
-// README.md.
-//
-//   node ios/AppStore/render.mjs [--site ../Empanadas-io/html] [--compose-only | --skip-games]
-//
-// Two steps:
-//
-//  1. Screens, into screens/iphone/ and screens/ipad/ at the devices' full
-//     resolution. The games are the site's own pages (--site, a checkout of
-//     zachduda/Empanadas-io's html/), played to a good moment with demo
-//     numbers. Home, Friends, Games, Leaderboard, Manage Game Data and the
-//     Home Screen widgets are templates/native.html.
-//  2. The App Store images: each screen in a device frame under its caption
-//     (templates/shot.html), and the creative assets: the product page header,
-//     the search results image, the universal asset that can be both, and the
-//     in-app event card (templates/creative.html).
-//
-// --compose-only skips step 1 and uses whatever is in screens/, so a capture
-// from the Simulator can take the place of any screen: save it under the
-// same name and run again. --skip-games captures only the native screens and
-// keeps the games' screens as they are, so it needs no site checkout.
-//
-// Needs Playwright and its Chromium:  npm i --no-save playwright && npx playwright install chromium
+// Draws the App Store screenshots and creative assets (see README.md): node ios/AppStore/render.mjs [--site ../Empanadas-io/html] [--compose-only | --skip-games].
+// 1. Screens into screens/iphone/ and screens/ipad/ at full device resolution. Games are the site's pages (--site, a checkout of zachduda/Empanadas-io's html/) played to a good moment with demo numbers; the rest are templates/native.html.
+// 2. App Store images: each screen in a device frame under its caption (templates/shot.html), and the creative assets (templates/creative.html).
+// --compose-only skips step 1 and uses what is in screens/, so a Simulator capture can replace any screen under the same name. --skip-games captures only native screens and needs no site checkout.
+// Needs Playwright and its Chromium: npm i --no-save playwright && npx playwright install chromium
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,11 +18,7 @@ const flag = name => args.includes(name);
 const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const SITE = path.resolve(option('--site', path.join(HERE, '../../../Empanadas-io/html')));
 
-// The screenshots, in App Store order. The first three are the ones search
-// results show, so they are the three games. In a title, *a word* is gold and
-// | breaks the line. art: the screen floats on the backdrop, with no device
-// around it. bleed: on that device, the device is drawn larger and runs off
-// the bottom, for a screen whose lower half is empty.
+// In App Store order; the first three are what search results show, so the games. In a title, *a word* is gold and | breaks the line. art: the screen floats on the backdrop with no device. bleed: the device is drawn larger and runs off the bottom, for a screen whose lower half is empty.
 const SHOTS = [
 	{ name: '01-spin', screen: 'spin', tag: 'Spin', icon: 'spin', tint: '#2E82EF',
 		title: 'Spin the|*empanada*', sub: 'Rack up spins, earn peppers and rank up to Spin Overlord.' },
@@ -62,10 +40,7 @@ const SHOTS = [
 		title: 'Play with|your *friends*', sub: "See who's online and how far your spins have come." },
 ];
 
-// The creative assets, at Apple's sizes (creative assets specifications in the
-// App Store Connect help). Each kind is laid out at size / scale, then
-// rendered at scale. The header's size is exact; search results takes 1920x1280
-// to 3840x2560, and the event card 1920x1080 to 3840x2160.
+// At Apple's sizes (App Store Connect creative asset specifications). Laid out at size / scale, rendered at scale. The header is exact; search results takes 1920x1280 to 3840x2560, the event card 1920x1080 to 3840x2160.
 const CREATIVE = [
 	{ kind: 'header', out: 'product-page-header-3840x1646.png', size: [3840, 1646], scale: 2 },
 	{ kind: 'search', out: 'search-results-3840x2560.png', size: [3840, 2560], scale: 2 },
@@ -74,14 +49,12 @@ const CREATIVE = [
 	{ kind: 'event', out: 'event-card-1920x1080.png', size: [1920, 1080], scale: 1 },
 ];
 
-// The sizes App Store Connect asks for: iPhone 6.9" and iPad 13". The screen
-// is drawn at the device's size in points, then scaled.
+// iPhone 6.9" and iPad 13"; drawn at the device's size in points, then scaled.
 const DEVICES = {
 	iphone: { out: 'iphone-6.9', size: [1320, 2868], points: [440, 956], scale: 3, native: 'phone',
 		insets: { top: 62, bottom: 34, left: 0, right: 0 } },
 	ipad: { out: 'ipad-13', size: [2064, 2752], points: [1032, 1376], scale: 2, native: 'pad',
-		// The game player hides the status bar, and an iPad has no camera
-		// housing, so only the home indicator keeps clear space.
+		// The game player hides the status bar and an iPad has no camera housing, so only the home indicator keeps clear space.
 		insets: { top: 0, bottom: 20, left: 0, right: 0 } },
 };
 
@@ -136,7 +109,6 @@ function screenFile(device, screen) {
 	return pathToFileURL(file).href;
 }
 
-// A template, at an exact size.
 async function render(template, params, [width, height], scale, out) {
 	const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
 	page.on('pageerror', err => console.error(`  ${template}: ${err.message}`));
@@ -148,8 +120,7 @@ async function render(template, params, [width, height], scale, out) {
 	await page.close();
 }
 
-// The widgets are drawn on their own, on a clear background, and at 4x: the
-// screenshot shows them larger than a screen would.
+// Widgets are drawn alone on a clear background at 4x: the screenshot shows them larger than a screen would.
 async function captureNative(screen, spec, out) {
 	const art = screen === 'widgets';
 	const page = await browser.newPage({ viewport: { width: spec.points[0], height: spec.points[1] }, deviceScaleFactor: art ? 4 : spec.scale });
@@ -163,22 +134,15 @@ async function captureNative(screen, spec, out) {
 	await page.close();
 }
 
-// --- The games ---------------------------------------------------------
-//
-// Each page is loaded as https://empanadas.io/<game>, but from the checkout:
-// the readable source (_flappy.js and _tower.js) stands in for the build, with
-// a hook into its closure so a script can play it; the stylesheets get the
-// device's safe areas, which a desktop browser doesn't have; and nothing is
-// sent to the site's API. Files the repository doesn't hold (/Content/Icons)
-// come from the live site.
+// --- The games ---
+// Pages load as https://empanadas.io/<game> from the checkout: readable source (_flappy.js, _tower.js) stands in for the build with a hook into its closure so a script can play it, stylesheets get the device's safe areas, and nothing goes to the site's API. Files the repo lacks (/Content/Icons) come from the live site.
 
 async function openGame(game, spec, hook) {
 	const context = await browser.newContext({
 		viewport: { width: spec.points[0], height: spec.points[1] }, deviceScaleFactor: spec.scale, isMobile: true, hasTouch: true,
 		userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 EmpanadasApp/1.0',
 	});
-	// What the app's bridge.js sets, so the pages lay out as they do in the
-	// app. <html> may not exist yet at document start.
+	// What the app's bridge.js sets. <html> may not exist yet at document start.
 	await context.addInitScript(() => {
 		const mark = root => root.setAttribute('data-native-app', 'ios');
 		if (document.documentElement) return mark(document.documentElement);
@@ -220,7 +184,6 @@ async function fromLiveSite(route, pathname) {
 	} catch {
 		// Offline, or the site can't be reached from here.
 	}
-	// Stand-ins for the two things the games need from /Content/Icons.
 	if (pathname === '/Content/Icons/pepper.png') return route.fulfill({ path: path.join(SITE, 'Content/FullRes/pepper.png') });
 	if (pathname.startsWith('/Content/Icons/fa/')) {
 		try {
@@ -239,8 +202,7 @@ async function captureGame(game, spec, out) {
 	await context.close();
 }
 
-// Spin: a player well into the game. Its numbers come from the account, so
-// they are filled in on the page.
+// Its numbers come from the account, so they are filled in on the page.
 async function stageSpin(spec) {
 	const game = await openGame('spin', spec);
 	await game.page.waitForTimeout(1200);
@@ -268,12 +230,7 @@ async function stageSpin(spec) {
 	return game;
 }
 
-// Flappy: a run from 41 points, caught threading a gap: no cloud around the
-// empanada, nothing white behind the white score. A simple autopilot flies, and
-// posts don't knock it down, so the run lasts until that frame comes; the
-// game's frame loop is stopped on it. The sky stays the day's it starts in,
-// where at 45 it would turn (every 15 points), its lilac clouds then passing
-// the white test behind the score.
+// Flappy: a run from 41 points, caught threading a gap with no cloud around the empanada and nothing white behind the white score. A simple autopilot flies and posts don't knock it down, so the run lasts until that frame; the frame loop is then stopped.
 async function stageFlappy(spec) {
 	const game = await openGame('flappy', spec, `window.__game = {
 		get player() { return player; }, get posts() { return posts; }, get fieldH() { return fieldH; }, POST_W,
@@ -346,9 +303,7 @@ async function stageFlappy(spec) {
 	return game;
 }
 
-// Tower: an autopilot drops each empanada over the top of the stack until
-// it stands 14 floors (16 on iPad, where the screen is taller), then waits
-// for the next one to swing in.
+// Tower: an autopilot drops each empanada over the stack until it stands 14 floors (16 on iPad, which is taller), then waits for the next swing.
 async function stageTower(spec) {
 	const floorsWanted = spec.native === 'pad' ? 16 : 14;
 	const game = await openGame('tower', spec, `window.__game = {
@@ -363,7 +318,7 @@ async function stageTower(spec) {
 		setInterval(() => {
 			const g = window.__game;
 			if ((g.state !== 'playing' && g.state !== 'ready') || !g.held || g.falling || window.__stop) return;
-			// Where it would land: it keeps half the swing's speed for the fall.
+			// It keeps half the swing's speed for the fall.
 			const lands = g.swing.x + g.swing.vx * 0.5 * Math.sqrt(2 * 180 / 3000);
 			if (Math.abs(lands - g.top().shownX) < 3) g.press();
 		}, 4);

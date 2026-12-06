@@ -2,25 +2,14 @@ import Foundation
 import UIKit
 import UserNotifications
 
-// Push notifications, from the site through Apple's push service (the site's
-// v2/_push.php): a direct message, a friend request, a request accepted. The
-// app asks the player first (the Messages inbox's card, or Settings), then
-// registers with APNs at every launch while signed in and hands the site its
-// device token (/v2/app/push.php). A message's notification has Reply and
-// Mark as Read on it, a friend request's Accept and Decline, all done without
-// opening the app; a tap opens the conversation or the profile. One for the
-// conversation already on screen isn't shown. At sign-out the token is handed
-// back, so the next account on this phone doesn't get the last one's.
+// Push notifications from the site through APNs (the site's v2/_push.php): direct messages, friend requests, accepted requests. The app asks the player first (the inbox's card, or Settings), then registers with APNs at every launch while signed in and hands the site its token (/v2/app/push.php). A message has Reply and Mark as Read, a friend request Accept and Decline, all without opening the app; a tap opens the conversation or profile. One for the conversation already on screen isn't shown. At sign-out the token is handed back so the next account doesn't get the last one's.
 
-/// What a message's notification carries for the app ("dm" beside "aps":
-/// pushMessagePayload() in the site's v2/_push.php).
-/// A deleted message's silent notification ("dm": retract, badge, unread).
+/// "dm" beside "aps" (pushMessagePayload() in v2/_push.php). A deleted message's silent notification: retract, badge, unread.
 struct MessageRetraction: Equatable, Sendable {
     let messageID: Int
     let badge: Int?
     let unread: Int?
 
-    /// Nil for anything else.
     init?(userInfo: [AnyHashable: Any]) {
         guard let dm = userInfo["dm"] as? [String: Any],
               let id = (dm["retract"] as? NSNumber)?.intValue, id > 0 else { return nil }
@@ -30,18 +19,13 @@ struct MessageRetraction: Equatable, Sendable {
     }
 }
 
-/// Read on another device, or removed or blocked there (the site's
-/// pushReadPayload()): a silent notification ("dm": read, up_to, badge,
-/// unread). That conversation's notifications come off up to the message read
-/// (all of them for 0), and the badge is what still waits.
+/// The site's pushReadPayload(): a silent notification ("dm": read, up_to, badge, unread). That conversation's notifications come off up to the message read (all for 0), and the badge is what still waits.
 struct MessageReadSync: Equatable, Sendable {
-    /// The other player: whose messages were read.
     let from: String
     let upTo: Int
     let badge: Int?
     let unread: Int?
 
-    /// Nil for anything else.
     init?(userInfo: [AnyHashable: Any]) {
         guard let dm = userInfo["dm"] as? [String: Any],
               let from = dm["read"] as? String, PlayerID.isValid(from) else { return nil }
@@ -53,19 +37,15 @@ struct MessageReadSync: Equatable, Sendable {
 }
 
 struct MessageNotification: Equatable, Sendable {
-    /// The sender's player id.
     let from: String
     let messageID: Int
-    /// The sender's name, for what the app says about a reply.
+    /// For what the app says about a reply.
     let name: String?
-    /// The messages unread, apart from the badge (which counts friend
-    /// requests too).
+    /// Apart from the badge, which counts friend requests too.
     let unread: Int?
-    /// A reply from the notification that didn't go: the app's own
-    /// notification saying so carries it, for the conversation's box.
+    /// The app's own "didn't go" notification carries it, for the conversation's box.
     let draft: String?
-    /// The message was edited before it was read: this replaces its
-    /// notification, quietly (the site's pushEditPayload()).
+    /// Replaces its notification quietly (the site's pushEditPayload()).
     let edited: Bool
 
     init(from: String, messageID: Int, name: String? = nil, unread: Int? = nil, draft: String? = nil, edited: Bool = false) {
@@ -77,7 +57,6 @@ struct MessageNotification: Equatable, Sendable {
         self.edited = edited
     }
 
-    /// Nil for a notification that isn't a message's.
     init?(userInfo: [AnyHashable: Any]) {
         guard let dm = userInfo["dm"] as? [String: Any],
               let from = dm["from"] as? String, PlayerID.isValid(from) else { return nil }
@@ -89,7 +68,6 @@ struct MessageNotification: Equatable, Sendable {
         edited = ((dm["edited"] as? NSNumber)?.intValue ?? 0) == 1
     }
 
-    /// As the site writes it, for the app's own notifications.
     var userInfo: [String: Any] {
         var dm: [String: Any] = ["from": from, "message": messageID]
         if let name { dm["name"] = name }
@@ -97,19 +75,16 @@ struct MessageNotification: Equatable, Sendable {
         return ["dm": dm]
     }
 
-    /// How the site groups one conversation's notifications (thread-id).
+    /// thread-id.
     static func threadID(for playerID: String) -> String {
         "dm-" + (PlayerID.raw(playerID) ?? playerID.lowercased())
     }
 }
 
-/// What a friend request's notification carries ("friend":
-/// pushFriendPayload() in the site's v2/_push.php).
+/// "friend": pushFriendPayload() in v2/_push.php.
 struct FriendNotification: Equatable, Sendable {
     enum Kind: String, Sendable {
-        /// They asked: Accept and Decline are on it.
         case request
-        /// They accepted the player's request.
         case accepted
     }
 
@@ -135,11 +110,9 @@ struct FriendNotification: Equatable, Sendable {
         ["friend": ["from": from, "name": name, "kind": kind.rawValue]]
     }
 
-    /// The site's thread-id for them all.
     static let threadID = "friends"
 }
 
-/// One of the site's notifications, as the app reads it.
 enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
@@ -154,7 +127,6 @@ enum PushNotice: Equatable, Sendable {
         }
     }
 
-    /// Where a tap goes.
     var route: NativeRoute {
         switch self {
         case .message(let message): .messages(message.from)
@@ -163,8 +135,7 @@ enum PushNotice: Equatable, Sendable {
     }
 }
 
-/// The buttons on the site's notifications: the categories its payloads
-/// name ("category" in aps).
+/// The categories the site's payloads name ("category" in aps).
 enum NotificationActions {
     static let messageCategory = "message"
     static let friendRequestCategory = "friend_request"
@@ -174,8 +145,7 @@ enum NotificationActions {
     static let decline = "decline"
 
     static var categories: Set<UNNotificationCategory> {
-        // Answering for the player needs the phone unlocked: someone holding
-        // it locked can read what the lock screen shows, and no more.
+        // Answering for the player needs the phone unlocked: someone holding it locked can read what the lock screen shows, and no more.
         let replyButton = UNTextInputNotificationAction(
             identifier: reply, title: "Reply", options: [.authenticationRequired],
             icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
@@ -196,14 +166,13 @@ enum NotificationActions {
     }
 }
 
-/// The device token as the site takes it, and which APNs it is for.
+/// And which APNs it is for.
 enum PushToken {
     static func hex(_ data: Data) -> String {
         data.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// A build run from Xcode gets its tokens from APNs' sandbox; TestFlight
-    /// and the App Store from production.
+    /// A build run from Xcode gets APNs' sandbox tokens; TestFlight and the App Store production.
     static var environment: String {
         #if DEBUG
         return "sandbox"
@@ -213,27 +182,23 @@ enum PushToken {
     }
 }
 
-/// Whether the player lets the app notify them, as the screens show it.
 enum PushPermission: Equatable, Sendable {
-    /// Not asked yet: the inbox offers to turn them on.
+    /// The inbox offers to turn them on.
     case notAsked
     case on
-    /// Turned off, here or in the Settings app: only the Settings app can
-    /// turn them back on.
+    /// Only the Settings app can turn them back on.
     case off
 }
 
 @MainActor
 @Observable
 final class PushNotifications: NSObject {
-    /// One for the app: it is the notification center's delegate from launch
-    /// (AppDelegate), before the model exists.
+    /// The notification center's delegate from launch (AppDelegate), before the model exists.
     static let shared = PushNotifications()
 
     private(set) var permission: PushPermission = .notAsked
 
-    /// The model, once there is one (AppModel.init). A tap that came first
-    /// waits for it.
+    /// A tap that came first waits for it.
     @ObservationIgnored weak var app: AppModel? {
         didSet { openPending() }
     }
@@ -241,40 +206,34 @@ final class PushNotifications: NSObject {
     @ObservationIgnored private var pendingTap: PushNotice?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
-    /// The token APNs gave this device last, kept so it can be handed back
-    /// at sign-out (even after a relaunch).
+    /// Kept so it can be handed back at sign-out, even after a relaunch.
     private static let tokenKey = "push.token"
-    /// The token, and when, the site was last given for the account signed in.
+    /// And when the site was last given it for the signed-in account.
     private static let sentTokenKey = "push.sentToken"
     private static let sentAtKey = "push.sentAt"
-    /// A token still to hand back: the sign-out couldn't reach the site.
+    /// The sign-out couldn't reach the site.
     private static let unregisterKey = "push.unregisterPending"
-    /// How often a token the site already has is sent again, so it is kept
-    /// up to date (and back if it was lost).
+    /// So the site's copy is kept up to date (and back if it was lost).
     static let resendAfter: TimeInterval = 7 * 24 * 60 * 60
 
-    /// The buttons on the site's notifications, before any arrives
-    /// (AppDelegate, at launch).
+    /// Before any arrives (AppDelegate, at launch).
     nonisolated static func registerCategories() {
         UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories)
     }
 
     // MARK: - Permission
 
-    /// Reads what the player has allowed; registers with APNs when they have
-    /// and the app is signed in. As the app starts and comes to the front.
+    /// Registers with APNs when allowed and signed in. Runs at start and on coming to the front.
     func refresh() async {
         permission = await Self.currentPermission()
-        // A hand-back from the last sign-out first: once the token is
-        // registered for the account signed in now, it must not then arrive
-        // and take it away.
+        // A hand-back from the last sign-out goes first: once the token is registered for the current account it must not then arrive and take it away.
         await retryUnregister()
         if permission == .on, app?.session == .signedIn {
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
 
-    /// Asks the player (the system's prompt, once). True when they said yes.
+    /// Once. True when they said yes.
     @discardableResult
     func requestPermission() async -> Bool {
         let granted = await Self.ask()
@@ -293,8 +252,7 @@ final class PushNotifications: NSObject {
 
     // MARK: - The device token
 
-    /// APNs gave this device its token (AppDelegate): the site gets it, unless
-    /// it already has it for this account and lately.
+    /// Unless the site already has it for this account and lately.
     func didRegister(_ deviceToken: Data) {
         let token = PushToken.hex(deviceToken)
         defaults.set(token, forKey: Self.tokenKey)
@@ -307,8 +265,7 @@ final class PushNotifications: NSObject {
         Task {
             do {
                 try await app.account.registerPush(token: token, environment: PushToken.environment)
-                // A sign-out still to hand this token back would take it from
-                // the account just given it.
+                // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
                     defaults.removeObject(forKey: Self.unregisterKey)
                 }
@@ -320,16 +277,13 @@ final class PushNotifications: NSObject {
         }
     }
 
-    /// Signed in: this device's notifications are the new account's.
     func signedIn() {
         defaults.removeObject(forKey: Self.sentTokenKey)
         defaults.removeObject(forKey: Self.sentAtKey)
         Task { await refresh() }
     }
 
-    /// Signed out: the site stops notifying this device, the badge goes, and
-    /// so do the last account's notifications. A hand-back that can't reach
-    /// the site is tried again later; no session is needed for it.
+    /// A hand-back that can't reach the site is tried again later; no session is needed for it.
     func signedOut() {
         defaults.removeObject(forKey: Self.sentTokenKey)
         defaults.removeObject(forKey: Self.sentAtKey)
@@ -357,38 +311,29 @@ final class PushNotifications: NSObject {
 
     // MARK: - On screen
 
-    /// The app icon's badge: what waits on the player (AppModel.badgeCount).
-    /// Set whatever the permission says: the system ignores it when badges
-    /// are off, and a launch for a notification's button hasn't read it yet.
+    /// Set whatever the permission says: the system ignores it when badges are off, and a launch for a notification's button hasn't read it yet.
     func setBadge(_ count: Int) {
         Task { await Self.setBadge(count) }
     }
 
-    /// A silent notification (the site's pushRetractPayload()): a message was
-    /// deleted, so its notification comes off the lock screen and Notification
-    /// Center, and the badge is what still waits.
+    /// pushRetractPayload(): a message was deleted, so its notification comes off the lock screen and Notification Center, and the badge is what still waits.
     func retract(_ retraction: MessageRetraction) async {
         await Self.removeDelivered(message: retraction.messageID)
         if let badge = retraction.badge { await Self.setBadge(badge) }
         if let unread = retraction.unread { app?.setUnreadMessages(unread) }
     }
 
-    /// Read on another device (MessageReadSync): what was read there comes off
-    /// this one, and the badge follows.
     func readElsewhere(_ sync: MessageReadSync) async {
         await Self.removeDelivered(thread: MessageNotification.threadID(for: sync.from), upTo: sync.upTo)
         if let badge = sync.badge { await Self.setBadge(badge) }
         if let unread = sync.unread { app?.setUnreadMessages(unread) }
     }
 
-    /// A conversation is on screen: its notifications have been seen.
     func conversationOpened(with playerID: String) {
         let thread = MessageNotification.threadID(for: playerID)
         Task { await Self.removeDelivered(thread: thread) }
     }
 
-    /// A notification was tapped: its conversation or profile, once the app
-    /// can show it.
     private func open(_ notice: PushNotice) {
         pendingTap = notice
         openPending()
@@ -398,16 +343,13 @@ final class PushNotifications: NSObject {
         guard let notice = pendingTap, let app else { return }
         pendingTap = nil
         if case .message(let message) = notice {
-            // A reply that didn't go waits in the conversation's box.
             if let draft = message.draft { app.unsentReply = (message.from, draft) }
             if let open = app.openConversation, PlayerID.same(open, message.from) { return }
         }
         app.navigate(to: notice.route)
     }
 
-    /// Whether a notification arriving while the app is in front shows: not
-    /// for the conversation on screen, which shows the message itself. Home
-    /// hears of a friend request at once.
+    /// Not for the conversation on screen, which shows the message itself. Home hears of a friend request at once.
     private func presentation(for notice: PushNotice?) -> UNNotificationPresentationOptions {
         switch notice {
         case .message(let message):
@@ -445,15 +387,12 @@ final class PushNotifications: NSObject {
         }
     }
 
-    /// Reply: sent as the conversation's box sends it, and what they sent is
-    /// then read. One that doesn't go says so in a notification of the app's
-    /// own, which opens the conversation with the reply in its box.
+    /// Sent as the conversation's box sends it, then read. One that doesn't go says so in a notification of the app's own, which opens the conversation with the reply in its box.
     private func reply(_ text: String, to message: MessageNotification) async {
         guard let app, app.session == .signedIn else { return }
         let text = MessageText.cleaned(text)
         guard !text.isEmpty else { return }
-        // One nonce for both tries: if the first reached the site and only
-        // its answer was lost, the site keeps it once.
+        // One nonce for both tries: if the first reached the site and only its answer was lost, the site keeps it once.
         let nonce = MessageText.nonce()
         var failure: Error?
         for _ in 0..<2 {
@@ -478,8 +417,6 @@ final class PushNotifications: NSObject {
         await Self.post(title: "Your reply to \(name) wasn't sent", body: why + " Tap to try again.", about: .message(unsent))
     }
 
-    /// Mark as Read: what they sent up to this message, and its notifications
-    /// go.
     private func markRead(_ message: MessageNotification) async {
         guard let app, app.session == .signedIn else { return }
         if let unread = try? await app.account.markMessagesRead(from: message.from,
@@ -489,8 +426,7 @@ final class PushNotifications: NSObject {
         await Self.removeDelivered(thread: MessageNotification.threadID(for: message.from))
     }
 
-    /// Accept or Decline, as the profile's buttons do; the badge and Home
-    /// follow. One that can't be done says why, and opens their profile.
+    /// One that can't be done says why and opens their profile.
     private func answer(_ friend: FriendNotification, accept: Bool, notificationID: String) async {
         guard let app, app.session == .signedIn else { return }
         do {
@@ -523,7 +459,6 @@ final class PushNotifications: NSObject {
         try? await UNUserNotificationCenter.current().setBadgeCount(max(0, count))
     }
 
-    /// One conversation's notifications, or with no thread all of them.
     private nonisolated static func removeDelivered(thread: String?) async {
         let center = UNUserNotificationCenter.current()
         guard let thread else {
@@ -536,8 +471,7 @@ final class PushNotifications: NSObject {
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
-    /// One conversation's notifications up to a message (by "dm" "message"),
-    /// or with 0 all of them.
+    /// By "dm" "message".
     private nonisolated static func removeDelivered(thread: String, upTo: Int) async {
         guard upTo > 0 else {
             await removeDelivered(thread: thread)
@@ -554,7 +488,6 @@ final class PushNotifications: NSObject {
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
-    /// One message's notification, by its id ("dm" "message").
     private nonisolated static func removeDelivered(message id: Int) async {
         let center = UNUserNotificationCenter.current()
         let ids = await center.deliveredNotifications()
@@ -567,9 +500,7 @@ final class PushNotifications: NSObject {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
     }
 
-    /// A notification of the app's own, now: something done from a
-    /// notification's button that didn't work. A tap on it opens what
-    /// `notice` is about.
+    /// Something done from a notification's button that didn't work. A tap opens what `notice` is about.
     private nonisolated static func post(title: String, body: String, about notice: PushNotice) async {
         let content = UNMutableNotificationContent()
         content.title = title
@@ -591,8 +522,7 @@ final class PushNotifications: NSObject {
 extension PushNotifications: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // A message deleted before it was read (the site's pushDeletedPayload()): its
-        // notification goes, and this one, which only stands in for it, isn't shown.
+        // pushDeletedPayload(): its notification goes, and this one, which only stands in for it, isn't shown.
         if let retraction = MessageRetraction(userInfo: notification.request.content.userInfo) {
             await retract(retraction)
             return []
@@ -601,8 +531,7 @@ extension PushNotifications: UNUserNotificationCenterDelegate {
         return await presentation(for: notice)
     }
 
-    /// A tap, or one of the buttons: the system waits for this to return, so
-    /// a button's request is finished before the app is suspended again.
+    /// The system waits for this to return, so a button's request is finished before the app is suspended again.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         guard let notice = PushNotice(userInfo: response.notification.request.content.userInfo) else { return }

@@ -1,14 +1,8 @@
 'use strict';
 
-// Prints the signing identity of a built artifact, in the form the updater's
-// CONFIG wants it pinned.
-//
-//   Windows:  node scripts/thumbprint.js dist\empanadas.io-Setup-1.10.9.exe
-//   macOS:    node scripts/thumbprint.js "dist/mac-arm64/Empanadas.io.app"
-//
-// Run it against an artifact you just signed yourself. Reading the value off a
-// downloaded build and pinning that would pin whatever signed the download,
-// which is the thing a pin is supposed to catch.
+// Prints the signing identity of a built artifact in the form the updater's CONFIG pins.
+// node scripts/thumbprint.js dist\empanadas.io-Setup-1.10.9.exe (Windows) or "dist/mac-arm64/Empanadas.io.app" (macOS).
+// Run it on an artifact you just signed yourself: reading it off a download would pin whatever signed the download.
 
 const { execFile } = require('child_process');
 const fs = require('fs');

@@ -2,17 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app
-/// runs at: on an iPhone its own screen; on an iPad its screen both ways
-/// round, half of it in Split View, and a wide Mac window (the app runs on a
-/// Mac as an iPad app, in a window that can be as wide as the display).
-/// Nothing is compared: the pictures are for looking at, and the iOS workflow
-/// uploads them as the run's "screenshots" artifact.
-///
-/// Only runs when SCREENSHOTS_DIR names a folder to write them to (from
-/// xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy
-/// of the app in as the made-up account and leaves it signed out, so it is
-/// skipped in a plain ⌘U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
@@ -25,10 +15,8 @@ final class ScreenshotTests: XCTestCase {
         let name: String
         var signedIn = true
         var tab: AppTab = .home
-        /// Pushed on the Home tab: a ProfileRoute, an UpdatesRoute or a
-        /// GameDataRoute.
         var route: (any Hashable)?
-        /// The launch animation, this many seconds in, instead of a screen.
+        /// Instead of a screen.
         var launchAt: TimeInterval?
     }
 
@@ -42,7 +30,6 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "updates", route: UpdatesRoute.all),
         Screen(name: "save-points", route: GameDataRoute.savePoints),
         Screen(name: "welcome", signedIn: false),
-        // On its way in, and landed with the name in place.
         Screen(name: "launch-flying", launchAt: 0.4),
         Screen(name: "launch", launchAt: 1.5),
     ]
@@ -84,7 +71,6 @@ final class ScreenshotTests: XCTestCase {
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .regular),
                 Size(name: "landscape", size: landscape, horizontal: .regular),
-                // Split View, half each: compact, as on a phone.
                 Size(name: "split-view", size: CGSize(width: ((landscape.width - 10) / 2).rounded(), height: landscape.height),
                      horizontal: .compact),
                 Size(name: "mac-window", size: CGSize(width: 1600, height: 1000), horizontal: .regular),
@@ -110,8 +96,6 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// One screen, in a window of its own of the given size, once it has
-    /// settled.
     private func draw(_ screen: Screen, size: Size, in scene: UIWindowScene) async throws -> UIImage {
         Fixtures.seed()
         UserDefaults.standard.set(screen.signedIn, forKey: Preferences.signedInKey)
@@ -148,11 +132,7 @@ final class ScreenshotTests: XCTestCase {
         let screenBounds = scene.screen.bounds
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         return renderer.image { context in
-            // As on screen, materials and all, where the window fits on the
-            // simulator's screen. Wider than that (landscape on a portrait
-            // simulator, the Mac window), drawHierarchy leaves out what is
-            // off screen, so the layers are drawn instead: right for layout,
-            // though blurs come out flat.
+            // Where the window fits on the simulator's screen. Wider than that (landscape on a portrait simulator, the Mac window), drawHierarchy leaves out what is off screen, so the layers are drawn instead: right for layout, though blurs come out flat.
             if screenBounds.contains(window.frame) {
                 _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             } else {
@@ -164,7 +144,6 @@ final class ScreenshotTests: XCTestCase {
 
 // MARK: - The made-up account
 
-/// Answers the app's own endpoints with the fixtures, in place of the site.
 private final class FakeSite: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -182,15 +161,10 @@ private final class FakeSite: URLProtocol {
     override func stopLoading() {}
 }
 
-/// What the site's /v2/app/ endpoints would say about a player a few weeks
-/// in: friends, a request waiting, scores in all three games, some pumpkins
-/// (shown only in September and October, PumpkinSeason).
-/// And the site's announcements, two of them posted since the player last
-/// looked.
+/// A player a few weeks in: friends, a request waiting, scores in all three games, some pumpkins (shown only in September and October, PumpkinSeason), and two announcements posted since the player last looked.
 private enum Fixtures {
     static let picture = "/Content/Images/defaultpfp.png"
 
-    /// The saved copies the screens open with, as after a good answer.
     @MainActor
     static func seed() {
         OfflineStore.clear()
@@ -198,14 +172,10 @@ private enum Fixtures {
         OfflineStore.save(json(leaderboard), as: .leaderboard)
         OfflineStore.save(json(account), as: .settings)
         OfflineStore.save(json(profile), as: .profile)
-        // Saved for offline already: a model signed in would otherwise fetch
-        // every game from the live site while the screens are drawn.
+        // A model signed in would otherwise fetch every game from the live site while the screens are drawn.
         OfflineGamesRecord.saved()
-        // Seen up to the third: the bell has a dot, and the two above it are
-        // New.
         UserDefaults.standard.set(posts[2]["id"] as? String, forKey: Preferences.updatesSeenKey)
-        // Flappy a couple of hours ago (Jump Back In), Spin yesterday, and
-        // Tower only ever on the website: the Games tab's three cases.
+        // The Games tab's three cases.
         let now = Date()
         PlayHistory.save([.flappy: now.addingTimeInterval(-2 * 3600), .spin: now.addingTimeInterval(-26 * 3600)])
     }
@@ -223,10 +193,7 @@ private enum Fixtures {
         }
     }
 
-    /// /v2/gamehistory.php's answer: the account now (the dashboard's
-    /// numbers), and its save points back over two months, the older ones
-    /// from before Flappy, Tower and peppers were kept with them, and the
-    /// oldest from before an anti-cheat reset.
+    /// The account now, and its save points back over two months, the older ones from before Flappy, Tower and peppers were kept with them, and the oldest from before an anti-cheat reset.
     static var savePoints: [String: Any] {
         let current: [String: Any] = ["prestige": 37, "ascensions": 2, "manual_spins": 280_412, "peppers": 128,
                                       "flappy_best": 41, "tower_best": 18]
@@ -264,8 +231,6 @@ private enum Fixtures {
         return reply
     }
 
-    /// /v2/app/messages.php's inbox: three friends' conversations, the
-    /// newest with two unread.
     static var inbox: [String: Any] {
         let now = Int(Date().timeIntervalSince1970)
         func row(_ friend: [String: Any], _ preview: String, minutesAgo: Int, fromMe: Bool, unread: Int) -> [String: Any] {
@@ -281,8 +246,6 @@ private enum Fixtures {
                 ]]
     }
 
-    /// The announcements, newest first, as the admin panel would have saved
-    /// them.
     static var posts: [[String: Any]] { [
         post("k3n9q2", "Spin Got a Makeover", "2 hours ago", """
             <p>The <b>Spin</b> game has a fresh look, and it&#39;s <i>faster</i> on every device.</p>
@@ -309,7 +272,6 @@ private enum Fixtures {
         return post
     }
 
-    /// updates.php's answer: by ?page=, or by ?post=.
     private static func updates(_ url: URL) -> Data {
         var reply: [String: Any] = ["total": posts.count, "last_checked": Int(Date().timeIntervalSince1970)]
         let index: Int?
@@ -331,7 +293,6 @@ private enum Fixtures {
         try! JSONSerialization.data(withJSONObject: object)
     }
 
-    /// A friend, as both the dashboard and a profile list one.
     private static func friend(_ name: String, _ id: String, state: String?, label: String?) -> [String: Any] {
         var friend: [String: Any] = ["username": name, "uuid": id, "id": id, "pfp": picture, "default_pfp": true,
                                      "relation": "friends", "is_you": false]
@@ -347,7 +308,6 @@ private enum Fixtures {
         friend("towerqueen", "77777777-7777-7777-7777-777777777777", state: "offline", label: "Last seen yesterday"),
     ] }
 
-    /// Two months of lifetime spins, a busier day now and then.
     private static var spinHistory: [[String: Any]] {
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: Date())
@@ -378,8 +338,6 @@ private enum Fixtures {
         dashboard["xp"] = xp
         dashboard["friends"] = friendsCard
         dashboard["spin_history"] = spinHistory
-        // Day 5 of a streak, today not claimed yet: four flames lit, and the
-        // Claim button.
         dashboard["daily"] = [
             "claimed": false, "streak": 4, "day": 5, "reward": 10, "tomorrow": 10, "best": 9, "total": 23,
             "base_reward": 10, "streak_reward": 50, "streak_days": 7, "next_in": NSNull(),
@@ -394,8 +352,6 @@ private enum Fixtures {
     static var leaderboard: [String: Any] {
         let names = ["empanada", "spinmaster", "tester", "pal", "flapjack", "towerqueen", "shy", "newbie",
                      "luckyloop", "crunchy"]
-        /// The top ten, "shy" keeping a private profile, and the board's own
-        /// numbers for each.
         func rows(_ best: Int, _ step: Int, _ extra: (Int) -> [String: Any]) -> [[String: Any]] {
             names.enumerated().map { index, name in
                 var row: [String: Any] = ["rank": index + 1, "id": String(format: "%04X", index + 1),

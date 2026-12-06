@@ -1,9 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// The native Send Feedback screen: what /v2/app/feedback.php sends
-/// (tests/iosapp_test.php on the site), what the form will send (feedback.js's
-/// rules), and the links that open it.
 final class FeedbackTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -11,7 +8,6 @@ final class FeedbackTests: XCTestCase {
 
     private func url(_ string: String) -> URL { URL(string: string)! }
 
-    /// A supporter's form, as iosFeedbackForm() builds it.
     private let supporterForm = """
         {"ok":true,"api":1,"subjects":[
           {"id":1,"key":"general","label":"General Feedback","input":"message","placeholder":"What's on your mind?",
@@ -147,7 +143,6 @@ final class FeedbackTests: XCTestCase {
     func testTheURLTheSheetIsOpenedWith() {
         XCTAssertEqual(SiteURLs.feedback(reason: nil).absoluteString, "https://empanadas.io/v2/feedback")
         XCTAssertEqual(SiteURLs.feedback(reason: 3).absoluteString, "https://empanadas.io/v2/feedback?reason=3")
-        // WebSheetView reads it back to draw the form.
         XCTAssertEqual(NativeRoute.of(SiteURLs.feedback(reason: 3)), .feedback(3))
         XCTAssertEqual(SiteURLs.appFeedback.absoluteString, "https://empanadas.io/v2/app/feedback.php")
     }

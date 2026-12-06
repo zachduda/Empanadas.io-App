@@ -23,9 +23,7 @@ app.on('session-created', (ses) => {
 		callback(/(^|\.)empanadas\.io$|^(empanadas|9c0yt9mrrj7l)\.statuspage\.io$/.test(request.hostname) ? 0 : -2));
 });
 
-// Chromium's sandbox cannot run as root, and a container runs everything as
-// root; there the run's --no-sandbox would be overridden by enableSandbox().
-// The app itself always turns it on.
+// Chromium's sandbox can't run as root (a container), where the run's --no-sandbox would be overridden by enableSandbox(). The app itself always enables it.
 if (typeof process.getuid === 'function' && process.getuid() === 0) app.enableSandbox = () => {};
 
 global.__e2eOpened = [];

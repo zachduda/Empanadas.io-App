@@ -1,11 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// Search Messages, above the inbox: the site's results for what it can read
-/// (AccountAPI.searchMessages), with the encrypted conversations this device
-/// opened (MessageSearchIndex), newest first. A search walks each encrypted
-/// conversation the site names back a page at a time, so all of it can be
-/// found here, then keeps up with what came since.
+/// The site's results for what it can read (AccountAPI.searchMessages) plus the encrypted conversations this device opened (MessageSearchIndex), newest first. Each encrypted conversation the site names is walked back a page at a time, so all of it can be found here, then kept up with what came since.
 @MainActor
 @Observable
 final class MessageSearchModel {
@@ -13,12 +9,10 @@ final class MessageSearchModel {
         var id: Int { message.id }
         let person: MessagePerson
         let message: DirectMessage
-        /// Encrypted, found on this device.
         let onDevice: Bool
     }
 
     var query = ""
-    /// What the results are for.
     private(set) var searched = ""
     private(set) var hits: [Hit] = []
     private(set) var isSearching = false
@@ -26,7 +20,7 @@ final class MessageSearchModel {
     private(set) var hasMore = false
     private(set) var tooShort = false
     private(set) var offline = false
-    /// Still walking encrypted conversations back: more may turn up.
+    /// More may turn up.
     private(set) var indexing = false
     private(set) var unsearchable = 0
     @ObservationIgnored private var site: [Hit] = []
@@ -87,8 +81,7 @@ final class MessageSearchModel {
         merge()
     }
 
-    /// The site's results with those found here: here ones go with the site's
-    /// page they fall in, so pages stay in order; offline, all of them.
+    /// Here ones go with the site's page they fall in, so pages stay in order; offline, all of them.
     private func merge() {
         let floor = hasMore && !offline ? next ?? 0 : 0
         let found = MessageSearchIndex.search(searched, after: floor)
@@ -118,12 +111,11 @@ final class MessageSearchModel {
                 while !Task.isCancelled, generation == MessageSearchIndex.generation, app.isOnline {
                     self?.indexing = true
                     if at.done {
-                        // Caught up with what came since it was walked.
                         let newest = MessageSearchIndex.newest(player: player)
                         if newest > 0 { _ = try? await app.account.thread(with: player, after: newest, peek: true) }
                         break
                     }
-                    // peek: walked to search it, not opened, so one taken out of the inbox stays out of it.
+                    // peek: walked to search, not opened, so a conversation taken out of the inbox stays out.
                     guard let thread = try? await app.account.thread(with: player, before: at.before, peek: true) else { break }
                     guard generation == MessageSearchIndex.generation else { break }
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
@@ -145,7 +137,6 @@ final class MessageSearchModel {
         indexing = false
     }
 
-    /// A result's words: around the first match, every match marked.
     static func marked(_ text: String, terms: [String]) -> AttributedString {
         let chars = Array(text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
         var folded: [Character] = []

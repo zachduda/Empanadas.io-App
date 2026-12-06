@@ -1,21 +1,10 @@
 import SwiftUI
 import UIKit
 
-// Messages, native: direct messages between friends, from the site's
-// /v2/app/messages.php. The inbox (MessagesView) is the Messages tab's first
-// screen, its badge the messages unread; a conversation (ConversationView) is
-// pushed on it, or on whichever tab showed a friend's profile and its Message
-// button. A notification, a deep link or a link to /v2/messages opens the tab
-// (AppModel.navigate). Everything a player wrote is shown as text, never as
-// markup. A conversation can be end-to-end encrypted (MessageCrypto), off
-// until either player turns it on and then on for both: AccountAPI seals and
-// opens them, so what reaches the screens is already plain. The player's own
-// can be edited for a minute and deleted any time.
+// Direct messages between friends, from /v2/app/messages.php. The inbox (MessagesView) is the Messages tab's first screen; a conversation (ConversationView) is pushed on it or on whichever tab showed a friend's profile. A notification, deep link or /v2/messages link opens the tab (AppModel.navigate). Player text is shown as text, never markup. Encrypted conversations (MessageCrypto) are sealed and opened by AccountAPI, so the screens see plain text. Own messages can be edited for a minute and deleted any time.
 
 extension View {
-    /// Lets NavigationLink(value: MessagesRoute) work in this navigation
-    /// stack. profileDestinations() adds it, so every stack that shows a
-    /// profile can show a conversation too.
+    /// profileDestinations() adds it, so every stack that shows a profile can show a conversation too.
     func messagesDestinations() -> some View {
         navigationDestination(for: MessagesRoute.self) { route in
             switch route {
@@ -26,8 +15,7 @@ extension View {
     }
 }
 
-/// The Messages tab: the inbox, with a conversation and what it opens (a
-/// profile, a site page) pushed on it.
+/// The inbox, with a conversation and what it opens (a profile, a site page) pushed on it.
 struct MessagesTab: View {
     @Environment(AppModel.self) private var model
 
@@ -45,10 +33,8 @@ struct MessagesTab: View {
     }
 }
 
-/// How the screens write a message's time.
 enum MessageTime {
-    /// The inbox: the time today, the weekday this week, the date before (with the year when
-    /// it isn't this one), as the website and the desktop app write it.
+    /// As the website and desktop app write it: the time today, the weekday this week, the date before (with the year when not this one).
     static func short(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         if now.timeIntervalSince(date) < 60 { return "Now" }
@@ -63,12 +49,10 @@ enum MessageTime {
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
-    /// Between two messages far apart on the same day.
     static func gap(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
     }
 
-    /// Between two days of a conversation: Today, Yesterday, or the date.
     static func day(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
@@ -79,10 +63,8 @@ enum MessageTime {
         return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
-    /// A gap this long between two messages gets the time written between them.
     static let gapAfter: TimeInterval = 15 * 60
 
-    /// Seen, and when: just now, the time today, yesterday, or the date.
     static func seen(_ date: Date?, now: Date = Date()) -> String {
         guard let date else { return "Seen" }
         let calendar = Calendar.current
@@ -101,11 +83,8 @@ struct MessagesView: View {
     @State private var inbox = InboxModel()
     @State private var composing = false
     @State private var picked: MessagePerson?
-    /// A conversation swiped to mute: how long is asked.
     @State private var muting: Conversation?
-    /// A conversation swiped or held to delete: what to delete is asked.
     @State private var deletingConversation: Conversation?
-    /// What was typed and not sent, by conversation.
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
     @State private var showingHistory = false
@@ -140,7 +119,6 @@ struct MessagesView: View {
         .refreshable { await inbox.load(app: model) }
         .onAppear {
             drafts = MessageDrafts.all()
-            // Back from a conversation: what changed there (read, muted) shows now.
             if inbox.inbox != nil { Task { await inbox.load(app: model) } }
         }
         .confirmationDialog(muting.map { "Mute \($0.with.username)?" } ?? "", isPresented: Binding(
@@ -166,7 +144,6 @@ struct MessagesView: View {
         } message: { conversation in
             Text(DeleteConversationText.message(conversation.with.username))
         }
-        // While it shows and the app is in front: now, then every 20 seconds.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await inbox.load(app: model)
@@ -199,9 +176,7 @@ struct MessagesView: View {
         }
     }
 
-    /// What the viewer shares while messaging: Seen (read receipts) and the
-    /// typing dots, both ways: turned off, nobody sees that from them, and they
-    /// don't see it from others.
+    /// Turned off, nobody sees that from them and they don't see it from others.
     private var settingsMenu: some View {
         Menu {
             Section("Shared Both Ways") {
@@ -251,7 +226,6 @@ struct MessagesView: View {
             Section {
                 NotificationsCard()
             }
-            // Under the card rather than over it.
             if isEmpty {
                 Section {
                     emptyInbox
@@ -475,7 +449,6 @@ private struct ConversationRow: View {
                     }
                     Spacer(minLength: 6)
                     if let sent = conversation.last.sent {
-                        // Now and Yesterday stay true while the inbox shows.
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             Text(MessageTime.short(sent, now: context.date))
                                 .font(.caption)
@@ -520,7 +493,6 @@ private struct ConversationRow: View {
     }
 }
 
-/// A search result: who it's with, when, and the words around the match.
 private struct SearchHitRow: View {
     let hit: MessageSearchModel.Hit
     let terms: [String]
@@ -560,11 +532,9 @@ private struct SearchHitRow: View {
     }
 }
 
-/// A player's picture with a dot for whether they're online (friends only).
 private struct PresenceAvatar: View {
     let person: MessagePerson
     var size: CGFloat = 40
-    /// What it sits on, so the ring around the dot blends in.
     var ring = Color(uiColor: .systemBackground)
 
     var body: some View {
@@ -581,8 +551,7 @@ private struct PresenceAvatar: View {
     }
 }
 
-/// Asks to notify the player of new messages (and friend requests): in the
-/// inbox, until they've answered the system's question.
+/// In the inbox, until they've answered the system's question.
 private struct NotificationsCard: View {
     @State private var asking = false
 
@@ -614,9 +583,7 @@ private struct NotificationsCard: View {
 
 // MARK: - New message
 
-/// One of the player's friends, to start or carry on a conversation with;
-/// under them, players with a public profile who aren't friends yet, which
-/// open the profile (only friends can be messaged).
+/// Friends first; under them, public-profile players who aren't friends, which open the profile (only friends can be messaged).
 private struct NewMessageSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -774,7 +741,6 @@ private struct NewMessageSheet: View {
 
 // MARK: - A conversation
 
-/// What deleting a conversation asks, the same from the inbox and the conversation.
 enum DeleteConversationText {
     static func message(_ name: String) -> String {
         "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.\n\n"
@@ -798,18 +764,15 @@ struct ConversationView: View {
     @State private var confirmingEncryption = false
     @State private var gettingHistory = false
     @State private var historyHintSeen = false
-    /// The end of the conversation is on screen: what comes in is scrolled to.
+    /// What comes in is scrolled to.
     @State private var atEnd = true
-    /// What came in while reading further up: the pill that goes down to it says how many.
+    /// The pill that goes down to it says how many.
     @State private var newBelow = 0
-    /// A message tapped to show when it was sent.
     @State private var revealed: Int?
-    /// A message being swiped to reply to, and how far.
     @State private var swipingID: Int?
     @State private var swipeOffset: CGFloat = 0
-    /// A reply's quote was tapped: the message it answers, to scroll to.
     @State private var jumpTo: Int?
-    /// Opened from a search: the message to walk back to once it loads.
+    /// The message to walk back to once it loads.
     @State private var focus: Int?
     @FocusState private var typing: Bool
 
@@ -820,14 +783,12 @@ struct ConversationView: View {
 
     private var name: String { conversation.with?.username ?? "them" }
 
-    /// A message's place in a run from the same player close together, drawn as one group.
+    /// A run from the same player close together, drawn as one group.
     private struct Grouping: Equatable {
         var joinsPrevious = false
         var joinsNext = false
     }
 
-    /// What the scroll view shows, in order: the day, the time before a message
-    /// far from the one before it, the messages, the ones on their way, and Seen.
     private enum Row: Identifiable {
         case encrypted
         case devices(NewDevices)
@@ -860,7 +821,6 @@ struct ConversationView: View {
         }
     }
 
-    /// Whether b follows a closely enough to be drawn in the same group.
     private func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
         guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, let first = a.sent, let second = b.sent,
               second.timeIntervalSince(first) < 120, Calendar.current.isDate(first, inSameDayAs: second),
@@ -921,7 +881,6 @@ struct ConversationView: View {
                             .font(.footnote)
                             .padding(.vertical, 8)
                         } else {
-                            // Asked again each time a page lands while it still shows.
                             ProgressView()
                                 .padding(.vertical, 8)
                                 .task(id: conversation.messages.first?.id) { await conversation.loadOlder(app: model) }
@@ -961,9 +920,8 @@ struct ConversationView: View {
                 }
             }
             .animation(.smooth, value: newBelow > 0)
-            // What comes in is scrolled to at the end, or yours; further up, the pill says so.
+            // Scrolled to at the end, or yours; further up, the pill says so.
             .onChange(of: conversation.messages.last?.id) { old, _ in
-                // Filled in below a jump back: the reader stays where they are.
                 if conversation.takeQuietAppend() { return }
                 if atEnd || conversation.messages.last?.fromMe == true {
                     withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
@@ -973,7 +931,7 @@ struct ConversationView: View {
                     newBelow += max(1, came)
                 }
             }
-            // One more on its way (sent from the box): to it. One landing or deleted leaves the reader where they are.
+            // One on its way (sent from the box): scroll to it. One landing or deleted leaves the reader where they are.
             .onChange(of: conversation.pending.count) { was, now in
                 guard now > was else { return }
                 withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
@@ -981,8 +939,7 @@ struct ConversationView: View {
             .onChange(of: typing) { _, focused in
                 if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            // A search result: its page (around=), else earlier pages until it is there (at most
-            // 60, from a site before around=), then scrolled to.
+            // Its page (around=), else earlier pages until it is there (at most 60, for a site before around=), then scrolled to.
             .task(id: conversation.loaded) {
                 guard let target = focus, conversation.loaded else { return }
                 if conversation.message(target) == nil { _ = await conversation.showAround(target, app: model) }
@@ -1003,7 +960,6 @@ struct ConversationView: View {
                 guard let id else { return }
                 jumpTo = nil
                 Task {
-                    // Not loaded: its page first (around=), however far back it is.
                     if conversation.message(id) == nil, conversation.hasMore {
                         _ = await conversation.showAround(id, app: model)
                         try? await Task.sleep(for: .milliseconds(100))
@@ -1020,8 +976,6 @@ struct ConversationView: View {
 
     private var screen: some View {
         messageList
-        // Its notifications aren't shown while it is on screen, and the ones
-        // already delivered have been seen.
         .onAppear {
             conversation.appeared(app: model)
             model.openConversation = conversation.playerID
@@ -1069,12 +1023,10 @@ struct ConversationView: View {
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
-        // While it shows and the app is in front: the newest page, then
-        // what's new every few seconds.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                // Until the site has answered (opened offline on the copy kept here), the newest page.
+                // Until the site has answered (opened offline on the kept copy), the newest page.
                 if conversation.isFresh {
                     await conversation.poll(app: model)
                 } else {
@@ -1182,7 +1134,6 @@ struct ConversationView: View {
         alerts
     }
 
-    /// The name, and under it whether they're typing or online, as the website and desktop app show.
     private var titleView: some View {
         let sub = conversation.theyAreTyping ? "typing\u{2026}" : conversation.with?.label
         return VStack(spacing: 0) {
@@ -1216,7 +1167,7 @@ struct ConversationView: View {
                 Label("View Profile", systemImage: "person.crop.circle")
             }
             if conversation.loaded {
-                // Only while they can message each other: neither changes it for the other after that.
+                // Neither can change it for the other once they can't message.
                 if conversation.canMessage {
                     Button { confirmingEncryption = true } label: {
                         Label(conversation.e2ee.on ? "Turn Off End-to-End Encryption" : "Turn On End-to-End Encryption",
@@ -1451,13 +1402,13 @@ struct ConversationView: View {
         }
     }
 
-    /// How far a message is swiped (toward the middle) to reply to it.
+    /// Toward the middle.
     private static let swipeToReply: CGFloat = 56
 
     private func replySwipe(_ message: DirectMessage) -> some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
-                // Toward the middle: theirs to the right, the viewer's to the left.
+                // Theirs to the right, the viewer's to the left.
                 let toward = message.fromMe ? -value.translation.width : value.translation.width
                 guard conversation.canMessage, message.id > 0, !message.deleted,
                       toward > 0, abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
@@ -1482,7 +1433,6 @@ struct ConversationView: View {
         Task { await conversation.react(message, emoji: message.reactions.mine == love ? "" : love, app: model) }
     }
 
-    /// What a long press on a message offers.
     @ViewBuilder
     private func messageActions(_ message: DirectMessage) -> some View {
         if conversation.canMessage && !message.deleted {
@@ -1492,7 +1442,6 @@ struct ConversationView: View {
             } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
-            // The reactions in a row, as Messages shows them.
             Picker("React", selection: Binding(
                 get: { message.reactions.mine ?? "" },
                 set: { emoji in Task { await conversation.react(message, emoji: emoji, app: model) } }
@@ -1537,7 +1486,7 @@ struct ConversationView: View {
                 Label("Delete…", systemImage: "trash")
             }
         }
-        // Theirs can be reported even once deleted: the site kept it a while for that.
+        // The site kept it a while for that.
         if !message.fromMe && message.id > 0 && (message.deleted || !message.sealed) {
             Menu {
                 ForEach(ReportReason.allCases) { reason in
@@ -1549,7 +1498,6 @@ struct ConversationView: View {
         }
     }
 
-    /// What a long press on one on its way or not sent offers.
     @ViewBuilder
     private func pendingActions(_ message: PendingMessage) -> some View {
         Button {
@@ -1567,13 +1515,11 @@ struct ConversationView: View {
         }
     }
 
-    /// Under a message sealed on a device that isn't one of its sender's.
     private func untracedNote(_ message: DirectMessage) -> String {
         if message.fromMe { return "Can't be traced to one of your devices." }
         return "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name)."
     }
 
-    /// What the long-press menu offers, as VoiceOver actions on the bubble.
     @ViewBuilder
     private func voiceOverActions(_ message: DirectMessage) -> some View {
         if message.sent != nil {
@@ -1611,7 +1557,6 @@ struct ConversationView: View {
         }
     }
 
-    /// The message a reply answers, above its bubble.
     private func quote(_ id: Int, fromMe: Bool) -> some View {
         let target = conversation.message(id)
         let who = target.map { $0.fromMe ? "You" : name } ?? "Reply"
@@ -1635,7 +1580,7 @@ struct ConversationView: View {
         .accessibilityHint("Shows the message this answers")
     }
 
-    /// Each player's reaction, under the bubble. A tap on the viewer's takes it off; on theirs, adds the same.
+    /// Tapping the viewer's takes it off; theirs adds the same.
     private func reactionsView(_ message: DirectMessage) -> some View {
         let r = message.reactions
         let both = r.mine != nil && r.mine == r.theirs
@@ -1674,7 +1619,7 @@ struct ConversationView: View {
         .accessibilityHint(mine ? "Takes your reaction off" : "Adds the same reaction")
     }
 
-    /// The site hands out the keys: a device that appears is said, not taken without a word.
+    /// The site hands out the keys, so a new device is said, not taken without a word.
     private func devicesNote(_ fresh: NewDevices) -> String {
         let mine = fresh.mine == 0 ? "" : (fresh.mine == 1 ? "a new device of yours" : "\(fresh.mine) new devices of yours") + " can read new messages here"
         let said = fresh.theirs > 0
@@ -1689,7 +1634,6 @@ struct ConversationView: View {
             + "If that's unexpected, check with \(name) before sending anything private."
     }
 
-    /// A note that one of them turned encryption on or off.
     private func eventText(_ message: DirectMessage) -> String {
         let who = message.fromMe ? "You" : name
         return message.kind == "e2ee_on"
@@ -1772,7 +1716,6 @@ struct ConversationView: View {
                     TextField("Message \(name)", text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
-                        // A hardware keyboard (iPad): Return sends, Shift or Option+Return is a new line.
                         .onKeyPress(.return, phases: .down) { press in
                             guard !press.modifiers.contains(.shift), !press.modifiers.contains(.option) else { return .ignored }
                             if conversation.canSend && (model.isOnline || conversation.editing == nil) {
@@ -1812,8 +1755,7 @@ struct ConversationView: View {
         }
     }
 
-    /// Above the box: what the next send does (a reply, an edit), with a
-    /// button to call it off, clear of the words.
+    /// What the next send does (a reply, an edit), with a button to call it off.
     private func composerBar<Content: View>(cancelLabel: String, cancel: @escaping () -> Void,
                                             @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 10) {
@@ -1839,19 +1781,17 @@ struct ConversationView: View {
 }
 
 private extension Color {
-    /// The player's own bubbles: the accent, but deep enough in dark mode for white words
-    /// (the dark accent, #5B7CFA, is 3.7:1 under white).
+    /// Deep enough in dark mode for white words (the dark accent, #5B7CFA, is 3.7:1 under white).
     static let myBubble = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0x3A / 255, green: 0x57 / 255, blue: 0xD8 / 255, alpha: 1)
         : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
 
-    /// The untraced note's amber, dark enough to read on white and light enough on black.
+    /// Dark enough to read on white, light enough on black.
     static let untraced = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 1, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
         : UIColor(red: 0x8A / 255, green: 0x4F / 255, blue: 0, alpha: 1) })
 }
 
-/// Three dots that rise and fall while the other player is typing.
 private struct TypingBubble: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var up = false
@@ -1874,24 +1814,20 @@ private struct TypingBubble: View {
     }
 }
 
-/// One message, on its side: the player's own in the accent colour on the
-/// right, the other player's in grey on the left.
 private struct Bubble: View {
     let text: String
     let fromMe: Bool
     let sent: Date?
-    /// On its way.
     let faded: Bool
     let sender: String
     /// Deleted, or not for this device: an outline in place of the bubble.
     var muted = false
-    /// Being edited in the box.
     var highlighted = false
-    /// On its way or not sent, for VoiceOver.
+    /// For VoiceOver.
     var status: String?
-    /// Not sent: tinted red, as the website and desktop app show it.
+    /// As the website and desktop app show it.
     var failed = false
-    /// In a group with the message before or after it: the corners between them tuck in.
+    /// The corners between them tuck in.
     var joinsPrevious = false
     var joinsNext = false
 

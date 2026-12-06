@@ -116,9 +116,7 @@ struct WelcomeView: View {
     }
 }
 
-/// The site's sign-in pages' navy, the launch screen's, darkening towards
-/// the bottom, with a few of the squares those pages float up behind their
-/// forms.
+/// The launch screen's navy, darkening towards the bottom, with a few of the squares the site's sign-in pages float up behind their forms.
 private struct WelcomeBackdrop: View {
     private static let squares: [(x: CGFloat, y: CGFloat, size: CGFloat, angle: Double)] = [
         (0.12, 0.10, 46, 18), (0.86, 0.18, 70, -12), (0.78, 0.46, 30, 40),
@@ -144,7 +142,6 @@ private struct WelcomeBackdrop: View {
     }
 }
 
-/// White on navy for the main answer, outlined for the other.
 private struct WelcomeButtonStyle: ButtonStyle {
     let prominent: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -164,7 +161,6 @@ private struct WelcomeButtonStyle: ButtonStyle {
     }
 }
 
-/// A window the site opened: a provider, 2FA or captcha step.
 struct PopupView: View {
     @Environment(AppModel.self) private var model
     let page: WebPage

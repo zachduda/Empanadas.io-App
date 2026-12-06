@@ -1,22 +1,13 @@
 import SwiftUI
 import WebKit
 
-/// The full status page, in a sheet that looks like the rest of the app
-/// rather than a browser: the app's own title bar with Done (and Back, once
-/// a link has been followed), no address, the page's Subscribe button
-/// and "Powered by" line left out, the system font, and no zooming, selecting
-/// or link previews. Nor any way off it: links stay on the status page
-/// (an incident, the history), and anything else goes nowhere.
-///
-/// The page is Statuspage's, not the site's, so it is kept apart from the
-/// app's own web views (WebEnvironment): no bridge, none of the site's
-/// cookies, and nothing it stores outlives the sheet.
+/// The full status page in a sheet that looks like the app rather than a browser: the app's own title bar with Done (and Back after a link), no address, the page's Subscribe button and "Powered by" line left out, the system font, and no zooming, selecting or link previews. Links stay on the status page (an incident, the history); anything else goes nowhere.
+/// The page is Statuspage's, not the site's, so it is kept apart from the app's web views (WebEnvironment): no bridge, none of the site's cookies, and nothing it stores outlives the sheet.
 struct StatusPageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    /// Made once the sheet is up, and once only: as @State's initial value
-    /// it would be made (web view and all) every time the view was.
+    /// As @State's initial value it would be made (web view and all) every time the view was.
     @State private var page: StatusPage?
 
     var body: some View {
@@ -26,9 +17,7 @@ struct StatusPageView: View {
                     .ignoresSafeArea()
                 if let page {
                     WebViewContainer(webView: page.webView)
-                        // Out of sight until it has drawn and said what
-                        // colour it is, so the bars and the space around it
-                        // change with it rather than after it.
+                        // Out of sight until it has drawn and said what colour it is, so the bars and surrounding space change with it rather than after.
                         .opacity(page.hasContent && page.loadError == nil ? 1 : 0)
                 }
                 if let page, page.loadError != nil {
@@ -36,7 +25,6 @@ struct StatusPageView: View {
                 } else if page?.hasContent != true {
                     ProgressView()
                         .controlSize(.large)
-                        // Drawn for what it is on: light on the page's blue.
                         .environment(\.colorScheme, page?.colorScheme ?? colorScheme)
                 }
             }
@@ -63,7 +51,6 @@ struct StatusPageView: View {
         .onAppear {
             if page == nil { page = StatusPage() }
         }
-        // Back online: load what could not be, rather than wait for a tap.
         .onChange(of: model.isOnline) { _, online in
             if online, let page, page.loadError != nil { page.reload() }
         }
@@ -85,17 +72,13 @@ struct StatusPageView: View {
     }
 }
 
-/// The bars over the page, as pageBars does for the site's: where the page
-/// is light and the app dark, or the other way round, the navigation bar
-/// takes the page's colour and its light or dark, so its title and buttons
-/// stay readable. Where the two agree, the system's own bar.
+/// Where the page is light and the app dark, or the reverse, the navigation bar takes the page's colour and scheme so its title and buttons stay readable. Where the two agree, the system's own bar.
 private struct StatusPageBars: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let page: StatusPage?
 
     func body(content: Content) -> some View {
         let pageScheme = page?.colorScheme
-        // Nil while the page agrees with the app, or has not said yet.
         let scheme = pageScheme == colorScheme ? nil : pageScheme
         return content
             .toolbarBackground(Color(uiColor: page?.backgroundColor ?? .systemBackground), for: .navigationBar)
@@ -104,34 +87,27 @@ private struct StatusPageBars: ViewModifier {
     }
 }
 
-/// The status page's web view, and the little it is allowed to do.
 @MainActor
 @Observable
 final class StatusPage: NSObject {
     @ObservationIgnored let webView: WKWebView
 
-    /// The page has drawn: when the spinner gives way to it.
+    /// When the spinner gives way to it.
     private(set) var hasContent = false
     private(set) var canGoBack = false
     private(set) var loadError: Error?
-    /// The page's background, as it drew it. What the space around it and
-    /// the bar over it are painted.
+    /// What the space around it and the bar over it are painted.
     private(set) var backgroundColor: UIColor?
-    /// Whether that is light or dark.
     private(set) var colorScheme: ColorScheme?
 
-    /// The host the page settled on: the status page's own, or wherever
-    /// that redirected on the way in (a custom domain, should it get one).
-    /// Nothing is followed anywhere else.
+    /// The status page's own, or wherever that redirected on the way in (a custom domain, should it get one). Nothing is followed anywhere else.
     @ObservationIgnored private var host: String?
     @ObservationIgnored private var observation: NSKeyValueObservation?
 
-    /// How long the page may take to start answering.
     private static let timeout: TimeInterval = 20
 
     override init() {
         let configuration = WKWebViewConfiguration()
-        // Nothing of the site's, and nothing kept.
         configuration.websiteDataStore = .nonPersistent()
         configuration.dataDetectorTypes = []
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -142,7 +118,6 @@ final class StatusPage: NSObject {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsLinkPreview = false
-        // Back through the status page's own pages, as on a pushed screen.
         webView.allowsBackForwardNavigationGestures = true
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -161,8 +136,7 @@ final class StatusPage: NSObject {
         observation = webView.observe(\.canGoBack) { [weak self] webView, _ in
             MainActor.assumeIsolated { self?.canGoBack = webView.canGoBack }
         }
-        // The colour it was last time (the page's own blue), so the sheet
-        // opens in it rather than in white and changes once the page draws.
+        // So the sheet opens in it rather than white and changing once the page draws.
         if let saved = UserDefaults.standard.string(forKey: Preferences.statusPageColorKey) {
             paint(saved)
         }
@@ -189,7 +163,6 @@ final class StatusPage: NSObject {
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
         reload()
-        // Until the page has answered, and no longer than it may take.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(StatusPage.timeout))
             self?.endRefreshing()
@@ -201,14 +174,12 @@ final class StatusPage: NSObject {
         refresh.endRefreshing()
     }
 
-    /// Shows the page, in its own colours.
     private func reveal() async {
         await readBackground()
         hasContent = true
     }
 
-    /// The page's background: the body's, or the document's if that is
-    /// see-through, or the browser's white if both are. Kept for next time.
+    /// The body's, or the document's if see-through, or white if both are. Kept for next time.
     private func readBackground() async {
         let script = """
         [document.body, document.documentElement].filter(Boolean)
@@ -224,8 +195,6 @@ final class StatusPage: NSObject {
         paint(css)
     }
 
-    /// The space around the page, the bar over it and the overscroll, in
-    /// its colour.
     private func paint(_ css: String) {
         guard let parsed = CSSColor(css), !parsed.isTransparent else { return }
         let color = UIColor(red: parsed.red, green: parsed.green, blue: parsed.blue, alpha: 1)
@@ -237,23 +206,19 @@ final class StatusPage: NSObject {
 
     // MARK: - Where it may go
 
-    /// The status page's own pages, over https. Before it has drawn
-    /// anything, wherever its first load is redirected (nothing on it can
-    /// have been tapped yet).
+    /// Over https. Before it has drawn anything, wherever its first load redirects (nothing can have been tapped yet).
     private func allows(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", let target = url.host()?.lowercased() else { return false }
         guard let host else { return true }
         return target == host || target == ServerStatus.page.host()?.lowercased()
     }
 
-    /// Subframes (an embedded chart, a captcha) may load anything over
-    /// https. None of them gets anything of the app's.
+    /// An embedded chart, a captcha. None gets anything of the app's.
     private static func allowsSubframe(_ url: URL) -> Bool {
         ["https", "about", "blob", "data"].contains(url.scheme?.lowercased() ?? "")
     }
 
-    /// WebKitErrorFrameLoadInterruptedByPolicyChange: a navigation this page
-    /// refused (decidePolicyFor). Only defined in WebKit's C headers.
+    /// A navigation this page refused (decidePolicyFor). Only defined in WebKit's C headers.
     private static let frameLoadInterruptedByPolicyChange = 102
 
     private func handle(_ error: Error) {
@@ -266,9 +231,7 @@ final class StatusPage: NSObject {
 
     // MARK: - Looking native
 
-    /// Put in before the page's own styles, so they apply from the first
-    /// paint. The class names are Statuspage's hosted-page markup; one that
-    /// is not there changes nothing.
+    /// Put in before the page's own styles so they apply from the first paint. Class names are Statuspage's hosted-page markup; a missing one changes nothing.
     private static let nativeLook: WKUserScript = {
         let css = """
         /* Subscribe to Updates (email, text and webhook sign-ups, some of
@@ -291,8 +254,7 @@ final class StatusPage: NSObject {
         (function () {
           var style = document.createElement('style');
           style.textContent = `\(css)`;
-          // WebKit runs this once the document element is there; wait for
-          // it all the same, should it ever not be.
+          // WebKit runs this once the document element is there; wait anyway, should it ever not be.
           function addStyle() {
             if (!document.documentElement) return false;
             document.documentElement.appendChild(style);
@@ -303,7 +265,6 @@ final class StatusPage: NSObject {
               if (addStyle()) observer.disconnect();
             }).observe(document, { childList: true });
           }
-          // The page's width, unzoomable, as a native screen is.
           function fitWidth() {
             var viewport = document.querySelector('meta[name="viewport"]');
             if (!viewport) {
@@ -329,7 +290,7 @@ final class StatusPage: NSObject {
 extension StatusPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = navigationAction.request.url else { return .cancel }
-        // No target frame: a new window, which createWebViewWith decides.
+        // createWebViewWith decides those.
         guard let frame = navigationAction.targetFrame else { return .allow }
         guard frame.isMainFrame else { return Self.allowsSubframe(url) ? .allow : .cancel }
         if url.scheme == "about" { return .allow }
@@ -342,8 +303,6 @@ extension StatusPage: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if host == nil { host = webView.url?.host()?.lowercased() }
-        // Shown when it has finished, or after a moment, however far it has
-        // got: a slow picture should not keep a spinner over the page.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             await self?.reveal()
@@ -372,8 +331,7 @@ extension StatusPage: WKNavigationDelegate {
 // MARK: - WKUIDelegate
 
 extension StatusPage: WKUIDelegate {
-    /// A target="_blank" link: followed here if it is the status page's,
-    /// and nowhere otherwise. Never a window of its own.
+    /// Followed here if it is the status page's, otherwise nowhere. Never a window of its own.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, host != nil, allows(url) {

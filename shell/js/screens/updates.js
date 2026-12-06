@@ -1,7 +1,4 @@
-// Updates: the site's announcements, newest first, one post a request as the
-// site's own Updates page reads them (api.empanadas.io/v1/updates.php).
-// The ones posted since the player last looked are marked New, and the bell
-// in the title bar has a dot while there is one.
+// Updates: the site's announcements (api.empanadas.io/v1/updates.php), one post a request. Posts since the player last looked are marked New, with a dot on the title bar bell.
 
 import { h, replace, button, avatar, icon } from '../dom.js';
 import { dayLabel } from '../format.js';
@@ -18,7 +15,7 @@ function markSeen(id) {
 	try { localStorage.setItem(SEEN_KEY, String(id)); } catch (err) { /* only a dot */ }
 }
 
-// At most every ten minutes, the time the site caches the answer for.
+// The site caches the answer for ten minutes.
 export async function checkForNew(app) {
 	if (Date.now() - lastCheck < 10 * 60 * 1000) return;
 	lastCheck = Date.now();
@@ -26,8 +23,7 @@ export async function checkForNew(app) {
 	const post = result && result.data && result.data.found ? result.data : null;
 	if (!post || !post.id) return;
 	const before = seen();
-	// The first time, the newest counts as seen, as the site has a new
-	// account start with everything read.
+	// A new account starts with everything read, as on the site.
 	if (!before) markSeen(post.id);
 	app.setHasNewUpdates(!!before && before !== String(post.id));
 }
@@ -49,7 +45,6 @@ export function mount(container, { app, params }) {
 	let total = null;
 	let loading = false;
 	let newestMarked = false;
-	// Posts are new until the one the player last saw.
 	let reachedSeen = !before;
 
 	function card(post) {

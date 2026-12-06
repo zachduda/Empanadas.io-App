@@ -1,6 +1,4 @@
-// Small helpers for building the screens. Everything the site sends is put
-// on the page as text (textContent), never as markup: the one exception,
-// announcements, goes through sanitize.js.
+// Everything the site sends is put on the page as text (textContent), never markup; announcements are the exception, through sanitize.js.
 
 export function h(tag, attrs, ...children) {
 	const el = document.createElement(tag);
@@ -41,7 +39,6 @@ export function replace(el, ...children) {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Line icons, drawn on a 24-unit grid.
 const ICONS = {
 	home: 'M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9',
 	games: 'M6 9h4M8 7v4M15 10h.01M18 12h.01M7.5 5h9A4.5 4.5 0 0 1 21 9.5v3.2a3.3 3.3 0 0 1-5.8 2.1L14 13.5h-4l-1.2 1.3A3.3 3.3 0 0 1 3 12.7V9.5A4.5 4.5 0 0 1 7.5 5z',
@@ -118,7 +115,6 @@ export function svg(tag, attrs, ...children) {
 	return el;
 }
 
-// A picture of the site's, through the app's picture cache (main.js).
 export function picture(url) {
 	if (!url || typeof url !== 'string') return 'images/logo.png';
 	return '__img?u=' + encodeURIComponent(url);
@@ -149,7 +145,6 @@ export function iconButton(name, label, onClick, opts = {}) {
 	return b;
 }
 
-// Runs an async action from a button: disabled while it runs.
 export async function busy(btn, fn) {
 	if (btn) btn.disabled = true;
 	try {

@@ -1,11 +1,6 @@
 'use strict';
 
-// ios/Empanadas/Resources/bridge.js is injected into every page of the iOS
-// app's web views. It needs nothing from iOS beyond a message handler, so it
-// runs here in a VM with a stand-in for WebKit: what it sends the app is what
-// these checks look at. Covers navigator.vibrate() (native haptics for the
-// games' existing vibration calls), the page colour it reports (a gradient's
-// too) and whether the page draws its own close button.
+// ios/Empanadas/Resources/bridge.js runs here in a VM with a stand-in for WebKit. Covers navigator.vibrate() (native haptics), the page colour it reports (a gradient's too) and whether the page draws its own close button.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -26,8 +21,7 @@ function check(what, fn) {
 	}
 }
 
-// A page with the bridge loaded. Timers do not run by themselves: `advance`
-// moves the clock and fires what is due, so patterns are checked exactly.
+// Timers don't run by themselves: `advance` moves the clock and fires what is due.
 function page(options) {
 	const opts = Object.assign({ host: 'empanadas.io', background: 'rgb(47, 49, 63)', image: 'none' }, options);
 	const sent = [];

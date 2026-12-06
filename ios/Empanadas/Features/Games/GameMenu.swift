@@ -1,10 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// What holding a game's card offers, on the Games tab and on Home: play
-    /// it, its board on the Leaderboards tab, Game Center, and Report a
-    /// Problem, which each screen opens its own way (`reportProblem`).
-    /// `cornerRadius` is the card's, for the lifted preview.
+    /// Report a Problem is opened by each screen its own way (`reportProblem`). `cornerRadius` is the card's, for the lifted preview.
     func gameMenu(_ game: Game, cornerRadius: CGFloat, reportProblem: @escaping () -> Void) -> some View {
         modifier(GameMenu(game: game, cornerRadius: cornerRadius, reportProblem: reportProblem))
     }

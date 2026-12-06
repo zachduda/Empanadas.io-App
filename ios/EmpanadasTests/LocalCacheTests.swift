@@ -1,9 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// What the app keeps rather than ask the site again (Core/LocalCache.swift):
-/// when each picture was last checked, the profiles read this session, and
-/// the pace of the dashboard's refresh.
 final class LocalCacheTests: XCTestCase {
     private func url(_ string: String) -> URL { URL(string: string)! }
     private let start = Date(timeIntervalSince1970: 1_760_000_000)

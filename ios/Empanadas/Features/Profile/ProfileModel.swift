@@ -1,18 +1,14 @@
 import SwiftUI
 
-/// A native profile screen to push: a player's, or Find Friends. Every tab's
-/// navigation stack shows these (profileDestinations()), so a profile can be
-/// opened from a profile wherever it is.
+/// Every tab's navigation stack shows these (profileDestinations()), so a profile can be opened from a profile wherever it is.
 enum ProfileRoute: Hashable {
-    /// Nil id: the player's own. The name is the title until the profile loads.
+    /// The name is the title until the profile loads.
     case player(id: String?, name: String?)
     case findFriends
 }
 
 extension View {
-    /// Lets NavigationLink(value: ProfileRoute) work in this navigation stack.
-    /// Messages too (messagesDestinations()): a friend's profile has a
-    /// Message button, and a conversation a View Profile.
+    /// Messages too (messagesDestinations()): a friend's profile has a Message button, and a conversation a View Profile.
     func profileDestinations() -> some View {
         navigationDestination(for: ProfileRoute.self) { route in
             switch route {
@@ -24,31 +20,19 @@ extension View {
     }
 }
 
-/// State behind one profile screen: the profile as the site shows it to this
-/// player, and the friend buttons and the bio, one change at a time. After a
-/// change the profile is read again, so the screen shows what the site now
-/// has rather than a guess.
-///
-/// The player's own profile opens with the copy saved last time
-/// (OfflineStore), as the other native screens do. Other players' open with
-/// the one read earlier this session, if there was one (ProfileCache), and
-/// are not kept beyond it.
+/// The profile as the site shows it to this player, and the friend buttons and the bio, one change at a time. After a change the profile is read again, so the screen shows what the site now has. The player's own opens with the copy saved last time (OfflineStore). Others' open with the one read earlier this session (ProfileCache) and are not kept beyond it.
 @MainActor
 @Observable
 final class ProfileModel {
-    /// Nil for the player's own.
     let id: String?
     private(set) var profile: PlayerProfile?
-    /// When `profile` came from the site.
     private(set) var updatedAt: Date?
     private(set) var isLoading = false
     private(set) var error: AccountError?
-    /// The profile id a change is being sent for, or "bio". Buttons wait
-    /// while one is: the site takes one at a time.
+    /// The profile id a change is being sent for, or "bio". Buttons wait while one is.
     private(set) var working: String?
     var actionError: String?
     var needsCaptcha = false
-    /// Bumped by every request: only the answer to the newest is shown.
     @ObservationIgnored private var generation = 0
 
     init(id: String?) {
@@ -75,10 +59,7 @@ final class ProfileModel {
         await fetch(app: app)
     }
 
-    /// Asks even while a request is under way, whose answer is then dropped.
-    /// After a change: a load the screen started as it opened (My Profile
-    /// opens with the saved copy, so its buttons work at once) was sent before
-    /// the change, and skipping the new one showed the request still waiting.
+    /// Asks even while a request is under way, whose answer is then dropped: a load started as the screen opened (My Profile opens with the saved copy, so its buttons work at once) was sent before a change.
     private func fetch(app: AppModel) async {
         generation += 1
         let generation = self.generation
@@ -94,8 +75,6 @@ final class ProfileModel {
             error = nil
             if let id { ProfileCache.keep(fresh, for: id) }
         } catch let failure as AccountError {
-            // Cancelled (the screen left, or the app went to the back): not
-            // a failure, and not one to show until the next refresh.
             guard generation == self.generation, !Task.isCancelled else { return }
             if failure == .signedOut { app.observe(.unsure) }
             error = failure
@@ -119,14 +98,12 @@ final class ProfileModel {
         }
     }
 
-    /// Unfriends, or takes back a request.
     func remove(_ playerID: String, app: AppModel) async {
         await perform(playerID, app: app, haptic: "light") {
             try await app.account.removeFriend(playerID)
         }
     }
 
-    /// Returns true when the site took it.
     func saveBio(_ text: String, app: AppModel) async -> Bool {
         await perform("bio", app: app, haptic: "success") {
             try await app.account.updateBio(text)
@@ -142,8 +119,7 @@ final class ProfileModel {
         do {
             try await change()
             Haptics.play(haptic)
-            // Empties ProfileCache: this profile is read again below, and
-            // the others the next time each is opened.
+            // Empties ProfileCache: this profile is read again below, the others when next opened.
             app.friendsChanged()
             await fetch(app: app)
             return true

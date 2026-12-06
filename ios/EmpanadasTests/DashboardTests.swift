@@ -1,9 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// The native dashboard and leaderboard's data: what /v2/app/dashboard.php
-/// and /v2/app/leaderboard.php send (tests/iosapp_test.php on the site), the
-/// Spin Progress chart's arithmetic, and what is kept for offline use.
 final class DashboardTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -178,16 +175,13 @@ final class DashboardTests: XCTestCase {
     func testADashboardBelongsToTheAccountSignedInTo() throws {
         let dashboard = try decode(Dashboard.self, #"{"ok":true,"api":1,"account":{"username":"Tester"}}"#)
         XCTAssertTrue(DashboardModel.belongs(dashboard, to: "Tester"))
-        // The site's usernames are matched without regard to case.
         XCTAssertTrue(DashboardModel.belongs(dashboard, to: "tester"))
-        // The last account's, answered on a cookie it left behind.
         XCTAssertFalse(DashboardModel.belongs(dashboard, to: "someoneelse"))
     }
 
     func testTheSignInSaysWhichAccount() {
         let reply = Data(#"{"ok":true,"api":1,"account":{"username":"tester"}}"#.utf8)
         XCTAssertEqual(AccountAPI.signedInUsername(reply), "tester")
-        // An older site, or an answer without one: nothing to check against.
         XCTAssertNil(AccountAPI.signedInUsername(Data(#"{"ok":true,"api":1}"#.utf8)))
         XCTAssertNil(AccountAPI.signedInUsername(Data(#"{"ok":true,"api":1,"account":{"username":""}}"#.utf8)))
         XCTAssertNil(AccountAPI.signedInUsername(Data("not json".utf8)))
@@ -265,7 +259,6 @@ final class DashboardTests: XCTestCase {
 
         let week = SpinHistory.points(points, in: .week, now: now, calendar: newYork)
         XCTAssertEqual(week.map(\.total), [160, 200])
-        // From where the week began (Oct 1's total), not its first point.
         XCTAssertEqual(SpinHistory.gained(points, in: .week, now: now, calendar: newYork), 100)
         XCTAssertEqual(SpinHistory.points(points, in: .month, now: now, calendar: newYork).count, 3)
         XCTAssertEqual(SpinHistory.points(points, in: .all, now: now, calendar: newYork).count, 4)
@@ -281,9 +274,7 @@ final class DashboardTests: XCTestCase {
         ], calendar: newYork)
         let now = day("2026-10-10")
 
-        // Oct 4 to Oct 10. It was eight days, Oct 3 included.
         XCTAssertEqual(SpinHistory.points(points, in: .week, now: now, calendar: newYork).map(\.total), [110, 200])
-        // Earned since the end of Oct 3.
         XCTAssertEqual(SpinHistory.gained(points, in: .week, now: now, calendar: newYork), 100)
     }
 
@@ -339,7 +330,6 @@ final class DashboardTests: XCTestCase {
 
     func testPlacesAreReadHoweverTheSiteWritesThem() throws {
         let board = try decode(Leaderboard.self,
-                               #"{"places":{"spin":"142","flappy":{"rank":7},"tower":12.0}}"#)
         XCTAssertEqual(board.place(on: .spin), 142)
         XCTAssertEqual(board.place(on: .flappy), 7)
         XCTAssertEqual(board.place(on: .tower), 12)
@@ -396,7 +386,6 @@ final class DashboardTests: XCTestCase {
         let read = URLRequest(url: SiteURLs.site)
         var change = read
         change.httpMethod = "POST"
-        // The connection still coming up after a while away.
         XCTAssertTrue(AccountAPI.isWorthRetrying(URLError(.notConnectedToInternet), read))
         XCTAssertTrue(AccountAPI.isWorthRetrying(URLError(.networkConnectionLost), read))
         XCTAssertFalse(AccountAPI.isWorthRetrying(URLError(.networkConnectionLost), change),
@@ -474,8 +463,6 @@ final class DashboardTests: XCTestCase {
         OfflineStore.clear()
     }
 
-    /// Pumpkins only in September and October, by the site's clock in New
-    /// York, whatever the answer being shown says.
     func testPumpkinSeasonIsSeptemberAndOctoberInNewYork() throws {
         func at(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date {
             try XCTUnwrap(newYork.date(from: DateComponents(year: year, month: month, day: day,
@@ -514,8 +501,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(CSSColor("rgb(300, -4, 12)")).red, 1, "clamped")
     }
 
-    /// What the bars over a page are drawn as (pageBars): black text was
-    /// unreadable on the first three in light mode.
+    /// Black text was unreadable on the first three in light mode.
     func testDarkPagesAndLightOnes() throws {
         XCTAssertTrue(try XCTUnwrap(CSSColor("rgb(41, 41, 42)")).isDark, "the site's dark theme")
         XCTAssertTrue(try XCTUnwrap(CSSColor("rgb(47, 49, 63)")).isDark, "Spin's dark theme")

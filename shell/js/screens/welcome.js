@@ -1,7 +1,4 @@
-// Signed out: the login page's own question, "Got an account?", on the
-// launch screen's navy. Either answer opens the whole sign-in in the
-// player's browser (lib/signin.js), where their passwords, passkeys and
-// Google/GitHub/Discord already are, and the site hands it back to the app.
+// Signed out: "Got an account?" on the launch screen's navy. Either answer opens the sign-in in the player's browser (lib/signin.js), and the site hands it back to the app.
 
 import { h, replace, button } from '../dom.js';
 import { openStatusSheet } from '../statussheet.js';

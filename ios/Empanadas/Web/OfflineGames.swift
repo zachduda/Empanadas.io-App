@@ -1,39 +1,20 @@
 import WebKit
 
-/// Saves every game for offline play while the app is open with a
-/// connection, so a game the player has never opened still starts without
-/// one.
-///
-/// A game opened offline starts from the copy in WebKit's cache
-/// (WebPage.loadFromCache), which used to hold only the games played online
-/// before, and of those only the files they had asked for so far. This
-/// fills it with all of them: each game's page and every stylesheet, script,
-/// picture, sound and font it loads (OfflineAssets), fetched from a page of
-/// the site's own in a web view nobody sees. Every web view shares the
-/// default website data store, so the game player finds them there.
-///
-/// It is brought up to date at most every refreshInterval, and each time
-/// asks the site whether a saved file has changed rather than fetching it
-/// again, so after the first save it costs little. The desktop app does the
-/// same with the site's service worker (lib/offline.js), which WKWebView
-/// only runs for App-Bound Domains (see ios/README.md).
+/// Saves every game for offline play while the app is open with a connection, so a game never opened still starts without one. A game opened offline starts from WebKit's cache (WebPage.loadFromCache), which held only files of games played online; this fills it with each game's page and every stylesheet, script, picture, sound and font it loads (OfflineAssets), fetched from a hidden web view. All web views share the default website data store, so the game player finds them.
+/// Brought up to date at most every refreshInterval, asking the site whether each file changed instead of refetching, so it costs little after the first save. The desktop app does the same through the site's service worker (lib/offline.js), which WKWebView only runs for App-Bound Domains (ios/README.md).
 @MainActor
 @Observable
 final class OfflineGames {
-    /// When every game was last saved whole. Nil if never on this install,
-    /// or the cache has been cleared since.
+    /// Nil if never on this install, or the cache has been cleared since.
     private(set) var savedAt: Date?
     private(set) var isSaving = false
 
     var isSaved: Bool { savedAt != nil }
 
-    /// How often the saved games are brought up to date, at most.
     static let refreshInterval: TimeInterval = 6 * 60 * 60
 
-    /// The save under way. A save that finds it has been replaced (forget())
-    /// leaves no trace.
+    /// A save that finds it has been replaced (forget()) leaves no trace.
     @ObservationIgnored private var saveID: UUID?
-    /// The save under way's web view, for stop().
     @ObservationIgnored private var fetcher: GameFileFetcher?
 
     init() {
@@ -42,14 +23,11 @@ final class OfflineGames {
 
     private var isDue: Bool {
         guard let savedAt else { return true }
-        // An update may know of files the last version did not
-        // (OfflineAssets.builtInScript).
         if OfflineGamesRecord.version != AppConfig.version { return true }
         return Date().timeIntervalSince(savedAt) >= Self.refreshInterval || savedAt > Date()
     }
 
-    /// Saves the games, unless they were saved lately or are being saved
-    /// now. The caller checks there is a connection worth using.
+    /// The caller checks there is a connection worth using.
     func saveIfDue() {
         guard saveID == nil, isDue else { return }
         let id = UUID()
@@ -63,8 +41,7 @@ final class OfflineGames {
             saveID = nil
             self.fetcher = nil
             isSaving = false
-            // Not when a file of the site's could not be fetched: the next
-            // chance tries again.
+            // Not when a file of the site's could not be fetched: the next chance tries again.
             if complete {
                 let now = Date()
                 OfflineGamesRecord.saved(at: now)
@@ -73,10 +50,7 @@ final class OfflineGames {
         }
     }
 
-    /// Signed out: the save under way stops where it is. Its requests carry
-    /// the session's cookies, and an answer coming back after the sign-out
-    /// could put the last account's cookies back after they were deleted.
-    /// The next sign-in saves again (the save was not finished, so it is due).
+    /// The save under way stops: its requests carry the session's cookies, and an answer coming back after sign-out could put the last account's cookies back after they were deleted. The next sign-in saves again (the save didn't finish, so it is due).
     func stop() {
         saveID = nil
         isSaving = false
@@ -84,8 +58,6 @@ final class OfflineGames {
         fetcher = nil
     }
 
-    /// WebKit's cache was emptied (Settings' Clear Cache), and the saved
-    /// games with it.
     func forget() {
         stop()
         savedAt = nil
@@ -93,9 +65,7 @@ final class OfflineGames {
     }
 }
 
-/// When the games were last saved whole, and by which version of the app,
-/// kept across launches. The screenshot tests write it too, so that their
-/// models never fetch from the site.
+/// Kept across launches. The screenshot tests write it too, so their models never fetch from the site.
 enum OfflineGamesRecord {
     static var savedAt: Date? {
         UserDefaults.standard.object(forKey: Preferences.offlineGamesSavedAtKey) as? Date
@@ -116,31 +86,23 @@ enum OfflineGamesRecord {
     }
 }
 
-/// A web view nobody sees, on a blank page of the site's own, that fetches
-/// the games' files so WebKit keeps them in its cache. A page at
-/// https://empanadas.io, because WebKit keeps a cached file for the site
-/// whose page asked for it: the game player, on the same site, finds them.
+/// A blank page of the site's own, at https://empanadas.io, because WebKit keeps a cached file for the site whose page asked for it: the game player, on the same site, finds them.
 @MainActor
 private final class GameFileFetcher: NSObject, WKNavigationDelegate {
     private let webView: WKWebView
     private var opening: CheckedContinuation<Bool, Never>?
     private var stopped = false
 
-    /// Each round's files are read for the files they name, up to this many
-    /// rounds: pages, then their stylesheets and scripts, then the fonts in
-    /// those (Google Fonts' stylesheet, then its font files).
+    /// Each round's files are read for the files they name, up to this many rounds: pages, then their stylesheets and scripts, then the fonts in those (Google Fonts' stylesheet, then its font files).
     private static let rounds = 4
 
     override init() {
-        // No bridge: nothing on this page is the player's to see.
         webView = WKWebView(frame: .zero, configuration: WebEnvironment.makeConfiguration(bridge: false))
         super.init()
         webView.navigationDelegate = self
     }
 
-    /// Fetches every game's files. False if any of the site's could not be
-    /// fetched (no connection, the site down); Google Fonts not answering
-    /// does not count, since the games fall back to a system font.
+    /// False if any of the site's could not be fetched (no connection, site down); Google Fonts not answering doesn't count, since the games fall back to a system font.
     func fetchAll() async -> Bool {
         guard !stopped, await open() else { return false }
 
@@ -174,24 +136,18 @@ private final class GameFileFetcher: NSObject, WKNavigationDelegate {
     }
 
     private struct FetchResult {
-        /// 0: no answer at all.
         let status: Int
-        /// The file, for the ones asked to be read.
+        /// For the ones asked to be read.
         let text: String?
     }
 
-    /// A file of the site's that could not be had. A 404 is not that: a
-    /// file the games no longer ask for, with nothing to save.
+    /// A 404 is not that: a file the games no longer ask for, with nothing to save.
     private static func failed(_ result: FetchResult, isPage: Bool) -> Bool {
         if result.status == 0 || result.status >= 500 { return true }
         return isPage && !(200..<300).contains(result.status)
     }
 
-    // Runs in the blank page: fetches every file, a few at a time, and hands
-    // back each one's status, and the text of those in `reads`. cache:
-    // 'no-cache' asks the site whether a saved copy is still current (a 304
-    // keeps it) rather than trusting it or fetching it whole again. Every
-    // body is read to the end, so WebKit has all of it to keep.
+    // Runs in the blank page: fetches every file a few at a time and returns each one's status, and the text of those in `reads`. cache: 'no-cache' asks the site whether a saved copy is still current (a 304 keeps it) rather than trusting it or refetching. Every body is read to the end so WebKit has all of it to keep.
     private static let script = """
         const wanted = new Set(reads);
         const results = new Array(urls.length);
@@ -222,8 +178,7 @@ private final class GameFileFetcher: NSObject, WKNavigationDelegate {
         return results;
         """
 
-    /// One result per URL, in order, or nil if the page could not run the
-    /// script (its process went away).
+    /// Nil if the page could not run the script (its process went away).
     private func fetch(_ urls: [URL], reading reads: [URL]) async -> [FetchResult]? {
         let arguments: [String: Any] = [
             "urls": urls.map(\.absoluteString),
@@ -236,8 +191,7 @@ private final class GameFileFetcher: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Leaves the page, which ends its fetches with it: the script's
-    /// callAsyncJavaScript then fails, and fetchAll() returns false.
+    /// Leaving the page ends its fetches: the script's callAsyncJavaScript then fails and fetchAll() returns false.
     func stop() {
         guard !stopped else { return }
         stopped = true
@@ -261,7 +215,6 @@ private final class GameFileFetcher: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        // The blank page, and nothing after it but stop()'s empty one.
         opening != nil || stopped ? .allow : .cancel
     }
 

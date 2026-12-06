@@ -1,7 +1,6 @@
 import SwiftUI
 
 extension ServerStatus.Level {
-    /// The site's own wording.
     var title: String {
         switch self {
         case .checking: "Checking…"
@@ -23,7 +22,7 @@ extension ServerStatus.Level {
         }
     }
 
-    /// An answer from Statuspage, kept up to date: the light pulses for it.
+    /// The light pulses for an answer kept up to date.
     var isLive: Bool {
         switch self {
         case .operational, .minor, .major, .critical: true
@@ -31,7 +30,6 @@ extension ServerStatus.Level {
         }
     }
 
-    /// What the warning says about a disruption (ServerStatusAlert).
     var warning: String {
         switch self {
         case .minor:
@@ -46,14 +44,11 @@ extension ServerStatus.Level {
     }
 }
 
-/// The status light: a dot in the status's colour, and while the answer is
-/// a live one, a ring that keeps pulsing out of it, to show it is kept up to
-/// date. Still under Reduce Motion.
+/// A dot in the status's colour, and while the answer is live, a ring that keeps pulsing out of it. Still under Reduce Motion.
 struct StatusDot: View {
     let color: Color
     var pulses = true
     var size: CGFloat = 10
-    /// How far the ring gets, in multiples of the dot.
     var reach: CGFloat = 2.6
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -72,10 +67,7 @@ struct StatusDot: View {
     }
 }
 
-/// One ring every two seconds: out from the dot and fading as it goes, then
-/// a pause. Drawn from the clock rather than a repeating animation, so a
-/// list row being laid out or brought back on screen never sets it off
-/// somewhere it should not be.
+/// One ring every two seconds. Drawn from the clock rather than a repeating animation, so a list row being laid out or brought back on screen never sets it off somewhere it should not be.
 private struct PulseRing: View {
     let color: Color
     let size: CGFloat
@@ -83,11 +75,9 @@ private struct PulseRing: View {
 
     var body: some View {
         TimelineView(PulseSchedule()) { timeline in
-            // Two seconds a ring: a second and a half on its way out, then
-            // the pause.
+            // A second and a half out, then the pause.
             let elapsed = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
             let progress = min(elapsed / 1.5, 1)
-            // Quick out of the dot, slowing as it fades.
             let eased = CGFloat(1 - pow(1 - progress, 3))
             let diameter = size * (1 + (reach - 1) * eased)
             Circle()
@@ -100,9 +90,7 @@ private struct PulseRing: View {
     }
 }
 
-/// PulseRing's frames: 30 a second while the ring is out, none in the
-/// pause, rather than every frame the screen can draw (120 a second on a
-/// ProMotion phone) the whole time.
+/// 30 frames a second while the ring is out, none in the pause, rather than every frame the screen can draw (120 on ProMotion).
 private struct PulseSchedule: TimelineSchedule {
     static let cycle: TimeInterval = 2
     static let travel: TimeInterval = 1.5
@@ -133,14 +121,8 @@ private struct PulseSchedule: TimelineSchedule {
     }
 }
 
-/// The warning the app puts up when Statuspage reports a disruption: what
-/// is wrong, and the way to the full status page. A card over the app rather
-/// than a sheet or an alert, so it never fights one for the screen: it waits
-/// until nothing else is up (RootView), and once dismissed it stays away
-/// until things get worse, or are fixed and go wrong again
-/// (ServerStatus.dismissAlert).
+/// A card over the app rather than a sheet or an alert, so it never fights one for the screen: it waits until nothing else is up (RootView), and once dismissed stays away until things get worse, or are fixed and go wrong again (ServerStatus.dismissAlert).
 struct ServerStatusAlert: View {
-    /// Nil while it is not showing.
     let level: ServerStatus.Level?
     let viewStatusPage: () -> Void
     let dismiss: () -> Void
@@ -155,8 +137,7 @@ struct ServerStatusAlert: View {
                     .transition(.opacity)
             }
             if let level {
-                // Too tall for the window (a phone on its side, a large text
-                // size): the same card, scrolling.
+                // Too tall for the window (a phone on its side, a large text size): the same card, scrolling.
                 ViewThatFits(in: .vertical) {
                     card(level)
                     ScrollView { card(level) }

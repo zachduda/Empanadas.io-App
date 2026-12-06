@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Settings, pushed on Home from the account menu.
 enum SettingsRoute: Hashable {
     case main
 }
@@ -11,9 +10,7 @@ extension View {
     }
 }
 
-/// Native replacement for the site's /v2/account page. The everyday settings
-/// are native controls; the parts that need the web (passkeys, connected
-/// accounts, email and username changes) open the site's page for them.
+/// Native replacement for the site's /v2/account page; what needs the web (passkeys, connected accounts, email and username changes) opens the site's page.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.hapticsKey) private var haptics = true
@@ -26,7 +23,7 @@ struct SettingsView: View {
     @State private var cacheCleared = false
     @State private var cacheSize: Int64?
 
-    /// The app's, so it is made once (see AppModel.settings).
+    /// So it is made once (see AppModel.settings).
     private var settings: SettingsModel { model.settings }
 
     var body: some View {
@@ -56,7 +53,6 @@ struct SettingsView: View {
                     privacySection
                     emailSection
                 }
-                // A change has to reach the site to count.
                 .disabled(!model.isOnline)
             } else if settings.isLoading {
                 Section {
@@ -83,9 +79,7 @@ struct SettingsView: View {
                     Haptics.play("warning")
                     confirmingSignOut = true
                 }
-                    // On the button rather than the screen: on an iPad or
-                    // a Mac the question is a popover, and it points at
-                    // whatever it is attached to.
+                    // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
                     .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
                                         titleVisibility: .visible) {
                         Button("Sign Out", role: .destructive) { model.signOut() }
@@ -96,8 +90,7 @@ struct SettingsView: View {
             }
 
             Section {
-                // Always native: the modal fetches the account's csrf
-                // token itself if Settings could not load it.
+                // The modal fetches the account's csrf token itself if Settings couldn't load it.
                 Button("Delete Account", role: .destructive) {
                     Haptics.play("warning")
                     deletingAccount = true
@@ -122,7 +115,6 @@ struct SettingsView: View {
             WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
         }
         .alert("Couldn't Save", isPresented: Binding(
-            // DeleteAccountView shows its own errors while it is up.
             get: { settings.saveError != nil && !deletingAccount },
             set: { if !$0 { settings.saveError = nil } }
         )) {
@@ -136,7 +128,6 @@ struct SettingsView: View {
         }
     }
 
-    /// Offline, or the refresh failed while the saved copy is on screen.
     private var showsOfflineNotice: Bool {
         guard settings.snapshot != nil else { return false }
         if !model.isOnline { return true }
@@ -149,8 +140,6 @@ struct SettingsView: View {
     private var accountHeader: some View {
         Section {
             HStack(spacing: 14) {
-                // Through ImageStore, as everywhere else, so it is there
-                // offline too.
                 Avatar(url: settings.snapshot?.pictureURL, size: 56)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -168,7 +157,6 @@ struct SettingsView: View {
                                 .foregroundStyle(Palette.warningText)
                         }
                     } else if settings.isLoading {
-                        // Shaped like the real thing while it loads.
                         Text("Username").font(.headline)
                         Text("name@example.com").font(.subheadline)
                     } else {
@@ -265,17 +253,13 @@ struct SettingsView: View {
                     Label("Two-Factor Authentication", systemImage: "lock.shield")
                 }
             }
-            // As under Home's Spin Progress chart, and in the desktop app's
-            // Settings.
             NavigationLink(value: GameDataRoute.savePoints) {
                 Label("Manage Game Data", systemImage: "externaldrive.fill.badge.timemachine")
             }
         }
     }
 
-    /// Whether the app may notify the player of messages and friend
-    /// requests. Asked once by the system; after that only the Settings app
-    /// can change it.
+    /// Asked once by the system; after that only the Settings app can change it.
     private var notificationsSection: some View {
         let push = PushNotifications.shared
         return Section {
@@ -301,9 +285,7 @@ struct SettingsView: View {
     private var appSection: some View {
         Section {
             Toggle("Haptics", isOn: $haptics)
-                // On: a tap to show it. Off: it goes quiet, as the switch says.
                 .onChange(of: haptics) { _, on in if on { Haptics.play("medium") } }
-            // A cap above what the screen shows is the same as Auto.
             Picker("Game Frame Rate", selection: Binding(
                 get: { FrameRate.supportedChoices.contains(frameRate) ? frameRate : 0 },
                 set: { frameRate = $0 }
@@ -332,8 +314,7 @@ struct SettingsView: View {
             .foregroundStyle(.primary)
             .disabled(clearingCache)
             .task { cacheSize = await WebEnvironment.cacheSize() }
-            // The games are saved again straight after a clear: the size
-            // once that is done, not halfway through.
+            // Wait for the saved games so the size shows what the clear left, not halfway.
             .onChange(of: model.offlineGames.isSaving) { _, saving in
                 guard !saving else { return }
                 Task { cacheSize = await WebEnvironment.cacheSize() }
@@ -347,9 +328,7 @@ struct SettingsView: View {
         }
     }
 
-    /// Empties the cache, says so for a moment, and saves the games for
-    /// offline again. The size is read before they start coming back, so it
-    /// shows what the clear left rather than a download under way.
+    /// The size is read before the games start coming back, so it shows what the clear left rather than a download under way.
     private func clearCache() {
         guard !clearingCache else { return }
         clearingCache = true
@@ -408,8 +387,7 @@ struct SettingsView: View {
         }
     }
 
-    /// A row that opens a site page in a sheet with Done, as Server Status
-    /// does, rather than pushing it.
+    /// As Server Status does, rather than pushing it.
     private func sheetRow(_ label: String, url: URL, title: String? = nil) -> some View {
         Button {
             model.openWeb(url, title: title ?? label)
@@ -427,9 +405,7 @@ struct SettingsView: View {
         .accessibilityHint("Opens in a sheet")
     }
 
-    /// The Server Status card from the site's Updates page: a light that
-    /// says how the servers are, pulsing while it is kept up to date, and
-    /// the full status page behind it (StatusPageView).
+    /// The light from the site's Updates page, pulsing while kept up to date, with the full status page behind it (StatusPageView).
     private var serverStatusSection: some View {
         Section("Server Status") {
             Button {
@@ -439,9 +415,7 @@ struct SettingsView: View {
                     statusLight
                         .scaledSquare(24)
                     VStack(alignment: .leading, spacing: 2) {
-                        // Colours of their own, not the hierarchical
-                        // .primary and .secondary: inside a button those are
-                        // the button's tint, which drew the row in blue.
+                        // Colours of their own, not the hierarchical .primary and .secondary: inside a button those are the button's tint, which drew the row in blue.
                         Text(statusText)
                             .foregroundStyle(Color.primary)
                         Text("View the full status page")
@@ -458,12 +432,10 @@ struct SettingsView: View {
             }
             .accessibilityLabel("Server status: \(statusText)")
             .accessibilityHint("Opens the full status page")
-            // Every minute while the row is showing, so the light is live.
             .task { await model.watchServerStatus(every: ServerStatus.maxAge) }
         }
     }
 
-    /// Nil offline.
     private var statusLevel: ServerStatus.Level? {
         model.isOnline ? model.serverStatus.level : nil
     }
@@ -506,10 +478,7 @@ struct SettingsView: View {
     }
 }
 
-/// In-app account deletion, which App Review requires of any app that lets
-/// people create an account (guideline 5.1.1(v)). A native modal with the
-/// same confirmation as the site's Danger Zone - type DELETE - that sends the
-/// same request to /v2/account_edit.php (account_change=delete_account).
+/// Required by App Review of any app that lets people create an account (guideline 5.1.1(v)). The same confirmation as the site's Danger Zone (type DELETE), sending the same request to /v2/account_edit.php (account_change=delete_account).
 private struct DeleteAccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -518,7 +487,6 @@ private struct DeleteAccountView: View {
     @State private var phrase = ""
     @FocusState private var phraseFocused: Bool
 
-    /// DELETE_CONFIRM_PHRASE in the site's account_edit.php.
     private static let confirmationPhrase = "DELETE"
 
     private var confirmed: Bool {

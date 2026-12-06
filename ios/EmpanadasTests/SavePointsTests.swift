@@ -1,9 +1,7 @@
 import XCTest
 @testable import Empanadas
 
-/// Manage Game Data: what /v2/gamehistory.php sends (tests/gamehistory_test.php
-/// and tests/gamehistory_e2e.php on the site), how a save point compares with
-/// the account now, and what a refusal tells the player.
+/// (tests/gamehistory_test.php and tests/gamehistory_e2e.php on the site)
 final class SavePointsTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -95,7 +93,6 @@ final class SavePointsTests: XCTestCase {
     }
 
     func testReadsTheSitesTime() throws {
-        // 9:18 PM in New York in October (EDT, UTC-4): 1:18 AM UTC the next day.
         let date = try XCTUnwrap(SavePoint.siteDate("2026-10-17 21:18:11"))
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!

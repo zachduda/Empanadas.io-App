@@ -1,27 +1,9 @@
 'use strict';
 
-// Copies the app's screens (shell/) into a checkout of the site, where the
-// app fetches them over the air (lib/resources.js):
-//
-//   node scripts/publish-resources.js [path/to/Empanadas-io]
-//
-// (default ../Empanadas-io). They go to html/Content/Desktop/v<SHELL_API>/,
-// the folder for the screens' contract this version of the app speaks
-// (SHELL_API in main.js), replacing what was there, with _release.json
-// saying which version of the app they came from. Commit and deploy the site
-// as usual; apps on this version or older (with the same SHELL_API) pick the
-// screens up at their next launch.
-//
-// Edit the files on the site directly afterwards as much as you like: the
-// site lists them by hash (v2/app/resources.php), so any change is fetched.
-// Run this again after every app release, or the released app keeps using
-// its own, newer, screens rather than the site's older ones. A set published
-// under the same version from other screens is only used by the build those
-// screens came from (its "from"), so a rebuild with changed screens never
-// loses them to an older set.
-//
-// --with-content also copies Content/Images and Content/Fonts as images/ and
-// fonts/, so the pictures and fonts can be changed from the site too.
+// Copies the app's screens (shell/) into a site checkout (default ../Empanadas-io) at html/Content/Desktop/v<SHELL_API>/, replacing what was there, with _release.json naming the app version they came from. Apps on this version or older with the same SHELL_API fetch them over the air (lib/resources.js) at next launch.
+// Usage: node scripts/publish-resources.js [path/to/Empanadas-io]
+// The site lists files by hash (v2/app/resources.php), so later edits there are fetched too. Run again after every app release, or the released app keeps its own newer screens. A set from other screens under the same version is used only by the build it came from ("from").
+// --with-content also copies Content/Images and Content/Fonts as images/ and fonts/.
 
 const fs = require('fs');
 const path = require('path');
@@ -70,8 +52,6 @@ if (withContent) {
 	copyTree(path.join(root, 'Content', 'Images'), path.join(target, 'images'), 'images', copied);
 	copyTree(path.join(root, 'Content', 'Fonts'), path.join(target, 'fonts'), 'fonts', copied);
 }
-// from: which screens these are, so a build of the same version with other screens keeps its own
-// (lib/resources.js).
 fs.writeFileSync(path.join(target, '_release.json'), JSON.stringify({
 	app: version, shell: api, from: revisionOfDir(path.join(root, 'shell')), publishedAt: new Date().toISOString()
 }, null, '\t') + '\n');

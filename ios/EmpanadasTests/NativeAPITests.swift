@@ -1,10 +1,7 @@
 import XCTest
 @testable import Empanadas
 
-/// Where AccountAPI asks for the native API: /v2/app/, and its old address,
-/// /v2/ios/, only of a site from before the move (AccountAPI.sendNative), so
-/// a build that reaches the App Store before the site is deployed still works.
-/// The same rules as the desktop app's lib/api.js (test/api.test.js).
+/// AccountAPI asks /v2/app/, and its old address /v2/ios/ only of a site from before the move (AccountAPI.sendNative), so a build that reaches the App Store before the site is deployed still works. The same rules as the desktop app's lib/api.js (test/api.test.js).
 @MainActor
 final class NativeAPITests: XCTestCase {
     private let player = "ab12cd34-0000-1111-2222-333344445555"
@@ -26,7 +23,6 @@ final class NativeAPITests: XCTestCase {
         let api = site(moved: false)
         let found = try await api.searchPlayers("emp")
         XCTAssertEqual(found.query, "emp")
-        // The second request goes straight to the old address.
         _ = try await api.searchPlayers("emp", page: 1)
         XCTAssertEqual(MovingSite.asked, ["/v2/app/search.php", "/v2/ios/search.php", "/v2/ios/search.php"])
     }
@@ -43,9 +39,7 @@ final class NativeAPITests: XCTestCase {
     }
 }
 
-/// The site, from before the move (no /v2/app/: nginx's own 404 page) or
-/// after it (both addresses). It answers a player search, and has no player
-/// for any profile: the API's own 404.
+/// From before the move (no /v2/app/: nginx's own 404 page) or after it (both addresses). Has no player for any profile: the API's own 404.
 private final class MovingSite: URLProtocol {
     nonisolated(unsafe) static var moved = false
     nonisolated(unsafe) static var asked: [String] = []
