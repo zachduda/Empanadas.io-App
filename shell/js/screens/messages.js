@@ -686,7 +686,7 @@ export function mount(container, { app, params, onClose }) {
 				else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); convMenu(c); }
 			});
 			const wrap = h('div', { class: 'dm-conv-wrap' }, row,
-				withKey(iconButton('trash', 'Delete conversation with ' + (p.username || 'Player'), () => deleteConversation(p), { class: 'dm-conv-del' }), 'del-' + key(p.id)));
+				withKey(iconButton('more', 'Options for conversation with ' + (p.username || 'Player'), () => convMenu(c), { class: 'dm-conv-more' }), 'more-' + key(p.id)));
 			wrap.addEventListener('contextmenu', (e) => {
 				e.preventDefault();
 				convMenu(c);
@@ -755,8 +755,8 @@ export function mount(container, { app, params, onClose }) {
 		const receipts = now.read_receipts !== false;
 		const typing = now.typing !== false;
 		app.contextMenu([
-			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On (Turn Off)' : 'Off (Turn On)') },
-			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On (Turn Off)' : 'Off (Turn On)') },
+			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On' : 'Off') },
+			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On' : 'Off') },
 			{ type: 'separator' },
 			{ id: 'recovery', label: 'Message Recovery…' },
 			{ id: 'history', label: 'Get History on This Computer…' },
