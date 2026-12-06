@@ -1,5 +1,3 @@
-// Friend requests and friendships, through account_edit.php as the site's
-// own buttons send them (lib/api.js does the sending).
 
 import { button } from './dom.js';
 
@@ -43,8 +41,7 @@ export async function friendAction(app, kind, id, name) {
 	return true;
 }
 
-// The buttons for how the viewer stands with a player. after() runs once a
-// change went through.
+// after() runs once a change went through.
 export function relationButtons(app, { id, username, relation, acceptsRequests = true }, after) {
 	const run = (kind) => async (e) => {
 		const btn = e.currentTarget;

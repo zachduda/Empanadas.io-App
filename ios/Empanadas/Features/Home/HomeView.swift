@@ -1,11 +1,6 @@
 import SwiftUI
 
-/// The dashboard, native: what the site's /v2/dashboard shows, read from
-/// /v2/app/dashboard.php (DashboardModel). Profiles and Find Friends are
-/// native screens pushed on top (ProfileRoute), and so are the site's
-/// announcements, from the bell (UpdatesRoute), and Manage Game Data, from
-/// the Spin Progress card (GameDataRoute); the parts that are still the web's
-/// (the profile picture, verifying the address) are site pages.
+/// What the site's /v2/dashboard shows, read from /v2/app/dashboard.php (DashboardModel). The parts still the web's (the profile picture, verifying the address) are site pages.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -72,11 +67,7 @@ struct HomeView: View {
         }
     }
 
-    /// While the tab is on screen and the app in front: a refresh if the last
-    /// is a minute old, then one a minute, as the site's dashboard refreshes
-    /// its friends list, and less often the longer nothing has changed
-    /// (DashboardPace). The bell asks whether anything has been posted at
-    /// most every ten minutes, the time the site caches the answer for.
+    /// A refresh if the last is a minute old, then one a minute and less often the longer nothing changes (DashboardPace). The bell asks at most every ten minutes, the time the site caches the answer for.
     private func keepFresh() async {
         guard scenePhase == .active else { return }
         await model.dashboard.load(app: model, maxAge: CacheAge.dashboard)
@@ -84,10 +75,7 @@ struct HomeView: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(model.dashboard.pollInterval))
             guard !Task.isCancelled else { return }
-            // Not under a game: the cover does not stop this task, and the
-            // game is what the phone should be busy with. Closing the game
-            // reloads the dashboard anyway (AppModel.gameClosed). Not in Low
-            // Data Mode either: pulling down still asks.
+            // Not under a game: the cover does not stop this task. Closing the game reloads anyway (AppModel.gameClosed). Not in Low Data Mode either; pulling down still asks.
             guard model.isOnline, !model.isLowDataMode, model.activeGame == nil else { continue }
             await model.dashboard.load(app: model)
             await model.updates.check(app: model, maxAge: Self.updatesMaxAge)
@@ -96,12 +84,10 @@ struct HomeView: View {
 
     private static let updatesMaxAge: TimeInterval = 10 * 60
 
-    /// A native profile screen, pushed.
     private func show(_ route: ProfileRoute) {
         model.homePath.append(route)
     }
 
-    /// A site page, pushed.
     private func open(_ link: WebLink) {
         model.homePath.append(link)
     }
@@ -138,7 +124,6 @@ struct HomeView: View {
     }
 }
 
-/// Everything below the offline notice, in the site dashboard's order.
 private struct DashboardContent: View {
     @Environment(AppModel.self) private var model
     let data: Dashboard
@@ -149,11 +134,9 @@ private struct DashboardContent: View {
         VStack(spacing: 16) {
             HeroCard(account: data.account, pictureURL: data.pictureURL, show: show, open: open)
 
-            // The one thing to do every day, before the numbers.
             dailyReward
 
-            // Wide enough for "Lifetime Spins": on an iPad in portrait, six
-            // tiles in a row cut them short. Friends online is in FriendsCard.
+            // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
             BalancedGrid(minItemWidth: 165, spacing: 12) {
                 StatTile(title: "Peppers", value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
                 StatTile(title: "Lifetime Spins", value: data.spin.lifetime,
@@ -168,9 +151,6 @@ private struct DashboardContent: View {
                 }
             }
 
-            // Side by side once there is room for all three. Room for two
-            // (Split View, a phone on its side) puts the third under them,
-            // the whole width.
             BalancedGrid(minItemWidth: 250, fillsLastRow: true) {
                 ForEach(Game.allCases) { game in
                     GameStatsCard(game: game, data: data) {
@@ -219,7 +199,7 @@ private struct DashboardContent: View {
                 if claim.granted == 0 {
                     await Dialogs.alert("Today's reward is already yours. Come back tomorrow!")
                 } else {
-                    // The web and desktop say it in a toast; VoiceOver was told nothing (§18 D10).
+                    // The web and desktop say it in a toast; VoiceOver was told nothing.
                     let streak: String = claim.daily.streak > 1 ? " That's a \(claim.daily.streak)-day streak." : ""
                     let said: String = "Claimed \(claim.granted) peppers." + streak
                     AccessibilityNotification.Announcement(said).post()
@@ -243,10 +223,6 @@ private struct DashboardContent: View {
 
 // MARK: - Cards
 
-/// The site dashboard's hero, on its wave banner: the picture, "Hey ...", how
-/// long they've been an Empanada, the way to their profile and to friends,
-/// and the "Almost there!" box (verify the address first, then add a
-/// picture), as on the site.
 private struct HeroCard: View {
     let account: Dashboard.Account
     let pictureURL: URL?
@@ -316,8 +292,6 @@ private struct HeroCard: View {
     }
 }
 
-/// Something to do, in a darker box on the hero (the site's .dash-nudge),
-/// with a white button.
 private struct HeroNudge: View {
     let title: String
     let message: String
@@ -573,7 +547,6 @@ private struct ExperienceCard: View {
 
 private struct PumpkinCard: View {
     let pumpkins: Int
-    /// 44 points at the default text size, growing with the player's.
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 44
 
     var body: some View {
@@ -594,7 +567,6 @@ private struct PumpkinCard: View {
     }
 }
 
-/// The site dashboard's footer, on its wave banner.
 private struct HomeFooter: View {
     var body: some View {
         let heart = Text(Image(systemName: "heart.fill")).foregroundStyle(Palette.heart)

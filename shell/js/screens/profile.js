@@ -1,6 +1,4 @@
-// A player's profile, from /v2/app/profile.php: the player's own (My
-// Profile) without an id, anyone's with one, under the site's rules (a
-// friends-only profile shows a stranger only the name and picture).
+// A player's profile from /v2/app/profile.php: own (My Profile) without an id, anyone's with one, under the site's rules (a friends-only profile shows a stranger only name and picture).
 
 import { h, replace, button, icon, avatar } from '../dom.js';
 import { num, plural, dayLabel, pumpkinSeason } from '../format.js';
@@ -8,8 +6,7 @@ import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { badges, presenceOf, playerRow, xpBreakdown } from '../components.js';
 import { relationButtons } from '../friendship.js';
 
-// Someone else's profile, kept for the session: opening it again shows it at
-// once and only asks the site again if it is over a minute old.
+// Kept for the session; asked again only if over a minute old.
 const recent = new Map();
 
 export function mount(container, { app, params }) {

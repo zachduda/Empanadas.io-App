@@ -1,15 +1,8 @@
 'use strict';
 
-// Turns an exported OpenPGP public key into release-keys.json, which is what
-// the updater pins.
-//
-//   gpg --export --armor <your key id> > key.asc
-//   node scripts/import-release-key.js key.asc
-//
-// Only the public half is ever read, and only the public half is written. The
-// resulting file is meant to be committed - it is what makes the app able to
-// tell your releases from anyone else's, so it needs to ship inside the signed
-// app bundle.
+// Turns an exported OpenPGP public key into release-keys.json, which the updater pins.
+// gpg --export --armor <key id> > key.asc; node scripts/import-release-key.js key.asc
+// Only the public half is read or written. Commit the result: it must ship inside the signed app bundle.
 
 const fs = require('fs');
 const path = require('path');
@@ -43,9 +36,7 @@ try {
 	die(err.message);
 }
 
-// Only the fingerprint and the public key go in. No user IDs, no email
-// addresses: the updater matches on fingerprint and nothing else, so anything
-// more would just be personal data riding along in a shipped file.
+// Only fingerprint and public key: the updater matches on fingerprint alone, so user IDs and emails would be personal data riding along.
 const pinned = keys.map((key) => ({
 	fingerprint: key.fingerprint,
 	primary: key.primary,
@@ -59,8 +50,7 @@ console.log('Wrote ' + path.relative(path.join(__dirname, '..'), OUT) + ' with '
 
 for (const key of pinned) {
 	const f = key.fingerprint;
-	// Grouped the way gpg prints it, so it can be compared by eye against
-	// `gpg --fingerprint` without counting characters.
+	// Grouped as gpg prints it, to compare against `gpg --fingerprint` by eye.
 	const grouped = (f.match(/.{4}/g) || []).join(' ');
 	console.log('  ' + (key.primary ? 'primary' : 'subkey ') + '  ' + grouped);
 }

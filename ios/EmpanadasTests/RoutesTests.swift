@@ -97,7 +97,6 @@ final class AccountAPITests: XCTestCase {
     }
 
     func testTheSessionCookieReachesTheAccountEndpoint() {
-        // app was sent no cookie and told it was signed out.
         let session = cookie([.domain: "empanadas.io", .path: "/v2"])
         XCTAssertTrue(AccountAPI.cookie(session, appliesTo: SiteURLs.appAccount))
         XCTAssertFalse(AccountAPI.cookie(session, appliesTo: URL(string: "https://empanadas.io/ios/account.php")!))

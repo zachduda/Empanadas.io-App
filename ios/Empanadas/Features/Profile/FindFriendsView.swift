@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Find Friends, native: the site's player search (/v2/app/search.php) as the
-/// player types, with Add Friend and Accept on each result. A result opens the
-/// player's profile.
 struct FindFriendsView: View {
     @Environment(AppModel.self) private var model
     @State private var finder = FindFriendsModel()
@@ -26,8 +23,6 @@ struct FindFriendsView: View {
         .searchable(text: $finder.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Username")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        // Waits for a pause in the typing, then asks. A new keystroke cancels
-        // the wait (and the request, if it had started).
         .task(id: finder.query) {
             if finder.term != nil {
                 try? await Task.sleep(for: .milliseconds(350))

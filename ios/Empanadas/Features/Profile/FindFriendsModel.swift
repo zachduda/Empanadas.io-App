@@ -1,32 +1,24 @@
 import Foundation
 
-/// State behind Find Friends: the search as typed, the players the site found
-/// for it, and Add / Accept from the results. Searches are asked for as the
-/// player types (FindFriendsView waits for a pause), and an answer for a
-/// search that has since changed is dropped.
+/// Searches are asked for as the player types (FindFriendsView waits for a pause), and an answer for a search that has since changed is dropped.
 @MainActor
 @Observable
 final class FindFriendsModel {
     var query = ""
     private(set) var results: [PlayerSearch.Result] = []
-    /// The search `results` are for.
     private(set) var searched: String?
     private(set) var hasMore = false
     private(set) var isSearching = false
     private(set) var error: AccountError?
-    /// The player a change is being sent for.
     private(set) var working: String?
     var actionError: String?
     var needsCaptcha = false
 
     @ObservationIgnored private var page = 0
-    /// Bumped by each new search: an answer to an older one is dropped.
     @ObservationIgnored private var generation = 0
-    /// The first page of each search made lately: typing a letter and taking
-    /// it back, or coming back to an earlier search, asks nothing.
+    /// Typing a letter and taking it back, or returning to an earlier search, asks nothing.
     @ObservationIgnored private var kept: [String: (found: PlayerSearch, at: Date)] = [:]
 
-    /// What the site would search for, or nil while there is too little.
     var term: String? { PlayerSearch.term(query) }
 
     func search(app: AppModel) async {
@@ -42,7 +34,6 @@ final class FindFriendsModel {
         if term == searched && error == nil { return }
 
         if let hit = kept[term], Date().timeIntervalSince(hit.at) < CacheAge.search {
-            // An answer still on its way for another search is dropped.
             generation += 1
             show(hit.found, for: term)
             isSearching = false
@@ -52,12 +43,7 @@ final class FindFriendsModel {
         generation += 1
         let generation = self.generation
         isSearching = true
-        // However this one ends (an answer, an error, or cancelled because
-        // the player typed on), it is no longer searching unless a newer
-        // search has taken over. Left set after a cancel, the spinner stayed
-        // for good when the player typed a letter and took it back: the
-        // search for what was left had already been made, so nothing ran to
-        // clear it, and loadMore() never ran again.
+        // Left set after a cancel, the spinner stayed for good when the player typed a letter and took it back: the search for what was left had already been made, so nothing ran to clear it, and loadMore() never ran again.
         defer {
             if generation == self.generation { isSearching = false }
         }
@@ -68,7 +54,6 @@ final class FindFriendsModel {
             kept[term] = (found, Date())
             show(found, for: term)
         } catch {
-            // Cancelled: the player typed on, and the next search is coming.
             guard generation == self.generation, !Task.isCancelled else { return }
             fail(error, app: app)
         }
@@ -82,7 +67,6 @@ final class FindFriendsModel {
         error = nil
     }
 
-    /// The next page, when the list has scrolled to its end.
     func loadMore(app: AppModel) async {
         guard hasMore, !isSearching, let searched else { return }
         let generation = self.generation
@@ -99,7 +83,6 @@ final class FindFriendsModel {
                 isSearching = false
                 return
             }
-            // The rows already found stay; the next scroll tries again.
             hasMore = false
             fail(error, app: app)
         }
@@ -126,8 +109,7 @@ final class FindFriendsModel {
         }
     }
 
-    /// Sends the change, then shows the row in its new state rather than
-    /// searching again (which would move the list under the player's finger).
+    /// Rather than searching again, which would move the list under the player's finger.
     private func perform(_ result: PlayerSearch.Result, becomes relation: Relationship, app: AppModel,
                          _ change: () async throws -> Void) async {
         guard working == nil else { return }

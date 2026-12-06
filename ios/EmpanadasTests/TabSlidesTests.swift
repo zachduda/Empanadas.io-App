@@ -2,9 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// The slides between the tabs (App/TabSlides.swift), on a TabView like the
-/// app's: four tabs, each a navigation stack. No touch can be made here, so a
-/// swipe goes through the steps the pan takes: begin, follow, let go.
+/// No touch can be made here, so a swipe goes through the steps the pan takes: begin, follow, let go.
 @MainActor
 final class TabSlidesTests: XCTestCase {
     private var windows: [UIWindow] = []
@@ -18,7 +16,6 @@ final class TabSlidesTests: XCTestCase {
     }
 
     func testStandsInAsTheDelegateAndPassesTheRestOn() async throws {
-        // What SwiftUI's own delegate answers, without the slides.
         let plain = try await show(Tabs(selection: Selection(), slides: false))
         let swiftUIs = try XCTUnwrap(plain.delegate)
         let answered = Self.delegateSelectors.filter { swiftUIs.responds(to: $0) }
@@ -35,8 +32,7 @@ final class TabSlidesTests: XCTestCase {
     }
 
     func testTheTabViewsOwnChangesSlide() async throws {
-        // A deep link, or Home's "Play a Game": the selection changes, and the
-        // controller follows it with a transition rather than at once.
+        // The selection changes, and the controller follows it with a transition rather than at once.
         let selection = Selection()
         let controller = try await show(Tabs(selection: selection))
         selection.tab = 2
@@ -57,8 +53,7 @@ final class TabSlidesTests: XCTestCase {
         swipe.begin(to: 1)
         XCTAssertEqual(selection.tab, 1, "The TabView hears of it at once")
         swipe.follow(-100, width: 390)
-        // Something else changes meanwhile, as the dashboard might: the
-        // TabView updates, and must not put the old tab back.
+        // Something else changes meanwhile, as the dashboard might: the TabView updates, and must not put the old tab back.
         selection.unrelated += 1
         try await Task.sleep(for: .seconds(0.2))
         XCTAssertNotNil(controller.transitionCoordinator, "Still following the finger")
@@ -132,8 +127,6 @@ final class TabSlidesTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// What a tab bar controller's delegate can be asked, besides the
-    /// transitions.
     private static let delegateSelectors = [
         "tabBarController:shouldSelectViewController:",
         "tabBarController:didSelectViewController:",
@@ -164,12 +157,10 @@ final class TabSlidesTests: XCTestCase {
         return nil
     }
 
-    /// Long enough for any slide to have finished.
     private func settle() async throws {
         try await Task.sleep(for: .seconds(0.8))
     }
 
-    /// Checks every 10 milliseconds, for up to a second.
     private func waitFor(_ condition: () -> Bool) async throws {
         var tries = 0
         while !condition(), tries < 100 {
@@ -185,7 +176,6 @@ final class TabSlidesTests: XCTestCase {
 private final class Selection {
     var tab = 0
     var unrelated = 0
-    /// The first tab's navigation stack.
     var path = NavigationPath()
 }
 

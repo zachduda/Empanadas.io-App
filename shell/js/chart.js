@@ -1,6 +1,4 @@
-// The Spin Progress chart: lifetime spins over time, or spins per day, drawn
-// as SVG. history is the dashboard's spin_history: [{ date, spins }], spins
-// being the lifetime total on that day.
+// The Spin Progress chart as SVG. history is the dashboard's spin_history: [{ date, spins }], spins being the lifetime total that day.
 
 import { h, svg, replace } from './dom.js';
 import { num, short, parseDay, dayLabel } from './format.js';

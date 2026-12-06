@@ -1,9 +1,6 @@
 import SwiftUI
 
-// Encrypted history on a new device: a device of the player's that can open a
-// message seals its key again for another of theirs (AccountAPI.historyStep).
-// Another device sends it, once the player types the code this one shows, or
-// the Message Recovery key does, unlocked with their PIN.
+// A device of the player's that can open a message seals its key again for another of theirs (AccountAPI.historyStep): another device after the player types the code this one shows, or the Message Recovery key unlocked with their PIN.
 
 @MainActor
 @Observable
@@ -26,7 +23,6 @@ final class MessageHistoryModel {
     var pin = ""
     var pinAgain = ""
     var code = ""
-    /// The device found for the code typed, waiting for a yes.
     var found: AccountAPI.PairAsk?
     @ObservationIgnored private var job: Task<Void, Never>?
 
@@ -52,7 +48,6 @@ final class MessageHistoryModel {
 
     private static func count(_ n: Int) -> String { n == 1 ? "1 message" : "\(n.formatted()) messages" }
 
-    /// Asks for batches until the job is done.
     private func run(_ verb: String, app: AppModel) async -> AccountAPI.HistoryProgress? {
         step = .working("Starting…")
         while !Task.isCancelled {
@@ -172,7 +167,7 @@ final class MessageHistoryModel {
         step = .finished(Self.count(done.granted) + " can be read on " + label + " now.")
     }
 
-    /// This device can read more now: what it kept sealed goes, and everything is fetched again.
+    /// What it kept sealed goes and everything is fetched again.
     private func received(app: AppModel) {
         app.account.historyReceived()
         MessageCache.forgetAccount()

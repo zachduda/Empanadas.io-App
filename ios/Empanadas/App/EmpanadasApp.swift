@@ -18,21 +18,16 @@ struct EmpanadasApp: App {
     }
 }
 
-/// Home Screen quick actions: the desktop app's Go > Launch Flappy/Spin/Tower
-/// menu items, the game played last first.
+/// The desktop app's Go > Launch Flappy/Spin/Tower menu items, the game played last first.
 @MainActor
 enum QuickActions {
-    /// Followed by the game's id: io.empanadas.app.play.flappy.
     static let playPrefix = "io.empanadas.app.play."
 
     static var handler: (@MainActor (String) -> Void)? {
         didSet { flush() }
     }
 
-    /// A Play item for each of `games`, in that order, the one to jump back
-    /// into saying so; none while signed out, when there is nothing they could
-    /// open. Set by the app rather than listed in Info.plist so the order can
-    /// follow the play history (AppModel.updateHomeScreen).
+    /// None while signed out. Set by the app rather than listed in Info.plist so the order can follow the play history (AppModel.updateHomeScreen).
     static func show(_ games: [Game], jumpBackIn: Game?) {
         UIApplication.shared.shortcutItems = games.map { game in
             UIApplicationShortcutItem(type: playPrefix + game.rawValue, localizedTitle: "Play \(game.title)",
@@ -59,8 +54,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         NavigationTitles.usePoppins()
-        // Before anything else: a launch from a notification's tap is told
-        // to the delegate straight after this.
+        // A launch from a notification's tap is told to the delegate straight after this.
         UNUserNotificationCenter.current().delegate = PushNotifications.shared
         PushNotifications.registerCategories()
         return true
@@ -70,9 +64,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PushNotifications.shared.didRegister(deviceToken)
     }
 
-    /// A notification with nothing to show (content-available): a deleted
-    /// message's, to take off the lock screen, or a conversation read on
-    /// another device, whose notifications come off this one.
+    /// A deleted message's, to take off the lock screen, or a conversation read on another device, whose notifications come off this one.
     func application(_ application: UIApplication,
                      didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         if let retraction = MessageRetraction(userInfo: userInfo) {
@@ -87,14 +79,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        // No token this time (a simulator, no connection): asked again at the
-        // next launch or return to the front.
+        // Asked again at the next launch or return to the front.
     }
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        // A cold launch from a quick action arrives here, before SwiftUI has
-        // built anything; QuickActions holds it until the model is ready.
+        // A cold launch from a quick action arrives here before SwiftUI has built anything; QuickActions holds it until the model is ready.
         if let item = options.shortcutItem {
             QuickActions.perform(item.type)
         }

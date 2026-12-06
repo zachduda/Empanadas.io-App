@@ -1,11 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// The Home Screen widget: the game played last to jump back into (small),
-// or all three side by side (medium), each with the player's numbers and
-// when it was last played. Everything it draws comes from the app
-// (GamesSnapshot, in the App Group); a tap opens the game in the app with
-// empanadas-io://play/<game>.
+// The game played last to jump back into (small), or all three side by side (medium). Everything it draws comes from the app (GamesSnapshot, in the App Group); a tap opens empanadas-io://play/<game>.
 
 @main
 struct EmpanadasWidgets: WidgetBundle {
@@ -27,7 +23,6 @@ struct GamesWidget: Widget {
 
 struct GamesEntry: TimelineEntry {
     let date: Date
-    /// Nil while signed out, or before the app has been opened.
     let snapshot: GamesSnapshot?
 }
 
@@ -37,14 +32,11 @@ struct GamesProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (GamesEntry) -> Void) {
-        // The widget gallery shows the player's own games once there are any.
         let snapshot = GamesSnapshot.load() ?? (context.isPreview ? .sample : nil)
         completion(GamesEntry(date: Date(), snapshot: snapshot))
     }
 
-    /// One entry every quarter of an hour, so "Played 2 hours ago" moves on
-    /// without the app, for a few hours; then a fresh read. The app reloads
-    /// the widget itself whenever what it shows changes.
+    /// One entry every quarter of an hour so "Played 2 hours ago" moves on without the app, for a few hours; then a fresh read. The app reloads the widget itself whenever what it shows changes.
     func getTimeline(in context: Context, completion: @escaping (Timeline<GamesEntry>) -> Void) {
         let snapshot = GamesSnapshot.load()
         let now = Date()
@@ -73,7 +65,6 @@ struct GamesWidgetView: View {
     }
 }
 
-/// Small: the game played last, or the first when none has been.
 private struct FeaturedGameView: View {
     let game: GamesSnapshot.Entry
     let now: Date
@@ -114,7 +105,6 @@ private struct FeaturedGameView: View {
     }
 }
 
-/// Medium: the three games side by side, each opening its own.
 private struct AllGamesView: View {
     let games: [GamesSnapshot.Entry]
     let now: Date
@@ -165,7 +155,6 @@ private struct GameTile: View {
     }
 }
 
-/// Signed out, or the app not opened yet: the way in.
 private struct SignedOutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -181,15 +170,12 @@ private struct SignedOutView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(for: .widget) {
-            // The app's Brand navy, as on its welcome screen.
             LinearGradient(colors: [Color(hex: 0x1E1E91), Color(hex: 0x111163)], startPoint: .top, endPoint: .bottom)
         }
         .widgetURL(GamesSnapshot.homeURL)
     }
 }
 
-/// A game's colour (the deep shade the app sends, for the white on it),
-/// deepening towards the corner, as on the Games tab.
 private struct GameBackground: View {
     let tint: UInt32
 
@@ -203,7 +189,6 @@ private struct GameBackground: View {
 }
 
 private extension Color {
-    /// 0xRRGGBB.
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
@@ -212,7 +197,6 @@ private extension Color {
 }
 
 private extension GamesSnapshot {
-    /// The widget gallery's picture, before the app has said anything.
     static let sample = GamesSnapshot(games: [
         Entry(id: "spin", title: "Spin", subtitle: "Spin the empanada", systemImage: "arrow.triangle.2.circlepath",
               tint: 0x1F6AD0, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),

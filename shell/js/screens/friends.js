@@ -1,6 +1,4 @@
-// Friends: Find Friends (search as you type, /v2/app/search.php), then the
-// requests to answer, the ones sent, and the friends themselves, online
-// first - all from the player's own profile.
+// Friends: search as you type (/v2/app/search.php), requests to answer, requests sent and friends, online first, all from the player's own profile.
 
 import { h, replace, icon, iconButton } from '../dom.js';
 import { num } from '../format.js';

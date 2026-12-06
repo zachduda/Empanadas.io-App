@@ -1,15 +1,10 @@
 import SwiftUI
 
-/// The leaderboards, native: the three boards of the site's /leaderboard,
-/// read from /v2/app/leaderboard.php (LeaderboardModel), under the site's
-/// banner, which also picks the board. Refreshes while on screen at the pace
-/// the site's shared cache rebuilds, and marks the player's own row. A row opens the player's native profile. The Game
-/// Center button opens the same board there (GameCenter).
+/// Read from /v2/app/leaderboard.php (LeaderboardModel), under the site's banner, which also picks the board. Refreshes at the pace the site's shared cache rebuilds. The Game Center button opens the same board there (GameCenter).
 struct LeaderboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
 
-    /// The app's, so the Games tab can open a game's board.
     private var game: Game { model.leaderboardGame }
 
     var body: some View {
@@ -96,7 +91,6 @@ struct LeaderboardView: View {
                     .padding(.vertical, 24)
             } else {
                 ForEach(rows) { row in
-                    // The player's own row opens My Profile.
                     NavigationLink(value: ProfileRoute.player(id: board.isYou(row) ? nil : row.uuid, name: row.username)) {
                         LeaderboardRow(row: row, game: game, isYou: board.isYou(row))
                     }
@@ -121,13 +115,12 @@ struct LeaderboardView: View {
     private func keepFresh() async {
         guard scenePhase == .active else { return }
         let leaderboard = model.leaderboard
-        // The boards in hand are the site's newest until its cache is next
-        // rebuilt: coming back to the tab before then asks nothing.
+        // The boards in hand are the site's newest until its cache is next rebuilt.
         await leaderboard.load(app: model, maxAge: leaderboard.pollInterval)
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(leaderboard.nextPoll))
             guard !Task.isCancelled else { return }
-            // Not under a game, nor in Low Data Mode (see HomeView.keepFresh).
+            // See HomeView.keepFresh.
             if model.isOnline, !model.isLowDataMode, model.activeGame == nil {
                 await leaderboard.load(app: model)
             }
@@ -135,10 +128,7 @@ struct LeaderboardView: View {
     }
 }
 
-/// The site's leaderboard hero, on its wave banner: the board's name, how
-/// fresh the boards are (the site's live dot), and the player's place on each
-/// of the three, however far down the board (Leaderboard.place(on:)), which
-/// picks the board to show.
+/// The board's name, how fresh the boards are (the site's live dot), and the player's place on each, however far down (Leaderboard.place(on:)), which picks the board.
 private struct LeaderboardBanner: View {
     let board: Leaderboard?
     @Binding var game: Game
@@ -192,8 +182,6 @@ private struct LeaderboardBanner: View {
         }
     }
 
-    /// "Updated just now", "Updated 40s ago", "Updated 3m ago", as the site's
-    /// leaderboard words it.
     static func freshness(_ generated: Date, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(generated)))
         if seconds < 10 { return "Updated just now" }
@@ -220,8 +208,6 @@ private struct LeaderboardBanner: View {
         }
     }
 
-    /// A board, and where the player is on it: white when it's the one
-    /// showing.
     private func place(_ option: Game) -> some View {
         let selected = option == game
         let rank = board?.place(on: option)
@@ -230,8 +216,7 @@ private struct LeaderboardBanner: View {
             withAnimation(.smooth) { game = option }
         } label: {
             VStack(spacing: 2) {
-                // Not a Label: in a List row it takes the row's layout, the
-                // symbol at one edge and the name at the other.
+                // Not a Label: in a List row it takes the row's layout, the symbol at one edge and the name at the other.
                 HStack(spacing: 4) {
                     Image(systemName: option.systemImage)
                         .accessibilityHidden(true)

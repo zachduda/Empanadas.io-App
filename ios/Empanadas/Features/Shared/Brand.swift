@@ -1,19 +1,11 @@
 import SwiftUI
 import UIKit
 
-// The site's look, for the parts of the native screens that carry it:
-// Poppins, the site's face (the Poppins enum and Font.brand are in
-// Shared/Poppins.swift, for the widget too), and the blue wave banner the site
-// puts behind its heroes (.wave-jumbo in the site's
-// Content/Code/CSS/accounts.css).
+// Poppins, the site's face (the Poppins enum and Font.brand are in Shared/Poppins.swift, for the widget too), and the blue wave banner behind the site's heroes (.wave-jumbo in Content/Code/CSS/accounts.css).
 
 // MARK: - Navigation titles
 
-/// The navigation bars' titles in Poppins, as the site's headings are: the
-/// tabs' large titles ("Home", "Leaderboards") in ExtraBold and the small
-/// ones in Bold, sized for the text size the app opened with. Only the font:
-/// the colour stays the bar's own, so a bar over a dark site page (pageBars)
-/// still turns its title white. Set once, at launch, before any bar exists.
+/// The navigation bars' titles in Poppins: large titles in ExtraBold, small ones in Bold. Only the font: the colour stays the bar's own, so a bar over a dark site page (pageBars) still turns its title white. Set once at launch, before any bar exists.
 @MainActor
 enum NavigationTitles {
     static func usePoppins() {
@@ -29,11 +21,7 @@ enum NavigationTitles {
 
 // MARK: - The wave banner
 
-/// The site's banner: a gradient from indigo at the top to blue at the
-/// bottom, under the wave art of banner-bg.svg, which the site's CSS lays over
-/// it at `cover`, 30% 30%. Drawn the same way here, so the waves fall where
-/// the site's do on a banner of the same shape. With Increase Contrast it is
-/// a shade darker, for the white on it.
+/// A gradient from indigo to blue under the wave art of banner-bg.svg, which the site lays over it at `cover`, 30% 30%. Drawn the same way, so the waves fall where the site's do. A shade darker with Increase Contrast.
 struct WaveBanner: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -46,7 +34,6 @@ struct WaveBanner: View {
             context.fill(Path(CGRect(origin: .zero, size: size)),
                          with: .linearGradient(gradient, startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
 
-            // background-size: cover; background-position: 30% 30%.
             let art = WaveArt.size
             let scale = max(size.width / art.width, size.height / art.height)
             let drawn = CGSize(width: art.width * scale, height: art.height * scale)
@@ -71,12 +58,10 @@ struct WaveBanner: View {
     }
 }
 
-/// banner-bg.svg's three shapes, in its own coordinates (1920 × 1076), with
-/// its transforms and smooth curves worked out to absolute points.
+/// banner-bg.svg's three shapes in its own coordinates (1920 x 1076), with its transforms and curves worked out to absolute points.
 private enum WaveArt {
     static let size = CGSize(width: 1920.183, height: 1075.636)
 
-    /// The top of the art, down to the wave.
     static var wave: Path {
         Path { p in
             p.move(to: pt(-0.03, 607.52))
@@ -90,7 +75,6 @@ private enum WaveArt {
         }
     }
 
-    /// The same a little lower, faint behind it.
     static var shadow: Path {
         Path { p in
             p.move(to: pt(-0.09, 607.36))
@@ -104,7 +88,6 @@ private enum WaveArt {
         }
     }
 
-    /// The broad stroke across the middle, 128 wide.
     static var swoosh: Path {
         Path { p in
             p.move(to: pt(25.63, 687.7))
@@ -119,9 +102,7 @@ private enum WaveArt {
 }
 
 extension View {
-    /// White on the wave banner, in a rounded card: the heroes of Home, the
-    /// profiles, Leaderboards and Manage Game Data. No shadow in a List row,
-    /// which clips it to a pale box around the banner.
+    /// No shadow in a List row, which clips it to a pale box around the banner.
     func waveBanner(cornerRadius: CGFloat = 24, shadow: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return foregroundStyle(.white)
@@ -132,8 +113,7 @@ extension View {
             }
     }
 
-    /// A button on a banner, as the site's .btn-hero: white on a wash of
-    /// white, with a white edge.
+    /// As the site's .btn-hero.
     func bannerCapsule() -> some View {
         font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
@@ -143,8 +123,7 @@ extension View {
             .contentShape(Capsule())
     }
 
-    /// A box on a banner for something to do (the site's .dash-nudge): a
-    /// shade darker than the banner, with a faint white edge.
+    /// As the site's .dash-nudge.
     func bannerInset(cornerRadius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return background(.black.opacity(0.2), in: shape)
@@ -152,8 +131,6 @@ extension View {
     }
 }
 
-/// A profile picture on a banner: a white ring around it and a soft shadow
-/// under it, so it stands off the blue.
 struct BannerAvatar: View {
     let url: URL?
     var size: CGFloat

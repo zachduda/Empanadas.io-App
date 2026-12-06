@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// A player's profile, native: what the site's /v2/profile/<id> shows this
-/// player, read from /v2/app/profile.php (ProfileModel). The player's own
-/// (My Profile) also answers friend requests, lets friends go and edits the
-/// status line; anyone else's has the Add Friend button.
+/// What the site's /v2/profile/<id> shows, read from /v2/app/profile.php (ProfileModel). The player's own (My Profile) also answers friend requests, lets friends go and edits the status line; anyone else's has Add Friend.
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
     @State private var profile: ProfileModel
-    /// The title until the profile has loaded.
+    /// Until the profile has loaded.
     let name: String?
 
     @State private var editingBio = false
@@ -29,7 +26,6 @@ struct ProfileView: View {
                     ProfileContent(data: data, profile: profile,
                                    editBio: { editingBio = true },
                                    remove: { removing = $0 })
-                        // A change has to reach the site to count.
                         .disabled(!model.isOnline)
                 } else if profile.isMissing {
                     missing
@@ -54,9 +50,7 @@ struct ProfileView: View {
             await profile.load(app: model)
             Haptics.play("light")
         }
-        // Each time it comes back on screen (from a profile picture change,
-        // a friend's profile), unless it is fresh. Someone else's, read
-        // earlier this session, shows at once and is good for a minute.
+        // Each time it comes back on screen, unless fresh. Someone else's, read earlier this session, shows at once and is good for a minute.
         .task { await profile.load(app: model, maxAge: profile.id == nil ? 15 : CacheAge.profile) }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await profile.load(app: model) } }
@@ -65,7 +59,6 @@ struct ProfileView: View {
             WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
         }
         .alert("Couldn't Do That", isPresented: Binding(
-            // The status editor shows its own while it is up.
             get: { profile.actionError != nil && !editingBio },
             set: { if !$0 { profile.actionError = nil } }
         )) {
@@ -149,12 +142,9 @@ struct ProfileView: View {
     }
 }
 
-/// A friend to let go, or a request to take back, waiting on the player to
-/// confirm.
 struct Removal: Identifiable {
     let playerID: String
     let username: String
-    /// A request rather than a friendship.
     let isRequest: Bool
 
     var id: String { playerID }
@@ -167,7 +157,7 @@ struct Removal: Identifiable {
         isRequest ? "Cancel Request" : "Unfriend"
     }
 
-    /// The web's words (pendingFriend() in profile.js).
+    /// pendingFriend() in profile.js.
     var detail: String {
         isRequest
             ? "You can send another one later."
@@ -177,7 +167,6 @@ struct Removal: Identifiable {
 
 // MARK: - Content
 
-/// Everything under the offline notice, in the site's order.
 private struct ProfileContent: View {
     let data: PlayerProfile
     let profile: ProfileModel
@@ -208,11 +197,7 @@ private struct ProfileContent: View {
     }
 }
 
-/// Who they are, on the site's wave banner: centred on a phone, as the
-/// site's profile is on one, and the picture beside the name once there is
-/// room, as on a computer. Under it, on someone else's, Add Friend or where
-/// the two stand; their friends, experience and peppers at a glance; then the
-/// status line.
+/// On the site's wave banner: centred on a phone, as the site's profile is, the picture beside the name once there is room. Under it, on someone else's, Add Friend or where the two stand; then friends, experience and peppers at a glance; then the status line.
 private struct ProfileHero: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let data: PlayerProfile
@@ -310,8 +295,6 @@ private struct ProfileHero: View {
                 .padding(.vertical, 5)
                 .background(.black.opacity(0.25), in: Capsule())
         } else {
-            // Under each other on a narrow phone, rather than cutting the
-            // month short.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { metaItems }
                 VStack(spacing: 6) { metaItems }
@@ -340,7 +323,7 @@ private struct ProfileHero: View {
         var id: String { label }
     }
 
-    /// What the profile shows the viewer of these, if two or more.
+    /// If two or more.
     private var highlights: [Highlight] {
         var items: [Highlight] = []
         if let friends = data.friends {
@@ -351,8 +334,7 @@ private struct ProfileHero: View {
         if let xp = data.xp {
             items.append(Highlight(value: xp.total, label: "XP", spoken: "\(xp.total.formatted()) XP"))
         }
-        // Every pepper they've earned: the cards below already say how long
-        // they've been here and the rest of their experience.
+        // The cards below already say how long they've been here and the rest of their experience.
         if let peppers = data.stats?.peppers.lifetime {
             items.append(Highlight(value: peppers, label: peppers == 1 ? "Pepper" : "Peppers",
                                    spoken: "\(peppers.formatted()) pepper\(peppers == 1 ? "" : "s") earned"))
@@ -489,11 +471,7 @@ enum PresenceDot {
     }
 }
 
-/// Add Friend, the request either way, or the friendship, on someone else's
-/// banner, where it is seen first: white for what moves things forward,
-/// outlined for the rest. Letting a friend go and taking a request back are
-/// in a menu, and asked again before they happen. Under them, profile.php's
-/// words for where the two stand.
+/// On someone else's banner, where it is seen first: white for what moves things forward, outlined for the rest. Letting a friend go and taking a request back are in a menu and asked again before they happen. Under them, profile.php's words for where the two stand.
 private struct BannerFriendActions: View {
     @Environment(AppModel.self) private var model
     let data: PlayerProfile
@@ -519,7 +497,7 @@ private struct BannerFriendActions: View {
         .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
     }
 
-    /// profile.php's words for each case. None for friends: the button says.
+    /// None for friends: the button says.
     private var message: String? {
         let name = player.username
         switch data.relationship {
@@ -602,7 +580,6 @@ private struct BannerFriendActions: View {
         }
     }
 
-    /// White, with the banner's indigo on it.
     private func filled(_ title: String, systemImage: String) -> some View {
         label(title, systemImage: systemImage, more: false, spinner: Palette.bannerTop)
             .font(.subheadline.weight(.bold))
@@ -613,7 +590,6 @@ private struct BannerFriendActions: View {
             .contentShape(Capsule())
     }
 
-    /// White on the banner, outlined.
     private func outlined(_ title: String, systemImage: String, more: Bool = false) -> some View {
         label(title, systemImage: systemImage, more: more, spinner: .white)
             .foregroundStyle(.white)
@@ -656,7 +632,6 @@ private struct PrivateCard: View {
     }
 }
 
-/// Friends, and on the player's own profile the requests both ways.
 private struct ProfileFriendsCard: View {
     @Environment(AppModel.self) private var model
     let data: PlayerProfile
@@ -738,7 +713,7 @@ private struct ProfileFriendsCard: View {
         .padding(.vertical, 4)
     }
 
-    /// A round button drawn small, with 44 points to tap around it.
+    /// 44 points to tap around it.
     private func answerLabel(_ systemImage: String, foreground: Color, background: Color) -> some View {
         Image(systemName: systemImage)
             .font(.subheadline.weight(.bold))
@@ -800,7 +775,6 @@ private struct ProfileFriendsCard: View {
     }
 }
 
-/// A friend's picture, name and how they're doing: a profile row.
 private struct FriendIdentity: View {
     let friend: PlayerProfile.Friend
 
@@ -853,7 +827,6 @@ private struct ProfileExperienceCard: View {
     let days: Int?
 
     @State private var showsBreakdown = false
-    /// The rank's badge, 52 points at the default text size.
     @ScaledMetric(relativeTo: .title) private var badgeSize: CGFloat = 52
 
     var body: some View {
@@ -936,8 +909,7 @@ private struct ProfileExperienceCard: View {
     }
 }
 
-/// Each game's numbers on a panel of its colour, two to a row, as the
-/// dashboard's tiles are: the number large, what it counts under it.
+/// Two to a row, as the dashboard's tiles are.
 private struct ProfileStatsCard: View {
     let stats: PlayerProfile.Stats
     let username: String
@@ -949,7 +921,6 @@ private struct ProfileStatsCard: View {
         var id: String { label }
     }
 
-    /// The symbol's tile on each panel, 24 points at the default text size.
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 24
 
     var body: some View {
@@ -1058,7 +1029,6 @@ private struct ProfileStatsCard: View {
 private struct StarSignCard: View {
     let sign: PlayerProfile.StarSign
 
-    /// The sign's tile, 56 points at the default text size.
     @ScaledMetric(relativeTo: .title) private var tileSize: CGFloat = 56
 
     var body: some View {
@@ -1094,8 +1064,7 @@ private struct StarSignCard: View {
 
 // MARK: - Status editor
 
-/// The status line under the player's name (the site's "bio"): one line, at
-/// most 200 characters, saved through account_change=bio.
+/// Saved through account_change=bio.
 private struct BioEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -1104,8 +1073,7 @@ private struct BioEditor: View {
     @State private var text: String
     @FocusState private var focused: Bool
 
-    /// The site's limit, which it counts in characters as PHP's mb_strlen
-    /// does: Unicode scalars, not what Swift counts as a character.
+    /// Counted as PHP's mb_strlen does: Unicode scalars, not Swift characters.
     static let limit = 200
 
     init(profile: ProfileModel, current: String?) {
@@ -1124,10 +1092,7 @@ private struct BioEditor: View {
                         .lineLimit(3...6)
                         .focused($focused)
                         .submitLabel(.done)
-                        // A status is one line. A field that wraps takes
-                        // Return as a newline rather than a submit, so a
-                        // Return typed at the end saves, and newlines pasted
-                        // in come out.
+                        // A field that wraps takes Return as a newline rather than a submit, so a Return at the end saves and pasted newlines come out.
                         .onChange(of: text) { old, new in
                             guard new.contains(where: \.isNewline) else { return }
                             text = new.filter { !$0.isNewline }

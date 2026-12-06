@@ -1,8 +1,5 @@
 'use strict';
 
-// lib/serverstatus.js: the server status light in App Settings, from
-// Statuspage's public API, as the site and the iOS app read it.
-
 const assert = require('assert');
 const { createServerStatus, levelOf, API } = require('../lib/serverstatus');
 

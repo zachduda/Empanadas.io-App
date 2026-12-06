@@ -1,7 +1,5 @@
 'use strict';
 
-// lib/dmsearch.js, and lib/api.js filling it as encrypted messages are opened.
-
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -94,7 +92,6 @@ check('past the limit, the oldest go, to a little under it', () => {
 	index.clear();
 });
 
-// A site with one encrypted message from them to this computer, and its search answer.
 async function encryptedSite() {
 	const mine = await dme2ee.newDeviceKey(true);
 	const theirs = await dme2ee.newDeviceKey(true);

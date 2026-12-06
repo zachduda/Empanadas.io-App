@@ -1,10 +1,6 @@
 import Foundation
 
-/// A colour as getComputedStyle() writes it: "rgb(47, 49, 63)",
-/// "rgba(0, 0, 0, 0)", "rgb(47 49 63 / 0.5)", or a hex "#2f313f". The bridge
-/// reports the page's background this way (pageColor in Resources/bridge.js),
-/// so the space around a web view matches the page instead of a fixed colour.
-/// Components are 0...1.
+/// The bridge reports the page's background this way (pageColor in Resources/bridge.js), so the space around a web view matches the page. Components are 0...1.
 struct CSSColor: Equatable {
     var red: Double
     var green: Double
@@ -49,10 +45,9 @@ struct CSSColor: Equatable {
         self.init(red: channels[0], green: channels[1], blue: channels[2], alpha: alpha)
     }
 
-    /// Fully or nearly see-through: says nothing about what the page looks like.
+    /// Says nothing about what the page looks like.
     var isTransparent: Bool { alpha < 0.05 }
 
-    /// WCAG relative luminance: 0 for black, 1 for white.
     var luminance: Double {
         func linear(_ channel: Double) -> Double {
             channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
@@ -60,11 +55,9 @@ struct CSSColor: Equatable {
         return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
 
-    /// White text reads better on it than black: anything drawn over it
-    /// (a bar's title, the status bar) should be drawn as on a dark page.
+    /// Anything drawn over it (a bar's title, the status bar) should be drawn as on a dark page.
     var isDark: Bool { luminance < 0.179 }
 
-    /// "50%" or a plain number out of `scale`, clamped to 0...1.
     private static func number(_ text: String, scale: Double) -> Double? {
         if text.hasSuffix("%") {
             guard let value = Double(text.dropLast()) else { return nil }

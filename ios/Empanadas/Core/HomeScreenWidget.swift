@@ -1,20 +1,13 @@
 import WidgetKit
 
-/// Keeps the Home Screen widget (EmpanadasWidget) up to date: writes what it
-/// shows (GamesSnapshot) to the App Group the two share, and asks it to
-/// redraw, but only when something it shows has changed. The dashboard
-/// refreshes every minute while Home is up, and WidgetKit rations how often a
-/// widget may be reloaded.
+/// Writes what it shows (GamesSnapshot) to the App Group and asks it to redraw, but only when something it shows has changed: the dashboard refreshes every minute while Home is up, and WidgetKit rations widget reloads.
 @MainActor
 enum HomeScreenWidget {
-    /// Signed in: the games, with the dashboard's numbers (nil before it has
-    /// come) and when each was last played here.
     static func update(dashboard: Dashboard?, lastPlayed: [Game: Date]) {
         save(snapshot(dashboard: dashboard, lastPlayed: lastPlayed))
     }
 
-    /// Signed out: the widget asks the player to sign in, rather than keep
-    /// showing the last account's numbers.
+    /// The widget asks the player to sign in, rather than keep showing the last account's numbers.
     static func clear() {
         save(nil)
     }

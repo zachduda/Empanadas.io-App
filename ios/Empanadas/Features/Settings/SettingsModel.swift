@@ -1,26 +1,17 @@
 import Foundation
 
-/// State behind the native Settings screen: the account's settings as the site
-/// has them, and one change at a time going back to it. A control only ever
-/// shows a value the site accepted - a failed change is put back.
-///
-/// Opens with the copy AccountAPI saved last time (OfflineStore), so the
-/// token; withFreshToken fetches one before anything is changed.
 @MainActor
 @Observable
 final class SettingsModel {
     private(set) var snapshot: AccountSnapshot?
-    /// When `snapshot` came from the site.
     private(set) var updatedAt: Date?
     private(set) var isLoading = false
     private(set) var loadError: AccountError?
-    /// The field being saved. Every control waits while one is: the site takes
-    /// one change at a time (update_account() refuses while `active`).
+    /// Every control waits while one is saving: the site takes one change at a time (update_account() refuses while `active`).
     private(set) var savingField: String?
     var saveError: String?
     var needsCaptcha = false
-    /// Bumped by reset(), as DashboardModel's: an answer asked for before a
-    /// sign-out is the last account's, and is dropped.
+    /// Bumped by reset(), as DashboardModel's: an answer asked for before a sign-out is the last account's.
     @ObservationIgnored private var generation = 0
 
     init() {
@@ -30,9 +21,7 @@ final class SettingsModel {
         }
     }
 
-    /// `maxAge` seconds (coming back to the tab should not ask every time).
-    /// The copy saved last time never counts: it has no token to change
-    /// anything with.
+    /// Skips the request when this session's last answer is younger than `maxAge`. The copy saved last time never counts: it has no token.
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
         if isFresh(maxAge) { return }
         let generation = self.generation
@@ -42,14 +31,12 @@ final class SettingsModel {
         }
         do {
             let fresh = try await app.account.snapshot()
-            // Signed out meanwhile: the theme is not the next account's.
             guard generation == self.generation, app.session == .signedIn else { return }
             snapshot = fresh
             updatedAt = Date()
             loadError = nil
             app.theme = fresh.settings.theme
         } catch let error as AccountError {
-            // Cancelled (the tab left before the answer): not a failure.
             guard generation == self.generation, !Task.isCancelled else { return }
             if error == .signedOut { app.observe(.unsure) }
             loadError = error
@@ -59,15 +46,12 @@ final class SettingsModel {
         }
     }
 
-    /// Whether this session's last answer, token and all, is younger than
-    /// `maxAge` seconds.
     func isFresh(_ maxAge: TimeInterval) -> Bool {
         guard loadError == nil, snapshot?.csrf.isEmpty == false, let updatedAt else { return false }
         return Date().timeIntervalSince(updatedAt) < maxAge
     }
 
-    /// An answer the app read for itself (AppModel.refreshTheme, as it comes
-    /// to the front): the screen takes it rather than ask for its own.
+    /// An answer the app read for itself (AppModel.refreshTheme): the screen takes it rather than ask again.
     func adopt(_ fresh: AccountSnapshot) {
         guard savingField == nil else { return }
         snapshot = fresh
@@ -75,7 +59,6 @@ final class SettingsModel {
         loadError = nil
     }
 
-    /// Signed out: nothing of the last account may show for the next.
     func reset() {
         generation += 1
         snapshot = nil
@@ -108,7 +91,6 @@ final class SettingsModel {
         }
     }
 
-    /// Returns true when the account is gone.
     func deleteAccount(confirmation: String, app: AppModel) async -> Bool {
         guard savingField == nil else { return false }
         savingField = "delete_account"
@@ -124,15 +106,7 @@ final class SettingsModel {
         }
     }
 
-    /// account_edit.php), for instance when the web account page was opened
-    /// in the meantime and issued a new one. Fetch the current one and try
-    /// once more.
-    ///
-    /// With no snapshot (it failed to load earlier), one is fetched first, so
-    /// deleting the account never depends on the Settings screen having
-    /// loaded.
     private func withFreshToken(_ app: AppModel, _ body: (String) async throws -> Void) async throws {
-        // None yet, or only the saved copy, whose token was left blank.
         if snapshot == nil || snapshot?.csrf.isEmpty == true {
             let fresh = try await app.account.snapshot()
             if snapshot == nil {

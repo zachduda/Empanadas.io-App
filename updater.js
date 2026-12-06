@@ -12,8 +12,7 @@ const CONFIG = {
 	repo: 'Empanadas.io-App',
 	allowPrerelease: false,
 
-	// Which release asset to install, per platform. macOS installs from the zip
-	// rather than the dmg: a dmg cannot replace the app it is running from.
+	// macOS installs from the zip: a dmg can't replace the app it is running from.
 	assetPatterns: {
 		win32: () => /setup.*\.exe$/i,
 		darwin: () => new RegExp('-mac-' + process.arch + '\\.zip$', 'i')
@@ -28,19 +27,17 @@ const CONFIG = {
 	pinnedThumbprints: [],
 
 	// --- macOS code signing ------------------------------------------
-	// Gatekeeper checks the signature; these pin *whose* signature it is.
-	// Fill in from: node scripts/thumbprint.js <Empanadas.io.app>
+	// Gatekeeper checks the signature; these pin whose it is. Fill in from node scripts/thumbprint.js <Empanadas.io.app>.
 	macTeamId: null,
 	macBundleId: 'io.empanadas.app',
-	// Notarization check. Off only for testing against an un-notarized build.
+	// Off only for testing an un-notarized build.
 	macRequireNotarized: true,
 
 	installerArgs: ['--updated'],
 	firstCheckDelayMs: 8 * 1000,
 	recheckIntervalMs: 6 * 60 * 60 * 1000,
 	requestTimeoutMs: 30 * 1000,
-	// How long a response may go without sending anything before it counts as
-	// stalled. requestTimeoutMs only covers the wait for it to start.
+	// requestTimeoutMs only covers the wait for it to start.
 	stallTimeoutMs: 60 * 1000,
 	manualCheckCooldownMs: 60 * 1000
 };
@@ -53,9 +50,7 @@ function assetPattern() {
 
 const USER_AGENT = 'Empanadas.io-App/' + app.getVersion() + ' (+https://empanadas.io)';
 
-// Every URL the updater touches comes out of a GitHub API response, i.e. off
-// the network. Nothing is fetched, followed or opened unless it is https and
-// lands on a host GitHub actually serves releases from.
+// Every URL comes from a GitHub API response, i.e. off the network: nothing is fetched, followed or opened unless it is https on a host GitHub serves releases from.
 const ALLOWED_HOSTS = [
 	'api.github.com',
 	'github.com',
@@ -90,9 +85,7 @@ let busy = false;
 let lastManualCheck = 0;
 let timer = null;
 let declined = null;
-// A download that passed every check and was not installed ("Later"):
-// { version, file, macBundle, stagingDir, size, sha512 }. Offered again by
-// the next check the player asks for, rather than downloaded again.
+// A download that passed every check and wasn't installed ("Later"): { version, file, macBundle, stagingDir, size, sha512 }. Offered by the next check instead of downloading again.
 let readyUpdate = null;
 
 let windowProvider = () => null;
@@ -141,7 +134,6 @@ function compareVersions(a, b) {
 		if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] - pb.nums[i];
 	}
 
-	// A release always beats a pre-release of the same core version.
 	if (!pa.pre && pb.pre) return 1;
 	if (pa.pre && !pb.pre) return -1;
 	if (pa.pre === pb.pre) return 0;
@@ -196,9 +188,7 @@ function request(url, { headers = {}, timeout = CONFIG.requestTimeoutMs } = {}) 
 	});
 }
 
-// Fails a response that stops sending: without it a connection that goes
-// quiet mid-body never ends, and the check it belongs to never finishes.
-// Returns { touch, clear }: touch() on every chunk, clear() once it is over.
+// Without it a connection that goes quiet mid-body never ends and its check never finishes. Returns { touch, clear }: touch() on every chunk, clear() once over.
 function watchForStall(res, url, onStall, timeout = CONFIG.stallTimeoutMs) {
 	let timer = null;
 	const clear = () => {
@@ -293,7 +283,6 @@ async function download(url, dest, onProgress, maxBytes = 0, stallTimeout = CONF
 			sha256.update(chunk);
 			sha512.update(chunk);
 			if (!out.write(chunk)) {
-				// The disk is behind, not the network: no stall while paused.
 				res.pause();
 				stall.clear();
 				out.once('drain', () => {
@@ -351,7 +340,6 @@ function pickAsset(release) {
 	return asset;
 }
 
-// electron-builder names its update manifest per platform.
 const MANIFEST_NAME = {
 	win32: 'latest.yml',
 	darwin: 'latest-mac.yml',
@@ -365,7 +353,6 @@ function sha512FromManifest(yml, assetName) {
 	for (const line of lines) {
 		const url = /^\s*-\s*url:\s*(\S+)\s*$/.exec(line);
 		if (url) {
-			// Names with spaces arrive percent-encoded.
 			inEntry = decodeURIComponent(url[1]) === assetName;
 			continue;
 		}
@@ -374,11 +361,9 @@ function sha512FromManifest(yml, assetName) {
 		const sha = /^\s+sha512:\s*(\S+)\s*$/.exec(line);
 		if (sha) return sha[1];
 
-		// An unindented line means the files list is over.
 		if (/^\S/.test(line)) inEntry = false;
 	}
 
-	// Older manifests, and single-artifact ones, only have the top-level pair.
 	const named = /^path:\s*(\S+)\s*$/m.exec(yml);
 	const top = /^sha512:\s*(\S+)\s*$/m.exec(yml);
 	if (named && top && decodeURIComponent(named[1]) === assetName) return top[1];
@@ -433,7 +418,6 @@ function verifyHashes(expected, actual) {
 	}
 
 	for (const [name, want, got] of checks) {
-		// Fixed-length values, so a timing-safe compare costs nothing.
 		const a = Buffer.from(String(want).toLowerCase());
 		const b = Buffer.from(String(got).toLowerCase());
 		if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
@@ -576,8 +560,7 @@ function run(command, args, options = {}) {
 	return new Promise((resolve, reject) => {
 		execFile(command, args, Object.assign({ timeout: 5 * 60 * 1000 }, options),
 			(err, stdout, stderr) => {
-				// codesign and spctl report their findings on stderr even when
-				// they succeed, so both streams come back either way.
+				// codesign and spctl report findings on stderr even on success, so both streams come back.
 				if (err) {
 					err.stdout = stdout;
 					err.stderr = stderr;
@@ -686,7 +669,6 @@ function cleanCache(keep) {
 	}
 }
 
-// The SHA-512 of a file on disk, base64 as download() reports it.
 function hashFile(file) {
 	return new Promise((resolve, reject) => {
 		const hash = crypto.createHash('sha512');
@@ -698,9 +680,7 @@ function hashFile(file) {
 	});
 }
 
-// Is the download kept from earlier still the one that was verified? It has
-// sat in a folder the user can write to since then, so it is hashed again and
-// its code signature checked again before anything offers to run it.
+// Sat in a user-writable folder since, so it is rehashed and its signature rechecked before anything offers to run it.
 async function readyUpdateStillGood(ready) {
 	try {
 		const now = await hashFile(ready.file);
@@ -732,8 +712,7 @@ function forgetReadyUpdate() {
 	}
 }
 
-// The last step: ask, then hand over to the installer. `ready` is a download
-// that has passed every check. Resolves once the player has answered.
+// `ready` has passed every check. Resolves once the player has answered.
 async function offerInstall(ready) {
 	const latest = ready.version;
 	setState({ status: 'ready', version: latest, progress: 1 });
@@ -774,7 +753,6 @@ async function runInstaller(file) {
 	log('launching installer', file);
 	const child = spawn(file, CONFIG.installerArgs, { detached: true, stdio: 'ignore' });
 	child.unref();
-	// Give the installer a moment
 	setTimeout(() => app.quit(), 1000);
 }
 
@@ -898,8 +876,7 @@ async function checkForUpdates({ silent = true } = {}) {
 		if (blocked) {
 			log('update available but not installable here:', blocked);
 			setState({ status: 'available', version: latest });
-			// Said once a session unasked, or nobody on this platform would
-			// ever hear of a new version; and whenever it is asked for.
+			// Said once a session unasked, or nobody on this platform would hear of a new version; and whenever asked for.
 			const told = declined && declined.version === latest;
 			if (!silent || !told) {
 				declined = { version: latest, status: 'available' };
@@ -924,8 +901,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			return state;
 		}
 
-		// Downloaded and verified earlier, then put off: straight to the
-		// install prompt, without fetching it all again.
+		// Downloaded and verified earlier, then put off: straight to the install prompt.
 		if (readyUpdate && readyUpdate.version !== latest) forgetReadyUpdate();
 		if (readyUpdate) {
 			const ready = readyUpdate;
@@ -951,8 +927,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			cancelId: 1
 		});
 		if (askDownload.response === 2) {
-			// html_url is whatever the API returned; openExternal will happily
-			// hand a non-https scheme to the OS handler for it.
+			// openExternal would hand a non-https scheme to the OS handler.
 			if (isAllowedUrl(release.html_url)) shell.openExternal(release.html_url);
 			setState({ status: 'available', version: latest });
 			return state;
@@ -963,7 +938,6 @@ async function checkForUpdates({ silent = true } = {}) {
 			return state;
 		}
 
-		// --- download ------------------------------------------------
 		const expected = await collectExpectedHashes(release, asset);
 		const finalName = safeAssetName(latest, asset.name);
 		const finalPath = path.join(cacheDir(), finalName);
@@ -978,7 +952,6 @@ async function checkForUpdates({ silent = true } = {}) {
 		let lastReported = 0;
 		const actual = await download(asset.browser_download_url, partPath, (ratio) => {
 			setProgressBar(ratio);
-			// Throttle IPC chatter to whole percentage points.
 			const pct = Math.floor(ratio * 100);
 			if (pct !== lastReported) {
 				lastReported = pct;
@@ -1008,8 +981,7 @@ async function checkForUpdates({ silent = true } = {}) {
 		}
 
 		// --- install -------------------------------------------------
-		// From here the files are the kept download's, not this attempt's:
-		// a failure below must not delete what was verified.
+		// From here the files are the kept download's: a failure must not delete what was verified.
 		const ready = {
 			version: latest,
 			file: finalPath,
@@ -1064,7 +1036,6 @@ function start() {
 	}
 	setTimeout(() => checkForUpdates({ silent: true }), CONFIG.firstCheckDelayMs);
 	timer = setInterval(() => checkForUpdates({ silent: true }), CONFIG.recheckIntervalMs);
-	// Don't hold the process open just for the timer.
 	if (timer.unref) timer.unref();
 }
 
@@ -1088,7 +1059,6 @@ module.exports = {
 	checkForUpdates,
 	checkFromRenderer,
 	getState: () => state,
-	// exported for testing
 	compareVersions,
 	verifyHashes,
 	sha512FromManifest,

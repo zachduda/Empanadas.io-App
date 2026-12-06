@@ -1,15 +1,9 @@
 import Charts
 import SwiftUI
 
-/// The dashboard's Spin Progress card: lifetime spins over time, or the spins
-/// earned each day, with the same colours as the site's Chart.js version
-/// (dashboard-v2_2.js). Drag across it to read a day. Under it, as on the
-/// site, the way to the save points the chart is drawn from (Manage Game
-/// Data).
+/// Lifetime spins over time, or the spins earned each day, with the same colours as the site's Chart.js version (dashboard-v2_2.js).
 struct SpinChartCard: View {
-    /// The days, read once here: the body runs again on every move of a
-    /// finger across the chart, and parsing every date of the history each
-    /// time was work the drag never needed.
+    /// Read once here: the body runs on every move of a finger across the chart.
     private let allPoints: [SpinPoint]
     private let manageSaves: (() -> Void)?
 
@@ -54,8 +48,6 @@ struct SpinChartCard: View {
                 } else {
                     chart(visible)
                         .frame(height: 220)
-                        // Dragging across it reads a day, rather than
-                        // changing tab.
                         .keepsSidewaysDrags()
                 }
 
@@ -73,15 +65,12 @@ struct SpinChartCard: View {
         }
         .onChange(of: range) { selectedDate = nil }
         .onChange(of: mode) { selectedDate = nil }
-        // A tick each time the scrub lands on another day, and a firmer one
-        // as the finger first touches the chart.
         .onChange(of: scrubbedDay) { old, new in
             guard new != nil else { return }
             Haptics.play(old == nil ? "light" : "selection")
         }
     }
 
-    /// The day the scrub is on, nil when the finger is off the chart.
     private var scrubbedDay: Date? {
         guard let selectedDate else { return nil }
         let points = SpinHistory.points(allPoints, in: range, now: Date())
@@ -103,8 +92,6 @@ struct SpinChartCard: View {
         .padding(.vertical, 24)
     }
 
-    /// The site's "Missing or overwrote your progress?" footer. Side by side
-    /// where they fit, the button under the question where they don't.
     private func manageSavesFooter(_ action: @escaping () -> Void) -> some View {
         let question = Text("Missing or overwrote your progress?")
             .font(.subheadline)
@@ -211,8 +198,7 @@ struct SpinChartCard: View {
         .chartYScale(domain: .automatic(includesZero: mode == .daily))
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
-            // Aligned: the first and last dates stay inside the plot, where
-            // centred under their days they were cut off at its edges.
+            // Aligned: the first and last dates stay inside the plot, where centred under their days they were cut off at its edges.
             AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: dayFormat)
@@ -233,7 +219,6 @@ struct SpinChartCard: View {
         .animation(.smooth, value: mode)
     }
 
-    /// Long ranges label months and years, short ones days.
     private var dayFormat: Date.FormatStyle {
         switch range {
         case .year, .all: Date.FormatStyle.dateTime.month(.abbreviated).year(.twoDigits)

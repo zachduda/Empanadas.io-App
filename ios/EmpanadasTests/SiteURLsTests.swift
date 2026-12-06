@@ -1,9 +1,7 @@
 import XCTest
 @testable import Empanadas
 
-/// Port of the desktop app's test/urls.test.js: the same rules, the same
-/// cases. A failure here is a hole in the navigation filter or a sign-in flow
-/// that silently stops working.
+/// A failure here is a hole in the navigation filter or a sign-in flow that silently stops working.
 final class SiteURLsTests: XCTestCase {
     private func url(_ string: String) -> URL { URL(string: string)! }
 

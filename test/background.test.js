@@ -1,8 +1,6 @@
 'use strict';
 
-// lib/background.js: Keep Spinning When Closed. What a mistake here costs is
-// a player's save (a wrong spin count posted over the real one), a computer
-// kept busy, or a background that never stops.
+// lib/background.js. A mistake costs a player's save (a wrong spin count over the real one), a busy computer, or a background that never stops.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -33,7 +31,6 @@ function save(extra) {
 	}, extra);
 }
 
-// A runner on fake clocks and a fake server.
 function harness(opts = {}) {
 	const t = { mono: 0, wall: 1_700_000_000_000, timers: [], posts: [], changes: [], stops: [], overloads: 0 };
 	t.replies = opts.replies || [];
@@ -55,7 +52,6 @@ function harness(opts = {}) {
 		onStop: (why) => t.stops.push(why),
 		onOverload: () => { t.overloads++; }
 	});
-	// Lets a minute go by and runs the tick that comes due.
 	t.minute = async (ms = bg.TICK_MS) => {
 		t.mono += ms;
 		t.wall += ms;
@@ -114,13 +110,10 @@ check('Auto Spinners: one spin a second each, times Prestige from 2', () => {
 
 check('Time Travel makes the part of a tick it covers four times as quick', () => {
 	const now = 1_000_000;
-	// Bought 90s ago (always before the tick: it cannot be bought in the
-	// tray), so it ended 29s ago, 31s into this 60s tick.
+	// Bought 90s ago (before the tick: it can't be bought in the tray), so it ended 29s ago, 31s into this 60s tick.
 	const s = { Auto_Spinners: 1, Prestige: 1, Time_Travel: now - 90000 };
 	assert.strictEqual(bg.autoSpins(s, 60000, now), 60 + 3 * 31);
-	// Still going for the whole tick.
 	assert.strictEqual(bg.autoSpins({ Auto_Spinners: 1, Prestige: 1, Time_Travel: now - 1000 }, 60000, now), 240);
-	// Over before the tick began.
 	assert.strictEqual(bg.autoSpins({ Auto_Spinners: 1, Prestige: 1, Time_Travel: now - 200000 }, 60000, now), 60);
 });
 
@@ -267,7 +260,6 @@ check('runner: heavy load skips the save, and quits if it lasts', async () => {
 	assert.strictEqual(t.overloads, 1);
 	assert.strictEqual(t.timers.length, 0);
 	assert.strictEqual(t.runner.running(), false);
-	// main.js then saves one last time and quits.
 	assert.strictEqual(await t.runner.flush(), true);
 	assert.strictEqual(t.posts[t.posts.length - 1].Spins, 1000 + 7 * 600);
 });

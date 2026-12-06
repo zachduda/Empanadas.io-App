@@ -2,12 +2,9 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-// Building blocks of the native screens (Home, Leaderboard), drawn to match
-// the site's dashboard: rounded cards on the grouped background, a tinted
-// icon per game, and slim progress meters.
+// Building blocks of the native screens, matching the site's dashboard: rounded cards on the grouped background, a tinted icon per game, slim progress meters.
 
 extension Color {
-    /// 0xRRGGBB.
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,
@@ -15,8 +12,7 @@ extension Color {
     }
 }
 
-/// The site dashboard's colours (v2/dashboard.php), so a stat looks the same
-/// in the app as on the web.
+/// v2/dashboard.php's, so a stat looks the same as on the web.
 enum Palette {
     static let spin = Game.spin.tint
     static let flappy = Game.flappy.tint
@@ -27,24 +23,21 @@ enum Palette {
     static let chart = Color(hex: 0x4FB9FF)
     static let pumpkin = Color(hex: 0xF08000)
     static let ascensions = Color(hex: 0x0E9AA7)
-    /// The footer's heart, a soft red that reads on the banner.
+    /// A soft red that reads on the banner.
     static let heart = Color(hex: 0xFF8985)
     static let online = Color(hex: 0x2DD67F)
     static let idle = Color(hex: 0xF0AD4E)
 
-    /// The wave banner's gradient, top to bottom (.wave-jumbo), and a
-    /// shade darker for Increase Contrast.
+    /// Top to bottom (.wave-jumbo), and a shade darker for Increase Contrast.
     static let bannerTop = Color(hex: 0x361CC1)
     static let bannerBottom = Color(hex: 0x2E82EF)
     static let bannerTopContrast = Color(hex: 0x2A1599)
     static let bannerBottomContrast = Color(hex: 0x1F5FC4)
 
-    /// White text on this reads at 4.5:1 or more (system red is about 3.6:1).
+    /// White text reads on this at 4.5:1 or more (system red is about 3.6:1).
     static let badge = Color(hex: 0xC62828)
 
-    /// Warning and success as text or a small symbol on the grouped
-    /// backgrounds: a deeper shade in light mode (system orange and green
-    /// are about 2–3:1 there), the system colour in dark.
+    /// Text or small symbols on grouped backgrounds: a deeper shade in light mode (system orange and green are about 2-3:1 there), the system colour in dark.
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
 
@@ -60,7 +53,6 @@ enum Palette {
 }
 
 extension Game {
-    /// The game's colour, 0xRRGGBB: the site dashboard's.
     var tintHex: UInt32 {
         switch self {
         case .spin: 0x2E82EF
@@ -71,8 +63,7 @@ extension Game {
 
     var tint: Color { Color(hex: tintHex) }
 
-    /// A shade of the tint that white text reads on at 4.5:1 or more: the
-    /// game cards, any white-on-tint capsule, and the Home Screen widget.
+    /// White text reads on it at 4.5:1 or more: game cards, white-on-tint capsules, the Home Screen widget.
     var deepTintHex: UInt32 {
         switch self {
         case .spin: 0x1F6AD0
@@ -83,8 +74,7 @@ extension Game {
 
     var deepTint: Color { Color(hex: deepTintHex) }
 
-    /// The tint as text on the grouped cards: the deep shade in light mode,
-    /// the bright one (a lighter blue for Spin) in dark, both 4.5:1 or more.
+    /// The deep shade in light mode, the bright one (a lighter blue for Spin) in dark, both 4.5:1 or more.
     var textTint: Color {
         let light = UIColor(deepTint)
         let dark = UIColor(self == .spin ? Color(hex: 0x4F9BFF) : tint)
@@ -93,18 +83,14 @@ extension Game {
 }
 
 extension View {
-    /// A haptic whenever `value` changes, through Haptics so the Haptics
-    /// switch in Settings turns it off (unlike .sensoryFeedback, which
-    /// plays regardless).
+    /// Through Haptics so the Haptics switch in Settings turns it off (.sensoryFeedback plays regardless).
     func haptic<V: Equatable>(_ style: String = "selection", on value: V) -> some View {
         onChange(of: value) { _, _ in Haptics.play(style) }
     }
 }
 
 extension View {
-    /// The system's own navigation bar: Liquid Glass on iOS 26, and before it a
-    /// translucent material that follows light and dark mode and blurs what
-    /// scrolls under it. Replaces the solid brand-blue bar.
+    /// Liquid Glass on iOS 26, before it a translucent material that blurs what scrolls under it. Replaces the solid brand-blue bar.
     @ViewBuilder
     func glassNavigationBar() -> some View {
         if #available(iOS 26, *) {
@@ -117,30 +103,22 @@ extension View {
 
 // MARK: - Wide windows
 
-/// How wide the native screens' content grows before it stops and centres,
-/// on an iPad, in landscape, or in a Mac window (the app runs there as an
-/// iPad app, in a window the player can make as wide as the display). On a
-/// phone in portrait they are narrower than this anyway.
+/// How wide the content grows before it stops and centres: an iPad, landscape, or a Mac window (the app runs there as an iPad app). Phones in portrait are narrower anyway.
 enum ReadableWidth {
-    /// The dashboard and profiles (two columns of cards), and the games
-    /// (three across).
+    /// The dashboard and profiles (two columns of cards), and the games (three across).
     static let wide: CGFloat = 1100
-    /// One column: lists, forms, search results.
+    /// Lists, forms, search results.
     static let narrow: CGFloat = 720
 }
 
 extension View {
-    /// Centres a scroll view's content at no more than `maxWidth` across. The
-    /// scroll view itself still spans the window, so it scrolls from anywhere
-    /// in it.
+    /// The scroll view itself still spans the window, so it scrolls from anywhere in it.
     func readableWidth(_ maxWidth: CGFloat) -> some View {
         frame(maxWidth: maxWidth)
             .frame(maxWidth: .infinity)
     }
 
-    /// The same for a List or a Form: once the window is wider than
-    /// `maxWidth`, the margins grow to keep the rows that wide, centred.
-    /// Narrower than that, the system's own margins.
+    /// Once the window is wider than `maxWidth` the margins grow to keep rows that wide, centred; narrower, the system's own.
     func readableListWidth(_ maxWidth: CGFloat = ReadableWidth.narrow) -> some View {
         modifier(ReadableListWidth(maxWidth: maxWidth))
     }
@@ -156,24 +134,18 @@ private struct ReadableListWidth: ViewModifier {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    /// Nil leaves the system's margin, which is about 20 points.
+    /// Nil leaves the system's margin, about 20 points.
     private var margin: CGFloat? {
         let margin = ((width - maxWidth) / 2).rounded()
         return margin > 24 ? margin : nil
     }
 }
 
-/// A grid whose rows come out even: as many columns as fit at `minItemWidth`,
-/// but never more than there are items, and the items spread evenly over the
-/// rows. Five tiles in room for seven are one row of five, not five tiles
-/// and two holes; in room for four, rows of three and two. A LazyVGrid of
-/// adaptive columns left the space it had no items for empty, so on an iPad
-/// the Games tab was three small cards on the left of the screen.
+/// As many columns as fit at `minItemWidth`, never more than items, spread evenly over the rows (five tiles in room for seven are one row of five; room for four gives three and two). A LazyVGrid of adaptive columns left the space empty, so on an iPad the Games tab was three small cards on the left.
 struct BalancedGrid: Layout {
     var minItemWidth: CGFloat
     var spacing: CGFloat = 16
-    /// A last row with fewer items than the others shares out the whole
-    /// width, rather than leaving a hole at its end.
+    /// A last row with fewer items shares out the whole width rather than leaving a hole.
     var fillsLastRow = false
 
     private struct Grid {
@@ -193,7 +165,6 @@ struct BalancedGrid: Layout {
         return Grid(columns: columns, itemWidth: itemWidth)
     }
 
-    /// The rows, as the range of items in each and how wide each item is.
     private func rows(count: Int, width: CGFloat, _ grid: Grid) -> [(items: Range<Int>, itemWidth: CGFloat)] {
         stride(from: 0, to: count, by: grid.columns).map { start in
             let items = start..<min(start + grid.columns, count)
@@ -203,7 +174,6 @@ struct BalancedGrid: Layout {
         }
     }
 
-    /// Each row's height: its tallest item's.
     private func rowHeights(_ subviews: Subviews, _ rows: [(items: Range<Int>, itemWidth: CGFloat)]) -> [CGFloat] {
         rows.map { row in
             subviews[row.items]
@@ -236,11 +206,7 @@ struct BalancedGrid: Layout {
     }
 }
 
-/// Cards of different heights in up to `maxColumns` columns, each card going
-/// to whichever column is shortest so far, in order. One column, as on a
-/// phone, is a plain stack. Rows of a grid were as tall as their tallest
-/// card, which on an iPad left a short card with a hole under it beside the
-/// Spin chart.
+/// Each card goes to the shortest column so far, in order; one column (a phone) is a plain stack. Grid rows were as tall as their tallest card, which left a short card with a hole under it beside the Spin chart on an iPad.
 struct MasonryColumns: Layout {
     var minColumnWidth: CGFloat
     var maxColumns: Int = 2
@@ -257,7 +223,6 @@ struct MasonryColumns: Layout {
         let columns = max(1, min(maxColumns, Int((width + spacing) / (minColumnWidth + spacing))))
         let columnWidth = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
         var arrangement = Arrangement(columnWidth: columnWidth)
-        // Where the next card in each column goes.
         var tops = Array(repeating: CGFloat(0), count: columns)
         for subview in subviews {
             let height = subview.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
@@ -284,8 +249,7 @@ struct MasonryColumns: Layout {
     }
 }
 
-/// A rounded section of a native screen, optionally with a heading: the
-/// title in Poppins beside its symbol on a tile of its colour.
+/// The title in Poppins beside its symbol on a tile of its colour.
 struct Card<Content: View>: View {
     var title: String?
     var systemImage: String?
@@ -293,7 +257,6 @@ struct Card<Content: View>: View {
     var aside: String?
     let content: Content
 
-    /// The symbol's tile, 28 points at the default text size.
     @ScaledMetric(relativeTo: .headline) private var tileSize: CGFloat = 28
 
     init(_ title: String? = nil, systemImage: String? = nil, tint: Color = .accentColor, aside: String? = nil,
@@ -339,7 +302,7 @@ struct Card<Content: View>: View {
     }
 }
 
-/// A slim progress bar, 0...100.
+/// 0...100.
 struct Meter: View {
     let value: Double
     var tint: Color = .accentColor
@@ -364,13 +327,12 @@ struct Meter: View {
     }
 }
 
-/// One number with its icon, like the strip of tiles on the site's dashboard.
 struct StatTile: View {
     let title: String
     let value: Int
     var suffix: String?
     let systemImage: String
-    /// Drawn instead of the symbol when there is no symbol for it (🎃).
+    /// Drawn instead of the symbol when there is none for it (🎃).
     var emoji: String?
     let tint: Color
 
@@ -413,12 +375,11 @@ struct StatTile: View {
     }
 }
 
-/// Says when a screen is showing what was saved rather than what is live: no
-/// connection, or the last refresh failed.
+/// Says a screen shows what was saved rather than what is live: no connection, or the last refresh failed.
 struct OfflineNotice: View {
     let isOnline: Bool
     let updatedAt: Date?
-    /// The last refresh failed even though there is a connection.
+    /// Even though there is a connection.
     let refreshFailed: Bool
     var retry: (() -> Void)?
 
@@ -456,9 +417,7 @@ struct OfflineNotice: View {
 
 // MARK: - Pictures
 
-/// Pictures from the site (profile pictures), kept in memory and on disk so a
-/// screen shown offline still has its faces, and so a picture the site was
-/// asked about lately is drawn without asking again (PictureFreshness).
+/// Kept in memory and on disk so an offline screen still has its faces, and a picture the site was asked about lately is drawn without asking again (PictureFreshness).
 @MainActor
 final class ImageStore {
     static let shared = ImageStore()
@@ -467,7 +426,6 @@ final class ImageStore {
     private let disk: URLCache
     private let session: URLSession
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
-    /// When each picture was last checked with the site, kept beside them.
     private var freshness: PictureFreshness
     private let freshnessFile: URL
     private var savingFreshness = false
@@ -481,8 +439,7 @@ final class ImageStore {
         configuration.timeoutIntervalForRequest = 15
         session = URLSession(configuration: configuration)
 
-        // In Caches with the pictures: emptied by the system together, and
-        // a record without its picture only means the picture is fetched.
+        // In Caches with the pictures: emptied by the system together, and a record without its picture only means the picture is fetched.
         let file = caches.appending(path: "Pictures.checked.json", directoryHint: .notDirectory)
         freshnessFile = file
         freshness = (try? Data(contentsOf: file))
@@ -493,7 +450,7 @@ final class ImageStore {
         memory.totalCostLimit = 64 << 20
     }
 
-    /// At sign-out: the pictures were the last account's friends and rivals.
+    /// The pictures were the last account's friends and rivals.
     func clear() {
         memory.removeAllObjects()
         disk.removeAllCachedResponses()
@@ -501,8 +458,7 @@ final class ImageStore {
         saveFreshness()
     }
 
-    /// These pictures may have changed on the site (the player's own, after
-    /// the picture page): the next screen that draws one asks the site.
+    /// The next screen that draws one asks the site.
     func forget(_ urls: [URL]) {
         for url in urls {
             for side in Self.sides { memory.removeObject(forKey: Self.key(url, side) as NSString) }
@@ -511,11 +467,9 @@ final class ImageStore {
         if !urls.isEmpty { saveFreshness() }
     }
 
-    /// The sizes a picture is decoded at, in pixels along its longest side: a
-    /// face in a list is drawn at a hundred or so, so it is not kept at 1600.
+    /// A face in a list is drawn at a hundred or so, so it isn't kept at 1600.
     private nonisolated static let sides = [128, 256, 512, maxPixels]
 
-    /// The smallest of `sides` that covers `pixels`.
     nonisolated static func side(for pixels: CGFloat?) -> Int {
         guard let pixels, pixels > 0 else { return maxPixels }
         return sides.first { CGFloat($0) >= pixels } ?? maxPixels
@@ -539,16 +493,14 @@ final class ImageStore {
         let image = await task.value
         inFlight[key] = nil
         if let image {
-            // What it takes up drawn: four bytes a pixel.
+            // Four bytes a pixel.
             let pixels = image.size.width * image.scale * image.size.height * image.scale
             memory.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
         }
         return image
     }
 
-    /// The copy on disk, without a word to the site, while it was checked
-    /// lately. Otherwise the network first, so a new picture shows up, and
-    /// the copy on disk when that fails.
+    /// The copy on disk without a word to the site while it was checked lately; otherwise the network first so a new picture shows up, and the copy on disk when that fails.
     private func fetch(_ url: URL, side: Int) async -> UIImage? {
         if freshness.isFresh(url), let image = await load(url, side: side, policy: .returnCacheDataDontLoad) {
             return image
@@ -572,8 +524,7 @@ final class ImageStore {
         }.value
     }
 
-    /// Written a moment later, once: a screen of faces marks one after
-    /// another.
+    /// A screen of faces marks one after another.
     private func saveFreshness() {
         guard !savingFreshness else { return }
         savingFreshness = true
@@ -585,14 +536,10 @@ final class ImageStore {
         }
     }
 
-    /// The longest side a picture is kept at, in pixels: more than any
-    /// screen draws one (a post's picture, the width of a large phone).
+    /// More than any screen draws one (a post's picture, the width of a large phone).
     nonisolated static let maxPixels = 1600
 
-    /// The picture, decoded here and now, off the main actor, and no larger
-    /// than maxPixels. UIImage(data:) puts the decoding off until the picture
-    /// is first drawn, which is on the main thread, in the middle of a
-    /// scroll; and kept a photo at whatever size it was uploaded.
+    /// Decoded off the main actor and no larger than maxPixels. UIImage(data:) defers decoding to first draw, on the main thread mid-scroll, and kept a photo at its uploaded size.
     private nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
@@ -609,12 +556,10 @@ final class ImageStore {
 
 struct RemoteImage<Placeholder: View>: View {
     let url: URL?
-    /// The longest side it is drawn at, in pixels, or nil for a picture of
-    /// any size (a post's).
+    /// Nil for a picture of any size (a post's).
     var pixels: CGFloat?
     let placeholder: Placeholder
 
-    /// The picture last loaded, with the URL it is for.
     @State private var loaded: (url: URL, image: UIImage)?
 
     init(url: URL?, pixels: CGFloat? = nil, @ViewBuilder placeholder: () -> Placeholder) {
@@ -625,8 +570,7 @@ struct RemoteImage<Placeholder: View>: View {
 
     private var side: Int { ImageStore.side(for: pixels) }
 
-    /// Only ever the picture for `url`. The one loaded for the URL before it
-    /// showed until the new one arrived: a moment of someone else's face.
+    /// The one loaded for the previous URL showed until the new one arrived: a moment of someone else's face.
     @MainActor private var shown: UIImage? {
         guard let url else { return nil }
         if let loaded, loaded.url == url { return loaded.image }
@@ -655,7 +599,6 @@ struct RemoteImage<Placeholder: View>: View {
     }
 }
 
-/// A round profile picture.
 struct Avatar: View {
     let url: URL?
     var size: CGFloat = 40
@@ -674,8 +617,7 @@ struct Avatar: View {
     }
 }
 
-/// A square frame that grows with the player's text size, for a symbol's
-/// tile beside text, so the symbol never outgrows its tile.
+/// So the symbol never outgrows its tile.
 private struct ScaledSquare: ViewModifier {
     @ScaledMetric private var side: CGFloat
 
@@ -694,8 +636,7 @@ extension View {
     }
 }
 
-/// One line at the usual text sizes; at the accessibility sizes, room to
-/// wrap rather than cut a name or a title short.
+/// At accessibility sizes, room to wrap rather than cut a name short.
 private struct OneLineUntilLargeText: ViewModifier {
     let lines: Int
     @Environment(\.dynamicTypeSize) private var size

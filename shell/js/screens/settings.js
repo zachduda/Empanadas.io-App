@@ -1,10 +1,3 @@
-// Settings: one screen for the account's settings and the app's. The account
-// and its settings come from /v2/app/account.php, changed through
-// account_edit.php. The app's own settings (updates, the cache, the kept
-// games, versions, Server Status: appsettings.js) are drawn below them and
-// need no account, so they show offline and when the account can't load.
-// Sign out and delete at the end. Email and username, connections, passkeys,
-// own.
 
 import { h, replace, button, icon, avatar } from '../dom.js';
 import { num } from '../format.js';
@@ -13,8 +6,7 @@ import { setting, settingsGroup as group, settingSwitch as toggle } from '../com
 import { mountAppPart } from './appsettings.js';
 import { openStatusSheet } from '../statussheet.js';
 
-// `params.section` 'app' starts at the app's part: empanadas-io://appsettings,
-// from when App Settings was a screen of its own.
+// `params.section` 'app' starts at the app's part (empanadas-io://appsettings).
 export function mount(container, { app, params = {} }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	const accountPart = h('div', { class: 'settings-part' });
@@ -23,7 +15,7 @@ export function mount(container, { app, params = {} }) {
 	replace(inner, h('div', { class: 'page-head' }, h('h1', null, 'Settings')), accountPart, appPart, endPart());
 
 	let last = null;
-	// Once the account's part has its height, so the app's stays in place.
+	// So the app's part stays in place once the account's has its height.
 	let scrollToApp = params.section === 'app';
 	function scrollIfAsked() {
 		if (!scrollToApp) return;
@@ -31,7 +23,7 @@ export function mount(container, { app, params = {} }) {
 		requestAnimationFrame(() => appPart.scrollIntoView({ block: 'start' }));
 	}
 
-	// One account setting, saved as it changes; put back if the site refuses.
+	// Put back if the site refuses.
 	function accountToggle(field, settings, { invert = false } = {}) {
 		const value = Number(settings[field]) === 1;
 		return toggle(invert ? !value : value, async (on) => {
@@ -69,7 +61,6 @@ export function mount(container, { app, params = {} }) {
 			return;
 		}
 		if (!result.data) {
-			// The app's own settings, below, don't need the account.
 			replace(accountPart, errorState(result, refresh));
 			scrollIfAsked();
 			return;
@@ -122,8 +113,6 @@ export function mount(container, { app, params = {} }) {
 		scrollIfAsked();
 	}
 
-	// The end of the screen, account or not: the site's pages, sign out and
-	// delete.
 	function endPart() {
 		return h('div', { class: 'settings-part' },
 			group('Empanadas.io', [

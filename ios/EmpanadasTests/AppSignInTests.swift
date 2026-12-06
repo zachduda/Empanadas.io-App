@@ -1,10 +1,8 @@
 import XCTest
 @testable import Empanadas
 
-/// disagree, every sign-in comes back "expired".
 final class AppSignInTests: XCTestCase {
     func testTheChallengeIsTheRFCsS256() {
-        // RFC 7636, appendix B.
         XCTAssertEqual(SignInRequest.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
                        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
     }
@@ -48,7 +46,6 @@ final class AppSignInTests: XCTestCase {
         XCTAssertFalse(request.isFresh(at: start.addingTimeInterval(-60)), "a clock that went back")
     }
 
-    /// The cookies a sign-in deletes first (AccountAPI.forgetSession): the
     func testASignInForgetsTheSitesCookiesButNotCloudflaresOrOtherSites() {
         func cookie(_ name: String, _ domain: String) -> HTTPCookie {
             HTTPCookie(properties: [.name: name, .value: "x", .domain: domain, .path: "/v2"])!

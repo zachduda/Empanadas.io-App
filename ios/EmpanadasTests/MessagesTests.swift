@@ -3,8 +3,6 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Direct messages: what the app reads from /v2/app/messages.php, what it
-/// sends there, the site's reasons for refusing, and the links that open
 @MainActor
 final class MessagesTests: XCTestCase {
     private let player = "ab12cd34-0000-1111-2222-333344445555"
@@ -136,7 +134,6 @@ final class MessagesTests: XCTestCase {
         let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},"muted":{"until":2000000000}}"#))
         XCTAssertEqual(thread.muted?.until, Date(timeIntervalSince1970: 2_000_000_000))
         XCTAssertEqual(MuteLength.allCases.map(\.field), ["3600", "28800", "604800", "forever"])
-        // Kept on this device and read back.
         var copy = row
         copy.muted = thread.muted
         let kept = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(copy))
@@ -264,7 +261,6 @@ final class MessagesTests: XCTestCase {
         MessageStore.noteOwner("not a uuid")
         XCTAssertEqual(MessageStore.owner, "aaaaaaaa000011112222333344445555")
 
-        // From before they were kept by account: the account signed in then.
         MessageStore.forget()
         UserDefaults.standard.set([MessageDrafts.conversation(player): "old draft"], forKey: MessageDrafts.key)
         MessageStore.noteOwner("cccccccc000011112222333344445555")
@@ -334,7 +330,6 @@ final class MessagesTests: XCTestCase {
     func testTheWordsForEachReason() {
         XCTAssertEqual(MessageRefusal.text("not_friends", name: "Jeff"), "You can only message friends. Add Jeff as a friend to message them.")
         XCTAssertEqual(MessageRefusal.text("blocked", name: "Jeff"), "You blocked Jeff. Unblock them to send a message.")
-        // Whether they blocked you isn't said in so many words.
         XCTAssertEqual(MessageRefusal.text("unavailable", name: "Jeff"), "You can't message Jeff right now.")
         XCTAssertTrue(MessageRefusal.text("too_long", maxLength: 1000).contains("1,000") || MessageRefusal.text("too_long", maxLength: 1000).contains("1000"))
         XCTAssertEqual(MessageRefusal.text(nil), "You can't message them.")
@@ -342,8 +337,7 @@ final class MessagesTests: XCTestCase {
 
     // MARK: - End-to-end encryption
 
-    /// Sealed by the site's dm_e2ee.js (WebCrypto) for a key made there: the
-    /// same envelope opens here with CryptoKit.
+    /// Sealed by the site's dm_e2ee.js (WebCrypto): the same envelope opens here with CryptoKit.
     func testOpensWhatTheWebsiteSealed() throws {
         let raw = try XCTUnwrap(Data(base64Encoded: "0dC3WSEjltHRQ0zk/6oLtmGk+WftUG0CDLAEY2of6jw="))
         let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
@@ -353,8 +347,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(try MessageCrypto.open(sealed, with: key), "vector ✓")
     }
 
-    /// Sealed by the site's dm_e2ee.js as v2 (from another device, bound to
-    /// who sent it to whom under which nonce): it opens here only as that.
+    /// Sealed by dm_e2ee.js as v2, bound to who sent it to whom under which nonce.
     func testOpensAV2EnvelopeTheWebsiteSealed() throws {
         let raw = try XCTUnwrap(Data(base64Encoded: "xbIhL8CDVyBKnqPJQSQ3olt5uxLFezRoNqGa/6JSECA="))
         let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
@@ -375,8 +368,7 @@ final class MessagesTests: XCTestCase {
         }
     }
 
-    /// Sealed by the site's dm_e2ee.js as v3: padded, with a commitment it
-    /// opens only if the words match, and the franking key a report hands on.
+    /// v3: padded, with a commitment it opens only if the words match, and the franking key a report hands on.
     func testOpensAV3EnvelopeTheWebsiteSealed() throws {
         let raw = try XCTUnwrap(Data(base64Encoded: "xbIhL8CDVyBKnqPJQSQ3olt5uxLFezRoNqGa/6JSECA="))
         let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
@@ -389,7 +381,6 @@ final class MessagesTests: XCTestCase {
 
     // MARK: - History on a new device
 
-    /// Granted by the site's dm_e2ee.js: a device added later opens what was sent before it.
     func testOpensAGrantTheWebsiteMade() throws {
         let raw = try XCTUnwrap(Data(base64Encoded: "y3JWD4s7wVqy8q1QF0ZINA6DTMp4O8fYC6RzQ754pyY="))
         let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
@@ -436,7 +427,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(try MessageCrypto.open(moved, with: theirs, context: context), "from before", "its own k still opens it")
     }
 
-    /// Made by the site's dm_e2ee.js with PIN 482913: the same auth key, and the same key back.
+    /// Made with PIN 482913.
     func testOpensARecoveryKeyTheWebsiteMade() throws {
         let salt = try XCTUnwrap(MessageCrypto.data(base64URL: "DWJTutDtxGLgm4f0lsmVKw"))
         let keys = try MessageCrypto.pinKeys("482 913", salt: salt, iterations: 1000)
@@ -534,14 +525,12 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(object["spk"] as? String, mine.publicKey)
         XCTAssertEqual(try MessageCrypto.open(sealed, with: theirs, context: context), "hignp.exe\n\nthere", "tidied as the site tidies plain text")
         XCTAssertEqual(try MessageCrypto.open(sealed, with: mine, context: context), "hignp.exe\n\nthere")
-        // Another device can't pass its envelope off as this one's.
         let other = try MessageCrypto.seal("x", for: devices, from: impostor, context: context)
         var forged = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(other.utf8)) as? [String: Any])
         forged["spk"] = mine.publicKey
         let forgedText = String(decoding: try JSONSerialization.data(withJSONObject: forged), as: UTF8.self)
         XCTAssertThrowsError(try MessageCrypto.open(forgedText, with: theirs, context: context))
-        // Which device sealed it, to check against the sender's: an impostor's own envelope opens,
-        // but says it was sealed on the impostor.
+        // An impostor's own envelope opens, but says it was sealed on the impostor.
         XCTAssertEqual(MessageCrypto.sealedBy(sealed), mine.device)
         XCTAssertEqual(MessageCrypto.sealedBy(other), impostor.device)
         XCTAssertNil(MessageCrypto.sealedBy(try MessageCrypto.seal("x", for: devices)), "v1 doesn't say")
@@ -856,9 +845,7 @@ final class MessagesTests: XCTestCase {
     }
 }
 
-/// A site with an empty inbox and one device for the other player, that takes
-/// a message unless it says "refuse me" (sealed for that device), and records
-/// what each POST carried.
+/// Takes a message unless it says "refuse me" (sealed for that device), and records what each POST carried.
 private final class MessagesSite: URLProtocol {
     nonisolated(unsafe) static var posted: [[String: String]] = []
     nonisolated(unsafe) static var gets: [String] = []
@@ -903,8 +890,7 @@ private final class MessagesSite: URLProtocol {
 
     override func stopLoading() {}
 
-    /// The form a request carried. URLSession hands a protocol the body as a
-    /// stream, not as httpBody.
+    /// URLSession hands a protocol the body as a stream, not as httpBody.
     private static func form(_ request: URLRequest) -> [String: String] {
         var data = request.httpBody ?? Data()
         if data.isEmpty, let stream = request.httpBodyStream {

@@ -1,7 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// the account now, and what a refusal tells the player.
 final class SavePointsTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -93,7 +92,6 @@ final class SavePointsTests: XCTestCase {
     }
 
     func testReadsTheSitesTime() throws {
-        // 9:18 PM in New York in October (EDT, UTC-4): 1:18 AM UTC the next day.
         let date = try XCTUnwrap(SavePoint.siteDate("2026-10-17 21:18:11"))
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!

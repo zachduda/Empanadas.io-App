@@ -2,14 +2,10 @@ import UserNotifications
 import XCTest
 @testable import Empanadas
 
-/// Push notifications: what the app reads from a message's and a friend
-/// to /v2/app/push.php.
 @MainActor
 final class PushTests: XCTestCase {
     private let player = "ab12cd34-0000-1111-2222-333344445555"
 
-    /// A notification as the site sends it, as UserNotifications hands over
-    /// its userInfo.
     private func userInfo(_ json: String) -> [AnyHashable: Any] {
         (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [AnyHashable: Any] ?? [:]
     }
@@ -39,8 +35,7 @@ final class PushTests: XCTestCase {
     }
 
     func testTheAppsOwnNotificationReadsBackAsTheSites() {
-        // A reply that didn't go: its notification opens the conversation
-        // with the reply in the box.
+        // A reply that didn't go: its notification opens the conversation with the reply in the box.
         let unsent = MessageNotification(from: player, messageID: 7, name: "SpinQueen", draft: "on my way")
         XCTAssertEqual(MessageNotification(userInfo: unsent.userInfo), unsent)
         let friend = FriendNotification(from: player, name: "SpinQueen", kind: .request)
@@ -49,7 +44,6 @@ final class PushTests: XCTestCase {
 
     func testTheButtonsOnTheSitesCategories() {
         let categories = Dictionary(uniqueKeysWithValues: NotificationActions.categories.map { ($0.identifier, $0) })
-        // The categories the site's payloads name.
         XCTAssertEqual(Set(categories.keys), ["message", "friend_request"])
         let message = categories["message"]?.actions ?? []
         XCTAssertEqual(message.map(\.identifier), ["reply", "read"])
@@ -93,7 +87,6 @@ final class PushTests: XCTestCase {
     func testRegisteringAndHandingBackADevice() async throws {
         PushSite.posted = []
         let api = AccountAPI(protocolClasses: [PushSite.self])
-        // The session's token, as the inbox hands it out.
         _ = try await api.conversations()
         let token = String(repeating: "a1", count: 32)
         try await api.registerPush(token: token, environment: "sandbox")
@@ -123,8 +116,7 @@ final class PushTests: XCTestCase {
     }
 }
 
-/// /v2/app/messages.php (for the session's token) and /v2/app/push.php, which
-/// refuses anything that isn't a token and records what each POST carried.
+/// Refuses anything that isn't a token, and records what each POST carried.
 private final class PushSite: URLProtocol {
     nonisolated(unsafe) static var posted: [[String: String]] = []
 

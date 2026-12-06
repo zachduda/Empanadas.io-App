@@ -1,10 +1,6 @@
 'use strict';
 
-// The screens' files over the air (lib/resources.js): the site's list read
-// and checked, only changed files fetched, a file kept only if it hashes to
-// what the list said, a set switched to only whole, and the rules for when
-// the site's copy is used over the one built in. A fake site stands in for
-// empanadas.io; nothing here needs Electron.
+// lib/resources.js against a fake site; no Electron needed.
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -25,15 +21,13 @@ let dirs = 0;
 const freshDir = () => path.join(tmp, 'r' + (++dirs));
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-// A site with a folder of screens and the list of them, as resources.php.
 function createSite({ app = '2.0.0', shell = 1 } = {}) {
 	const files = new Map();
 	const site = {
 		app,
 		shell,
 		requests: [],
-		// What the site serves under a path, when it differs from the list
-		// (a deploy half uploaded).
+		// When it differs from the list (a deploy half uploaded).
 		served: new Map(),
 		down: false,
 		put(rel, text) { files.set(rel, Buffer.from(text)); },
@@ -92,8 +86,6 @@ function standardSite(opts) {
 	return site;
 }
 
-// --- paths and versions ------------------------------------------------
-
 check('paths the app keeps, and the ones it refuses', () => {
 	for (const ok of ['index.html', 'app.css', 'js/screens/home.js', 'images/logo.png', 'fonts/Poppins-400.woff2']) {
 		assert.ok(lib.isSafePath(ok), ok);
@@ -131,8 +123,6 @@ check('a list the app will not take', () => {
 	for (let i = 0; i <= lib.MAX_FILES; i++) many['f' + i + '.js'] = { sha256: 'a'.repeat(64), size: 1 };
 	assert.throws(() => lib.parseManifest(Object.assign({}, base, { files: many }), 1), /too many/);
 });
-
-// --- checking and fetching ------------------------------------------------
 
 check('first launch: every file fetched, checked, and served from disk', async () => {
 	const site = standardSite();
@@ -189,7 +179,6 @@ check('a file that does not match its hash: the last good set stays', async () =
 	assert.match(result.error, /did not match its hash/);
 	r.begin();
 	assert.strictEqual(fs.readFileSync(r.resolve('app.css'), 'utf8'), 'body{color:blue}');
-	// Uploaded now: the next launch takes it.
 	site.served.clear();
 	const later = make(site, { dir });
 	assert.strictEqual((await later.check()).status, 'updated');
@@ -242,7 +231,6 @@ check('only for the app version it was published from or older', async () => {
 	await make(site, { dir, appVersion: '1.99.0' }).check();
 	assert.ok(make(site, { dir, appVersion: '1.99.0' }).begin(), 'an older app takes it');
 	assert.ok(make(site, { dir, appVersion: '2.0.0' }).begin(), 'the same app takes it');
-	// The app updated, the site not yet published from it: its own screens.
 	const newer = make(site, { dir, appVersion: '2.1.0' });
 	assert.strictEqual(newer.begin(), '');
 	const result = await newer.check();

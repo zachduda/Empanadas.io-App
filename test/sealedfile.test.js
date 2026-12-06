@@ -1,7 +1,5 @@
 'use strict';
 
-// lib/sealedfile.js and what lib/dmcache.js keeps with it: locked on disk where the keychain is.
-
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -20,7 +18,7 @@ function check(what, fn) {
 	}
 }
 
-// Reversible, and nothing like the words: enough to tell sealed from plain.
+// Reversible and nothing like the words: enough to tell sealed from plain.
 const keychain = (on = true) => ({
 	isEncryptionAvailable: () => on,
 	encryptString: (text) => Buffer.from(Buffer.from(text, 'utf8').toString('hex').split('').reverse().join(''), 'utf8'),

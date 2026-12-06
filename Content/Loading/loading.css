@@ -1,14 +1,5 @@
-/* The loading screen (index.html): what the window shows at launch while the
-   app checks the site for a newer copy of its screens (lib/resources.js),
-   and fetches whatever changed. The splash of the 1.x app, back.
-
-   Always the app's own copy, served on app://loading: never replaced from the
-   site, since it is what shows while that copy is checked.
-
-   States are classes on <body>, set by loading.js:
-     counting  files are being fetched: the bar fills as they arrive
-     ready     the check is done; the bar fills before the screens load
-     leaving   on the way to the screens */
+/* The loading screen (index.html), shown at launch while the screens' files are checked and fetched (lib/resources.js). Always the app's own copy on app://loading, never replaced from the site.
+Body classes set by loading.js: counting (bar fills as files arrive), ready (check done; bar fills before the screens load), leaving. */
 
 @font-face {
 	font-family: Poppins;
@@ -42,8 +33,7 @@ html, body {
 }
 
 body {
-	/* Edges match the window's own backgroundColor while it shows
-	   (LOADING_BACKGROUND in main.js), so nothing shifts when it paints. */
+	/* Matches the window's backgroundColor (LOADING_BACKGROUND in main.js) so nothing shifts when it paints. */
 	background: radial-gradient(circle at 50% 40%, var(--bg-lit) 0, var(--bg) 62%) var(--bg);
 	color: var(--ink);
 	font-family: Poppins, system-ui, sans-serif;
@@ -51,7 +41,6 @@ body {
 	overflow: hidden;
 	user-select: none;
 	cursor: default;
-	/* Nothing to click: all of it moves the window. */
 	-webkit-app-region: drag;
 }
 
@@ -61,7 +50,7 @@ body {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	/* Clear of the title bar (the traffic lights, the caption buttons). */
+	/* Clear of the title bar (traffic lights, caption buttons). */
 	padding: 44px 24px 28px;
 }
 
@@ -88,7 +77,6 @@ body {
 	animation: pop .75s cubic-bezier(.2, .8, .2, 1) .1s both;
 }
 
-/* A warm glow behind the empanadas, breathing while it waits. */
 .glow {
 	position: absolute;
 	inset: -45%;
@@ -98,7 +86,6 @@ body {
 	pointer-events: none;
 }
 
-/* Steam off a fresh batch. */
 .steam {
 	position: absolute;
 	left: 50%;
@@ -168,7 +155,7 @@ body {
 	animation: rise .6s cubic-bezier(.2, .8, .2, 1) .55s both;
 }
 
-/* A new message. A new animation name restarts it. */
+/* A new animation name restarts it. */
 #status.changed {
 	animation: rise-in .35s cubic-bezier(.2, .8, .2, 1) both;
 }

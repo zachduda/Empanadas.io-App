@@ -30,8 +30,6 @@ BUILD = os.path.join(ROOT, 'build')
 LOGO = os.path.join(ROOT, 'Content', 'Images', 'logo.png')
 FONT = os.path.join(ROOT, 'Poppins.ttf')  # Poppins Bold, as on the splash
 
-# The splash's palette (Content/CSS/splash.css), so the installer, the splash
-# and the site read as one thing.
 BG = (0x1e, 0x1e, 0x91)
 BG_LIT = (0x2c, 0x2c, 0xb4)
 BG_DEEP = (0x14, 0x14, 0x6a)
@@ -39,11 +37,7 @@ INK = (0xff, 0xff, 0xff)
 MUTED = (0xab, 0xbe, 0xfc)
 GOLD = (0xff, 0xc8, 0x3d)
 
-# Behind the .dmg icons. Finder draws icon labels black in Light Mode and
-# white in Dark Mode, and nothing in a .dmg can change that. On the splash
-# blue a black label is unreadable (1.6:1), so the icons sit on this: the
-# website banner's blue, lightened until black and white text both clear
-# 4.5:1 on it.
+# Behind the .dmg icons: Finder draws labels black in Light Mode and white in Dark Mode. Black is unreadable on the splash blue (1.6:1), so this is the website banner's blue, lightened until black and white text both clear 4.5:1.
 CARD = (0x4f, 0x69, 0xec)
 
 SCALE = 4
@@ -97,7 +91,6 @@ def paste_logo(canvas, width, centre):
 	logo = Image.open(LOGO).convert('RGBA')
 	height = round(logo.height * width / logo.width)
 	logo = logo.resize((width, height), Image.LANCZOS)
-	# A soft shadow, so the pastry sits on the blue rather than floating.
 	shadow = Image.new('RGBA', logo.size, (0, 0, 0, 0))
 	shadow.putalpha(logo.getchannel('A').point(lambda a: a * 0.35))
 	shadow = shadow.filter(ImageFilter.GaussianBlur(width / 30))
@@ -119,8 +112,6 @@ def finish(img, size, path):
 	print('wrote', os.path.relpath(path, ROOT), '%dx%d' % size)
 
 
-# --- Windows: wizard sidebar (Welcome and Finish pages) -----------------------
-
 def sidebar(path):
 	size = (164, 314)
 	S = SCALE
@@ -136,7 +127,6 @@ def sidebar(path):
 	finish(img, size, path)
 
 
-# --- Windows: header strip (every other page) ---------------------------------
 # Sits at the right of a white header, beside the page title.
 
 def header(path):
@@ -149,8 +139,6 @@ def header(path):
 	text(d, (99 * S, h // 2 + 1 * S), 'Empanadas.io', 13, BG, anchor='rm')
 	finish(img, size, path)
 
-
-# --- macOS: .dmg window -------------------------------------------------------
 
 # Icon centres in points; package.json's build.dmg.contents must match.
 DMG_APP = (140, 200)
@@ -165,15 +153,12 @@ def dmg(path, retina):
 	img = radial((w, h), (w // 2, round(h * 0.4)), round(w * 0.62), BG_LIT, BG)
 	d = ImageDraw.Draw(img)
 
-	# Title: the logo and the name, as on the splash.
 	paste_logo(img, 52 * S, (178 * S, 52 * S))
 	text(d, (212 * S, 54 * S), 'Empanadas.io', 26, INK, anchor='lm')
 
-	# The slot the two icons and their labels sit in.
 	d.rounded_rectangle([40 * S, 106 * S, 500 * S, 300 * S], radius=26 * S,
 		fill=CARD, outline=mix(CARD, INK, 0.22), width=max(1, S // 2))
 
-	# Drag this way.
 	y = DMG_APP[1] * S
 	x0, x1 = (DMG_APP[0] + 74) * S, (DMG_APPLICATIONS[0] - 74) * S
 	dash, gap, thick = 11 * S, 8 * S, 5 * S

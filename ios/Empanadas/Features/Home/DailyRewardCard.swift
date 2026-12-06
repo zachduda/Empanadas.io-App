@@ -1,16 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The daily reward on Home, as the card on the site's homepage and
-/// dashboard shows it (daily.js there): the streak, this week of it with a
-/// flame for every day claimed, each a little bigger and livelier toward day
-/// 7, and the button for today's peppers. A card of its own, warmed in one
-/// corner as the streak grows; orange is the fire's. What it pays and whether
-/// today is claimed are the site's (Dashboard.Daily); the claim goes through
-/// DashboardModel.claimDaily(app:).
+/// As the card on the site's homepage and dashboard shows it (daily.js there). What it pays and whether today is claimed are the site's (Dashboard.Daily); the claim goes through DashboardModel.claimDaily(app:).
 struct DailyRewardCard: View {
     let daily: Dashboard.Daily
-    /// When the answer `daily` is from came, for the countdown to the next day.
+    /// When `daily` came, for the countdown to the next day.
     let asOf: Date?
     let isOnline: Bool
     let isClaiming: Bool
@@ -21,12 +15,10 @@ struct DailyRewardCard: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    /// One clock for every flame on the card, stopped when nothing would move.
     private var flamesStill: Bool {
         reduceMotion || lowPower || scenePhase != .active || !daily.week.contains(where: \.done)
     }
 
-    /// 0...1: how far a day is toward the week's big reward.
     private func heat(_ day: Int) -> Double {
         let days = max(daily.streakDays, 1)
         return Double(min(max(day, 1), days)) / Double(days)
@@ -61,7 +53,6 @@ struct DailyRewardCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                // Every 30 seconds: the countdown, and the day turning over.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     claimButton(now: context.date)
                 }
@@ -94,8 +85,7 @@ struct DailyRewardCard: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                // Side by side while they fit; at large text sizes the chip goes under the title,
-                // which it used to squeeze to "Daily Re...".
+                // At large text sizes the chip goes under the title, which it used to squeeze to "Daily Re...".
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 8) {
                         title
@@ -231,12 +221,9 @@ struct DailyRewardCard: View {
     }
 }
 
-/// One day of the week on the card: its number, a flame (lit once claimed,
-/// bigger the closer the day is to the week's big reward), and what it pays.
 private struct DayTile: View {
     let day: Dashboard.Daily.Day
     let isBig: Bool
-    /// 0...1, toward day 7.
     let heat: Double
     let phase: Double
     var time: Double?
@@ -271,7 +258,6 @@ private struct DayTile: View {
                 .strokeBorder(day.today ? DailyColors.ember : (day.done ? DailyColors.ember.opacity(0.32) : Color.clear),
                               lineWidth: day.today ? 2 : 1)
         }
-        // Claimed reads by more than colour: a check in the corner.
         .overlay(alignment: .topTrailing) {
             if day.done {
                 Image(systemName: "checkmark.circle.fill")
@@ -286,14 +272,10 @@ private struct DayTile: View {
     }
 }
 
-/// A flame that flickers once lit: a sway and stretch from its base, each on
-/// its own beat (`phase`), livelier and brighter with `heat`. Unlit, a cold
-/// grey one. Still when `time` is nil (the card's clock is paused). Lighting
-/// up, it bounces.
+/// Still when `time` is nil (the card's clock is paused).
 struct FlameView: View {
     let lit: Bool
     var size: CGFloat
-    /// 0...1: how hard it flickers and glows.
     var heat: Double = 0.5
     var phase: Double = 0
     var time: Double?
@@ -322,29 +304,24 @@ struct FlameView: View {
             .symbolEffect(.bounce.up, options: .speed(1.3), value: lit)
     }
 
-    /// Yellow at the base, red at the tips.
     private static var fire: LinearGradient {
         LinearGradient(colors: [Color(hex: 0xFFE35C), Color(hex: 0xFF8A00), Color(hex: 0xFF3D00)],
                        startPoint: .bottom, endPoint: .top)
     }
 }
 
-/// The fire's colours, on the card in light and dark mode.
 enum DailyColors {
     static let ember = Color(hex: 0xFF7A2F)
-    /// The badge and the Claim button.
     static var fill: LinearGradient {
         LinearGradient(colors: [Color(hex: 0xFF9A42), Color(hex: 0xFF5F36)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
-    /// The Claim button: deep enough for its white words (4.6:1 and up).
+    /// Deep enough for its white words (4.6:1 and up).
     static var button: LinearGradient {
         LinearGradient(colors: [Color(hex: 0xD0450F), Color(hex: 0xB23409)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
-    /// The streak's text on its tint.
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x7A / 255, alpha: 1)
         : UIColor(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255, alpha: 1) })
-    /// The bigger reward's amount.
     static let gold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
         : UIColor(red: 0x8A / 255, green: 0x5A / 255, blue: 0x00 / 255, alpha: 1) })

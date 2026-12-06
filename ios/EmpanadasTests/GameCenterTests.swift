@@ -1,8 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// What goes to Game Center (GameCenter): which leaderboard each game posts
-/// to, which of the dashboard's numbers, and when.
 final class GameCenterTests: XCTestCase {
     func testEachGameHasItsOwnLeaderboard() {
         XCTAssertEqual(Game.spin.gameCenterLeaderboardID, "io.empanadas.app.leaderboard.spin",

@@ -1,8 +1,5 @@
 'use strict';
 
-// lib/routes.js (where an empanadas-io:// link or a link to the site opens
-// in the app) and the picture cache's address check (lib/imagecache.js).
-
 const assert = require('assert');
 const { deepLinkRoute, siteRoute, isGameExitUrl, gameOfUrl } = require('../lib/routes');
 const { pictureUrl } = require('../lib/imagecache');

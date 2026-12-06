@@ -1,18 +1,11 @@
 import SwiftUI
 
-/// What the Games tab pushes: Send Feedback, the same screen Settings opens.
 enum GamesRoute: Hashable {
-    /// With the subject to start on (FeedbackForm.gameProblem for Report a
-    /// Problem), or nil for the form's own default.
+    /// With the subject to start on (FeedbackForm.gameProblem for Report a Problem), or nil for the form's default.
     case feedback(reason: Int?)
 }
 
-/// The games, native: the one played last, to jump straight back into, then
-/// a card for each with when it was last played here, the player's place on
-/// its leaderboard and three of their numbers in it (the dashboard's), and
-/// at the bottom Send Feedback. A card plays its game in
-/// the full-screen player; held, it offers the game's board, Game Center and
-/// Report a Problem.
+/// The one played last to jump back into, a card for each game with when it was last played here, the player's place on its leaderboard and three of their numbers (the dashboard's), and Send Feedback at the bottom. A card plays its game in the full-screen player; held, it offers the board, Game Center and Report a Problem.
 struct GamesView: View {
     @Environment(AppModel.self) private var model
     @State private var path = NavigationPath()
@@ -20,7 +13,7 @@ struct GamesView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                // Once a minute, so "Played 2 minutes ago" moves on by itself.
+                // So "Played 2 minutes ago" moves on by itself.
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     content(now: context.date)
                 }
@@ -37,9 +30,7 @@ struct GamesView: View {
                 }
             }
             .refreshable { await refresh(maxAge: 0) }
-            // The numbers and places on the cards are whatever Home and the
-            // Leaderboard tab last read: brought up to date if that was a
-            // while ago.
+            // Brought up to date if whatever Home and the Leaderboard tab last read was a while ago.
             .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
             .animation(.smooth, value: model.isOnline)
             .animation(.smooth, value: model.lastPlayed)
@@ -54,9 +45,7 @@ struct GamesView: View {
                 offlineNotice
             }
 
-            // One a row on a phone; side by side once there is room for all
-            // three, and with room for two, the third under them the whole
-            // width, as on Home.
+            // One a row on a phone; side by side with room for all three; with room for two, the third under them at full width, as on Home.
             BalancedGrid(minItemWidth: 260, fillsLastRow: true) {
                 ForEach(Game.allCases) { game in
                     card(game, dashboard: dashboard, now: now, isLatest: game == latest)
@@ -96,26 +85,19 @@ struct GamesView: View {
         .accessibilityHint("Plays \(game.title)")
     }
 
-    /// The line under a game's name: when it was last played here, or that
-    /// the player has never played it. Nothing for a game played only
-    /// somewhere else (the website, the desktop app), whose time the app
-    /// does not know.
+    /// Nothing for a game played only elsewhere (website, desktop app), whose time the app doesn't know.
     private func status(of game: Game, dashboard: Dashboard?, now: Date) -> GameCard.Status? {
         if let date = model.lastPlayed[game] { return .played(PlayHistory.label(date, now: now)) }
         if let dashboard, !dashboard.hasPlayed(game) { return .new }
         return nil
     }
 
-    /// The player's place on the game's board, however far down, when they
-    /// are on it.
     private func rank(in game: Game) -> Int? {
         guard let rank = model.leaderboard.board?.place(on: game), rank > 0 else { return nil }
         return rank
     }
 
-    /// Send Feedback: the screen Settings opens, pushed here. (The
-    /// leaderboards are a tab of their own, and each card's menu opens its
-    /// game's board.)
+    /// The leaderboards are a tab of their own; each card's menu opens its game's board.
     private var links: some View {
         VStack(spacing: 0) {
             NavigationLink(value: GamesRoute.feedback(reason: nil)) {
@@ -133,8 +115,7 @@ struct GamesView: View {
         model.navigate(to: .game(game))
     }
 
-    /// `boards`: how old the leaderboards may be. Only the player's place
-    /// on each is shown here, which moves slowly.
+    /// `boards`: how old the leaderboards may be. Only the player's place on each is shown here, which moves slowly.
     private func refresh(maxAge: TimeInterval, boards: TimeInterval? = nil) async {
         guard model.isOnline else { return }
         await model.dashboard.load(app: model, maxAge: maxAge)
@@ -142,23 +123,19 @@ struct GamesView: View {
     }
 }
 
-/// A game: its name, how it is going (when it was last played here, the
-/// player's place on its board) and three of the player's numbers in it.
 private struct GameCard: View {
     enum Status {
-        /// "Played 2 hours ago".
         case played(String)
-        /// Never played, anywhere.
+        /// Anywhere.
         case new
     }
 
     let game: Game
-    /// Nil until there is a dashboard to read them from.
+    /// Nil until there is a dashboard.
     let stats: [GameStat]?
     let status: Status?
     let rank: Int?
-    /// The game played last: its "Played ..." pill stands out, in place of a
-    /// separate Jump Back In card above the three.
+    /// Its "Played ..." pill stands out, in place of a separate Jump Back In card.
     var isLatest = false
 
     static let cornerRadius: CGFloat = 22
@@ -170,8 +147,7 @@ private struct GameCard: View {
             if status != nil || rank != nil {
                 badges
             }
-            // In a row beside taller cards, the numbers line up along the
-            // bottom.
+            // In a row beside taller cards, the numbers line up along the bottom.
             Spacer(minLength: 0)
             numbers
         }
@@ -243,8 +219,7 @@ private struct GameCard: View {
             .background(.black.opacity(0.18), in: Capsule())
     }
 
-    /// Three numbers side by side, on a darker band so they read on every
-    /// game's colour. Dashes until the dashboard has come.
+    /// On a darker band so they read on every game's colour. Dashes until the dashboard has come.
     private var numbers: some View {
         let shown = stats ?? Dashboard(account: .init()).quickStats(for: game)
         return HStack(spacing: 0) {
@@ -275,10 +250,7 @@ private struct GameCard: View {
         .background(.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    /// The game's colour, deepening towards the corner, with its symbol large
-    /// and faint behind the numbers. Opaque: the old fade to transparent took
-    /// on the page behind it (lighter in light mode, darker in dark), and the
-    /// white text's contrast with it.
+    /// Opaque: the old fade to transparent took on the page behind it (lighter in light mode, darker in dark) and hurt the white text's contrast.
     private var backdrop: some View {
         ZStack(alignment: .bottomTrailing) {
             game.deepTint
@@ -294,8 +266,6 @@ private struct GameCard: View {
     }
 }
 
-/// A row of the list at the bottom: a tinted symbol, what it opens, and a
-/// line about it.
 private struct LinkRow: View {
     let title: String
     let detail: String
@@ -330,7 +300,6 @@ private struct LinkRow: View {
     }
 }
 
-/// A card that gives a little under the finger.
 private struct PressableCardStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -339,8 +308,7 @@ private struct PressableCardStyle: ButtonStyle {
     }
 }
 
-/// A game, full screen. Links back to the dashboard close it; links to another
-/// game switch to that one.
+/// Links back to the dashboard close it; links to another game switch to that one.
 struct GamePlayerView: View {
     @Environment(AppModel.self) private var model
     let game: Game
@@ -351,8 +319,7 @@ struct GamePlayerView: View {
         @Bindable var model = model
 
         ZStack(alignment: .topLeading) {
-            // The game's own background, out to the screen's edges: around the
-            // camera housing and the home indicator too, never a band of blue.
+            // Out to the screen's edges, around the camera housing and home indicator too, never a band of blue.
             PageBackdrop(page: page)
 
             if let page {
@@ -377,12 +344,7 @@ struct GamePlayerView: View {
                 }
             }
 
-            // Flappy and Tower have their own close button, which closes the
-            // player (see Game.hasOwnCloseButton); a second one here would sit
-            // across the screen from it. Spin draws one only in the app, and
-            // says so (WebPage.drawsOwnCloseButton); a copy of Spin from
-            // before that keeps this one. It still shows until the game is
-            // up, and whenever it failed to load, so there is always a way out.
+            // Flappy and Tower have their own close button (Game.hasOwnCloseButton); a second would sit across from it. Spin draws one only in the app and says so (WebPage.drawsOwnCloseButton); an older Spin keeps this one. It still shows until the game is up and whenever it failed to load, so there is always a way out.
             if showsNativeClose {
                 closeButton
             }
@@ -408,14 +370,13 @@ struct GamePlayerView: View {
         Button {
             model.closeGame()
         } label: {
-            // Glass over whatever the game draws there, light or dark.
+            // Glass over whatever the game draws there.
             Image(systemName: "xmark")
                 .font(.headline.weight(.bold))
                 .foregroundStyle(.primary)
                 .frame(width: 36, height: 36)
                 .background(.regularMaterial, in: Circle())
-                // 44 points to tap, the least Apple's guidelines allow,
-                // around the 36 drawn: a miss mid-game was a tap on the game.
+                // 44 points to tap (Apple's minimum) around the 36 drawn: a miss mid-game was a tap on the game.
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

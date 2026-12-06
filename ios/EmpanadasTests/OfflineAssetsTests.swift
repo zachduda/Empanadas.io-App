@@ -1,9 +1,7 @@
 import XCTest
 @testable import Empanadas
 
-/// What saving the games for offline play fetches (OfflineAssets), checked
-/// against excerpts of the site's own pages, stylesheets and scripts. A miss
-/// here is a game that starts offline without its styles, pictures or sounds.
+/// A miss here is a game that starts offline without its styles, pictures or sounds.
 final class OfflineAssetsTests: XCTestCase {
     private func url(_ string: String) -> URL { URL(string: string)! }
     private func strings(_ urls: [URL]) -> [String] { urls.map(\.absoluteString) }
@@ -40,7 +38,6 @@ final class OfflineAssetsTests: XCTestCase {
     }
 
     func testReadsWhatAPageNames() {
-        // From the site's spin.html.
         let html = """
             <link rel="icon" type="image/png" sizes="32x32" href="/Content/Icons/favicon-32x32.png" crossorigin="anonymous">
             <link href='/favicon.ico' rel='shortcut icon' crossorigin="anonymous" type='image/x-icon'/>
@@ -92,7 +89,6 @@ final class OfflineAssetsTests: XCTestCase {
     func testReadsGoogleFontsFiles() {
         let stylesheet = url("https://fonts.googleapis.com/css2?family=Poppins:wght@500&display=swap")
         let css = """
-            /* latin */
             @font-face {
               font-family: 'Poppins';
               font-style: normal;
@@ -108,7 +104,6 @@ final class OfflineAssetsTests: XCTestCase {
 
     func testReadsTheSoundsAndPicturesAScriptNamesWhole() {
         let script = url("https://empanadas.io/Content/Code/JS/spin.js")
-        // Shaped like the site's minified spin.js and flappy.js.
         let js = """
             const aerr=new Audio("/Content/Sounds/error.wav"),jingle=new Audio('/Content/Sounds/SpinGame/spinwin.mp3');
             const MEDAL_PATH="/Content/Images/SpinGame/Medals/";let r={img:MEDAL_PATH+"5.gif"};
