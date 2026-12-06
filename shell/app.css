@@ -853,6 +853,10 @@ select.field { cursor: pointer; }
 .modal p { color: var(--text-2); }
 .modal .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .modal .field { margin-top: 12px; }
+.modal .dm-pair-qr { display: flex; justify-content: center; margin: 4px 0 10px; }
+.modal .qr-code { image-rendering: pixelated; border-radius: 8px; }
+.modal .dm-pair-code { font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; user-select: all; text-align: center; color: var(--text); }
+.modal .dm-scan-video { display: block; width: 100%; transform: scaleX(-1); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #000; margin: 4px 0 10px; }
 @keyframes fade { from { opacity: 0; } }
 
 /* --- Server status ------------------------------------------------------- */

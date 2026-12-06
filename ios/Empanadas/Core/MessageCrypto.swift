@@ -369,6 +369,20 @@ enum MessageCrypto {
         String(code.prefix(5)) + "-" + String(code.dropFirst(5))
     }
 
+    /// What a pairing QR code holds: the site's Messages with the code after the #, which is never sent.
+    static func pairLink(_ code: String) -> String? {
+        guard let typed = pairCode(code) else { return nil }
+        return SiteURLs.site.absoluteString + "/v2/messages#pair=" + typed
+    }
+
+    /// The code in a scanned QR code (a pairLink or the code by itself), or nil.
+    static func pairCode(scanned text: String) -> String? {
+        if let range = text.range(of: #"[#?&]pair=[0-9A-Za-z-]+"#, options: .regularExpression) {
+            return pairCode(String(text[range].drop(while: { $0 != "=" }).dropFirst()))
+        }
+        return pairCode(text)
+    }
+
     /// What a new device posts with its ask: HMAC-SHA256 under the code over its key.
     static func pairTag(_ code: String, publicKey: String) -> String? {
         guard let typed = pairCode(code) else { return nil }

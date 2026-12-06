@@ -2,7 +2,7 @@ import SwiftUI
 
 // Encrypted history on a new device: a device of the player's that can open a
 // message seals its key again for another of theirs (AccountAPI.historyStep).
-// Another device sends it, once the player types the code this one shows, or
+// Another device sends it, once the player types or scans the code this one shows, or
 // the Message Recovery key does, unlocked with their PIN.
 
 @MainActor
@@ -184,6 +184,7 @@ struct MessageHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var history = MessageHistoryModel()
     @State private var confirmingOff = false
+    @State private var scanning = false
     private let onReceived: () -> Void
 
     init(onReceived: @escaping () -> Void = {}) {
@@ -203,6 +204,12 @@ struct MessageHistoryView: View {
                     }
                 }
                 .task { await history.load(app: app) }
+                .sheet(isPresented: $scanning) {
+                    PairScannerSheet { code in
+                        history.code = MessageCrypto.formatPairCode(code)
+                        Task { await history.find(app: app) }
+                    }
+                }
                 .interactiveDismissDisabled(isWorking)
                 .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
                     Button("OK", role: .cancel) {}
@@ -289,7 +296,7 @@ struct MessageHistoryView: View {
         Section {
             Button("Send History to a New Device") { history.step = .enterCode }
         } footer: {
-            Text("Type the code your new device shows.")
+            Text(PairScanner.hasCamera ? "Scan the QR code your new device shows, or type its code." : "Type the code your new device shows.")
         }
     }
 
@@ -341,6 +348,11 @@ struct MessageHistoryView: View {
 
     private func showCode(_ code: String) -> some View {
         Section {
+            if let link = MessageCrypto.pairLink(code) {
+                PairQRCode(text: link)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+            }
             Text(code)
                 .font(.system(.largeTitle, design: .monospaced, weight: .bold))
                 .textSelection(.enabled)
@@ -352,7 +364,7 @@ struct MessageHistoryView: View {
                 Text("Waiting for your other device…")
             }
         } header: {
-            Text("Type This Code on Your Other Device")
+            Text("Scan or Type This Code on Your Other Device")
         } footer: {
             Text("On a device that can read your messages, open Messages, then Message Settings, then Send History to a New Device.")
         }
@@ -360,13 +372,26 @@ struct MessageHistoryView: View {
 
     @ViewBuilder private var enterCode: some View {
         @Bindable var history = history
+        if PairScanner.hasCamera {
+            Section {
+                Button {
+                    scanning = true
+                } label: {
+                    Label("Scan QR Code", systemImage: "qrcode.viewfinder")
+                }
+            } footer: {
+                Text("On your new device, choose Get History, then Use Another Device. Scan the QR code it shows, or type its code below.")
+            }
+        }
         Section {
             TextField("XXXXX-XXXXX", text: $history.code)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(.body.monospaced())
         } footer: {
-            Text("On your new device, choose Get History, then Use Another Device. Type the code it shows.")
+            if !PairScanner.hasCamera {
+                Text("On your new device, choose Get History, then Use Another Device. Type the code it shows.")
+            }
         }
         Section {
             Button("Next") { Task { await history.find(app: app) } }
