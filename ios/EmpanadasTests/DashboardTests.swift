@@ -330,6 +330,7 @@ final class DashboardTests: XCTestCase {
 
     func testPlacesAreReadHoweverTheSiteWritesThem() throws {
         let board = try decode(Leaderboard.self,
+                               #"{"places":{"spin":"142","flappy":{"rank":7},"tower":12.0}}"#)
         XCTAssertEqual(board.place(on: .spin), 142)
         XCTAssertEqual(board.place(on: .flappy), 7)
         XCTAssertEqual(board.place(on: .tower), 12)
