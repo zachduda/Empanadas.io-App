@@ -1,8 +1,6 @@
 import UIKit
 
-/// alert(), confirm() and prompt() for the web views. Without these WebKit
-/// answers every confirm() with false - and the account page asks one before
-/// disconnecting a provider.
+/// Without these WebKit answers every confirm() with false, and the account page asks one before disconnecting a provider.
 @MainActor
 enum Dialogs {
     static func alert(_ message: String) async {
@@ -37,7 +35,6 @@ enum Dialogs {
         }
     }
 
-    /// Presents over whatever is frontmost. False when nothing can present.
     @discardableResult
     static func present(_ controller: UIViewController) -> Bool {
         guard let top = frontmost() else { return false }
@@ -45,8 +42,6 @@ enum Dialogs {
         return true
     }
 
-    /// What is in front in the key window: the game player, a sheet, or the
-    /// tabs.
     static func frontmost() -> UIViewController? {
         guard var top = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
@@ -60,11 +55,7 @@ enum Dialogs {
     }
 }
 
-/// Hands a dialog's answer back to the page exactly once. A button gives its
-/// own. An alert that goes without one (taken down with the sheet it was
-/// shown over, at a sign-out, or never shown at all) gives `otherwise`, as
-/// Cancel would, when it is released and this with it: before, the page that
-/// asked waited on it for good.
+/// A button gives its own. An alert that goes without one (taken down with its sheet, at a sign-out, or never shown) gives `otherwise`, as Cancel would, when it is released: before, the page that asked waited on it for good.
 private final class Answer<Value: Sendable> {
     private var continuation: CheckedContinuation<Value, Never>?
     private let otherwise: Value

@@ -1,8 +1,4 @@
-// A screen's data: what was kept on this computer first, straight away, then
-// the site's answer when it comes. render(result) is called with each:
-//
-//   { ok: true,  data, savedAt, fresh }           the site's answer, or the kept one
-//   { ok: false, error, data?, savedAt? }         no answer; data is the kept one, if any
+// A screen's data: the kept copy first, then the site's answer; render(result) gets each: { ok: true, data, savedAt, fresh } or { ok: false, error, data?, savedAt? } (data is the kept copy, if any).
 
 import { h, icon, button } from './dom.js';
 import { ago } from './format.js';
@@ -21,7 +17,6 @@ export async function load(key, params, render, { cached = true } = {}) {
 	return result;
 }
 
-// Above a screen showing kept data because the site could not be asked.
 export function staleBanner(result, retry) {
 	if (!result || result.ok || !result.data) return null;
 	const offline = result.error && result.error.code === 'network';
@@ -31,7 +26,6 @@ export function staleBanner(result, retry) {
 		retry ? h('div', { class: 'actions' }, button('Try Again', retry, { kind: 'small' })) : null);
 }
 
-// In place of a screen that has nothing to show.
 export function errorState(result, retry) {
 	const error = (result && result.error) || {};
 	const offline = error.code === 'network';

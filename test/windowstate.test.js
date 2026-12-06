@@ -1,8 +1,6 @@
 'use strict';
 
-// lib/windowstate.js decides how big the main window is and where it opens.
-// A mistake here is a window with its buttons off the edge of the screen, or
-// one that opens on a monitor that is no longer there.
+// lib/windowstate.js. A mistake is a window with its buttons off the screen edge or opening on a monitor that is gone.
 
 const assert = require('assert');
 const fs = require('fs');

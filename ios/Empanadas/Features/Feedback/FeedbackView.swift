@@ -1,16 +1,11 @@
 import SwiftUI
 
-/// Native replacement for the site's /v2/feedback page: the same subjects
-/// (from /v2/app/feedback.php), sent to the same handler (account_edit.php,
-/// account_change=feedback). Pushed from Settings, or in a sheet of its own
-/// when a site page links to the feedback page (Spin's Report a Problem, the
-/// dashboard's footer).
+/// Pushed from Settings, or in a sheet of its own when a site page links to the feedback page (Spin's Report a Problem, the dashboard's footer).
 struct FeedbackView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var model: FeedbackModel
     @FocusState private var messageFocused: Bool
-    /// In a sheet: it gets a Cancel button of its own.
     let inSheet: Bool
 
     init(reason: Int? = nil, inSheet: Bool = false) {

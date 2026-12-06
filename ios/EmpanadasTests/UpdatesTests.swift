@@ -1,9 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// The native Updates screen: what api.empanadas.io/v1/updates.php sends
-/// (html/api/v1/updates.php on the site), how a post's HTML is read, what
-/// the bell counts, and the links that open it.
 final class UpdatesTests: XCTestCase {
     private func url(_ string: String) -> URL { URL(string: string)! }
 
@@ -15,7 +12,6 @@ final class UpdatesTests: XCTestCase {
         PostHTML.blocks(html)
     }
 
-    /// Each block's text, or a word for what it is.
     private func outline(_ blocks: [PostBlock]) -> [String] {
         blocks.map { block in
             switch block {
@@ -39,7 +35,6 @@ final class UpdatesTests: XCTestCase {
         }
     }
 
-    /// The parts of `text` with `intent` on them.
     private func runs(_ text: AttributedString?, _ intent: InlinePresentationIntent) -> [String] {
         guard let text else { return [] }
         return text.runs.compactMap { run in
@@ -48,7 +43,6 @@ final class UpdatesTests: XCTestCase {
         }
     }
 
-    /// The links in `text`, by their text.
     private func links(_ text: AttributedString?) -> [String: URL] {
         guard let text else { return [:] }
         var links: [String: URL] = [:]
@@ -60,7 +54,6 @@ final class UpdatesTests: XCTestCase {
 
     // MARK: - The API's answer
 
-    /// As updates.php builds it, with the strTimeDiff() dates.
     private let post = """
         {"id":"k3n9q2","title":"What&#39;s New &amp; Improved","content":"<p>Spin got <b>faster</b>.</p>",
          "date":"3 days ago","edited":"2 days ago",

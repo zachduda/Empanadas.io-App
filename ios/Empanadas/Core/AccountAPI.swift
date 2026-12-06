@@ -3,9 +3,7 @@ import Foundation
 import UIKit
 import WebKit
 
-/// The settings the native Settings screen shows. Field names are the ones
-/// account_edit.php takes with account_change=settings; values are 0/1, and
-/// theme is 0 (match device), 1 (light) or 2 (dark).
+/// Field names are account_edit.php's with account_change=settings; values are 0/1, theme is 0 (match device), 1 (light) or 2 (dark).
 struct AccountSettings: Decodable, Equatable {
     var publicaccount: Int
     var starsign: Int
@@ -18,23 +16,21 @@ struct AccountSettings: Decodable, Equatable {
     var newsignins: Int
 }
 
-/// Who is signed in: the "account" object of /v2/app/account.php
-/// (iosAccountProfile() in the site's v2/_lib.php).
+/// The "account" object of /v2/app/account.php (iosAccountProfile() in the site's v2/_lib.php).
 struct AccountProfile: Decodable, Equatable {
     var id: Int
     var username: String
     var email: String
     var emailVerified: Bool
-    /// An address change waiting on its confirmation link.
     var pendingEmail: String?
-    /// The large profile picture, as the site gives it: usually a path.
+    /// Usually a path.
     var pfp: String?
     var pfpSmall: String?
     var hasCustomPfp: Bool
     var createdAt: String?
     var birthday: String?
     var starSign: String?
-    /// Linked sign-in providers, lowercased: "google", "github", "discord".
+    /// Lowercased: "google", "github", "discord".
     var connections: [String]
     var twoFactor: Bool
     var passkeys: Int
@@ -50,8 +46,7 @@ struct AccountProfile: Decodable, Equatable {
         case twoFactor = "two_factor"
     }
 
-    // Lenient: a field the site adds or drops later must not cost the player
-    // the whole Settings screen. Only the name is required.
+    // Lenient: a field the site adds or drops later must not cost the whole Settings screen; only the name is required.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         username = try c.decode(String.self, forKey: .username)
@@ -88,12 +83,7 @@ struct AccountProfile: Decodable, Equatable {
     }
 }
 
-/// GET /v2/app/account.php: the account, its settings, and the csrf token that
-/// changes to them go back to /v2/account_edit.php with.
-///
-/// Also reads the older /v2/getdata.php?type=app_settings answer, which has
-/// username, email and pfp at the top level instead of an "account" object,
-/// for a site that has neither /v2/app/ nor its old address, /v2/ios/.
+/// GET /v2/app/account.php. Also reads the older /v2/getdata.php?type=app_settings answer (username, email and pfp at the top level) for a site with neither /v2/app/ nor /v2/ios/.
 struct AccountSnapshot: Decodable {
     var account: AccountProfile
     let hasBirthday: Bool
@@ -135,8 +125,7 @@ enum AccountError: LocalizedError, Equatable {
     case needsCaptcha
     case rateLimited
     case staleToken
-    /// The site answered, but not with an account. The detail (the site's
-    /// reason, or the HTTP status) is shown so a report says what went wrong.
+    /// The detail (site's reason or HTTP status) is shown so a report says what went wrong.
     case unavailable(String)
     case server(String)
     case network
@@ -156,11 +145,8 @@ enum AccountError: LocalizedError, Equatable {
     }
 }
 
-/// Why /v2/app/signin.php would not sign the app in.
 struct SignInError: LocalizedError, Equatable {
-    /// The site's reason: "expired" (the code was used, too old, or not for
-    /// this request), "deactivated" (the account was deleted meanwhile), or
-    /// the HTTP status of an answer that was not the site's JSON.
+    /// "expired" (code used, too old or not for this request), "deactivated" (account deleted meanwhile), or the HTTP status of a non-JSON answer.
     let reason: String
 
     var errorDescription: String? {
@@ -169,43 +155,34 @@ struct SignInError: LocalizedError, Equatable {
         case "deactivated": "That account was deleted. Contact us if you'd like it back."
         case "unavailable": "Accounts are switched off right now. Try again later."
         case "rate_limited": "That's a lot of tries. Wait a minute and try again."
-        // The detail, so a report says what went wrong.
         default: "Something went wrong on our end (\(reason)). Try again!"
         }
     }
 }
 
-/// Native requests to the site, carrying the web views' cookies and user
-/// agent so the site sees the same session.
+/// Carries the web views' cookies and user agent so the site sees the same session.
 @MainActor
 final class AccountAPI {
     private let session: URLSession
     private let cookieStore: WKHTTPCookieStore
-    /// This device's message key for the signed-in account, once the site has it.
     private var messageKey: (account: Int, key: MessageCrypto.DeviceKey)?
-    /// Each conversation's devices, from its last answer, to seal the next message for.
     private var conversationKeys: [String: MessageKeys] = [:]
-    /// Whether each conversation is end-to-end encrypted, from its last answer.
     private var conversationE2ee: [String: Bool] = [:]
-    /// Messages already opened, by envelope and what it was opened as.
+    /// By envelope and what it was opened as.
     private var opened: [String: String] = [:]
-    /// v3: the words exactly as sealed and the franking key, by envelope and
-    /// then by message id, for a report the site can check.
+    /// v3: the words as sealed and the franking key, by envelope then message id, for a report the site can check.
     private var frankedBySlot: [String: (words: String, franking: String)] = [:]
     private var franked: [Int: (words: String, franking: String)] = [:]
-    /// The account's uuid, as envelopes name players (messages.php's `me`).
+    /// As envelopes name players (messages.php's `me`).
     private var me: String?
-    /// Message Recovery keys this device set up, this launch: no note about them in conversations.
+    /// Set up this launch: no note about them in conversations.
     private var ownRecovery = Set<String>()
-    /// The history being sealed again (historyStep()).
     private var historyJob: HistoryJob?
 
-    /// `protocolClasses` answer instead of the site: the screenshot tests'
-    /// made-up account.
+    /// `protocolClasses` answer instead of the site (the screenshot tests' made-up account).
     init(protocolClasses: [AnyClass] = []) {
         let configuration = URLSessionConfiguration.ephemeral
-        // Cookies live in WebKit's store, not URLSession's: they are copied in
-        // for each request and any the site sets are copied back.
+        // Cookies live in WebKit's store, not URLSession's: copied in per request, and any the site sets are copied back.
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -215,15 +192,13 @@ final class AccountAPI {
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
     }
 
-    /// The signed-in account, from /v2/app/account.php. A good answer is also
-    /// kept for offline use (OfflineStore), without its csrf token.
+    /// A good answer is also kept for offline use (OfflineStore) without its csrf token.
     func snapshot() async throws -> AccountSnapshot {
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appAccount))
         let reply = Self.nativeReply(data)
 
-        // A site without the native API at either address: nginx's own 404
-        // page, not our JSON.
+        // Nginx's own 404 page, not our JSON: a site without the native API at either address.
         if response.statusCode == 404 && reply == nil {
             return try await legacySnapshot()
         }
@@ -234,20 +209,17 @@ final class AccountAPI {
         return snapshot
     }
 
-    /// GET /v2/app/dashboard.php: everything on the native dashboard.
     func dashboard() async throws -> Dashboard {
         try await nativeGet(SiteURLs.appDashboard, as: Dashboard.self, keep: .dashboard)
     }
 
-    /// GET /v2/app/leaderboard.php: the three boards.
     func leaderboard() async throws -> Leaderboard {
         try await nativeGet(SiteURLs.appLeaderboard, as: Leaderboard.self, keep: .leaderboard)
     }
 
     // MARK: - Profiles and friends
 
-    /// GET /v2/app/profile.php: a player's profile, or with no id the
-    /// player's own, which is also kept for offline use (without its token).
+    /// With no id, the player's own, also kept for offline use (without its token).
     func profile(id: String? = nil) async throws -> PlayerProfile {
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appProfile(id: id)))
@@ -260,15 +232,13 @@ final class AccountAPI {
         return profile
     }
 
-    /// GET /v2/app/search.php: one page of players whose name has `query` in
-    /// it. `query` should already be PlayerSearch.term()'s.
+    /// `query` should already be PlayerSearch.term()'s.
     func searchPlayers(_ query: String, page: Int = 0) async throws -> PlayerSearch {
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appSearch(query, page: page)))
         let body = try Self.nativeBody(data, reply: Self.nativeReply(data), status: response.statusCode)
         return try Self.decode(PlayerSearch.self, body)
     }
 
-    /// Sends a friend request (account_change=add_friend).
     func addFriend(_ playerID: String) async throws {
         let uuid = try Self.uuidField(playerID)
         try await withToken { csrf in
@@ -276,7 +246,6 @@ final class AccountAPI {
         }
     }
 
-    /// Accepts or declines a request someone sent (account_change=pending_friend).
     func answerFriendRequest(from playerID: String, accept: Bool) async throws {
         let uuid = try Self.uuidField(playerID)
         try await withToken { csrf in
@@ -284,8 +253,7 @@ final class AccountAPI {
         }
     }
 
-    /// Unfriends a player, or takes back a request sent to them
-    /// (account_change=delete_friend removes whatever is between the two).
+    /// account_change=delete_friend removes whatever is between the two.
     func removeFriend(_ playerID: String) async throws {
         let uuid = try Self.uuidField(playerID)
         try await withToken { csrf in
@@ -293,9 +261,7 @@ final class AccountAPI {
         }
     }
 
-    /// Changes the player's status line (account_change=bio). The site keeps
-    /// it to 200 characters and one line, and only once the address is
-    /// verified.
+    /// The site keeps 200 characters, one line, and only once the address is verified.
     func updateBio(_ text: String) async throws {
         let line = Self.bioLine(text)
         try await withToken { csrf in
@@ -303,10 +269,9 @@ final class AccountAPI {
         }
     }
 
-    /// One line, as the web's bio box sends it: newlines dropped.
+    /// Newlines dropped, as the web's bio box sends it.
     nonisolated static func bioLine(_ text: String) -> String {
-        // By Character: "\r\n" is one line break. components(separatedBy:
-        // .newlines) splits it into two scalars and left a double space.
+        // By Character, since "\r\n" is one break; components(separatedBy: .newlines) splits it into two scalars and left a double space.
         text.split(whereSeparator: \.isNewline)
             .joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
@@ -314,11 +279,9 @@ final class AccountAPI {
 
     // MARK: - Messages
 
-    /// GET /v2/app/messages.php: the inbox, newest conversation first, with
-    /// each last message opened here for its preview.
+    /// Newest conversation first, each last message opened here for its preview.
     func conversations(before: Int? = nil) async throws -> Inbox {
-        // The key goes to the site once a launch (AppModel), which keeps it fresh; from then on
-        // the inbox names it too.
+        // The key goes to the site once a launch (AppModel), which keeps it fresh; the inbox names it from then on.
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
         var inbox = try Self.decode(Inbox.self, Self.messagesBody(data, status: response.statusCode))
         remember(inbox.csrf)
@@ -339,12 +302,7 @@ final class AccountAPI {
         return inbox
     }
 
-    /// GET /v2/app/messages.php?with=: one conversation, oldest first. With
-    /// `after`, only what is newer than that message (an open conversation
-    /// asks every few seconds), and with `since` too, what was edited or
-    /// deleted since the last answer's `now`; with `before`, the page older;
-    /// with `around`, the page with that message in the middle. `peek`: walked
-    /// back to search it, not opened, so one taken out of the inbox stays out.
+    /// GET /v2/app/messages.php?with=: oldest first. `after`: only newer than that message; with `since` too, also what was edited or deleted since the last answer's `now`. `before`: the page older. `around`: the page with that message in the middle. `peek`: walked back to search, not opened, so a conversation taken out of the inbox stays out.
     func thread(with playerID: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
                 peek: Bool = false) async throws -> MessageThread {
         let raw = try Self.uuidField(playerID)
@@ -356,8 +314,7 @@ final class AccountAPI {
         noteMe(thread.me)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
-        // The site didn't list this device among the account's (a registration that failed, or it
-        // forgot it): handed over again, so messages are sealed for it.
+        // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
         if let own = messageKey, thread.deviceKnown == false || !thread.keys.mine.contains(where: { $0.device == own.key.device }) {
             await registerAgain()
         }
@@ -375,10 +332,7 @@ final class AccountAPI {
         return thread
     }
 
-    /// GET /v2/app/messages.php?search=: what the site can read holding every
-    /// word, newest first (in the conversation `with`, or all of them).
-    /// `before`: the last page's `next`. Its `encrypted` says which
-    /// conversations to search on this device (MessageSearchIndex).
+    /// Newest first, in the conversation `with` or all of them. `before`: the last page's `next`. Its `encrypted` says which conversations to search on this device (MessageSearchIndex).
     func searchMessages(_ text: String, with playerID: String? = nil, before: Int? = nil) async throws -> MessageSearch {
         let q = MessageText.cleaned(text)
         guard !q.isEmpty else { throw MessageRefusal(reason: "invalid") }
@@ -390,8 +344,7 @@ final class AccountAPI {
         return answer
     }
 
-    /// Every device this device has seen listed for each side of a
-    /// conversation, its own included.
+    /// Includes this device's own.
     private func knownDevices(player raw: String, keys: MessageKeys) -> (mine: Set<String>, theirs: Set<String>) {
         let book = messageKey.map { MessageDeviceBook.known(account: $0.account, player: raw) }
         var mine = Set(keys.mine.map(\.device) + (book?.mine ?? []))
@@ -399,20 +352,18 @@ final class AccountAPI {
         return (mine, Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
     }
 
-    /// An opened message sealed on a device that isn't one of its sender's
-    /// (or a v1 envelope, which doesn't say) is marked untraced.
+    /// Sealed on a device that isn't one of its sender's (or a v1 envelope, which doesn't say) is untraced.
     private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>)) -> DirectMessage {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
         if let sealer = MessageCrypto.sealedBy(cipher) {
-            // Sealed later (sent before encryption was on): by a device of either of them.
             out.untraced = out.resealed
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
                 : !(out.fromMe ? known.mine : known.theirs).contains(sealer)
         } else {
             out.untraced = true
         }
-        // Opened through a grant: only one of this player's own devices (or recovery key) gives one.
+        // Only one of this player's own devices (or recovery key) gives a grant.
         if let own = messageKey?.key.device, let granter = MessageCrypto.granter(cipher, device: own), !known.mine.contains(granter) {
             out.untraced = true
         }
@@ -426,22 +377,18 @@ final class AccountAPI {
         }
     }
 
-    /// This device's key handed to the site again: it no longer has it.
     private func registerAgain() async {
         messageKey = nil
         _ = try? await ownMessageKey()
     }
 
-    /// What the site says a message is, which a v2 envelope must have been sealed as.
+    /// Which a v2 envelope must have been sealed as.
     private func context(fromMe: Bool, partner: String, nonce: String?) -> MessageCrypto.Context? {
         guard let me, !partner.isEmpty else { return nil }
         return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce)
     }
 
-    /// POST action=send, sealed for both players' devices: the site never
-    /// has the words. `nonce` is the message's own id on this device, the
-    /// same for every retry of it, so the site stores it once.
-    /// `replyTo`: the message it answers.
+    /// POST action=send, sealed for both players' devices so the site never has the words. `nonce` is the message's id on this device, the same for every retry, so the site stores it once. `replyTo`: the message it answers.
     func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil) async throws -> SentMessage {
         let to = try Self.uuidField(playerID)
         let body = MessageText.cleaned(text)
@@ -459,9 +406,7 @@ final class AccountAPI {
         return sent
     }
 
-    /// POST action=edit: one of the player's own, within a minute of sending.
-    /// `encrypted`: it was, so the edit is too, whatever the conversation is now.
-    /// `nonce`: the message's own, which the edit is bound to.
+    /// POST action=edit, within a minute of sending. `encrypted`: the message was, so the edit is too. `nonce`: the message's own, which the edit is bound to.
     func editMessage(_ messageID: Int, with playerID: String, text: String, encrypted: Bool = false,
                      nonce: String? = nil) async throws -> DirectMessage {
         let with = try Self.uuidField(playerID)
@@ -476,8 +421,7 @@ final class AccountAPI {
         return reveal(message, key: nil, partner: with)
     }
 
-    /// POST action=e2ee: end-to-end encryption on or off, for both of them.
-    /// This device's key goes first, so there is one to seal for.
+    /// POST action=e2ee. This device's key goes first, so there is one to seal for.
     func setEncrypted(_ on: Bool, with playerID: String) async throws -> ConversationEncryption {
         let with = try Self.uuidField(playerID)
         try await ownMessageKey()
@@ -488,11 +432,7 @@ final class AccountAPI {
         return e2ee
     }
 
-    /// Once a conversation is encrypted, one batch of what was sent before as
-    /// plain text, sealed here as it was sent (by whom, to whom, under its
-    /// nonce) for every device of both, and handed back: the site takes each
-    /// only if it commits to the words it has. `after`: past the ones it
-    /// wouldn't take. The caller asks again until `done`.
+    /// One batch of what was sent as plain text before encryption, sealed here as it was sent (by whom, to whom, under its nonce) for every device of both; the site takes each only if it commits to the words it has. `after`: past the ones it wouldn't take. The caller asks again until `done`.
     func sealHistory(with playerID: String, after: Int = 0) async throws -> HistorySealing {
         let raw = try Self.uuidField(playerID)
         let key = try await ownMessageKey()
@@ -522,12 +462,10 @@ final class AccountAPI {
         let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
         let reply = try Self.decode(SealedHistory.self, try await messagesPost([("action", "seal_history"), ("with", raw), ("items", json)]))
         conversationKeys[raw] = reply.keys
-        // A device of theirs appeared: sealed again for it next time. Anything else refused: past it.
         let again = reply.refused.values.contains("keys_changed")
         return HistorySealing(plainLeft: reply.plainLeft, after: again ? after : last, done: reply.plainLeft == 0)
     }
 
-    /// POST action=react: the player's reaction to a message, or "" to take it off.
     func react(to messageID: Int, with playerID: String, emoji: String) async throws -> DirectMessage {
         let with = try Self.uuidField(playerID)
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
@@ -538,24 +476,20 @@ final class AccountAPI {
         return reveal(message, key: key, partner: with)
     }
 
-    /// POST action=typing: the player is typing to them, or stopped.
     func setTyping(_ on: Bool, to playerID: String) async throws {
         let with = try Self.uuidField(playerID)
         _ = try await messagesPost([("action", "typing"), ("with", with), ("on", on ? "1" : "0")])
     }
 
-    /// POST action=delete: one of the player's own, for both of them.
     func deleteMessage(_ messageID: Int) async throws -> DirectMessage {
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
-        // A deleted message has nothing in it to open, and isn't to be found on this device either.
         let reply = try await messagesPost([("action", "delete"), ("message", String(messageID))])
         let message = try Self.decode(ChangedMessage.self, reply).message
         MessageSearchIndex.remove(id: message.id)
         return message
     }
 
-    /// POST action=settings: what the player shares while messaging (nil
-    /// leaves one as it is).
+    /// nil leaves one as it is.
     func messageSettings(readReceipts: Bool? = nil, typing: Bool? = nil) async throws -> MessageSettings {
         var fields = [("action", "settings")]
         if let readReceipts { fields.append(("read_receipts", readReceipts ? "1" : "0")) }
@@ -563,9 +497,7 @@ final class AccountAPI {
         return try Self.decode(SettingsChange.self, try await messagesPost(fields)).settings
     }
 
-    /// Signing out and forgetting this iPhone: the site stops sealing messages
-    /// for its key, and the key is deleted from the Keychain, so nothing sent
-    /// after can be read here. Signing in again makes a new one.
+    /// Signing out: the site stops sealing for this key and it is deleted from the Keychain, so nothing sent after can be read here. Signing in makes a new one.
     func forgetMessageKey() async {
         var account = messageKey?.account
         if account == nil { account = try? await snapshot().account.id }
@@ -576,8 +508,7 @@ final class AccountAPI {
         messageKey = nil
     }
 
-    /// This device's key, handed to the site once a launch so messages are
-    /// sealed for it. Called at sign-in, and before anything is opened.
+    /// Handed to the site once a launch so messages are sealed for it; called at sign-in and before anything is opened.
     @discardableResult
     func ownMessageKey() async throws -> MessageCrypto.DeviceKey {
         if let messageKey { return messageKey.key }
@@ -594,8 +525,7 @@ final class AccountAPI {
 
     // MARK: - Encrypted history on a new device
 
-    /// A device of this player's (or the Message Recovery key) that opens a
-    /// message seals its key again for another of theirs: a grant.
+    /// A device (or the Message Recovery key) that opens a message seals its key again for another of the player's: a grant.
     struct HistoryJob {
         var granter: MessageCrypto.DeviceKey
         var target: MessageKeys.Device
@@ -609,7 +539,6 @@ final class AccountAPI {
         var granted = 0
         var unopenable = 0
         var done = false
-        /// This device got its history: what it couldn't open is opened again.
         var received = false
     }
 
@@ -644,7 +573,6 @@ final class AccountAPI {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
     }
 
-    /// GET ?recovery=1: this account's Message Recovery.
     func recoveryState() async throws -> RecoveryState {
         try await ownMessageKey()
         let r = try await messagesGet([("recovery", "1")])["recovery"] as? [String: Any] ?? [:]
@@ -653,9 +581,7 @@ final class AccountAPI {
                              iterations: Self.intValue(r["iterations"]))
     }
 
-    /// Message Recovery on, or a new PIN: a new recovery key whose private
-    /// half is sealed under the PIN on this device. Then historyStep() backs
-    /// up what this device can read.
+    /// A new recovery key whose private half is sealed under the PIN on this device. Then historyStep() backs up what this device can read.
     func setUpRecovery(pin: String) async throws {
         guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
@@ -672,8 +598,7 @@ final class AccountAPI {
         _ = try await messagesPost([("action", "recovery_off")])
     }
 
-    /// The recovery key back with the PIN (one of the site's tries); then
-    /// historyStep() unlocks this device's history with it.
+    /// One of the site's tries; then historyStep() unlocks this device's history with it.
     func openRecovery(pin: String) async throws {
         guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
@@ -691,7 +616,7 @@ final class AccountAPI {
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
-    /// This device asks for its history: a code to type on another device of the player's.
+    /// A code to type on another device of the player's.
     func pairRequest() async throws -> (code: String, seconds: Int) {
         let key = try await ownMessageKey()
         let code = MessageCrypto.newPairCode()
@@ -701,7 +626,7 @@ final class AccountAPI {
         return (MessageCrypto.formatPairCode(code), Self.intValue(reply["pair_seconds"]) ?? 900)
     }
 
-    /// Where this device's ask is: waiting, done, expired or none.
+    /// waiting, done, expired or none.
     func pairState() async throws -> String {
         let key = try await ownMessageKey()
         return try await messagesGet([("pairing", "1"), ("device", key.device)])["state"] as? String ?? "none"
@@ -712,9 +637,7 @@ final class AccountAPI {
         _ = try? await messagesPost([("action", "pair_cancel"), ("device", key.device)])
     }
 
-    /// The device showing the code the player typed, which historyStep() then
-    /// sends this device's history to. The code proves the key is that
-    /// device's, not one the site made.
+    /// Finds the device showing the typed code, which historyStep() sends this device's history to. The code proves the key is that device's, not one the site made.
     func pairFind(code: String) async throws -> PairAsk {
         guard MessageCrypto.pairCode(code) != nil else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
@@ -728,8 +651,7 @@ final class AccountAPI {
         throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
     }
 
-    /// One batch of the history job: what the granter opens and the target
-    /// doesn't, sealed for it. Asked again until done.
+    /// Asked again until done.
     func historyStep() async throws -> HistoryProgress {
         guard var job = historyJob else { return HistoryProgress(done: true) }
         let todo = try await messagesGet([("grants", "1"), ("for", job.target.device), ("from", job.granter.device), ("after", String(job.after))])
@@ -763,13 +685,11 @@ final class AccountAPI {
         historyJob = nil
     }
 
-    /// This device can read more now: what it couldn't open is opened again when shown.
     func historyReceived() {
         opened = [:]
         frankedBySlot = [:]
     }
 
-    /// Signed out, or someone else in: the last account's key and conversations go.
     func forgetMessages() {
         messageKey = nil
         conversationKeys = [:]
@@ -784,10 +704,7 @@ final class AccountAPI {
         cipher + "|" + context.sender + "|" + context.recipient + "|" + context.nonce
     }
 
-    /// Remembered by the envelope and what it was opened as: an edit is a new
-    /// envelope, an inbox row says nothing of edits, and the same envelope
-    /// said to be something else is opened again.
-    /// Without a context (a site that doesn't say `me` yet) only a v1 envelope opens.
+    /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again. Without a context (no `me` yet) only a v1 envelope opens.
     private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> String? {
         let slot = context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
         if let known = opened[slot] { return known }
@@ -810,17 +727,12 @@ final class AccountAPI {
         } else {
             out.text = ""
             out.sealed = true
-            // Only once a key was tried: without one yet, it may open later.
             if key != nil { MessageSearchIndex.unreadable(player: partner, id: out.id) }
         }
         return out
     }
 
-    /// Plain text, or once the conversation is encrypted, sealed for both
-    /// players' devices and this one. Sealed again if the site says it was
-    /// turned on meanwhile, or that a device is new since the last answer.
-    /// `seal`: an edit of an encrypted message, sealed whatever the conversation is now.
-    /// `nonce`: the message's own, which its envelope is bound to (an edit keeps the original's).
+    /// Sealed for both players' devices and this one once encrypted; again if the site says it was turned on meanwhile or a device is new. `seal`: an edit of an encrypted message stays sealed. `nonce`: the message's own, which its envelope is bound to (an edit keeps the original's).
     private func wordsPost(_ playerID: String, text: String, fields: [(String, String)], seal: Bool = false,
                            nonce: String = "") async throws -> Data {
         var seal = seal
@@ -855,9 +767,7 @@ final class AccountAPI {
         throw MessageRefusal(reason: "keys_changed")
     }
 
-    /// POST action=read: what `playerID` sent, up to and including message
-    /// `upTo` (all of it without one), is read. Returns the messages still
-    /// unread across every conversation, when the site says.
+    /// Returns the unread count across every conversation, when the site says.
     @discardableResult
     func markMessagesRead(from playerID: String, upTo: Int? = nil) async throws -> Int? {
         let with = try Self.uuidField(playerID)
@@ -867,9 +777,7 @@ final class AccountAPI {
         return Self.unreadCount(reply)
     }
 
-    /// POST action=block or unblock. Blocking also ends the friendship, and
-    /// neither can message the other or send a friend request; they aren't
-    /// told. Returns the unread count, when the site says.
+    /// Blocking also ends the friendship; neither can message the other or send a friend request, and they aren't told. Returns the unread count, when the site says.
     @discardableResult
     func setBlocked(_ playerID: String, _ blocked: Bool) async throws -> Int? {
         let with = try Self.uuidField(playerID)
@@ -877,32 +785,25 @@ final class AccountAPI {
         return Self.unreadCount(reply)
     }
 
-    /// POST action=mute: the conversation's notifications, for the viewer only, for a while or
-    /// until turned off (`nil` unmutes). Its messages still count as unread.
+    /// Viewer only, for a while or until turned off (`nil` unmutes). Its messages still count as unread.
     func muteConversation(_ playerID: String, for length: MuteLength?) async throws -> ConversationMute? {
         let with = try Self.uuidField(playerID)
         let reply = try await messagesPost([("action", "mute"), ("with", with), ("for", length?.field ?? "0")])
         return try Self.decode(MuteChange.self, reply).muted
     }
 
-    /// POST action=hide: the conversation out of the viewer's inbox (and marked read) until a newer
-    /// message or it is opened again. `deleteMine` also deletes everything they sent in it, for both.
+    /// Marked read until a newer message or it is opened again. `deleteMine` also deletes everything they sent in it, for both.
     func hideConversation(_ playerID: String, deleteMine: Bool) async throws -> Int? {
         let with = try Self.uuidField(playerID)
         let reply = try await messagesPost([("action", "hide"), ("with", with), ("delete", deleteMine ? "1" : "0")])
-        // What they sent in it is deleted for both: not to be found on this device either.
         if deleteMine { MessageSearchIndex.removeMine(player: with) }
         return Self.unreadCount(reply)
     }
 
-    /// POST action=report: files a message the player received in the
-    /// admin panel's User Feedback.
-    /// `text`: an encrypted message as this device opened it, since the site
-    /// can't read it.
+    /// `text`: an encrypted message as this device opened it, since the site can't read it.
     func reportMessage(_ messageID: Int, reason: ReportReason, note: String, text: String = "") async throws {
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
         let note = MessageText.prefix(MessageText.cleaned(note), scalars: 500)
-        // v3: the words as sealed and the franking key, so the site can check them.
         let sealed = franked[messageID]
         _ = try await messagesPost([("action", "report"), ("message", String(messageID)),
                                     ("reason", reason.rawValue), ("note", note),
@@ -910,8 +811,7 @@ final class AccountAPI {
                                     ("franking", sealed?.franking ?? "")])
     }
 
-    /// One change to messages, with the session's token (and once more with
-    /// a fresh one if the site has moved on).
+    /// Retried once with a fresh token if the site has moved on.
     private func messagesPost(_ fields: [(String, String)]) async throws -> Data {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appMessages)
@@ -925,8 +825,7 @@ final class AccountAPI {
 
     // MARK: - Push notifications
 
-    /// POST /v2/app/push.php action=register: the account's notifications go
-    /// to this device (a token another account had here becomes this one's).
+    /// A token another account had here becomes this one's.
     func registerPush(token: String, environment: String) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
@@ -939,8 +838,7 @@ final class AccountAPI {
         }
     }
 
-    /// POST /v2/app/push.php action=unregister: no more notifications on this
-    /// device. Needs no session, so it works after the site has signed out.
+    /// Needs no session, so it works after the site has signed out.
     func unregisterPush(token: String) async throws {
         var request = URLRequest(url: SiteURLs.appPush)
         request.httpMethod = "POST"
@@ -950,8 +848,7 @@ final class AccountAPI {
         _ = try Self.messagesBody(data, status: response.statusCode)
     }
 
-    /// The body of a /v2/app/messages.php answer that worked, or the error
-    /// it stands for: a MessageRefusal for the reasons the screens explain.
+    /// A MessageRefusal for the reasons the screens explain.
     nonisolated static func messagesBody(_ data: Data, status: Int) throws -> Data {
         let reply = nativeReply(data)
         if status == 429 && reply == nil { throw AccountError.rateLimited }
@@ -980,15 +877,7 @@ final class AccountAPI {
 
     // MARK: - Feedback
 
-    /// GET /v2/app/feedback.php: the Send Feedback form, with the session's
-    /// token. A site without the endpoint yet gets the web form's subjects
-    /// (FeedbackForm.builtIn) and a token from the account endpoint.
-    ///
-    /// The form is kept for a few minutes (CacheAge.feedbackForm), so opening
-    /// it again (Report a Problem from a game, then from Settings) asks
-    /// nothing: it only changes when the site's subjects or the player's
-    /// address do. The token it goes back with is the session's, which a send
-    /// renews by itself when the site has moved on (withToken).
+    /// GET /v2/app/feedback.php. A site without it gets the web form's subjects (FeedbackForm.builtIn) and a token from the account endpoint. Kept a few minutes (CacheAge.feedbackForm) so reopening it (Report a Problem from a game, then Settings) asks nothing; it only changes when the site's subjects or the player's address do. The send renews the token itself when the site has moved on (withToken).
     func feedbackForm() async throws -> FeedbackForm {
         if let kept = keptForm, let token, !token.isEmpty,
            Date().timeIntervalSince(kept.at) < CacheAge.feedbackForm {
@@ -996,7 +885,6 @@ final class AccountAPI {
             form.csrf = token
             return form
         }
-        // Signed out while it was on its way: not the next account's form.
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appFeedback))
         let reply = Self.nativeReply(data)
@@ -1013,12 +901,9 @@ final class AccountAPI {
         return form
     }
 
-    /// The Send Feedback form as last read, and when.
     private var keptForm: (form: FeedbackForm, at: Date)?
 
-    /// Sends feedback (account_change=feedback), as the web form's
-    /// feedback.js does: the subject's code, the message, and whether a
-    /// reply is wanted.
+    /// As the web form's feedback.js does.
     func sendFeedback(subject: Int, message: String, wantsReply: Bool) async throws {
         let message = FeedbackForm.cleaned(message)
         try await withToken { csrf in
@@ -1033,9 +918,7 @@ final class AccountAPI {
 
     // MARK: - Daily reward
 
-    /// POST /v2/app/daily.php: claims today's daily reward. A day already
-    /// claimed (on the website, another device) is not an error: the answer
-    /// pays nothing and carries the reward as it stands.
+    /// A day already claimed (website, another device) is not an error: it pays nothing and returns the reward as it stands.
     func claimDailyReward() async throws -> DailyClaim {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appDaily)
@@ -1047,7 +930,6 @@ final class AccountAPI {
         }
     }
 
-    /// A /v2/app/daily.php answer, or the error it stands for.
     nonisolated static func dailyClaimReply(_ data: Data, status: Int) throws -> DailyClaim {
         let reply = nativeReply(data)
         switch reply?.reason {
@@ -1069,9 +951,7 @@ final class AccountAPI {
 
     // MARK: - Updates
 
-    /// GET api.empanadas.io/v1/updates.php: one announcement, the request the
-    /// site's Updates page makes (SiteURLs.updatesAPI). Public, so it goes
-    /// without the session's cookies, as the site's pages ask for it.
+    /// Public, so it goes without the session's cookies (SiteURLs.updatesAPI).
     func announcement(page: Int = 0, id: String? = nil, fresh: Bool = false) async throws -> AnnouncementReply {
         var request = URLRequest(url: SiteURLs.updatesAPI(page: page, post: id, fresh: fresh))
         request.setValue(await WebEnvironment.userAgent(), forHTTPHeaderField: "User-Agent")
@@ -1083,18 +963,13 @@ final class AccountAPI {
 
     // MARK: - Save points
 
-    /// GET /v2/gamehistory.php: the newest save points, or with `before` the
-    /// page older than that one, and the account as it is now. The site's
-    /// own endpoint for its dashboard's "Manage game data" dialog, rather
-    /// than one of /v2/app/: it answers {"result": Bool, "reason": String?}.
+    /// The site's own endpoint for its dashboard's "Manage game data" dialog, not one of /v2/app/: answers {"result": Bool, "reason": String?}. `before` gives the page older than that one.
     func savePoints(before: Int? = nil) async throws -> SavePointsPage {
         let (data, response) = try await send(URLRequest(url: SiteURLs.gameHistory(before: before)))
         return try Self.decode(SavePointsPage.self, Self.gameHistoryBody(data, status: response.statusCode))
     }
 
-    /// POST /v2/gamehistory.php: puts the account's saves back the way save
-    /// point `id` had them. The site first keeps what it replaces as a save
-    /// point of its own, so the restore can be undone from the same list.
+    /// The site first keeps what it replaces as a save point, so the restore can be undone from the same list.
     func restoreSavePoint(_ id: Int) async throws -> RestoredSave {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.gameHistory)
@@ -1106,15 +981,12 @@ final class AccountAPI {
         }
     }
 
-    /// The body of a /v2/gamehistory.php answer that says it worked, or the
-    /// error it stands for. Its reasons are the ones the site's dashboard
-    /// explains (SavePointsReason).
+    /// Its reasons are the ones the dashboard explains (SavePointsReason).
     nonisolated static func gameHistoryBody(_ data: Data, status: Int) throws -> Data {
         guard let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let result = reply["result"] as? Bool else {
             if status == 429 { throw AccountError.rateLimited }
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
-            // A site without the endpoint yet: nginx's own 404 page.
             throw AccountError.unavailable("HTTP \(status)")
         }
         if result { return data }
@@ -1127,7 +999,7 @@ final class AccountAPI {
         }
     }
 
-    /// The uuid field account_edit.php takes: 32 hex digits, no dashes.
+    /// 32 hex digits, no dashes.
     private nonisolated static func uuidField(_ playerID: String) throws -> String {
         guard let raw = PlayerID.raw(playerID) else { throw AccountError.server("That player couldn't be found.") }
         return raw
@@ -1135,19 +1007,14 @@ final class AccountAPI {
 
     // MARK: - The csrf token
 
-    /// The session's csrf token as the site last handed it out, with an
-    /// account or profile answer. One per session: forgotten at sign-out.
+    /// One per session: forgotten at sign-out.
     private var token: String?
 
     private func remember(_ csrf: String) {
         if !csrf.isEmpty { token = csrf }
     }
 
-    /// Deletes the site's cookies (the session, UAK) from WebKit's store,
-    /// before a sign-in: the last account's could otherwise ride along with
-    /// the new session's, and the site answer for the old account until a
-    /// page replaced them. Cloudflare's are kept, they are not the account's.
-    /// Local storage is left alone: it holds the games' saves.
+    /// Before a sign-in: the last account's cookies could otherwise ride along with the new session's until a page replaced them. Cloudflare's are kept (not the account's), and local storage is left alone since it holds the games' saves.
     func forgetSession() async {
         token = nil
         keptForm = nil
@@ -1170,10 +1037,7 @@ final class AccountAPI {
         keptForm = nil
     }
 
-    /// Runs a change with the session's token: the one last seen, else a
-    /// fresh one from /v2/app/account.php. The site clears its token after a
-    /// mismatch (when a web page issued a new one meanwhile), so on that the
-    /// change is tried once more with a fresh one.
+    /// Uses the last seen token, else a fresh one from /v2/app/account.php. The site clears its token after a mismatch (a web page issued a new one), so it retries once with a fresh one.
     private func withToken<T: Sendable>(_ body: (String) async throws -> T) async throws -> T {
         let csrf: String
         if let token, !token.isEmpty {
@@ -1190,7 +1054,6 @@ final class AccountAPI {
         }
     }
 
-    /// One /v2/app/ endpoint, decoded, and kept in OfflineStore when good.
     private func nativeGet<T: Decodable>(_ url: URL, as type: T.Type, keep key: OfflineStore.Key) async throws -> T {
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: url))
@@ -1200,9 +1063,7 @@ final class AccountAPI {
         return value
     }
 
-    /// The body of a successful /v2/app/ answer, or the error it stands for.
-    /// A 404 that is not our JSON is a site without the endpoint deployed; a
-    /// 5xx that is not, the server (or Cloudflare in front of it) failing.
+    /// A 404 that isn't our JSON is a site without the endpoint; a 5xx that isn't, the server (or Cloudflare) failing.
     nonisolated static func nativeBody(_ data: Data, reply: (ok: Bool, reason: String?)?, status: Int) throws -> Data {
         guard let reply else {
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
@@ -1227,24 +1088,20 @@ final class AccountAPI {
         }
     }
 
-    /// The reply with its csrf token blanked: what goes to disk. A token
-    /// belongs to the session it was issued in, and a blank one makes
-    /// SettingsModel fetch a fresh one before it changes anything.
+    /// A token belongs to the session it was issued in; a blank one makes SettingsModel fetch a fresh one before changing anything.
     nonisolated static func withoutToken(_ data: Data) -> Data {
         guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return data }
         if object["csrf"] != nil { object["csrf"] = "" }
         return (try? JSONSerialization.data(withJSONObject: object)) ?? data
     }
 
-    /// The answer every /v2/app/ endpoint gives: {"ok": Bool, "reason": String?}.
-    /// Nil when the body is not that (an HTML error page, a proxy's answer).
+    /// Nil when the body isn't that (an HTML error page, a proxy's answer).
     nonisolated static func nativeReply(_ data: Data) -> (ok: Bool, reason: String?)? {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let ok = object["ok"] as? Bool else { return nil }
         return (ok, object["reason"] as? String)
     }
 
-    /// GET /v2/getdata.php?type=app_settings, which /v2/app/account.php replaced.
     private func legacySnapshot() async throws -> AccountSnapshot {
         let generation = OfflineStore.generation
         let (data, response) = try await send(URLRequest(url: getDataURL("app_settings")))
@@ -1263,21 +1120,17 @@ final class AccountAPI {
         }
     }
 
-    /// One account_change=settings write, as the account page's
-    /// bindSettingSelect() sends it.
+    /// As the account page's bindSettingSelect() sends it.
     func update(_ field: String, to value: Int, csrf: String) async throws {
         try await change("settings", [(field, String(value))], csrf: csrf)
     }
 
-    /// Deletes the account: the same account_edit.php request the account
-    /// page's Danger Zone sends. The site checks the typed phrase (DELETE)
-    /// itself; the Settings screen asks the player for it.
+    /// The site checks the typed phrase (DELETE) itself; the Settings screen asks for it.
     func deleteAccount(confirmation: String, csrf: String) async throws {
         try await change("delete_account", [("cp", confirmation)], csrf: csrf)
     }
 
-    /// POST /v2/account_edit.php, the handler behind every change on the
-    /// account page (update_account() in the site's accountedit JS).
+    /// update_account() in the site's accountedit JS.
     private func change(_ action: String, _ fields: [(String, String)], csrf: String) async throws {
         var request = URLRequest(url: SiteURLs.page("/v2/account_edit.php"))
         request.httpMethod = "POST"
@@ -1299,23 +1152,14 @@ final class AccountAPI {
         }
     }
 
-    /// account_edit.php says "csrf" when the settings token is stale, and
-    /// CSRF_FAIL_MSG ("Your request has expired or was invalid. ...") for
-    /// the friend and bio changes.
+    /// account_edit.php says "csrf" for a stale settings token, and CSRF_FAIL_MSG for friend and bio changes.
     nonisolated static func isStaleToken(_ reason: String) -> Bool {
         reason == "csrf" || reason.hasPrefix("Your request has expired or was invalid")
     }
 
     // MARK: - Signing in
 
-    /// POST /v2/app/signin.php: signs this session (the web views' cookies)
-    /// in with the code a sign-in in the browser came back with, and the
-    /// verifier of the request it was for (SignInRequest). The site sets the
-    /// signed-in session's cookies, which send() copies into WebKit's store.
-    ///
-    /// Returns the account's username as the site gives it, or nil if the
-    /// answer did not include one: what the first dashboard of the session
-    /// is checked against (DashboardModel.expect).
+    /// The site sets the session cookies, which send() copies into WebKit's store. Returns the account's username as the site gives it, or nil if absent: what the session's first dashboard is checked against (DashboardModel.expect).
     @discardableResult
     func redeemSignIn(code: String, verifier: String) async throws -> String? {
         var request = URLRequest(url: SiteURLs.appSignIn)
@@ -1333,7 +1177,6 @@ final class AccountAPI {
         return Self.signedInUsername(data)
     }
 
-    /// account.username from signin.php's answer.
     nonisolated static func signedInUsername(_ data: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let account = object["account"] as? [String: Any],
@@ -1341,8 +1184,7 @@ final class AccountAPI {
         return username
     }
 
-    /// Does the site still consider this session signed in? Nil when it could
-    /// not be asked.
+    /// Nil when it could not be asked.
     func isSignedIn() async -> Bool? {
         guard let result = try? await send(URLRequest(url: getDataURL("session"))) else { return nil }
         let (data, response) = result
@@ -1356,7 +1198,7 @@ final class AccountAPI {
 
     struct Ping { var ok: Bool; var status: Int; var pong: Bool }
 
-    /// Same request as pingSite() in the desktop app.
+    /// As pingSite() in the desktop app.
     func ping() async -> Ping {
         var components = URLComponents(url: SiteURLs.page("/v2/ping.php"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
@@ -1381,20 +1223,12 @@ final class AccountAPI {
         return components.url!
     }
 
-    /// Until when the native API's old address is used: set once the site
-    /// turned out to be one from before the move.
+    /// Set once the site turned out to be from before the move.
     private var oldAPIUntil: Date?
 
-    /// How long the old address is used before /v2/app/ is tried again.
     private static let oldAPIRecheck: TimeInterval = 60 * 60
 
-    /// A request to the native API: at /v2/app/, or at its old address,
-    /// /v2/ios/, when the site answers /v2/app/ with nginx's own 404 page
-    /// rather than our JSON (a site from before the move), and then for
-    /// oldAPIRecheck. So the app works whichever of it and the site is updated
-    /// first. The API's own 404 ({"ok": false}) is an answer, never retried.
-    /// Safe for the sign-in's POST too: an address the site does not have
-    /// changed nothing.
+    /// Falls back to /v2/ios/ (for oldAPIRecheck) when /v2/app/ answers with nginx's own 404 page rather than our JSON, so the app works whichever is updated first. The API's own 404 ({"ok": false}) is an answer, never retried. Safe for the sign-in's POST: an address the site lacks changed nothing.
     private func sendNative(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url, let oldURL = SiteURLs.oldNativeAPI(url) else {
             return try await send(request)
@@ -1433,15 +1267,12 @@ final class AccountAPI {
         return (data, http)
     }
 
-    /// The request itself, tried once more on a failure worth retrying, and
-    /// any failure to get an answer as AccountError.network.
+    /// Retried once on a failure worth retrying; any failure to get an answer is AccountError.network.
     private func transfer(_ request: URLRequest) async throws -> (Data, URLResponse) {
         do {
             return try await session.data(for: request)
         } catch let error where Self.isWorthRetrying(error, request) && !Task.isCancelled {
-            // Just after launch, after a while away, the connection is often
-            // still coming up (the radio waking, Wi-Fi rejoining, a VPN): the
-            // first request fails at once though a moment later it would not.
+            // Just after launch or a while away the connection is often still coming up, so the first request fails at once though a moment later it wouldn't.
             try? await Task.sleep(for: .seconds(1.5))
             do {
                 return try await session.data(for: request)
@@ -1453,10 +1284,7 @@ final class AccountAPI {
         }
     }
 
-    /// A failure to try once more: one before the site has answered, on a
-    /// request that changes nothing (a change may have reached the site
-    /// before the connection dropped). Not a timeout, which has already
-    /// waited long enough.
+    /// One before the site has answered, on a request that changes nothing (a change may have reached the site before the connection dropped). Not a timeout, which has already waited long enough.
     nonisolated static func isWorthRetrying(_ error: Error, _ request: URLRequest) -> Bool {
         guard (request.httpMethod ?? "GET") == "GET", let error = error as? URLError else { return false }
         return [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost,
@@ -1478,8 +1306,7 @@ final class AccountAPI {
     }
 
     nonisolated static func formBody(_ fields: [(String, String)]) -> Data {
-        // ASCII only: CharacterSet.alphanumerics would let "é" through
-        // unencoded.
+        // ASCII only: CharacterSet.alphanumerics would let "é" through unencoded.
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         return fields
             .map { name, value in
@@ -1501,8 +1328,7 @@ final class AccountAPI {
         return nil
     }
 
-    /// The site's reasons are written for SweetAlert and may carry <br> and
-    /// <b>; the native alert shows plain text.
+    /// The site's reasons are written for SweetAlert and may carry <br> and <b>.
     nonisolated static func stripTags(_ html: String) -> String {
         html.replacingOccurrences(of: "<br>", with: "\n", options: .caseInsensitive)
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
@@ -1510,9 +1336,7 @@ final class AccountAPI {
     }
 }
 
-/// Each conversation's devices as this device last saw them, by account and
-/// player, kept between launches: a device that appears is said in the
-/// conversation (MessageThread.newDevices).
+/// Remembered by account and player between launches, so a new device is said in the conversation (MessageThread.newDevices).
 enum MessageDeviceBook {
     static let key = "messageDevices"
 
@@ -1521,7 +1345,6 @@ enum MessageDeviceBook {
         var mine: [String]
     }
 
-    /// Every device seen for that conversation so far, each side.
     @MainActor
     static func known(account: Int, player: String) -> (theirs: [String], mine: [String]) {
         let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
@@ -1529,8 +1352,7 @@ enum MessageDeviceBook {
         return (entry?.theirs ?? [], entry?.mine ?? [])
     }
 
-    /// New devices since last time, or nil (and nil the first time); what is
-    /// seen now is remembered.
+    /// Nil the first time; what is seen now is remembered.
     @MainActor
     static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
         let defaults = UserDefaults.standard
@@ -1556,8 +1378,7 @@ enum MessageDeviceBook {
     }
 }
 
-/// The devices a keys_changed, no_keys or encryption_required refusal names,
-/// and with encryption_required, the conversation's encryption now.
+/// With encryption_required, also the conversation's encryption now.
 private struct RefusalKeys: Decodable {
     var keys: MessageKeys?
     var e2ee: ConversationEncryption?

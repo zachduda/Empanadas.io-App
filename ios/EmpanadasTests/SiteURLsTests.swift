@@ -1,13 +1,10 @@
 import XCTest
 @testable import Empanadas
 
-/// Port of the desktop app's test/urls.test.js: the same rules, the same
-/// cases. A failure here is a hole in the navigation filter or a sign-in flow
-/// that silently stops working.
+/// A failure here is a hole in the navigation filter or a sign-in flow that silently stops working.
 final class SiteURLsTests: XCTestCase {
     private func url(_ string: String) -> URL { URL(string: string)! }
 
-    // Shaped like the site's appAuthToken(): letters and digits, 32 to 128 long.
     private let ticket = String(repeating: "aB3", count: 20) + "xyz1"
     private let code = String(repeating: "9Zq", count: 20) + "Q7r2"
 
@@ -120,7 +117,6 @@ final class SiteURLsTests: XCTestCase {
 
     // MARK: - Signing in to the app
 
-    // Shaped like the site's appSigninIssue(): 64 hex digits.
     private let signInCode = String(repeating: "0f9a", count: 16)
 
     func testTheAppSignInStartsOnTheSite() {

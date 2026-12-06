@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// What Home (under the Spin Progress chart) and Settings push for Manage
-/// Game Data.
 enum GameDataRoute: Hashable {
     case savePoints
 }
 
 extension View {
-    /// Lets Manage Game Data be pushed in this navigation stack.
     func gameDataDestinations() -> some View {
         navigationDestination(for: GameDataRoute.self) { _ in
             SavePointsView()
@@ -15,19 +12,10 @@ extension View {
     }
 }
 
-/// Manage Game Data, native: the site dashboard's dialog of the same name
-/// (dashboard-v2_2.js), opened from the Spin Progress card as it is there.
-/// The save points the site keeps as the Spin Game saves, newest first, each
-/// against the account as it is now, and putting the account back to one of
-/// them after asking (RestoreSheet).
-///
-/// Drawn as cards on the grouped background, like Home: a brand header, the
-/// current save as coloured tiles, and each save point with a tinted Restore
-/// button and +/− pills for what restoring it changes.
+/// The site dashboard's dialog of the same name (dashboard-v2_2.js), opened from the Spin Progress card: the save points the site keeps as the Spin Game saves, newest first, each against the account as it is now, and putting the account back to one after asking (RestoreSheet). Drawn as cards on the grouped background like Home: a brand header, the current save as coloured tiles, and each save point with a tinted Restore button and +/- pills for what restoring changes.
 struct SavePointsView: View {
     @Environment(AppModel.self) private var model
     @State private var saves = SavePointsModel()
-    /// The save point the player picked, being asked about.
     @State private var picked: SavePoint?
 
     var body: some View {
@@ -46,7 +34,6 @@ struct SavePointsView: View {
         .navigationTitle("Manage Game Data")
         .navigationBarTitleDisplayMode(.inline)
         .glassNavigationBar()
-        // Afresh each time it opens: a game may have saved since.
         .task { await saves.refresh(app: model) }
         .onChange(of: model.isOnline) { _, online in
             if online, saves.error != nil { Task { await saves.refresh(app: model) } }
@@ -82,8 +69,6 @@ struct SavePointsView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            // Again after each page, while the end is still
-                            // in view.
                             .task(id: saves.loads) { await saves.loadMore(app: model) }
                     }
                 }
@@ -107,7 +92,6 @@ struct SavePointsView: View {
         }
     }
 
-    /// White on the wave banner, as Home's hero is.
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: "externaldrive.fill.badge.timemachine")
@@ -206,7 +190,6 @@ struct SavePointsView: View {
 
 // MARK: - Look
 
-/// Each number's symbol and colour, the games' own where it belongs to one.
 private extension SaveStat {
     var systemImage: String {
         switch self {
@@ -231,8 +214,7 @@ private extension SaveStat {
     }
 }
 
-/// Text colours that keep at least 4.5:1 on the card in light and dark mode:
-/// the palette's own green and red are too pale for small text on white.
+/// The palette's own green and red are too pale for small text on white; these keep 4.5:1 in light and dark.
 private enum DeltaColor {
     static let gain = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0x4A / 255, green: 0xDE / 255, blue: 0x9A / 255, alpha: 1)
@@ -242,22 +224,19 @@ private enum DeltaColor {
         : UIColor(red: 0xB4 / 255, green: 0x23 / 255, blue: 0x18 / 255, alpha: 1) })
 }
 
-/// The Restore button's fill: the brand gradient, white on it.
 private var restoreFill: LinearGradient {
     LinearGradient(colors: [Color(hex: 0x3756E9), Color(hex: 0x4A5BF0)],
                    startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-/// The Restore buttons on the rows: the brand blue on a wash of it, a
-/// step below the solid fill the confirm in RestoreSheet keeps.
+/// A step below the solid fill the confirm in RestoreSheet keeps.
 private let restoreInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
     ? UIColor(red: 0x8A / 255, green: 0x9B / 255, blue: 0xFF / 255, alpha: 1)
     : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
 
 // MARK: - Rows
 
-/// When a save point was saved, in the device's time and words, or as the
-/// site wrote it if its date can't be read.
+/// Or as the site wrote it if its date can't be read.
 private struct SavedWhen {
     let point: SavePoint
 
@@ -265,8 +244,7 @@ private struct SavedWhen {
         point.savedAt?.formatted(date: .abbreviated, time: .shortened) ?? point.label
     }
 
-    /// Beside the calendar badge, which already says the day: "Sunday, 8:12 PM",
-    /// with the year as well when it isn't this one.
+    /// The calendar badge already says the day; adds the year when it isn't this one.
     var title: String {
         guard let saved = point.savedAt else { return point.label }
         let thisYear = Calendar.current.isDate(saved, equalTo: .now, toGranularity: .year)
@@ -279,14 +257,11 @@ private struct SavedWhen {
         point.savedAt?.formatted(.relative(presentation: .named)) ?? point.ago
     }
 
-    /// "Oct 17, 2026 at 9:18 PM (3 days ago)".
     var sentence: String {
         ago.isEmpty ? date : "\(date) (\(ago))"
     }
 }
 
-/// One save point: a calendar badge, when, a tinted Restore button, and its
-/// numbers against now.
 private struct SavePointCard: View {
     let point: SavePoint
     let now: SaveStats
@@ -317,7 +292,6 @@ private struct SavePointCard: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                // The badge is hidden from VoiceOver, so the whole date here.
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Saved \(when.sentence)")
                 Spacer(minLength: 8)
@@ -361,8 +335,7 @@ private struct SavePointCard: View {
     }
 }
 
-/// Dims and shrinks a card a little while it's held; a disabled one stays
-/// as it is rather than going grey.
+/// A disabled one stays as it is rather than going grey.
 private struct PressableCardStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -372,7 +345,6 @@ private struct PressableCardStyle: ButtonStyle {
     }
 }
 
-/// A tear-off calendar page: the month on a coloured strip, the day under it.
 private struct CalendarBadge: View {
     let date: Date?
     var faded = false
@@ -420,11 +392,7 @@ private struct Tag: View {
     }
 }
 
-/// A save's six numbers, three across, each with its colour and symbol.
-/// Against the account's now when `now` is given: how much higher or lower,
-/// and dimmed where restoring `point` would leave the number as it is.
-/// The current save sits on tinted tiles; a save point's numbers don't, so
-/// more of the list fits on screen.
+/// Against the account's now when `now` is given: how much higher or lower, dimmed where restoring `point` would leave it as is. The current save sits on tinted tiles; a save point's numbers don't, so more of the list fits.
 private struct SaveStatsGrid: View {
     let stats: SaveStats
     var now: SaveStats?
@@ -494,7 +462,6 @@ private struct SaveStatsGrid: View {
     }
 }
 
-/// How far a save point's number is from now: green above, red below.
 private struct DeltaPill: View {
     let delta: Int
 
@@ -517,7 +484,6 @@ private struct DeltaPill: View {
 }
 
 private extension String {
-    /// "yesterday" → "Yesterday", leaving the rest alone.
     var capitalizedFirst: String {
         prefix(1).uppercased() + dropFirst()
     }
@@ -525,7 +491,6 @@ private extension String {
 
 private struct TrendArrow: View {
     let trend: SaveTrend
-    /// 8 points at the default text size, growing with the player's.
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 9
 
     var body: some View {
@@ -548,16 +513,14 @@ private struct TrendArrow: View {
 
 // MARK: - Restoring
 
-/// Asks before putting the account back to a save point, showing what each
-/// number becomes (gdConfirm() on the web); then puts it back, and says so.
+/// Shows what each number becomes (gdConfirm() on the web).
 private struct RestoreSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let point: SavePoint
     let saves: SavePointsModel
 
-    /// The account as it was when the sheet opened: what the numbers are
-    /// compared with, even once the restore has changed it.
+    /// What the numbers are compared with, even once the restore has changed it.
     @State private var now: SaveStats
     @State private var done = false
     @State private var failure: String?
@@ -653,7 +616,6 @@ private struct RestoreSheet: View {
         }
     }
 
-    /// One number now, and what it becomes.
     @ViewBuilder
     private func change(_ stat: SaveStat) -> some View {
         if point.changes(stat) {

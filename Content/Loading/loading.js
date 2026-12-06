@@ -1,15 +1,7 @@
 'use strict';
 
-// The loading screen's words, from how the check of the screens' files goes
-// in main.js (startupCheck()): { phase, done, total, status }.
-//
-//   starting     the window is up, the check not yet begun
-//   checking     asking the site for its list of the screens' files
-//   downloading  fetching the ones that changed (done of total)
-//   done         nothing (more) to fetch: status current, updated, bundled...
-//   slow         the site took too long: carrying on with what is on disk
-//   offline      no connection: the same
-//   leaving      the screens are loading
+// The loading screen's words, from main.js startupCheck(): { phase, done, total, status }.
+// Phases: starting, checking (asking for the file list), downloading (done of total), done (status current, updated, bundled...), slow (site took too long, carrying on with disk), offline (same), leaving (screens loading).
 
 (function () {
 	const native = window.native;
@@ -22,7 +14,7 @@
 		if (status.textContent === text) return;
 		status.textContent = text;
 		status.classList.remove('changed');
-		void status.offsetWidth; // so the animation starts again
+		void status.offsetWidth; // restarts the animation
 		status.classList.add('changed');
 	}
 

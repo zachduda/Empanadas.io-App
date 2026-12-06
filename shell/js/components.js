@@ -1,16 +1,11 @@
-// Pieces more than one screen draws.
 
 import { h, svg, avatar, picture, icon } from './dom.js';
 import { num, short, GAMES } from './format.js';
 
-// The games' symbols, solid white shapes on a 24-unit grid for the games'
-// own colours (app.css, .game-art): the iOS app's way of showing a game, a
-// symbol on its colour. Spin is two arrows chasing round a loop, Flappy a
-// bird, Tower a stack of layers.
+// Solid white symbols on a 24-unit grid over each game's colour (app.css .game-art), as the iOS app shows games.
 const SOLID = { stroke: 'currentColor', 'stroke-linejoin': 'round' };
 
-// One of Spin's two arrows (the other is this turned half way round): an arc
-// of the loop and a head on the end of it, along the arc's own direction.
+// One of Spin's two arrows; the other is this turned half way round.
 function loopArrow(turn) {
 	const at = turn ? { transform: 'rotate(' + turn + ' 12 12)' } : {};
 	return [
@@ -22,7 +17,6 @@ function loopArrow(turn) {
 const GLYPHS = {
 	spin: [...loopArrow(0), ...loopArrow(180)],
 	flappy: [
-		// The body, with the eye and the line of the wing cut out of it.
 		['path', { 'fill-rule': 'evenodd', d: 'M11.6 6.2a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM14.9 9.7a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6zM7.3 14.4C8.5 11.8 11.6 11.3 13.6 13.3 11.4 12.9 9 13.3 7.3 14.4z' }],
 		['path', Object.assign({ d: 'M8 10.2 3.2 8 5.4 14.4z', 'stroke-width': 1.4 }, SOLID)],
 		['path', Object.assign({ d: 'M17.4 10.3 22 12.4 17.6 14.6z', 'stroke-width': 1.4 }, SOLID)]
@@ -34,7 +28,6 @@ const GLYPHS = {
 	]
 };
 
-// The bird is the shortest of the three, so it is drawn a little larger.
 const BOXES = { flappy: '1.4 2.2 22 22' };
 
 export function gameGlyph(name) {
@@ -42,9 +35,7 @@ export function gameGlyph(name) {
 		(GLYPHS[name] || []).map(([tag, attrs]) => svg(tag, attrs)));
 }
 
-// A game's picture: its symbol on its colour, as the iOS app draws it. Big,
-// with its name (and badge) on it, for the Games screen; compact, the
-// symbol alone, for the small cards on Home.
+// compact is the symbol alone, for Home's small cards; otherwise big, with the name (and badge).
 export function gameArt(name, { label = true, badge = null, compact = false } = {}) {
 	if (compact) return h('div', { class: 'game-art compact ' + name }, gameGlyph(name));
 	return h('div', { class: 'game-art ' + name },
@@ -54,7 +45,6 @@ export function gameArt(name, { label = true, badge = null, compact = false } = 
 		badge ? h('div', { class: 'art-badge' }, badge) : null);
 }
 
-// What an account's experience came from, biggest first, a bar for each:
 // [{ label, xp, percent }], as the profile gives it.
 export function xpBreakdown(parts) {
 	return h('div', { class: 'breakdown' }, parts.map((part) =>
@@ -81,7 +71,6 @@ export function numberTile(label, value, iconName) {
 	return tile(label, short(value), { iconName, title: num(value) });
 }
 
-// One player in a list. onOpen opens their profile.
 export function playerRow(player, { subtitle, trail, onOpen, me = false } = {}) {
 	const row = h(onOpen ? 'button' : 'div', {
 		type: onOpen ? 'button' : null,
@@ -107,11 +96,9 @@ export function badges(profile) {
 	];
 }
 
-// The site's pictures are paths ("/pfp/lg/x.png"); the cache takes them as given.
 export { picture };
 
-// Settings' rows (settings.js and appsettings.js, one screen): a title, what
-// it does, and its control, with an icon in front if it has one.
+// Shared by settings.js and appsettings.js.
 export function setting(title, desc, control, leadIcon) {
 	return h('div', { class: 'setting' },
 		leadIcon ? icon(leadIcon, 'lead') : null,
@@ -119,12 +106,11 @@ export function setting(title, desc, control, leadIcon) {
 		control ? h('div', { class: 'control' }, control) : null);
 }
 
-// A titled card of setting() rows.
 export function settingsGroup(title, rows) {
 	return h('section', { class: 'settings-group' }, title ? h('h2', null, title) : null, h('div', { class: 'card' }, rows));
 }
 
-// A switch saved as it changes: onChange(on) resolves false to put it back.
+// onChange(on) resolves false to put the switch back.
 export function settingSwitch(checked, onChange, { disabled = false, label } = {}) {
 	const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': label, disabled });
 	input.checked = !!checked;

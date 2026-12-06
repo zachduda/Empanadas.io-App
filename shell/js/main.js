@@ -1,6 +1,3 @@
-// The app's window: the sidebar, the title bar, which screen shows, and the
-// app-wide events from the main process (sign-in, a game opening or
-// closing, a link that opened a screen).
 
 import { h, icon, iconButton, avatar, replace, clear, button } from './dom.js';
 import { GAMES } from './format.js';
@@ -20,8 +17,7 @@ const native = window.native;
 
 const SCREENS = { home, games, leaderboard, friends, messages, profile, settings, updates, feedback, savepoints };
 
-// The sidebar: one of these is always the section a screen belongs to, in
-// the Go menu's order (⌘1 to ⌘6). Your account, at the bottom, is Settings.
+// In the Go menu's order (⌘1 to ⌘6); Your account, at the bottom, is Settings.
 const SECTIONS = [
 	{ screen: 'home', label: 'Home', icon: 'home' },
 	{ screen: 'games', label: 'Games', icon: 'games' },
@@ -31,9 +27,7 @@ const SECTIONS = [
 	{ screen: 'profile', label: 'My Profile', icon: 'user' }
 ];
 
-// Screens that are part of another: App Settings is the app's part of
-// Settings now (empanadas-io://appsettings, and older apps' App Settings…
-// menu item, which these screens can be shown in).
+// App Settings is the app's part of Settings now (empanadas-io://appsettings and older apps' menu item).
 const ALIASES = { appsettings: { screen: 'settings', section: 'app' } };
 
 const $ = (id) => document.getElementById(id);
@@ -59,8 +53,7 @@ const listeners = new Map();
 export const app = {
 	state,
 
-	// Opens a screen. A sidebar section starts afresh; anything else is
-	// pushed on top of what is showing, and Back returns to it.
+	// A sidebar section starts afresh; anything else is pushed on top and Back returns to it.
 	navigate(route, { replaceTop = false } = {}) {
 		if (route && ALIASES[route.screen]) route = Object.assign({}, route, ALIASES[route.screen]);
 		if (!route || !SCREENS[route.screen]) return;
@@ -105,9 +98,7 @@ export const app = {
 		setTimeout(() => t.remove(), timeout);
 	},
 
-	// A sheet over the window. Resolves true/false, or the typed text when
-	// `input` is given. `other` adds a second choice, which resolves 'other'
-	// (red with `otherDanger`, for when the main choice is the safe one).
+	// Resolves true/false, or the typed text when `input` is given. `other` adds a second choice resolving 'other' (red with `otherDanger`).
 	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null, otherDanger = false }) {
 		return new Promise((resolve) => {
 			const root = $('modal-root');
@@ -143,9 +134,7 @@ export const app = {
 		});
 	},
 
-	// Asks first, then signs out (the session event shows the welcome screen). Forgetting this
-	// computer also deletes its message key, so encrypted messages sent after can't be read here
-	// (signing in again makes a new one, which can't read what came before).
+	// Forgetting this computer also deletes its message key: messages sent after can't be read here, and a new key can't read what came before.
 	async signOut() {
 		const sure = await app.confirm({ title: 'Sign out of Empanadas.io?',
 			message: 'Your games stay downloaded on this computer. On a computer others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.',
@@ -155,7 +144,6 @@ export const app = {
 		return !!sure;
 	},
 
-	// A native context menu: items [{ id, label, enabled }], run(id).
 	async contextMenu(items, run) {
 		const id = await native.menu.popup(items);
 		if (id !== null && id !== undefined) run(id);
@@ -187,7 +175,6 @@ export const app = {
 		drawTitlebar();
 	},
 
-	// Events the screens may want: 'dashboard', 'games', 'game', 'refresh'.
 	on(event, fn) {
 		if (!listeners.has(event)) listeners.set(event, new Set());
 		listeners.get(event).add(fn);
@@ -201,8 +188,6 @@ export const app = {
 	}
 };
 
-// --- Showing a screen -----------------------------------------------------
-
 function show(route) {
 	const content = $('content');
 	if (state.current && state.current.destroy) {
@@ -212,7 +197,6 @@ function show(route) {
 	state.title = '';
 	clear(content);
 	content.scrollTop = 0;
-	// Each screen eases in; restart the animation for this one.
 	content.classList.remove('screen-in');
 	void content.offsetWidth;
 	content.classList.add('screen-in');
@@ -232,8 +216,6 @@ function refreshScreen() {
 	if (state.current && state.current.refresh) state.current.refresh();
 	else if (state.session.signedIn) show(state.route);
 }
-
-// --- Messages, in a panel over the screen ----------------------------------
 
 function openMessages(route) {
 	if (state.panel && state.panel.closing) finishClose(state.panel);
@@ -281,8 +263,6 @@ function finishClose(panel) {
 	}
 }
 
-// --- The sidebar -----------------------------------------------------------
-
 function sectionOf(route) {
 	if (route.screen === 'profile' && !route.id) return 'profile';
 	if (route.screen === 'messages') return 'messages';
@@ -292,8 +272,7 @@ function sectionOf(route) {
 	return below ? sectionOf(below) : null;
 }
 
-// The highlight behind the current section slides from one to the next
-// rather than jumping, so it is kept between redraws.
+// Kept between redraws so it slides rather than jumps.
 const navIndicator = h('span', { class: 'nav-indicator', 'aria-hidden': 'true' });
 
 function drawSidebar() {
@@ -337,7 +316,6 @@ function drawSidebar() {
 		navIndicator.style.height = active.offsetHeight + 'px';
 	};
 	if (!navIndicator.classList.contains('shown')) {
-		// First time (or back from no section): appear in place, no slide.
 		navIndicator.classList.add('instant');
 		place();
 		void navIndicator.offsetWidth;
@@ -352,10 +330,7 @@ function drawSidebar() {
 	}
 }
 
-// --- The title bar ----------------------------------------------------------
-
-// The title in the bar shows once the screen's own big heading has scrolled
-// out of view, so the two never show at once.
+// Shown once the screen's own heading has scrolled out of view.
 let headingFrame = 0;
 function syncHeading() {
 	if (headingFrame) return;
@@ -415,15 +390,12 @@ function drawTitlebar() {
 	trail.appendChild(bell);
 }
 
-// --- Signed in or out -----------------------------------------------------
-
 function applySession(session) {
 	const was = state.session.signedIn;
 	state.session = Object.assign({}, state.session, session);
 	const root = $('app');
 	root.classList.toggle('signed-out', !state.session.signedIn);
 	if (!state.session.signedIn) {
-		// The last account's unsent messages aren't the next one's (screens/messages.js).
 		messages.forgetKept();
 		state.stack = [];
 		state.dashboard = null;
@@ -441,8 +413,6 @@ function applySession(session) {
 		drawTitlebar();
 	}
 }
-
-// --- Start -------------------------------------------------------------------
 
 async function start() {
 	const root = $('app');

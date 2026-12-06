@@ -1,8 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// When each game was last played in the app (PlayHistory): what the Games
-/// tab's "Played 2 hours ago" and Jump Back In read.
 final class PlayHistoryTests: XCTestCase {
     private var defaults: UserDefaults!
     private let suite = "PlayHistoryTests"

@@ -16,8 +16,6 @@ const path = require('path');
 const resourcesLib = require('../../lib/resources');
 
 const ME = '1a2b3c4d-0000-4000-8000-00000000c0de';
-// The screens' contract the app speaks (SHELL_API in main.js): the site's
-// copy of the screens for it is the one the over-the-air checks change.
 const SHELL_API = Number(/const SHELL_API = (\d+);/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8'))[1]);
 const FRIENDS = [
 	['ab12cd34-1111-4111-8111-111111111111', 'SpinQueen', 'online', 'Online'],
@@ -41,7 +39,6 @@ function history(days) {
 
 function createFakeSite({ siteDir, certDir }) {
 	const state = {
-		// The daily reward: day 4 of a streak, today not claimed yet.
 		daily: { streak: 3, claimed: false },
 		sessions: new Set(),
 		codes: new Map(),
@@ -53,8 +50,6 @@ function createFakeSite({ siteDir, certDir }) {
 		friends: new Set(FRIENDS.map((f) => f[0])),
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
 		saves: [],
-		// Direct messages, by the other player's id: SpinQueen has written,
-		// and it hasn't been read. What the app sends lands here too.
 		messages: new Map([[FRIENDS[0][0], [
 			{ id: 1, from_me: true, text: 'gg on that last prestige!', sent: Math.floor(Date.now() / 1000) - 7200, read: true },
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
@@ -63,16 +58,13 @@ function createFakeSite({ siteDir, certDir }) {
 		blocked: new Set(),
 		reports: [],
 		searches: [],
-		// The app's screens as the site has them (html/Content/Desktop/), with
-		// these files changed: rel => contents. A deploy since the app shipped.
+		// rel => contents: shell files changed by a deploy since the app shipped.
 		resourceOverrides: new Map(),
-		// How long the list of them takes to come back (ms).
+		// ms.
 		resourcesDelay: 0,
-		// Statuspage's indicator for the server status light.
 		statusIndicator: 'minor'
 	};
 
-	// /v2/app/resources.php, as html/v2/app/_resources.php lists the folder.
 	function desktopFiles(shell) {
 		const dir = path.join(siteDir, 'Content', 'Desktop', 'v' + shell);
 		const files = new Map();
@@ -120,7 +112,6 @@ function createFakeSite({ siteDir, certDir }) {
 		};
 	}
 
-	// dailyStatus() in the site's v2/_daily.php, for the fake's streak.
 	function daily() {
 		const { streak, claimed } = state.daily;
 		const day = claimed ? Math.max(1, streak) : streak + 1;
@@ -181,7 +172,6 @@ function createFakeSite({ siteDir, certDir }) {
 		};
 	}
 
-	// /v2/app/messages.php, as the site's _messages.php shapes it.
 	const person = (id) => {
 		const f = FRIENDS.find((x) => x[0] === id) || [id, 'MasaMaster', 'offline', ''];
 		const friends = state.friends.has(id);
@@ -248,7 +238,6 @@ function createFakeSite({ siteDir, certDir }) {
 		return { status: 400, body: { ok: false, api: 1, reason: 'unknown_action' } };
 	}
 
-	// A reply from a friend, as the e2e run asks for one.
 	state.reply = (id, text) => {
 		const list = state.messages.get(id) || [];
 		list.push({ id: ++state.messageId, from_me: false, text, sent: Math.floor(Date.now() / 1000), read: false });
@@ -272,7 +261,6 @@ function createFakeSite({ siteDir, certDir }) {
 	function serveStatic(req, res, pathname) {
 		let rel = pathname;
 		if (['/spin', '/flappy', '/tower'].includes(rel)) rel += '.html';
-		// Profile pictures: a few of the site's own pictures, by name.
 		if (rel.startsWith('/pfp/')) {
 			const pics = ['/Content/Images/Jeff/jeff.png', '/Content/Images/empanada.png', '/Content/Images/floppa.png', '/Content/Images/pumpkin.png', '/Content/Images/Jeff/jeffhd.png'];
 			const n = [...rel].reduce((sum, c) => sum + c.charCodeAt(0), 0);
@@ -300,11 +288,8 @@ function createFakeSite({ siteDir, certDir }) {
 		const host = (req.headers.host || '').split(':')[0];
 		if (!req.delayed) state.requests.push({ host, method: req.method, path: url.pathname, query: url.search, cookie: req.headers.cookie || '', ua: req.headers['user-agent'] || '', at: Date.now() });
 		const form = new URLSearchParams(body);
-		// /v2/ios/ is an alias of the native API's /v2/app/, as on the site.
 		const p = url.pathname.replace(/^\/v2\/ios\//, '/v2/app/');
 
-		// Statuspage: the API the server status light reads, and the hosted
-		// status page the app shows in a sheet, with the parts it hides.
 		if (host === '9c0yt9mrrj7l.statuspage.io') {
 			if (p === '/api/v2/status.json') return send(res, 200, { page: { id: '9c0yt9mrrj7l' }, status: { indicator: state.statusIndicator, description: 'Minor Service Outage' } });
 			return send(res, 404, { error: 'not found' });
@@ -482,8 +467,6 @@ function createFakeSite({ siteDir, certDir }) {
 		state,
 		listen: (port, host = '127.0.0.1') => new Promise((resolve) => server.listen(port, host, resolve)),
 		close: () => new Promise((resolve) => server.close(resolve)),
-		// What the site does when the browser finishes signing in for the
-		// app: a one-time code for this challenge (appSigninIssue()).
 		mint(challenge) {
 			const code = crypto.randomBytes(24).toString('hex');
 			state.codes.set(code, { challenge, used: false });

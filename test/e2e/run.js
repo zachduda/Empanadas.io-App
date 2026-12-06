@@ -69,19 +69,16 @@ async function main() {
 	const site = createFakeSite({ siteDir, certDir: tmp });
 	await site.listen(port);
 
-	// A change to the screens deployed on the site since the app shipped: the
-	// app should fetch it behind the loading screen and show it.
+	// A deploy since the app shipped: the app should fetch it behind the loading screen and show it.
 	const siteCss = fs.readFileSync(path.join(siteDir, 'Content', 'Desktop', 'v' + SHELL_API, 'app.css'), 'utf8');
 	site.state.resourceOverrides.set('app.css', siteCss + '\n:root { --e2e-over-the-air: deployed; }\n');
-	// Slow enough to see the loading screen at work.
 	site.state.resourcesDelay = 2000;
 
 	const userData = path.join(tmp, 'userData');
 	const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
 	const electronApp = await _electron.launch({
 		executablePath: require(path.join(root, 'node_modules', 'electron')),
-		// Electron will not start as root with its sandbox on, which is how
-		// it runs in a container. Never in the app itself.
+		// Electron won't start as root with its sandbox on, as in a container. Never in the app itself.
 		args: [...(asRoot ? ['--no-sandbox'] : []), path.join(__dirname, 'app'), '--no-update'],
 		env: Object.assign({}, process.env, { E2E_PORT: String(port), E2E_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1', EMPANADAS_RESOURCES: 'on' })
 	});
@@ -91,7 +88,6 @@ async function main() {
 	win.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
 	win.on('pageerror', (err) => consoleErrors.push(String(err)));
 
-	// The whole window, the game's view included: the X screen, cropped.
 	const shot = async (name) => {
 		await wait(350);
 		const b = await electronApp.evaluate(({ BrowserWindow }) => {
@@ -131,7 +127,6 @@ async function main() {
 		assert.strictEqual(marker, 'deployed', 'the stylesheet deployed on the site is not the one showing');
 		const status = await win.evaluate(() => window.native.resources.status());
 		assert.ok(status.serving && status.serving === status.kept, 'not serving the kept set: ' + JSON.stringify(status));
-		// The loading screen asks nothing of the app but how it is going.
 		assert.strictEqual(await win.evaluate(() => typeof window.native.ready), 'function');
 	});
 
@@ -176,22 +171,17 @@ async function main() {
 		assert.match(dash.cookie, /UAK=sess/, 'the dashboard was asked for without the session');
 		assert.match(dash.ua, /empanadas\.io\/2\.0\.0/i, 'the app does not name itself in its user agent');
 		await win.waitForSelector('.chart');
-		await wait(1800); // let Home's entrance animation settle
+		await wait(1800);
 		await shot('03-home');
 
-		// Experience shows what earned it right there, with no button to
-		// open it: the dashboard carries it, so Home asks for nothing more.
 		await win.waitForSelector('.home .xp-parts .breakdown .item');
 		assert.deepStrictEqual(
 			await win.locator('.home .xp-parts .item > span:first-child').allTextContents(),
 			['Lifetime Spins', 'Flappy Highscore', 'Tower Highscore', 'Account Longevity'], 'the breakdown on Home is not the dashboard\'s');
 		assert.strictEqual(await win.locator('.home :text("See What Earned It")').count(), 0, 'the See What Earned It button is back');
 		assert.strictEqual(requests('/v2/app/profile.php').length, 0, 'Home asked for the profile as well as the dashboard');
-		// The games are symbols on their colours, not the one picture.
 		assert.strictEqual(await win.locator('.home .mini-game .game-art svg.game-glyph').count(), 3, 'a game has no symbol');
 		assert.strictEqual(await win.locator('.home .game-art img').count(), 0, 'a game still shows a picture');
-		// The daily reward, under the tiles: day 4 of a streak, three flames
-		// lit. Claim pays, lights day 4 and counts down to the next.
 		await win.waitForSelector('.home .daily-card .daily-claim');
 		assert.strictEqual(await win.locator('.home .daily-day').count(), 7, 'the week is not seven days');
 		assert.strictEqual(await win.locator('.home .daily-day.is-done').count(), 3, 'the days claimed are not lit');
@@ -210,7 +200,7 @@ async function main() {
 		await win.evaluate(() => { document.getElementById('content').scrollTop = 1e6; });
 		await shot('03-home-experience');
 		await win.evaluate(() => { document.getElementById('content').scrollTop = 0; });
-		if (process.env.E2E_DARK) { // E2E_DARK=1: Home again in dark mode
+		if (process.env.E2E_DARK) {
 			await win.emulateMedia({ colorScheme: 'dark' });
 			await nav('Games');
 			await nav('Home');
@@ -336,7 +326,6 @@ async function main() {
 		await win.click('.titlebar button:has-text("Home")');
 		await until('the game to close', () => win.evaluate(() => window.native.games.state()).then((s) => s === null));
 		assert.ok(!electronApp.context().pages().some((p) => p.url().startsWith('https://empanadas.io/spin')));
-		// Games marks the game just played to jump back in to.
 		await win.waitForSelector('.game-card.recent .game-art.spin svg.game-glyph');
 		await shot('04-games-jump-back-in');
 	});
@@ -367,7 +356,6 @@ async function main() {
 	});
 
 	await step('the app\'s own settings, in Settings: updates, the cache and the versions', async () => {
-		// The link App Settings had opens Settings at the app's part.
 		await win.click('.sidebar .nav-item:has-text("Home")');
 		await electronApp.evaluate(({ app }, link) => app.emit('second-instance', {}, ['electron', link], '/'), 'empanadas-io://appsettings');
 		await win.waitForSelector('.nav-account[aria-current="page"]');
@@ -406,7 +394,7 @@ async function main() {
 		});
 		const inPage = (js) => electronApp.evaluate(({ webContents }, src) => {
 			const c = webContents.getAllWebContents().find((w) => /statuspage\.io/.test(w.getURL()));
-			// As a click would be: with a user gesture.
+			// With a user gesture, as a click.
 			return c ? c.executeJavaScript(src, true) : null;
 		}, js);
 		const pageView = () => electronApp.evaluate(({ BrowserWindow }) => {
@@ -432,12 +420,10 @@ async function main() {
 		assert.ok(await win.$('.status-sheet-back[hidden]'), 'Back shows before a link was followed');
 		await shot('16-status-page-sheet');
 
-		// A link of the status page's own stays in the sheet, with Back.
 		await inPage('document.querySelector("a.incident").click()');
 		await win.waitForSelector('.status-sheet-back:not([hidden])');
 		await win.click('.status-sheet-back');
 		await win.waitForSelector('.status-sheet-back[hidden]', { state: 'attached' });
-		// Anywhere else goes to the browser, not the sheet.
 		await until('the page back', async () => (await inPage('location.pathname')) === '/');
 		await inPage('document.querySelector("a.away").click()');
 		await until('the browser opened', async () =>
@@ -476,7 +462,6 @@ async function main() {
 		try {
 			const w = await again.firstWindow();
 			await w.waitForURL(/^app:\/\/shell\//, { timeout: 20000 });
-			// The broken screens never say they are up; the app's own replace them.
 			await w.waitForSelector('.welcome', { timeout: 40000 });
 			const status = await w.evaluate(() => window.native.resources.status());
 			assert.strictEqual(status.serving, '', 'still serving the broken set');

@@ -1,13 +1,9 @@
 import XCTest
 @testable import Empanadas
 
-/// The PKCE pair a sign-in in the browser is made with (SignInRequest). The
-/// site checks it with appSigninVerifies() in its v2/_lib.php, and
-/// tests/iosapp_test.php there runs the same RFC example: if the two sides
-/// disagree, every sign-in comes back "expired".
+/// The site checks it with appSigninVerifies() in its v2/_lib.php, and tests/iosapp_test.php there runs the same RFC example: if the two sides disagree, every sign-in comes back "expired".
 final class AppSignInTests: XCTestCase {
     func testTheChallengeIsTheRFCsS256() {
-        // RFC 7636, appendix B.
         XCTAssertEqual(SignInRequest.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
                        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
     }
@@ -51,8 +47,7 @@ final class AppSignInTests: XCTestCase {
         XCTAssertFalse(request.isFresh(at: start.addingTimeInterval(-60)), "a clock that went back")
     }
 
-    /// The cookies a sign-in deletes first (AccountAPI.forgetSession): the
-    /// last account's session, not Cloudflare's or another site's.
+    /// The last account's session, not Cloudflare's or another site's.
     func testASignInForgetsTheSitesCookiesButNotCloudflaresOrOtherSites() {
         func cookie(_ name: String, _ domain: String) -> HTTPCookie {
             HTTPCookie(properties: [.name: name, .value: "x", .domain: domain, .path: "/v2"])!

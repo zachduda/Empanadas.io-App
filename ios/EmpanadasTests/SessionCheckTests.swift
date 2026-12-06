@@ -1,9 +1,7 @@
 import XCTest
 @testable import Empanadas
 
-/// The site ties a session to the user agent it signed in with, so the
-/// native requests must never send a different one, and a "no" from them
-/// alone never signs the app out.
+/// The site ties a session to the user agent it signed in with, so native requests must never send a different one.
 final class SessionCheckTests: XCTestCase {
     func testTheSessionAnswerIsReadAsThePlainTextGetdataSends() {
         XCTAssertEqual(SessionCheck.signedIn("1"), true)

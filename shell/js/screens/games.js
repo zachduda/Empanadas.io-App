@@ -1,14 +1,9 @@
-// Games: a card per game, the one played last marked Jump Back In, with
-// when it was played here, the player's place on its leaderboard, three of
-// their numbers, and whether it is downloaded for offline play. A
-// right-click offers its leaderboard and Report a Problem.
 
 import { h, replace, button, icon } from '../dom.js';
 import { num, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
 import { gameArt } from '../components.js';
 
-// Report a Problem: the site's "bug_report" feedback subject
-// (feedbackSubjects() in its v2/_lib.php).
+// The site's "bug_report" subject (feedbackSubjects() in v2/_lib.php).
 const BUG_REPORT = 5;
 const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT };
 

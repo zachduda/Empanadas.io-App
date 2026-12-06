@@ -1,12 +1,5 @@
-# Validates the app on every push and PR, and builds installable artifacts for
-# the platforms this app actually ships on.
-#
-# Not for a change only to the iOS app (ios/, built and tested by ios.yml):
-# the desktop app leaves ios/ out of its build (package.json "files"), and
-# each run here stores a few hundred MB of installers, which is what filled
-# the account's Actions artifact storage. Except bridge.js, which npm test
-# checks (test/iosbridge.test.js). A change to anything else as well still
-# runs this.
+# Not for a change only to the iOS app (ios.yml builds that): the desktop app leaves ios/ out,
+# and each run stores a few hundred MB of installers. Except bridge.js, which npm test checks.
 
 name: Node.js CI
 
@@ -38,7 +31,6 @@ jobs:
     strategy:
       matrix:
         node-version: [26.x]
-        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
 
     steps:
     - uses: actions/checkout@v5
@@ -54,14 +46,11 @@ jobs:
   build:
     name: Build ${{ matrix.name }}
     needs: validate
-    # Merging a PR pushes to main, which would rebuild installers the PR run
-    # just built and double the artifact storage. Pushes only validate; PRs and
-    # manual runs build.
+    # Pushes only validate: a merged PR would otherwise rebuild what its run just built.
     if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
 
     strategy:
-      # One platform failing should not hide the other platform's result.
       fail-fast: false
       matrix:
         include:
@@ -75,26 +64,12 @@ jobs:
               dist/*.yml
           - name: macOS
             os: macos-latest
-            # Ad-hoc signed (identity "-"), because unsigned does not work on
-            # Apple Silicon. Electron's arm64 binaries carry only the signature
-            # the linker stamps on them, which seals nothing, and macOS calls a
-            # downloaded arm64 app without a real signature "damaged" and
-            # offers only the Trash. An ad-hoc signature gets the ordinary
-            # "Apple could not verify" prompt instead, which Privacy & Security
-            # can let through. Intel builds never hit this: unsigned x86_64
-            # code is still allowed to run, under Rosetta.
-            #
-            # Hardened runtime is off for this build only. With it on, library
-            # validation refuses any framework without a Team ID - and ad-hoc
-            # signatures never have one - so the app would die at launch.
-            # Release builds, signed with a Developer ID, keep it on.
-            #
-            # Notarization needs Apple credentials that CI does not have.
+            # Ad-hoc signed because unsigned arm64 apps are called "damaged" by macOS, with only Trash offered;
+            # ad-hoc gets the ordinary "could not verify" prompt. Hardened runtime is off here only:
+            # library validation refuses frameworks without a Team ID, which ad-hoc signatures never have.
             args: --mac --config.mac.identity=- --config.mac.hardenedRuntime=false --config.mac.notarize=false
             artifact: macos-app
-            # The disk images only. The zips, blockmaps and latest-mac.yml are
-            # what the updater downloads, and it refuses a build that is not
-            # release-signed, so here they would only double the size.
+            # Disk images only: the zips and yml are for the updater, which refuses a build not release-signed.
             files: |
               dist/*.dmg
 
@@ -108,38 +83,22 @@ jobs:
 
     - run: npm ci
 
-    # dist/ has committed release metadata in it (latest.yml, blockmaps, a
-    # signature). Without this the upload would mix those stale files in with
-    # whatever this run actually built.
+    # dist/ has committed release metadata, which would otherwise be uploaded with this run's files.
     - name: Clear stale build output
       shell: bash
       run: rm -rf dist
 
-    # --publish never is the important flag: electron-builder otherwise detects
-    # CI and implicitly tries to publish to GitHub, which fails the build with
-    # "GitHub Personal Access Token is not set" even though nothing here is
-    # meant to be published.
+    # --publish never: electron-builder otherwise detects CI and tries to publish to GitHub.
     - name: Build (not release-signed)
       run: npx electron-builder ${{ matrix.args }} --publish never
       env:
-        # Stops electron-builder from picking up any incidental keychain
-        # identity on the runner and producing an inconsistently signed build.
-        # Unsigned (Windows) or ad-hoc (macOS) is the honest output here.
+        # No incidental keychain identity on the runner.
         CSC_IDENTITY_AUTO_DISCOVERY: false
-        # electron-builder skips signing entirely on pull requests unless told
-        # otherwise, which left the macOS app unsigned and failed the check
-        # below on every PR. Safe here: the macOS identity is ad-hoc ("-") and
-        # Windows has no certificate, so no secrets are involved.
+        # electron-builder skips signing on pull requests unless told otherwise, which failed the check below.
         CSC_FOR_PULL_REQUEST: true
 
-    # What would have caught the arm64 build that macOS called "damaged": it
-    # packaged fine, it just was not signed. --verify fails on a bundle with no
-    # signature, a broken one, or an unsigned binary nested inside it.
-    #
-    # Starting the native app catches what a signature check cannot: an ad-hoc
-    # signature with hardened runtime on verifies cleanly and then dies in dyld
-    # on library validation. The runner is Apple Silicon, so this is the same
-    # arm64 build a Mac with an M-series chip downloads.
+    # --verify fails on an unsigned or broken bundle. Starting the app catches what it cannot: ad-hoc
+    # with hardened runtime verifies cleanly, then dies in dyld on library validation.
     - name: Check the macOS apps are signed and start
       if: runner.os == 'macOS'
       shell: bash
@@ -173,6 +132,5 @@ jobs:
         name: ${{ matrix.artifact }}
         path: ${{ matrix.files }}
         if-no-files-found: error
-        # Long enough to try a build; the installers are a few hundred MB, and
-        # artifact storage counts every day they are kept.
+        # Installers are a few hundred MB and artifact storage counts every day.
         retention-days: 2

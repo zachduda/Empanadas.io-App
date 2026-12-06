@@ -5,15 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Native screens</title>
 <!--
-  The app's native screens, drawn in HTML for the App Store screenshots:
-  Home (HomeView.swift), Home scrolled to Spin Progress and Friends, the
-  Games tab (GamesView.swift; on iPad with a card's menu open, GameMenu.swift),
-  the Leaderboard (LeaderboardView.swift), Manage Game Data
-  (SavePointsView.swift), and the Home Screen widgets
-  (EmpanadasWidget/GamesWidget.swift), with demo data. Sizes, colours and
-  wording follow the SwiftUI code and Palette in Components.swift. Rendered by
-  render.mjs at 440x956 (iPhone 6.9") and 1032x1376 (iPad 13"); the widgets
-  on their own, on a clear background, for the screenshot to float.
+  The app's native screens in HTML for the App Store screenshots, with demo data, following the SwiftUI code
+  and Palette in Components.swift. Rendered by render.mjs at 440x956 (iPhone 6.9") and 1032x1376 (iPad 13").
 
   ?screen=home|friends|games|leaderboard|savepoints|widgets  &device=phone|pad
 -->
@@ -108,12 +101,10 @@
     border-radius: 3px; background: #000; }
   .pad .homeind { width: 320px; bottom: 7px; }
 
-  /* Content */
   .scroll { position: absolute; left: 0; right: 0; top: 159px; padding: 0 16px; }
   .pad .scroll { top: 166px; padding: 0 24px; }
   .stack { display: flex; flex-direction: column; gap: 16px; }
   .card { background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  /* Card's heading: the symbol on a tile of its colour, the title in Poppins */
   .card-h { display: flex; align-items: center; gap: 10px; font-family: Poppins, sans-serif; font-size: 17px; font-weight: 600; letter-spacing: 0; }
   .card-h .ctile { width: 28px; height: 28px; border-radius: 8.4px; display: grid; place-items: center; color: #fff; font-size: 14px; flex: none; }
   .card-h .aside { margin-left: auto; font-family: -apple-system, "SF Pro Text", "Inter", sans-serif; font-size: 15px; font-weight: 400;
@@ -135,7 +126,6 @@
   .capsule { font-size: 15px; font-weight: 600; padding: 9px 14px; border-radius: 99px; background: rgba(255,255,255,0.16);
     box-shadow: inset 0 0 0 1px rgba(255,255,255,0.38); display: flex; gap: 6px; align-items: center; }
 
-  /* Daily Reward (DailyRewardCard.swift) */
   .daily { background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 16px;
     background-image: radial-gradient(ellipse 80% 80% at 100% 0, rgba(255,122,47,0.124), rgba(255,122,47,0)); }
   .daily .dh { display: flex; gap: 12px; align-items: flex-start; }
@@ -165,7 +155,6 @@
   .daily .claim { font-size: 17px; font-weight: 700; color: #fff; text-align: center; padding: 12px; border-radius: 99px;
     background: linear-gradient(135deg, #D0450F, #B23409); }
 
-  /* Home's footer, on the wave banner */
   .hfoot { margin-top: 10px; border-radius: 18px; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
   .hfoot b { font-family: Poppins, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 0; line-height: 26px; }
   .hfoot small { font-size: 12px; opacity: 0.9; }
@@ -208,9 +197,7 @@
   .bordered { text-align: center; font-size: 15px; font-weight: 500; color: var(--accent); background: var(--fill);
     border-radius: 99px; padding: 8px; }
 
-  /* Leaderboard: an inset grouped list */
   .pad .lb { max-width: 720px; margin: 0 auto; }  /* readableListWidth() */
-  /* LeaderboardBanner: the board's name, how fresh it is, and a place a board, which picks it */
   .lban { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
   .lban .lt { display: flex; align-items: center; justify-content: space-between; }
   .lban .ti { width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,0.18); display: grid; place-items: center; font-size: 17px; }
@@ -263,14 +250,11 @@
   .peppers b { font-size: 17px; font-weight: 600; display: block; line-height: 22px; }
   .peppers p { font-size: 15px; color: var(--secondary); line-height: 20px; margin-top: 4px; }
 
-  /* Manage Game Data: an inset grouped list under an inline title */
   .back { position: absolute; left: 16px; bottom: 6px; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center;
     font-size: 19px; color: #1c1c1e; background: rgba(255,255,255,0.72); backdrop-filter: blur(10px);
     box-shadow: 0 1px 6px rgba(0,0,0,0.08), inset 0 0 0 0.5px rgba(0,0,0,0.06); }
   .pad .back { left: 24px; bottom: auto; top: 41px; }
-  /* With the tabs on top, the inline title sits beside the back button, on their line */
   .pad .nav.inline .bar .title { position: absolute; left: 80px; top: 41px; line-height: 44px; }
-  /* Cards on the grouped background, as SavePointsView draws them */
   .gd { display: flex; flex-direction: column; gap: 16px; }
   .gd .ghero { border-radius: 24px; padding: 18px; display: flex; gap: 14px; align-items: flex-start; }
   .gd .ghero .gi { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,0.18); display: grid; place-items: center;
@@ -455,22 +439,18 @@ const tabs = active => {
     `<div class="tab ${t === active ? 'on' : ''}">${badge && device === 'phone' ? `<span class="tbadge">${icon(i)}<b>${badge}</b></span>` : icon(i)}<span>${t}</span>${badge && device === 'pad' ? `<span class="tbadge"><b>${badge}</b></span>` : ''}</div>`).join('')}</div>`;
 };
 
-// trailing: the toolbar's items on the right, which share one glass capsule.
-// back: the back button on the left, a glass circle of its own.
 const nav = (title, { inline = false, trailing = '', back = false } = {}) => `
   <div class="nav ${inline ? 'inline' : ''}">
     <div class="bar">${back ? `<span class="back">${icon('back')}</span>` : ''}${inline ? `<span class="title">${title}</span>` : ''}${trailing ? `<div class="glass">${trailing}</div>` : ''}</div>
     ${inline ? '' : `<h1>${title}</h1>`}
   </div>`;
 
-// Home's: the announcements bell (UpdatesBell, with a new post) and the account menu.
 const homeToolbar = `<span class="bell">${icon('bell')}<i class="badge"></i></span><span>${avatar('mateo', 30)}</span>`;
 
 const tile = (title, value, ic, color, suffix = '', emoji = '') => `
   <div class="tile"><div class="badge" style="background:linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))">${emoji ? `<span style="font-family:'Apple Color Emoji','Noto Color Emoji'">${emoji}</span>` : icon(ic)}</div>
     <div><b class="num">${fmt(value)}${suffix ? `<span>${suffix}</span>` : ''}</b><small>${title}</small></div></div>`;
 
-// Card's heading (Components.swift): the symbol on a tile of its colour.
 const cardHead = (title, ic, tint, aside = '') => `<div class="card-h"><span class="ctile" style="background:${deepen(tint)}">${icon(ic)}</span>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</div>`;
 
 const gameCard = (title, ic, color, rows, pct, label, value, ink) => `
@@ -529,7 +509,6 @@ const gameCards = () => `<div class="balanced cards" data-min="250" data-gap="16
   ${gameCard('Tower', 'stack', 'var(--tower)', [['Tallest tower', 31], ['Most recent', 24], ['Runs played', 97]], 77, 'Last tower vs. your best', '77%', 'var(--tower-deep)')}
 </div>`;
 
-// 30 days of lifetime spins, for the Spin Progress chart.
 function spinChart(W) {
   const days = 30, end = 83254, gained = 4812;
   let pts = [], total = end - gained, seed = 7;
@@ -600,10 +579,7 @@ const peppersCard = () => `
     <div><b>You have 1,113 peppers</b><p>As you play games you'll earn peppers. Spend them in the games to unlock neat features.</p></div>
   </div>`;
 
-// Manage Game Data (SavePointsView): the account now, then its save points,
-// newest first, each against it, higher or lower. Mateo's numbers, as on Home.
 const NOW = [12, 2, 83254, 1113, 189, 31];
-// SaveStat's label, symbol and tint.
 const STATS = [
   ['Prestige', 'crown', 'var(--friends)'], ['Ascensions', 'sparkles', '#0E9AA7'], ['Manual spins', 'spin', 'var(--spin)'],
   ['Peppers', 'flame', 'var(--peppers)'], ['Flappy best', 'bird', 'var(--flappy)'], ['Tower best', 'stack', 'var(--tower)'],
@@ -668,7 +644,6 @@ function leaderboard() {
     ['jules', 47716, 'Prestige 29'],
     ['bea', 40122, 'Prestige 18'],
     ['carla', 36508, 'Prestige 9'],
-    // The iPad's screen is taller.
     ...(device === 'pad' ? [['paco', 31877, 'Prestige 15'], ['kiki', 28340, 'Prestige 4']] : []),
   ];
   const medal = ['var(--gold)', 'var(--silver)', 'var(--bronze)'];
@@ -783,7 +758,6 @@ if (screen === 'widgets') {
       ? `<div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}` : ''}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'friends') {
-    // Home, scrolled down past the game cards.
     html += nav('Home', { inline: true, trailing: homeToolbar });
     html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px"><div class="stack"><div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}</div></div>`;
     html += tabs('Home');
@@ -792,7 +766,6 @@ if (screen === 'widgets') {
     html += `<div class="scroll">${gamesTab()}</div>`;
     html += tabs('Games');
   } else if (screen === 'savepoints') {
-    // Pushed on the Home tab from Spin Progress's Manage Game Data.
     html += nav('Manage Game Data', { inline: true, back: true });
     html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px">${gameData()}</div>`;
     html += tabs('Home');
@@ -861,13 +834,11 @@ document.querySelectorAll('.wave').forEach((el, n) => {
 // The chart is drawn at the width its card ended up, so its labels aren't stretched.
 document.querySelectorAll('.chart').forEach(c => { c.innerHTML = spinChart(c.clientWidth); });
 
-// Text that shrinks to one line where it doesn't fit (minimumScaleFactor).
 document.querySelectorAll('.fit').forEach(el => {
   const room = el.parentElement.clientWidth - 20;
   if (el.scrollWidth > room) el.style.fontSize = `${Math.max(8, 10 * room / el.scrollWidth).toFixed(2)}px`;
 });
 
-// The iPad's Games tab: the game played last held down, its menu open.
 if (screen === 'games' && device === 'pad') {
   const card = document.querySelector(`.gcard[data-game="${LAST.key}"]`), r = card.getBoundingClientRect();
   const held = card.cloneNode(true);

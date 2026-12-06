@@ -1,9 +1,7 @@
 import UIKit
 import WebKit
 
-/// Settings' Game Frame Rate: Auto (the screen's own rate) or a cap on how
-/// often a game's requestAnimationFrame callbacks run. Read when a game's page
-/// is made, so a change applies to the next game opened.
+/// Read when a game's page is made, so a change applies to the next game opened.
 enum FrameRate {
     static let choices = [30, 60, 120]
 
@@ -12,7 +10,6 @@ enum FrameRate {
         return choices.contains(value) ? value : 0
     }
 
-    /// The caps this screen can reach; the rest are hidden.
     @MainActor
     static var supportedChoices: [Int] {
         let maximum = screenMaximum
@@ -33,7 +30,6 @@ enum FrameRate {
                             forMainFrameOnly: true, in: .page)
     }
 
-    /// Same as capFrames() in the desktop app's Content/JS/game-preload.js.
     static let shim = """
     function (fps) {
       var interval = 1000 / fps;

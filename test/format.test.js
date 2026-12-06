@@ -1,7 +1,6 @@
 'use strict';
 
-// shell/js/format.js: the desktop screens' numbers and dates. It is an ES
-// module for the app's page, so it is loaded here as one, from its source.
+// shell/js/format.js is an ES module for the app's page, so it is loaded here from source.
 
 const assert = require('assert');
 const fs = require('fs');
