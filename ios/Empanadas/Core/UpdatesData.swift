@@ -1,18 +1,16 @@
 import Foundation
 
-/// One announcement, as api.empanadas.io/v1/updates.php gives it: the post
-/// the site's Updates page shows.
 struct Announcement: Decodable, Equatable, Identifiable {
     struct Author: Decodable, Equatable {
         var username = "Someone"
         var uuid: String?
         var isAdmin = false
-        /// A path on the site, usually.
+        /// Usually a path.
         var pfp: String?
 
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
 
-        /// Their profile's id, when it is one.
+        /// When it is one.
         var playerID: String? {
             uuid.flatMap { PlayerID.isValid($0) ? $0 : nil }
         }
@@ -34,16 +32,14 @@ struct Announcement: Decodable, Equatable, Identifiable {
     }
 
     var id: String
-    /// Plain text: the site's may carry entities (&#39;).
+    /// The site's may carry entities (&#39;).
     var title: String
-    /// The body as the admin panel saved it: HTML.
+    /// HTML, as the admin panel saved it.
     var content: String
-    /// When, as the site words it.
     var date: String
-    /// When it was last changed, if it was.
     var edited: String?
     var author: Author
-    /// `content`, read once, ready to draw.
+    /// Read once, ready to draw.
     var blocks: [PostBlock]
 
     enum CodingKeys: String, CodingKey {
@@ -61,26 +57,22 @@ struct Announcement: Decodable, Equatable, Identifiable {
         title = PostHTML.plainText(c.lenient(.title, ""))
         content = c.lenient(.content, "")
         date = PostHTML.plainText(c.lenient(.date, ""))
-        // false when it never was.
         edited = (try? c.decodeIfPresent(String.self, forKey: .edited)).map(PostHTML.plainText)
         author = c.lenient(.author, Author())
         blocks = PostHTML.blocks(content)
     }
 
-    /// Whether `id` could be an announcement's: what a ?post= link or a deep
-    /// link may carry.
+    /// What a ?post= link or deep link may carry.
     static func isID(_ id: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
         return (1...64).contains(id.count) && id.unicodeScalars.allSatisfy(allowed.contains)
     }
 }
 
-/// The API's whole answer: one post (none past the last, or for an id that
-/// isn't one), where it sits, and how many there are.
+/// One post (none past the last, or for an id that isn't one), where it sits, and how many there are.
 struct AnnouncementReply: Decodable {
     var post: Announcement?
-    /// How many posts are newer than this one: 0 for the newest. For an id,
-    /// where that post is.
+    /// 0 for the newest. For an id, where that post is.
     var page: Int
     var total: Int
 
@@ -100,28 +92,19 @@ struct AnnouncementReply: Decodable {
     }
 }
 
-/// One piece of an announcement's body.
 enum PostBlock: Equatable {
     case paragraph(AttributedString)
-    /// <h1> to <h6>.
     case heading(AttributedString, level: Int)
-    /// One item of a list: its bullet or number ("" for a second paragraph
-    /// of the same item), and how deep the list is, 0 for one at the top.
+    /// `marker` is "" for a second paragraph of the same item; depth is 0 for a top-level list.
     case listItem(marker: String, text: AttributedString, depth: Int)
     case quote(AttributedString)
-    /// <pre>: as written, in a fixed-width font.
+    /// As written, in a fixed-width font.
     case preformatted(String)
     case image(URL, alt: String)
     case rule
 }
 
-/// Announcements are written as HTML in the admin panel, and the site puts
-/// them on its page as written. This reads the part of HTML a post uses
-/// (paragraphs and line breaks, bold, italics, links, headings, lists,
-/// quotes, pictures) into blocks the app draws in its own type: at the
-/// reader's text size, in light and dark. What it doesn't draw comes out as
-/// its text (a table), or a link (an embedded video); a script or a style,
-/// not at all.
+/// The site puts announcements on its page as written HTML. This reads the part a post uses (paragraphs, line breaks, bold, italics, links, headings, lists, quotes, pictures) into blocks drawn in the app's own type, at the reader's text size, in light and dark. Anything else comes out as its text (a table) or a link (an embedded video); a script or style not at all.
 enum PostHTML {
     static func blocks(_ html: String) -> [PostBlock] {
         var builder = Builder()
@@ -131,7 +114,6 @@ enum PostHTML {
         return builder.finish()
     }
 
-    /// The text alone, tags taken out and entities read: a title.
     static func plainText(_ html: String) -> String {
         let text = tokens(html).reduce(into: "") { text, token in
             if case .text(let piece) = token { text += piece }
@@ -139,11 +121,10 @@ enum PostHTML {
         return decodeEntities(collapse(text)).trimmingCharacters(in: .whitespaces)
     }
 
-    /// The page the posts are on, which a relative link in one is relative to.
+    /// A relative link in a post is relative to it.
     static let base = SiteURLs.page("/updates")
 
-    /// A link in a post, made absolute. The web and email; not javascript:,
-    /// and not a spot on the page itself.
+    /// The web and email; not javascript:, and not a spot on the page itself.
     static func link(_ href: String?) -> URL? {
         guard let href = href?.trimmingCharacters(in: .whitespacesAndNewlines), !href.isEmpty, !href.hasPrefix("#"),
               let url = URL(string: href, relativeTo: base)?.absoluteURL,
@@ -151,7 +132,7 @@ enum PostHTML {
         return url
     }
 
-    /// A picture in a post: https only, as App Transport Security wants.
+    /// https only, as App Transport Security wants.
     static func image(_ src: String?) -> URL? {
         guard let url = link(src), url.scheme?.lowercased() == "https" else { return nil }
         return url
@@ -161,13 +142,11 @@ enum PostHTML {
 
     enum Token: Equatable {
         case text(String)
-        /// A start tag: its name, lowercased, and its attributes.
         case open(String, [String: String])
         case close(String)
     }
 
-    /// What is inside these is not text, and may have a "<" that is not a
-    /// tag in it.
+    /// A "<" in them that is not a tag.
     private static let rawText: Set<String> = ["script", "style", "title", "textarea", "noscript", "xmp"]
 
     static func tokens(_ html: String) -> [Token] {
@@ -186,7 +165,6 @@ enum PostHTML {
                 continue
             }
             guard let tag = tag(at: rest) else {
-                // "I <3 empanadas".
                 text.append("<")
                 i = html.index(after: i)
                 continue
@@ -209,9 +187,7 @@ enum PostHTML {
         return tokens
     }
 
-    /// The tag `s` starts with (at its "<"), and where it ends. Nil when the
-    /// "<" doesn't start a tag. A nil token for one of no interest
-    /// (<!doctype html>).
+    /// A nil token for one of no interest (<!doctype html>).
     private static func tag(at s: Substring) -> (token: Token?, end: String.Index)? {
         var i = s.index(after: s.startIndex)
         guard i < s.endIndex else { return nil }
@@ -221,7 +197,6 @@ enum PostHTML {
         let declaration = !closing && (s[i] == "!" || s[i] == "?")
         guard declaration || (s[i].isASCII && s[i].isLetter) else { return nil }
 
-        // The first ">" that isn't in a quoted attribute.
         var j = i
         var quote: Character?
         while j < s.endIndex {
@@ -280,8 +255,7 @@ enum PostHTML {
         return result
     }
 
-    /// HTML's white space: any run of spaces, tabs and line breaks is one
-    /// space. A no-break space (&nbsp;) isn't white space here.
+    /// Any run of spaces, tabs and line breaks is one space. A no-break space isn't white space here.
     static func collapse(_ text: String) -> String {
         let space: Set<Character> = [" ", "\t", "\n", "\r", "\r\n", "\u{0C}"]
         var result = ""
@@ -312,8 +286,7 @@ enum PostHTML {
         "shy": "\u{00AD}",
     ]
 
-    /// &amp;, &#39;, &#x1F389; and the like, read. One it doesn't know is
-    /// left as written.
+    /// One it doesn't know is left as written.
     static func decodeEntities(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = ""
@@ -346,15 +319,14 @@ enum PostHTML {
 
     // MARK: - Into blocks
 
-    /// Paragraphs and the like: each starts a block of its own.
+    /// Each starts a block of its own.
     private static let blockElements: Set<String> = [
         "p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "address", "center",
         "figure", "figcaption", "details", "summary", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr",
         "caption", "form", "fieldset", "legend", "hgroup", "body", "html",
     ]
 
-    /// What these hold is never shown on the page (a video's text for
-    /// browsers without video), or isn't text (a drawing).
+    /// Never shown on the page (a video's fallback text) or not text (a drawing).
     private static let hiddenElements: Set<String> = [
         "iframe", "video", "audio", "object", "svg", "canvas", "template", "head", "map", "select",
     ]
@@ -363,12 +335,10 @@ enum PostHTML {
 
     private struct Builder {
         private var blocks: [PostBlock] = []
-        /// The block being written.
         private var text = AttributedString()
-        /// At the start of a block or just after a line break, where white
-        /// space in the HTML shows as nothing.
+        /// Where white space in the HTML shows as nothing.
         private var atLineStart = true
-        /// White space came last: a space, unless the block or line ends first.
+        /// A space, unless the block or line ends first.
         private var pendingSpace = false
 
         private var bold = 0
@@ -380,11 +350,9 @@ enum PostHTML {
         private var quote = 0
         private var pre = 0
         private var lists: [(ordered: Bool, next: Int)] = []
-        /// The bullet or number of a list item whose text hasn't come yet.
         private var marker: String?
-        /// The elements around this point whose content isn't shown.
         private var hidden: [String] = []
-        /// A <video> or <audio> without a src: its first <source> has it.
+        /// Its first <source> has it.
         private var awaitingSource = false
 
         mutating func add(_ token: Token) {
@@ -518,7 +486,6 @@ enum PostHTML {
         private mutating func write(_ raw: String) {
             if pre > 0 {
                 var raw = raw
-                // A line break straight after <pre> isn't part of it.
                 if text.characters.isEmpty, raw.first == "\n" || raw.first == "\r\n" { raw.removeFirst() }
                 append(PostHTML.decodeEntities(raw))
                 return
@@ -550,8 +517,7 @@ enum PostHTML {
 
         private mutating func picture(_ attributes: [String: String]) {
             let alt = (attributes["alt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            // Twemoji's picture of an emoji, copied from a page that drew
-            // them: the emoji itself.
+            // Twemoji's picture of an emoji, copied from a page that drew them: the emoji itself.
             let classes = (attributes["class"] ?? "").split(separator: " ")
             if classes.contains("emoji"), !alt.isEmpty {
                 if pendingSpace { text.append(AttributedString(" ")) }
@@ -563,7 +529,6 @@ enum PostHTML {
             blocks.append(.image(url, alt: alt))
         }
 
-        /// An embedded video or the like, as a link to it.
         private mutating func media(_ source: String?) {
             guard let url = PostHTML.link(source), let host = url.host(percentEncoded: false) else { return }
             endBlock()
@@ -573,15 +538,12 @@ enum PostHTML {
             blocks.append(.paragraph(AttributedString("View on \(site)", attributes: container)))
         }
 
-        /// What has been written since the last block ended becomes one,
-        /// whatever the HTML around it makes it.
         private mutating func endBlock() {
             defer {
                 text = AttributedString()
                 atLineStart = true
                 pendingSpace = false
             }
-            // A line break at either end of a block shows as nothing.
             while text.characters.last == "\n" { text.characters.removeLast() }
             while text.characters.first == "\n" { text.characters.removeFirst() }
             guard text.characters.contains(where: { !$0.isWhitespace }) else { return }

@@ -1,10 +1,6 @@
 'use strict';
 
-// What `npm test` runs: a syntax check of everything Electron loads (which
-// nothing else in CI would ever parse), the hardening settings that silently
-// make the app less safe when they regress, the packaging config, and the
-// test suites of the parts that need no running Electron. The whole app, run
-// against a fake site, is `npm run e2e` (test/e2e/run.js).
+// What `npm test` runs: syntax checks of everything Electron loads, hardening settings that silently weaken the app if they regress, the packaging config, and the suites that need no Electron. The whole app against a fake site is `npm run e2e` (test/e2e/run.js).
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -27,9 +23,6 @@ function assert(condition, message) {
 	if (!condition) throw new Error(message);
 }
 
-// --- syntax -----------------------------------------------------------
-// These are all loaded by Electron, not by npm, so nothing else in CI would
-// ever parse them.
 console.log('syntax');
 
 const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/background.js',
@@ -46,19 +39,13 @@ for (const file of sources) {
 	});
 }
 
-// --- hardening --------------------------------------------------------
-// These are one-line settings that silently make the app less safe when they
-// regress, and nothing else would notice.
 console.log('hardening');
 
 const mainSrc = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
 const htmlSrc = fs.readFileSync(path.join(root, 'shell', 'index.html'), 'utf8');
 
 check('no invisible characters in main.js', () => {
-	// A zero-width space once hid inside an appendSwitch() name here, which
-	// left the switch silently doing nothing for years.
-	// Zero-width and bidi-control ranges, written as escapes so this file does
-	// not contain the very thing it is looking for.
+	// A zero-width space once hid inside an appendSwitch() name and silently disabled it. Ranges are escapes so this file doesn't contain what it looks for.
 	const bad = new RegExp("[\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2064\\u2066-\\u206f\\ufeff]").exec(mainSrc);
 	assert(!bad, 'found U+' + (bad && bad[0].codePointAt(0).toString(16).toUpperCase()) +
 		' at offset ' + (bad && bad.index));
@@ -83,9 +70,7 @@ check('WebGL is switched off', () => {
 	}
 });
 
-// `npm start` once ran with the GPU process unsandboxed and inside the browser
-// process, so development was less safe than the installed app and drew
-// differently from it.
+// `npm start` once ran with the GPU process unsandboxed and in the browser process.
 check('nothing turns the sandbox off', () => {
 	const pkgScripts = JSON.stringify(require(path.join(root, 'package.json')).scripts);
 	for (const flag of ['no-sandbox', 'disable-gpu-sandbox', 'in-process-gpu', 'single-process']) {
@@ -101,8 +86,7 @@ check('the app host is matched by parsed hostname', () => {
 	assert(/new URL\(url\)/.test(urlsSrc), 'lib/urls.js no longer parses the URL');
 });
 
-// The sign-in popup is the one window the site is allowed to raise, so the
-// terms it is allowed on are worth pinning down.
+// The sign-in popup is the one window the site may raise, so its terms are pinned.
 check('the sign-in popup is the only window the page can open', () => {
 	assert(/const fromSite = isAppUrl\(contents\.getURL\(\)\) && !authContents\.has\(contents\)/.test(mainSrc),
 		'main.js no longer restricts window.open to popups raised by the site');
@@ -127,10 +111,7 @@ check('the sign-in popup does not inherit the preload', () => {
 		'Content/JS/auth-preload.js must expose nothing');
 });
 
-// The games are served from disk by answering every https request of their
-// session (lib/gameprotocol.js). That must only ever be the games' own
-// session: in the default one it would also answer for the API, the app's
-// screens and the site's account pages.
+// Answering every https request is only safe in the games' own session; in the default one it would also answer for the API, screens and account pages.
 check('only the games\' session answers https requests itself', () => {
 	assert(/play\.protocol\.handle\('https'/.test(mainSrc), 'the games\' session no longer serves them from disk');
 	const handlers = mainSrc.match(/\.protocol\.handle\('https'/g) || [];
@@ -139,8 +120,7 @@ check('only the games\' session answers https requests itself', () => {
 	assert(/bypassCustomProtocolHandlers: true/.test(mainSrc), 'what the games send on to the site would come back to the handler');
 });
 
-// The screens' files can come from the site (lib/resources.js). What must
-// never: the code that can talk to the main process, and the page's policy.
+// Never replaceable from the site: the code that can talk to the main process, and the page's policy.
 check('screens from the site cannot replace the preloads, the loading screen or the policy', () => {
 	assert(/const SHELL_PRELOAD = path\.join\(__dirname, 'Content\/JS\/shell-preload\.js'\)/.test(mainSrc),
 		'the screens\' preload is no longer the bundled file');
@@ -168,7 +148,6 @@ check('the games only keep static files, never the saves', () => {
 	assert(/p\.startsWith\('\/Content\/'\)/.test(bundleSrc), 'kept files are no longer limited to /Content/');
 });
 
-// The app's own screens get the site's answers, never a cookie or a token.
 check('csrf tokens stay in the main process', () => {
 	assert(/function forShell\(body\)[\s\S]{0,200}delete out\.csrf/.test(mainSrc), 'forShell() no longer drops the csrf token');
 	const answersSrc = fs.readFileSync(path.join(root, 'lib', 'answers.js'), 'utf8');
@@ -206,8 +185,7 @@ check('signing out forgets the account in both sessions', () => {
 });
 
 check('the site\'s pages get the zoom where Electron reads it', () => {
-	// zoomFactor is a webPreferences option. On the window options it is
-	// silently ignored.
+	// zoomFactor is a webPreferences option; on the window options it is silently ignored.
 	const start = mainSrc.indexOf('function siteWindowOptions()');
 	assert(start >= 0, 'siteWindowOptions() is gone from main.js');
 	const body = mainSrc.slice(start, mainSrc.indexOf('\n}\n', start));
@@ -215,8 +193,7 @@ check('the site\'s pages get the zoom where Electron reads it', () => {
 	assert(/zoomFactor:/.test(prefs), 'zoomFactor is not inside the site window\'s webPreferences');
 });
 
-// Toggle Full Screen showed twice in the macOS View menu, and setting
-// NSFullScreenMenuItemEverywhere did not fix it. See buildAppMenu().
+// Toggle Full Screen showed twice in the View menu; NSFullScreenMenuItemEverywhere did not fix it (see buildAppMenu()).
 check('the macOS View menu leaves Full Screen to macOS', () => {
 	assert(!/role:\s*'togglefullscreen'/.test(mainSrc),
 		'main.js has a togglefullscreen item again, which shows twice on macOS');
@@ -226,7 +203,6 @@ check('the macOS View menu leaves Full Screen to macOS', () => {
 		'main.js no longer clears the NSFullScreenMenuItemEverywhere left by older builds');
 });
 
-// Settings' "Clear Cache" must not sign anyone out or lose their saves.
 check('clearing the cache keeps cookies and saves', () => {
 	assert(/handle\('cache:clear'/.test(mainSrc), "main.js no longer answers 'cache:clear'");
 	const start = mainSrc.indexOf('async function clearAppCache()');
@@ -270,9 +246,7 @@ check('the updater still requires a hash and a signature', () => {
 
 check('the updater verifies a release signature before installing', () => {
 	assert(/verifyReleaseSignature\(/.test(updaterSrc), 'no OpenPGP verification call');
-	// The install step is offerInstall(), and nothing else: a fresh download
-	// reaches it after the signature check, and one kept from earlier after
-	// being checked again (readyUpdateStillGood).
+	// Install happens only in offerInstall(): after the signature check for a fresh download, or after a recheck for a kept one (readyUpdateStillGood).
 	const order = updaterSrc.indexOf('await verifyReleaseSignature');
 	const install = updaterSrc.lastIndexOf('await offerInstall(ready)');
 	assert(order > 0 && install > order,
@@ -288,9 +262,7 @@ check('the updater verifies a release signature before installing', () => {
 		'something other than offerInstall() starts an install');
 });
 
-// --- release signing status -------------------------------------------
-// Not failures: the app works without these, just with a weaker trust story.
-// They print so the gap stays visible instead of being quietly forgotten.
+// Not failures: the app works without these, with a weaker trust story. Printed so the gap stays visible.
 const keysFile = path.join(root, 'release-keys.json');
 const notes = [];
 
@@ -319,7 +291,6 @@ if (/macTeamId:\s*null/.test(updaterSrc)) {
 		'install. Pin one with: node scripts/thumbprint.js <Empanadas.io.app>');
 }
 
-// --- packaging config -------------------------------------------------
 console.log('packaging config');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -332,10 +303,7 @@ check('appId is a structurally valid CFBundleIdentifier', () => {
 });
 
 check('appId is the reverse-DNS form of the homepage domain', () => {
-	// Changing an appId after release breaks update continuity on macOS and
-	// orphans the app's stored data, so this is worth pinning down rather than
-	// leaving as a thing to notice later. io.empanadas.app is correct for
-	// empanadas.io: the domain reversed, plus a leaf.
+	// Changing an appId after release breaks macOS update continuity and orphans stored data.
 	const host = new URL(pkg.homepage).hostname.replace(/^www\./, '');
 	const expectedPrefix = host.split('.').reverse().join('.');
 	assert(build.appId === expectedPrefix || build.appId.startsWith(expectedPrefix + '.'),
@@ -344,8 +312,7 @@ check('appId is the reverse-DNS form of the homepage domain', () => {
 });
 
 check('the macOS bundle id the updater pins matches the one being built', () => {
-	// The updater refuses an update whose bundle identifier is not this, so the
-	// two drifting apart would break macOS updates with a confusing message.
+	// The updater refuses an update whose bundle identifier differs.
 	const pinned = /macBundleId:\s*'([^']+)'/.exec(updaterSrc);
 	assert(pinned, 'updater.js no longer sets macBundleId');
 	assert(pinned[1] === build.appId,
@@ -353,16 +320,13 @@ check('the macOS bundle id the updater pins matches the one being built', () => 
 });
 
 check('uninstall behaviour is stated explicitly', () => {
-	// Not a correctness check - either value is defensible. It has to be a
-	// decision on the record, though, because the default silently leaves a
-	// per-install identifier behind after the user uninstalls.
+	// Either value is defensible, but it must be a recorded decision: the default leaves a per-install identifier after uninstall.
 	assert(build.nsis && typeof build.nsis.deleteAppDataOnUninstall === 'boolean',
 		'build.nsis.deleteAppDataOnUninstall must be set explicitly, see SECURITY.md');
 });
 
 check('artifact names have no spaces', () => {
-	// GitHub rewrites spaces in uploaded asset names to dots, which breaks
-	// any tool expecting the filename it built.
+	// GitHub rewrites spaces in asset names to dots.
 	const names = [build.artifactName, build.mac && build.mac.artifactName, build.dmg && build.dmg.artifactName];
 	for (const name of names.filter(Boolean)) {
 		assert(!/\s/.test(name), '"' + name + '" contains a space');
@@ -383,15 +347,12 @@ check('mac entitlements file exists', () => {
 });
 
 check('mac hardened runtime is on', () => {
-	// Notarization rejects anything built without it.
 	assert(build.mac && build.mac.hardenedRuntime === true,
 		'build.mac.hardenedRuntime must be true for notarization');
 });
 
 check('mac ships a zip target', () => {
-	// Kept so a future macOS updater has something to install from: swapping
-	// the .app bundle needs a zip, and a dmg cannot install itself. The
-	// updater is Windows-only today and does not consume this yet.
+	// A macOS updater would need a zip (a dmg can't install itself); the updater is Windows-only today.
 	const targets = (build.mac && build.mac.target) || [];
 	const names = targets.map((t) => typeof t === 'string' ? t : t.target);
 	assert(names.includes('zip'), 'no zip target: found ' + (names.join(', ') || 'none'));
@@ -408,9 +369,7 @@ check('main entry point exists', () => {
 check('the packaged app includes what it needs at runtime and nothing else', () => {
 	const files = build.files || ['**/*'];
 	const excluded = files.filter((f) => f.startsWith('!')).map((f) => f.slice(1));
-	// lib/ holds the signature verifier; leaving it out would break the updater
-	// only at the moment it matters. test/ ships a public key that is NOT the
-	// release key, which would be confusing to find inside a shipped app.
+	// lib/ holds the signature verifier; test/ ships a public key that is not the release key.
 	for (const needed of ['lib', 'release-keys.json', 'Content', 'shell']) {
 		assert(!excluded.some((e) => needed === e || needed.startsWith(e + '/')),
 			needed + ' is excluded from the package but is needed at runtime');
@@ -423,7 +382,7 @@ check('the packaged app includes what it needs at runtime and nothing else', () 
 check('icon exists and is large enough for icns', () => {
 	const icon = path.join(root, (build.mac && build.mac.icon) || 'icon.png');
 	assert(fs.existsSync(icon), icon + ' is missing');
-	// Minimal PNG header read: width and height are big-endian u32 at byte 16.
+	// Width and height are big-endian u32 at byte 16.
 	const header = Buffer.alloc(24);
 	const fd = fs.openSync(icon, 'r');
 	fs.readSync(fd, header, 0, 24, 0);
@@ -434,9 +393,6 @@ check('icon exists and is large enough for icns', () => {
 		'icon is ' + width + 'x' + height + ', electron-builder needs at least 512x512');
 });
 
-// --- signature verification -------------------------------------------
-// lib/pgp.js is the one piece of cryptography in the app, so its tests run as
-// part of `npm test` rather than living somewhere separate that nobody runs.
 console.log('signature verification');
 
 try {
@@ -445,7 +401,6 @@ try {
 	failures.push('lib/pgp.js test suite failed');
 }
 
-// --- navigation and sign-in policy ------------------------------------
 console.log('url policy');
 
 try {
@@ -454,7 +409,6 @@ try {
 	failures.push('lib/urls.js test suite failed');
 }
 
-// --- window placement -------------------------------------------------
 console.log('window placement');
 
 try {
@@ -463,7 +417,6 @@ try {
 	failures.push('lib/windowstate.js test suite failed');
 }
 
-// --- the native screens' requests and the sign-in ---------------------
 console.log('api and sign-in');
 
 try {
@@ -472,7 +425,6 @@ try {
 	failures.push('lib/api.js, lib/signin.js and lib/answers.js test suite failed');
 }
 
-// --- message notifications ------------------------------------------------
 console.log('message notifications');
 
 try {
@@ -481,7 +433,6 @@ try {
 	failures.push('lib/messagenotes.js test suite failed');
 }
 
-// --- what Messages keeps, locked -----------------------------------------
 console.log('messages kept on this computer');
 
 try {
@@ -490,7 +441,6 @@ try {
 	failures.push('lib/sealedfile.js and lib/dmcache.js test suite failed');
 }
 
-// --- message search on this computer -------------------------------------
 console.log('message search on this computer');
 
 try {
@@ -499,7 +449,6 @@ try {
 	failures.push('lib/dmsearch.js test suite failed');
 }
 
-// --- message history on a new device ------------------------------------
 console.log('message history on a new device');
 
 try {
@@ -508,7 +457,6 @@ try {
 	failures.push('lib/dme2ee.js history-transfer test suite failed');
 }
 
-// --- the games kept on this computer -------------------------------------
 console.log('games kept on this computer');
 
 try {
@@ -517,7 +465,6 @@ try {
 	failures.push('lib/gamebundle.js, lib/gameprotocol.js and lib/cookiebridge.js test suite failed');
 }
 
-// --- the screens over the air ----------------------------------------------
 console.log('screens over the air');
 
 try {
@@ -526,8 +473,6 @@ try {
 	failures.push('lib/resources.js test suite failed');
 }
 
-// --- the screens on the site ------------------------------------------------
-// The site's copy for this version must be shell/ itself (scripts/check-site-screens.js).
 console.log('screens on the site');
 
 try {
@@ -536,7 +481,6 @@ try {
 	failures.push("the site's copy of the screens is not shell/: publish them or bump the version");
 }
 
-// --- server status ----------------------------------------------------------
 console.log('server status');
 
 check('the status page is kept apart from the app', () => {
@@ -558,7 +502,6 @@ try {
 	failures.push('lib/serverstatus.js test suite failed');
 }
 
-// --- the screens' numbers and dates -----------------------------------------
 console.log('format');
 
 try {
@@ -567,7 +510,6 @@ try {
 	failures.push('shell/js/format.js test suite failed');
 }
 
-// --- links ----------------------------------------------------------------
 console.log('links');
 
 try {
@@ -576,7 +518,6 @@ try {
 	failures.push('lib/routes.js test suite failed');
 }
 
-// --- keep spinning when closed ----------------------------------------
 console.log('background spins');
 
 try {
@@ -585,9 +526,7 @@ try {
 	failures.push('lib/background.js test suite failed');
 }
 
-// --- iOS bridge -------------------------------------------------------
-// ios/Empanadas/Resources/bridge.js runs in every page of the iOS app;
-// navigator.vibrate() and the page colour it reports are tested in a VM.
+// bridge.js runs in every iOS page; navigator.vibrate() and the page colour it reports are tested in a VM.
 console.log('ios bridge');
 
 try {
@@ -596,7 +535,6 @@ try {
 	failures.push('ios bridge.js test suite failed');
 }
 
-// --- updater logic ----------------------------------------------------
 console.log('updater logic');
 
 try {
@@ -605,7 +543,6 @@ try {
 	failures.push('updater.js test suite failed');
 }
 
-// --- result -----------------------------------------------------------
 console.log('');
 
 for (const note of notes) {

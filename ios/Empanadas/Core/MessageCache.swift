@@ -1,25 +1,18 @@
 import Foundation
 
-/// The inbox and each conversation, kept on this device by account
-/// (MessageStore.owner), so Messages opens at once and reads offline. Written
-/// in the site's own words, so the same decoders read them back, with the text
-/// as this device opened it. Under OfflineStore's folder, readable only while
-/// the device is unlocked; emptied with it at sign-out.
+/// Kept on this device by account (MessageStore.owner), so Messages opens at once and reads offline. Written in the site's own words, so the same decoders read them back, with the text as this device opened it. Under OfflineStore's folder, readable only while unlocked; emptied at sign-out.
 @MainActor
 enum MessageCache {
-    /// The most kept for a conversation: the newest.
     static let limit = 500
 
     struct ThreadCopy: Codable {
         var with: MessagePerson
-        /// Oldest first.
         var messages: [DirectMessage]
         /// The site has older ones than these.
         var hasMore: Bool
         var canMessage: Bool
         var reason: String?
         var e2ee: ConversationEncryption?
-        /// The viewer's mute, as the site last said.
         var muted: ConversationMute? = nil
         /// The ids this device couldn't open, and those it couldn't trace.
         var sealed: [Int] = []
@@ -75,7 +68,6 @@ enum MessageCache {
         write(thread, conversation(playerID), generation: generation)
     }
 
-    /// The conversation's saved copy goes (it was deleted).
     static func forget(_ playerID: String) {
         guard let url = file(conversation(playerID)) else { return }
         memory[url] = nil
@@ -90,8 +82,7 @@ enum MessageCache {
         write(inbox, "inbox", generation: generation)
     }
 
-    /// What is on disk, once read or written: SwiftUI makes the screens'
-    /// models again each time it rebuilds them.
+    /// SwiftUI makes the screens' models again each time it rebuilds them.
     private static var memory: [URL: Data] = [:]
 
     private static func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
@@ -109,7 +100,7 @@ enum MessageCache {
         try? data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
-    /// This account's copies go: this device can read more now (its history arrived).
+    /// This device can read more now (its history arrived).
     static func forgetAccount() {
         guard let folder else { return }
         memory = memory.filter { !$0.key.path.hasPrefix(folder.path) }
@@ -121,8 +112,6 @@ enum MessageCache {
         try? FileManager.default.removeItem(at: root)
     }
 }
-
-// The site's words for each, so the decoders that read its answers read these.
 
 extension Relationship: Encodable {
     func encode(to encoder: Encoder) throws {

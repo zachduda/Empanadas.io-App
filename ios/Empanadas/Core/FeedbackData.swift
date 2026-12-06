@@ -1,29 +1,23 @@
 import Foundation
 
-/// GET /v2/app/feedback.php: the feedback form the native Send Feedback
-/// screen draws (iosFeedbackForm() in the site's v2/_lib.php), and the csrf
-/// token the answer goes back to /v2/account_edit.php with.
+/// The native Send Feedback form (iosFeedbackForm() in the site's v2/_lib.php), and the csrf token the answer goes back to /v2/account_edit.php with.
 struct FeedbackForm: Decodable, Equatable {
     var subjects: [Subject]
     var defaultSubject: Int
     var minLength: Int
     var maxLength: Int
-    /// Where a reply goes. Empty when the site did not say.
     var email: String
     var emailVerified: Bool
     var csrf: String
 
-    /// One choice under Feedback Type. `id` is the code account_edit.php
-    /// takes (account_change=feedback, field s).
+    /// `id` is the code account_edit.php takes (account_change=feedback, field s).
     struct Subject: Decodable, Equatable, Hashable, Identifiable {
         var id: Int
         var key: String
         var label: String
-        /// A link to a .gif (an animated profile picture) instead of a
-        /// message, as feedback.js asks for one.
+        /// A link to a .gif (an animated profile picture) instead of a message, as feedback.js asks.
         var asksForLink: Bool
         var placeholder: String
-        /// Whether "I'd like a reply" is offered.
         var offersReply: Bool
         var messageRequired: Bool
 
@@ -43,8 +37,7 @@ struct FeedbackForm: Decodable, Equatable {
             self.messageRequired = messageRequired
         }
 
-        // Lenient past id and label, as AccountProfile is: a field the site
-        // adds or drops later must not cost the player the form.
+        // Lenient past id and label, as AccountProfile is: a field the site adds or drops later must not cost the player the form.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(Int.self, forKey: .id)
@@ -90,9 +83,7 @@ struct FeedbackForm: Decodable, Equatable {
         csrf = (try? c.decodeIfPresent(String.self, forKey: .csrf)) ?? ""
     }
 
-    /// The form as v2/feedback.php has it, for a site without
-    /// /v2/app/feedback.php yet. Without the supporters' animated picture
-    /// subject: whether the player may ask for one is the site's to say.
+    /// For a site without /v2/app/feedback.php yet. Without the supporters' animated picture subject: whether the player may ask for one is the site's to say.
     static let builtIn = FeedbackForm(subjects: [
         Subject(id: 1, key: "general", label: "General Feedback"),
         Subject(id: 2, key: "question", label: "Asking a Question"),
@@ -103,28 +94,22 @@ struct FeedbackForm: Decodable, Equatable {
         Subject(id: 8, key: "other", label: "Other"),
     ])
 
-    /// Game or Account Problem: the subject the games' own Report a Problem
-    /// links pick (/v2/feedback?reason=3), and the Games tab's too.
+    /// The subject the games' own Report a Problem links pick (/v2/feedback?reason=3), and the Games tab's too.
     static let gameProblem = 3
 
     func subject(_ id: Int?) -> Subject? {
         subjects.first { $0.id == id }
     }
 
-    /// The subject a link asked for (v2/feedback?reason=3), else the
-    /// default, else the first.
     func initialSubject(_ reason: Int?) -> Subject {
         subject(reason) ?? subject(defaultSubject) ?? subjects[0]
     }
 
-    /// The message as it will be sent: trimmed.
     static func cleaned(_ message: String) -> String {
         message.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Whether the message can be sent for this subject: feedback.js's
-    /// runTests(). A link for an animated picture; otherwise between the
-    /// limits (or nothing at all, for a data download).
+    /// feedback.js's runTests(). A link for an animated picture; otherwise between the limits (or nothing at all, for a data download).
     func accepts(_ message: String, for subject: Subject) -> Bool {
         let message = Self.cleaned(message)
         if subject.asksForLink { return Self.isLink(message) }
@@ -132,8 +117,7 @@ struct FeedbackForm: Decodable, Equatable {
         return (minLength...max(minLength, maxLength)).contains(message.count)
     }
 
-    /// An http(s) link to a host with a dot in it, as feedback.js's linkrgx
-    /// wants.
+    /// As feedback.js's linkrgx wants.
     static func isLink(_ text: String) -> Bool {
         guard !text.contains(where: \.isWhitespace),
               let url = URL(string: text),

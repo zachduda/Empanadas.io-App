@@ -1,13 +1,8 @@
 import Foundation
 
-// What the native dashboard and leaderboard read from the site:
-// /v2/app/dashboard.php (iosDashboard() and iosSpinHistory() in the site's
-// v2/_lib.php) and /v2/app/leaderboard.php (leaderboard()). Decoding is
-// lenient throughout, as AccountProfile's is: a field the site adds or drops
-// later must not cost the player the whole screen. Only the name is required.
+// /v2/app/dashboard.php (iosDashboard() and iosSpinHistory() in the site's v2/_lib.php) and /v2/app/leaderboard.php (leaderboard()). Decoding is lenient throughout, as AccountProfile's is: a field the site adds or drops later must not cost the whole screen. Only the name is required.
 
 extension KeyedDecodingContainer {
-    /// The value for `key`, or `fallback` when it is missing or the wrong type.
     func lenient<T: Decodable>(_ key: Key, _ fallback: T) -> T {
         (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
     }
@@ -17,11 +12,10 @@ struct Dashboard: Decodable, Equatable {
     struct Account: Decodable, Equatable {
         var username = ""
         var uuid = ""
-        /// The large profile picture, usually a path on the site.
+        /// Usually a path on the site.
         var pfp: String?
         var hasCustomPfp = false
         var emailVerified = true
-        /// Days since the account was created.
         var days = 0
 
         enum CodingKeys: String, CodingKey {
@@ -47,13 +41,10 @@ struct Dashboard: Decodable, Equatable {
         var lifetime = 0
         var prestige = 0
         var ascends = 0
-        /// Spins in the current prestige.
         var spins = 0
         /// Towards ascending at prestige 100, 0...100.
         var progress = 0.0
-        /// The achievements the player has unlocked, by the site's names for
-        /// them (givea() in its _spin.js): "first_spin", "prestige_ten".
-        /// They go to Game Center (SpinAchievement).
+        /// By the site's names (givea() in its _spin.js), e.g. "first_spin", "prestige_ten"; they go to Game Center (SpinAchievement).
         var achievements: [String] = []
 
         enum CodingKeys: String, CodingKey { case lifetime, prestige, ascends, spins, progress, achievements }
@@ -71,12 +62,12 @@ struct Dashboard: Decodable, Equatable {
         }
     }
 
-    /// Flappy and Tower: a best, the last round, and how many were played.
+    /// A best, the last round, and how many were played.
     struct Score: Decodable, Equatable {
         var high = 0
         var recent = 0
         var played = 0
-        /// The last round against the best, 0...100.
+        /// 0...100.
         var progress = 0.0
 
         enum CodingKeys: String, CodingKey { case high, recent, played, progress }
@@ -95,12 +86,11 @@ struct Dashboard: Decodable, Equatable {
     struct Experience: Decodable, Equatable {
         var total = 0
         var rank = ""
-        /// An emoji.
         var icon = ""
-        /// XP where the next rank starts; nil at the top rank.
+        /// Nil at the top rank.
         var next: Int?
         var nextRank: String?
-        /// Through the current rank, 0...100.
+        /// 0...100.
         var progress = 0.0
 
         enum CodingKeys: String, CodingKey {
@@ -126,9 +116,7 @@ struct Dashboard: Decodable, Equatable {
         var uuid = ""
         var pfp: String?
         var defaultPfp = false
-        /// "online", "idle" or "offline".
         var state = "offline"
-        /// "Online", "Idle", "3 days ago".
         var label = ""
 
         var id: String { uuid.isEmpty ? username : uuid }
@@ -154,7 +142,6 @@ struct Dashboard: Decodable, Equatable {
     struct Friends: Decodable, Equatable {
         var total = 0
         var online = 0
-        /// Requests waiting on this player.
         var pending = 0
         var list: [Friend] = []
 
@@ -171,16 +158,14 @@ struct Dashboard: Decodable, Equatable {
         }
     }
 
-    /// One day of the Spin Progress chart: lifetime spins at the end of it.
+    /// Lifetime spins at the end of it.
     struct SpinDay: Decodable, Equatable {
-        /// "2026-10-01", in the site's time zone.
+        /// In the site's time zone.
         var date: String
         var spins: Int
     }
 
-    /// The daily reward (dailyStatus() in the site's v2/_daily.php): the
-    /// streak, today's day of it, and the seven days the card shows.
-    /// Claimed through /v2/app/daily.php (AccountAPI.claimDailyReward()).
+    /// dailyStatus() in the site's v2/_daily.php; claimed through /v2/app/daily.php (AccountAPI.claimDailyReward()).
     struct Daily: Decodable, Equatable {
         struct Day: Decodable, Equatable, Identifiable {
             var day = 1
@@ -209,24 +194,22 @@ struct Dashboard: Decodable, Equatable {
         }
 
         var claimed = false
-        /// Days in a row, today's claim counted once made; 0 once a day was missed.
+        /// Today's claim counted once made; 0 once a day was missed.
         var streak = 0
-        /// The day of the streak today is.
         var day = 1
-        /// What today pays (or paid).
+        /// Today's, paid or to be.
         var reward = 10
-        /// What tomorrow pays if the streak goes on.
+        /// If the streak goes on.
         var tomorrow = 10
         var best = 0
         var total = 0
         var week: [Day] = []
         var baseReward = 10
         var streakReward = 50
-        /// The day of a streak the bigger reward starts on.
         var streakDays = 7
-        /// Seconds until the site's next day, once today is claimed.
+        /// Once today is claimed.
         var nextIn: Int?
-        /// Seconds until the site's next day, claimed or not.
+        /// Claimed or not.
         var resetsIn: Int?
 
         enum CodingKeys: String, CodingKey {
@@ -257,27 +240,21 @@ struct Dashboard: Decodable, Equatable {
             resetsIn = try? c.decodeIfPresent(Int.self, forKey: .resetsIn)
         }
 
-        /// Past the first week of a streak, every day pays the bigger reward.
+        /// Past the first week every day pays the bigger reward.
         var isOnFire: Bool { streak >= streakDays }
 
-        /// Claimed, but the site's day has turned over since `asOf` (when the
-        /// answer came): today is claimable again. Home asks the site anyway
-        /// once a minute; this keeps the card from saying "come back
-        /// tomorrow" past midnight meanwhile.
+        /// Claimed, but the site's day has turned over since `asOf`: today is claimable again. Home asks the site once a minute anyway; this keeps the card from saying "come back tomorrow" past midnight meanwhile.
         func isDueAgain(asOf: Date?, now: Date = Date()) -> Bool {
             guard claimed, let nextIn, let asOf else { return false }
             return now >= asOf.addingTimeInterval(TimeInterval(nextIn))
         }
 
-        /// When the next reward is due, from an answer that came at `asOf`.
         func nextRewardAt(asOf: Date?) -> Date? {
             guard claimed, let nextIn, let asOf else { return nil }
             return asOf.addingTimeInterval(TimeInterval(nextIn))
         }
 
-        /// A whole day has gone by unclaimed since `asOf` (an answer kept on
-        /// disk): the streak is out, and a claim pays the base reward, not
-        /// `tomorrow` (§18 D2).
+        /// A whole day has gone by unclaimed since `asOf` (an answer kept on disk): the streak is out and a claim pays the base reward, not `tomorrow`.
         func isLapsed(asOf: Date?, now: Date = Date()) -> Bool {
             guard let asOf else { return false }
             if claimed {
@@ -288,8 +265,7 @@ struct Dashboard: Decodable, Equatable {
             return now >= asOf.addingTimeInterval(TimeInterval(resetsIn))
         }
 
-        /// When the site's day turns over, in the player's own time, from an
-        /// answer that came at `asOf`: nil when that's midnight here too.
+        /// In the player's own time; nil when that's midnight here too.
         func resetsAt(asOf: Date?) -> Date? {
             guard let resetsIn, let asOf else { return nil }
             let at = Date(timeIntervalSinceReferenceDate: (asOf.addingTimeInterval(TimeInterval(resetsIn)).timeIntervalSinceReferenceDate / 60).rounded() * 60)
@@ -307,11 +283,9 @@ struct Dashboard: Decodable, Equatable {
     var xp = Experience()
     var friends = Friends()
     var spinHistory: [SpinDay] = []
-    /// Nil from a site without the daily reward, or when it could not be read:
-    /// Home then leaves the card out.
+    /// Nil from a site without the daily reward or when it couldn't be read: Home leaves the card out.
     var daily: Daily?
-    /// Direct messages waiting to be read ("messages": {"unread": n}); nil
-    /// from a site without messages, or when it could not be read.
+    /// "messages": {"unread": n}; nil from a site without messages or when unreadable.
     var messagesUnread: Int?
 
     enum CodingKeys: String, CodingKey {
@@ -337,7 +311,6 @@ struct Dashboard: Decodable, Equatable {
         tower = c.lenient(.tower, Score())
         xp = c.lenient(.xp, Experience())
         friends = c.lenient(.friends, Friends())
-        // One bad day must not take the rest of the chart with it.
         spinHistory = (c.lenient(.spinHistory, [LenientDay]())).compactMap(\.day)
         daily = try? c.decodeIfPresent(Daily.self, forKey: .daily)
         messagesUnread = (try? c.decodeIfPresent(Messages.self, forKey: .messages))?.unread
@@ -353,7 +326,6 @@ struct Dashboard: Decodable, Equatable {
         }
     }
 
-    /// The three numbers the Games tab shows under a game.
     func quickStats(for game: Game) -> [GameStat] {
         switch game {
         case .spin:
@@ -371,8 +343,7 @@ struct Dashboard: Decodable, Equatable {
         }
     }
 
-    /// Whether the site has the player down as having played the game at
-    /// all, on any device.
+    /// On any device.
     func hasPlayed(_ game: Game) -> Bool {
         switch game {
         case .spin: spin.lifetime > 0 || spin.ascends > 0
@@ -382,22 +353,20 @@ struct Dashboard: Decodable, Equatable {
     }
 }
 
-/// One of the numbers under a game on the Games tab.
 struct GameStat: Equatable {
     let label: String
     let value: Int
 
     var text: String { Self.format(value) }
 
-    /// Whole up to 9,999, short past that ("280K"), so three fit side by side
-    /// under a game on a phone.
+    /// Whole up to 9,999, short past that ("280K"), so three fit side by side on a phone.
     static func format(_ value: Int, locale: Locale = .autoupdatingCurrent) -> String {
         if abs(value) < 10_000 { return value.formatted(.number.locale(locale)) }
         return value.formatted(.number.notation(.compactName).locale(locale))
     }
 }
 
-/// Decodes a chart day without throwing, so a malformed one is dropped alone.
+/// A malformed one is dropped alone.
 private struct LenientDay: Decodable {
     let day: Dashboard.SpinDay?
 
@@ -409,9 +378,8 @@ private struct LenientDay: Decodable {
 // MARK: - Spin Progress chart
 
 struct SpinPoint: Identifiable, Equatable {
-    /// Noon on the day, local time: clear of any daylight saving edge.
+    /// Noon, clear of any daylight saving edge.
     let date: Date
-    /// Lifetime spins at the end of the day.
     let total: Int
     /// Spins since the point before (0 for the first).
     let gained: Int
@@ -470,8 +438,7 @@ enum SpinHistory {
         return out
     }
 
-    /// The first day a range shows, or nil for all of it. Today counts as
-    /// one of its days: 1W is today and the six before it.
+    /// Nil for all of it. Today counts as one of its days: 1W is today and the six before it.
     static func firstDay(of range: Range, now: Date, calendar: Calendar = .current) -> Date? {
         guard let days = range.days else { return nil }
         return calendar.date(byAdding: .day, value: 1 - days, to: calendar.startOfDay(for: now))
@@ -482,8 +449,7 @@ enum SpinHistory {
         return points.filter { $0.date >= start }
     }
 
-    /// Spins earned over a range: the last total less the one standing when
-    /// the range began (the last day before it, else its own first day).
+    /// The last total less the one standing when the range began (the last day before it, else its own first day).
     static func gained(_ points: [SpinPoint], in range: Range, now: Date, calendar: Calendar = .current) -> Int {
         guard let last = points.last else { return 0 }
         guard let start = firstDay(of: range, now: now, calendar: calendar) else {
@@ -499,7 +465,6 @@ enum SpinHistory {
 struct Leaderboard: Decodable, Equatable {
     struct Row: Decodable, Equatable, Identifiable {
         var rank = 0
-        /// The player's profile id.
         var uuid = ""
         var username = ""
         var pfp: String?
@@ -538,7 +503,7 @@ struct Leaderboard: Decodable, Equatable {
 
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
 
-        /// The line under the name, as the site's leaderboard.js writes it.
+        /// As the site's leaderboard.js writes it.
         func detail(for game: Game) -> String {
             if isPrivate { return "Private profile" }
             switch game {
@@ -562,15 +527,13 @@ struct Leaderboard: Decodable, Equatable {
     var spin: [Row] = []
     var flappy: [Row] = []
     var tower: [Row] = []
-    /// The player's own profile id, to mark their row.
+    /// To mark their row.
     var you = ""
-    /// Where the player stands on each board ("spin", "flappy", "tower"),
-    /// however far down: the boards themselves stop at ten. Missing for a
-    /// board they're not on, and from a site that doesn't send it yet.
+    /// Where the player stands on each board ("spin", "flappy", "tower"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
     var places: [String: Int] = [:]
-    /// When the site built these boards (Unix time).
+    /// Unix time.
     var generated = 0
-    /// How old the build was when it was sent, and how long builds last.
+    /// How old the build was when sent, and how long builds last.
     var age = 0
     var ttl = 45
 
@@ -584,15 +547,13 @@ struct Leaderboard: Decodable, Equatable {
         flappy = c.lenient(.flappy, [])
         tower = c.lenient(.tower, [])
         you = c.lenient(.you, "")
-        // Nulls (not on that board) are left out rather than failing the lot,
-        // and a place sent as "142" or {"rank":142} still counts.
+        // Nulls (not on that board) are left out rather than failing the lot, and a place sent as "142" or {"rank":142} still counts.
         places = c.lenient(.places, [String: Place]()).compactMapValues(\.value)
         generated = c.lenient(.generated, 0)
         age = c.lenient(.age, 0)
         ttl = c.lenient(.ttl, 45)
     }
 
-    /// One board's entry in `places`, however the site writes it.
     private struct Place: Decodable {
         var value: Int?
 
@@ -623,16 +584,13 @@ struct Leaderboard: Decodable, Equatable {
         !you.isEmpty && row.uuid.lowercased() == you.lowercased()
     }
 
-    /// The player's place on a board: their row's, when the board lists them,
-    /// else the site's count; nil when they aren't on it.
+    /// Their row's when the board lists them, else the site's count; nil when they aren't on it.
     func place(on game: Game) -> Int? {
         if let row = rows(for: game).first(where: isYou) { return row.rank }
         return places[game.rawValue].flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// The player's own row for a board that doesn't list them: their place
-    /// from the site and their numbers from the dashboard. Nil when they're
-    /// listed, or the site has no place for them (exempt, or never played).
+    /// For a board that doesn't list them: their place from the site and numbers from the dashboard. Nil when listed, or the site has no place for them (exempt, or never played).
     func ownRow(for game: Game, dashboard: Dashboard?) -> Row? {
         guard let dashboard, !rows(for: game).contains(where: isYou),
               let rank = places[game.rawValue], rank > 0 else { return nil }
@@ -656,13 +614,11 @@ struct Leaderboard: Decodable, Equatable {
         generated > 0 ? Date(timeIntervalSince1970: TimeInterval(generated)) : nil
     }
 
-    /// Seconds until the site's cache has a new build to collect, kept between
-    /// 15 seconds and 2 minutes, as leaderboard.js paces itself.
+    /// Kept between 15 seconds and 2 minutes, as leaderboard.js paces itself.
     var pollInterval: TimeInterval {
         min(120, max(15, TimeInterval(ttl - age + 2)))
     }
 
-    /// The word after a score.
     static func unit(for game: Game) -> String {
         switch game {
         case .spin: "Spins"
@@ -672,11 +628,7 @@ struct Leaderboard: Decodable, Equatable {
     }
 }
 
-/// When pumpkins turn up around the site: September and October, in the
-/// site's time zone (pumpkin_season in the site's v2/_lib.php). The screens
-/// ask the clock rather than the answer they're showing, which may have been
-/// saved in October and shown offline in November; the site's pumpkin_season
-/// is not read. Out of season the pumpkins aren't shown at all.
+/// September and October in the site's time zone (pumpkin_season in v2/_lib.php). The screens ask the clock, not the answer shown, which may have been saved in October and shown offline in November. Out of season no pumpkins show.
 enum PumpkinSeason {
     static func contains(_ date: Date) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
@@ -688,12 +640,9 @@ enum PumpkinSeason {
     static var isNow: Bool { contains(.now) }
 }
 
-/// What /v2/app/daily.php answers a claim with: the peppers paid (0 when today
-/// was already claimed, on another device perhaps), the balance after, and
-/// the reward as it now stands.
+/// What /v2/app/daily.php answers a claim with: peppers paid (0 when already claimed, perhaps on another device), the balance after, and the reward as it stands.
 struct DailyClaim: Decodable, Equatable {
     var granted = 0
-    /// Nil when nothing was paid.
     var peppers: Int?
     var daily: Dashboard.Daily
 

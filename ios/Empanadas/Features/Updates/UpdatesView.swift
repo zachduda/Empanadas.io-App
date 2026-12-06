@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// What the Home tab pushes for the site's announcements: the feed, or one
-/// post (a link to /updates?post=<id>).
 enum UpdatesRoute: Hashable {
     case all
     case post(String)
 }
 
 extension View {
-    /// Lets the Updates screens be pushed in this navigation stack.
     func updatesDestinations() -> some View {
         navigationDestination(for: UpdatesRoute.self) { route in
             switch route {
@@ -18,16 +15,12 @@ extension View {
         }
     }
 
-    /// Links in a post: to a screen the app draws (a game, a profile,
-    /// another post), that screen; to another page of the site, the page in
-    /// a sheet; anywhere else, the browser.
+    /// A screen the app draws (a game, a profile, another post) opens as that screen; another page of the site in a sheet; anywhere else, the browser.
     func postLinks() -> some View {
         modifier(PostLinks())
     }
 }
 
-/// The bell on Home: the site's Updates page, natively, with a red dot while
-/// something has been posted that the player hasn't seen.
 struct UpdatesBell: View {
     let unread: Int
     let action: () -> Void
@@ -52,9 +45,6 @@ struct UpdatesBell: View {
     }
 }
 
-/// The site's announcements, native: what /updates shows, newest first, a
-/// card per post down the screen, each read from the site's public API as
-/// the end of the feed comes into view (UpdatesModel).
 struct UpdatesView: View {
     @Environment(AppModel.self) private var model
 
@@ -119,8 +109,7 @@ struct UpdatesView: View {
             ProgressView()
                 .padding()
                 .frame(maxWidth: .infinity)
-                // Again after each post, while the end is still in view: a
-                // short feed fills the screen.
+                // A short feed fills the screen, so the next page is asked for while the end is still in view.
                 .task(id: updates.loads) { await updates.loadMore(app: model) }
         } else {
             Label("You're all caught up", systemImage: "checkmark.circle")
@@ -149,8 +138,6 @@ struct UpdatesView: View {
     }
 }
 
-/// One announcement on its own, from a link to it (/updates?post=<id>,
-/// empanadas-io://updates/<id>).
 struct AnnouncementView: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -226,9 +213,6 @@ struct AnnouncementView: View {
     }
 }
 
-/// One announcement: its title, who posted it and when, and the post. The
-/// newest, and one opened on its own, as the site's Updates page shows a
-/// post: the title and byline on the wave banner, the post under it.
 struct AnnouncementCard: View {
     @Environment(AppModel.self) private var model
     let post: Announcement
@@ -310,7 +294,6 @@ struct AnnouncementCard: View {
         }
     }
 
-    /// Opens the author's profile, when the site gave its id.
     @ViewBuilder
     private func byline(onBanner: Bool) -> some View {
         if let id = post.author.playerID {
@@ -358,8 +341,6 @@ struct AnnouncementCard: View {
     }
 }
 
-/// An announcement's body (PostHTML's blocks), in the app's own type: the
-/// reader's text size, light and dark, links in the accent colour.
 struct PostBody: View {
     let blocks: [PostBlock]
 
@@ -373,7 +354,6 @@ struct PostBody: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The items of a list close together; everything else a paragraph apart.
     private static func gap(between previous: PostBlock, and block: PostBlock) -> CGFloat {
         if case .listItem = previous, case .listItem = block { return 6 }
         return 12
@@ -420,8 +400,7 @@ struct PostBody: View {
     }
 }
 
-/// A picture in a post: no wider than it is or than the card, loaded and
-/// kept like the profile pictures (ImageStore). Left out if it won't load.
+/// Left out if it won't load.
 private struct PostImage: View {
     let url: URL
     let alt: String

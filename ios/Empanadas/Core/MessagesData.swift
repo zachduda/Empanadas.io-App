@@ -1,13 +1,9 @@
 import Foundation
 
-// Direct messages between friends, from /v2/app/messages.php (the site's
-// v2/_messages.php and docs/MESSAGES.md). Lenient, as the other answers are: a
-// field the site adds or drops later must not cost the player the screen, and
-// one bad row must not take the list with it.
+// Direct messages between friends, from /v2/app/messages.php (the site's v2/_messages.php and docs/MESSAGES.md). Lenient: a field the site adds or drops later must not cost the screen, and one bad row must not take the list with it.
 
-/// The other player in a conversation (dmPerson()). Presence only for a friend.
+/// dmPerson(). Presence only for a friend.
 struct MessagePerson: Decodable, Equatable, Hashable {
-    /// Their profile id.
     var playerID = ""
     var username = ""
     var pfp: String?
@@ -45,12 +41,11 @@ struct MessagePerson: Decodable, Equatable, Hashable {
     var isOnline: Bool { state == "online" }
 }
 
-/// Each player's reaction to a message, as the site's dmReactions() allows.
 struct MessageReactions: Decodable, Equatable, Hashable {
     var mine: String?
     var theirs: String?
 
-    /// What a message can be reacted with, until the site says otherwise.
+    /// Until the site says otherwise.
     static let all = ["\u{1F44D}", "\u{2764}\u{FE0F}", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F525}"]
 
     enum CodingKeys: String, CodingKey { case mine, theirs }
@@ -69,9 +64,7 @@ struct MessageReactions: Decodable, Equatable, Hashable {
     var isEmpty: Bool { mine == nil && theirs == nil }
 }
 
-/// One message (dmMessage()). `read`: the one it was sent to has read it.
-/// An encrypted one comes with its envelope in `cipher`, which AccountAPI
-/// opens into `text` (or marks `sealed` when this device can't).
+/// dmMessage(). `read`: the recipient has read it. An encrypted one comes with its envelope in `cipher`, which AccountAPI opens into `text` (or marks `sealed` when this device can't).
 struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var id = 0
     var fromMe = false
@@ -81,24 +74,19 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var cipher: String?
     var edited: Date?
     var deleted = false
-    /// Until when the sender can edit it; nil for someone else's.
+    /// Nil for someone else's.
     var editableUntil: Date?
     /// Encrypted, and not for this device (sent before it had a key).
     var sealed = false
-    /// Not a message but a note in the conversation: "e2ee_on" or "e2ee_off",
-    /// one of them turned encryption on or off.
+    /// A note in the conversation, not a message: "e2ee_on" or "e2ee_off".
     var kind: String?
-    /// The message this one answers.
     var replyTo: Int?
     var reactions = MessageReactions()
-    /// The sending device's id for it, which its envelope is bound to (and an
-    /// edit of it too).
+    /// The sending device's id for it, which its envelope (and any edit) is bound to.
     var nonce: String?
-    /// Opened, but sealed on a device that isn't one of the sender's that this
-    /// device has seen listed (AccountAPI.thread): the site could have made it.
+    /// Opened, but sealed on a device that isn't one of the sender's that this device has seen listed (AccountAPI.thread): the site could have made it.
     var untraced = false
-    /// Sent as plain text and sealed later, once encryption was turned on, by a
-    /// device of either player (the site checked it holds the words it had).
+    /// Sent as plain text and sealed later, once encryption was on, by a device of either player (the site checked it holds the words it had).
     var resealed = false
 
     var encrypted: Bool { cipher != nil }
@@ -141,22 +129,20 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
         return Date(timeIntervalSince1970: seconds)
     }
 
-    /// What the bubble says.
     var shownText: String {
         if deleted { return "Message deleted" }
         if sealed { return "\u{1F512} Can't be read on this device" }
         return text
     }
 
-    /// Still the sender's to edit, by the site's clock (`serverNow`).
+    /// By the site's clock (`serverNow`).
     func canEdit(serverNow: Date) -> Bool {
         guard kind == nil, fromMe, id > 0, !deleted, !sealed, let editableUntil else { return false }
         return serverNow < editableUntil
     }
 }
 
-/// Whether a conversation is end-to-end encrypted: off until either player
-/// turns it on, then on for both. `by`: "me" or "them", whoever last changed it.
+/// Off until either player turns it on, then on for both. `by`: "me" or "them", whoever last changed it.
 struct ConversationEncryption: Decodable, Equatable {
     var on = false
     var by: String?
@@ -175,12 +161,7 @@ struct ConversationEncryption: Decodable, Equatable {
     }
 }
 
-/// The viewer muted a conversation (POST action=mute): its messages don't notify until `until`
-/// (nil: until it is turned off). Only theirs: the other player isn't told. Nil where a
-/// conversation isn't muted.
-/// What the player shares while messaging (the site's dm_settings): Seen
-/// (read receipts) and the typing dots, both ways: turned off, nobody sees
-/// that from them, and they don't see it from others.
+/// What the player shares while messaging (the site's dm_settings): Seen (read receipts) and the typing dots, both ways: turned off, nobody sees that from them and they don't see it from others.
 struct MessageSettings: Decodable, Equatable, Sendable {
     var readReceipts = true
     var typing = true
@@ -190,8 +171,7 @@ struct MessageSettings: Decodable, Equatable, Sendable {
         case readReceipts = "read_receipts"
     }
 
-    /// The viewer's, as the inbox last said: a conversation doesn't tell them
-    /// typing when they don't share it.
+    /// The viewer's, as the inbox last said: a conversation doesn't tell them about typing when they don't share it.
     @MainActor static var known = MessageSettings()
 
     init(readReceipts: Bool = true, typing: Bool = true) {
@@ -206,7 +186,6 @@ struct MessageSettings: Decodable, Equatable, Sendable {
     }
 }
 
-/// action=settings's answer.
 struct SettingsChange: Decodable {
     let settings: MessageSettings
 }
@@ -225,12 +204,11 @@ struct ConversationMute: Decodable, Equatable {
         until = (try? c.decodeIfPresent(Double.self, forKey: .until)).map { Date(timeIntervalSince1970: $0) }
     }
 
-    /// Still muted: one for a time runs out.
+    /// One for a time runs out.
     func holds(at now: Date = Date()) -> Bool {
         until.map { $0 > now } ?? true
     }
 
-    /// As the screens say it: until when, or just muted.
     var text: String {
         guard let until else { return "Muted" }
         let time = Calendar.current.isDateInToday(until)
@@ -240,7 +218,7 @@ struct ConversationMute: Decodable, Equatable {
     }
 }
 
-/// How long a conversation can be muted for, as the site takes it (for=).
+/// As the site takes it (for=).
 enum MuteLength: CaseIterable, Identifiable {
     case hour, eightHours, week, forever
 
@@ -265,7 +243,6 @@ enum MuteLength: CaseIterable, Identifiable {
     }
 }
 
-/// POST action=mute: the conversation's mute now.
 struct MuteChange: Decodable {
     var muted: ConversationMute?
 
@@ -277,17 +254,16 @@ struct MuteChange: Decodable {
     }
 }
 
-/// POST action=e2ee: the conversation's encryption now.
 struct EncryptionChange: Decodable {
     var e2ee: ConversationEncryption
 }
 
-/// Every device a message is sealed for: both players' (GET ?with=).
+/// Both players' (GET ?with=).
 struct MessageKeys: Decodable, Equatable {
     struct Device: Decodable, Equatable, Hashable {
         var device: String
         var key: String
-        /// The account's Message Recovery key, listed beside its devices.
+        /// Listed beside its devices.
         var recovery: Bool? = nil
     }
 
@@ -307,7 +283,7 @@ struct MessageKeys: Decodable, Equatable {
     }
 }
 
-/// One row of the inbox (dmConversation()).
+/// dmConversation().
 struct Conversation: Decodable, Equatable, Identifiable {
     struct Last: Decodable, Equatable {
         var id = 0
@@ -315,7 +291,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
         var preview = ""
         var sent: Date?
         var read = false
-        /// The last message's envelope, for AccountAPI to open into `preview`.
+        /// For AccountAPI to open into `preview`.
         var cipher: String?
         /// What the envelope is bound to, with who sent it.
         var nonce: String?
@@ -346,14 +322,13 @@ struct Conversation: Decodable, Equatable, Identifiable {
     var last = Last()
     var unread = 0
     var canMessage = false
-    /// Why not, in the site's words: not_friends, blocked, unavailable.
+    /// The site's words: not_friends, blocked, unavailable.
     var reason: String?
-    /// The viewer muted it: no notifications, though it still counts as unread.
+    /// No notifications, though it still counts as unread.
     var muted: ConversationMute?
 
     var id: String { with.playerID.isEmpty ? with.username : with.playerID }
 
-    /// Muted, and the mute hasn't run out.
     var isMuted: Bool { muted?.holds() == true }
 
     enum CodingKeys: String, CodingKey {
@@ -372,23 +347,21 @@ struct Conversation: Decodable, Equatable, Identifiable {
     }
 }
 
-/// GET /v2/app/messages.php: the inbox.
 struct Inbox: Decodable, Equatable {
     var conversations: [Conversation] = []
     var unread = 0
-    /// Players the viewer blocked, to unblock.
+    /// To unblock.
     var blocked: [MessagePerson] = []
     var maxLength = MessageText.maxLength
-    /// The session's token. Blank in a copy kept on disk.
+    /// Blank in a copy kept on disk.
     var csrf = ""
-    /// The account's uuid, as envelopes name players.
     var me: String?
-    /// With device=: whether the site has this device's key.
+    /// With device=.
     var deviceKnown: Bool?
     /// More conversations after these, from `next` (?before=).
     var hasMore = false
     var next: Int?
-    /// What the viewer shares while messaging; nil from a site from before.
+    /// Nil from a site from before.
     var settings: MessageSettings?
 
     enum CodingKeys: String, CodingKey {
@@ -414,8 +387,7 @@ struct Inbox: Decodable, Equatable {
         settings = (try? c.decodeIfPresent(MessageSettings.self, forKey: .settings)) ?? nil
     }
 
-    /// One row per player: the site can list a conversation twice, and
-    /// SwiftUI shows rows with the same id twice too. The first (newest) wins.
+    /// The site can list a conversation twice, and SwiftUI shows rows with the same id twice. The first (newest) wins.
     static func unique(_ list: [Conversation]) -> [Conversation] {
         var seen: [String: Int] = [:]
         var out: [Conversation] = []
@@ -432,12 +404,7 @@ struct Inbox: Decodable, Equatable {
     }
 }
 
-/// Devices a conversation's messages are sealed for that this device hadn't
-/// seen before (AccountAPI's book of them): said in the conversation, since
-/// the site is the one handing out the keys.
-/// A search's answer (?search=): what the site can read holding every word,
-/// newest first, a page at a time. `encrypted`: who the conversations it can't
-/// search are with, for this device to search (MessageSearchIndex).
+/// A search's answer (?search=): what the site can read holding every word, newest first, a page at a time. `encrypted`: who the conversations it can't search are with, for this device to search (MessageSearchIndex).
 struct MessageSearch: Decodable {
     struct Result: Decodable {
         var with: MessagePerson
@@ -476,53 +443,40 @@ struct MessageSearch: Decodable {
 struct NewDevices: Equatable, Sendable {
     var theirs = 0
     var mine = 0
-    /// A Message Recovery key appeared (one this device set up isn't said).
+    /// One this device set up isn't said.
     var theirsRecovery = false
     var mineRecovery = false
 }
 
-/// GET /v2/app/messages.php?with=<id>: one conversation, oldest first.
 struct MessageThread: Decodable, Equatable {
     var with: MessagePerson
     var canMessage = false
     var reason: String?
-    /// The viewer blocked them.
     var blocked = false
     var messages: [DirectMessage] = []
-    /// Older messages remain (?before=).
+    /// ?before=.
     var hasMore = false
-    /// Newer messages remain that this answer doesn't hold: below a page
-    /// opened around a message, or a poll that reached its most.
+    /// Below a page opened around a message, or a poll that reached its most.
     var hasNewer = false
-    /// The newest of the viewer's messages the other player has read.
     var seenUpTo = 0
     var maxLength = MessageText.maxLength
     var csrf = ""
-    /// Both players' devices, to seal the next message for.
     var keys = MessageKeys()
     var e2ee = ConversationEncryption()
-    /// The site's clock when it answered: the next poll's `since`, and when
-    /// an edit is still allowed.
+    /// The next poll's `since`, and when an edit is still allowed.
     var now: Date?
-    /// With `since`: messages edited or deleted since then.
+    /// With `since`: edited or deleted since then.
     var changed: [DirectMessage] = []
-    /// When the other player read the newest of the viewer's they have read.
     var seenAt: Date?
-    /// The other player is typing to the viewer now.
     var typing = false
-    /// What a message can be reacted with.
     var reactions = MessageReactions.all
-    /// The account's uuid, as envelopes name players.
     var me: String?
-    /// With device=: whether the site has this device's key.
+    /// With device=.
     var deviceKnown: Bool?
-    /// Devices of either player this device hadn't seen (AccountAPI), while
-    /// the conversation is encrypted.
+    /// Devices of either player this device hadn't seen (AccountAPI), while encrypted; said in the conversation since the site hands out the keys.
     var newDevices: NewDevices?
-    /// Encrypted: earlier messages the site still has in plain text, for a
-    /// device to seal (AccountAPI.sealHistory). Not on a poll.
+    /// Encrypted: earlier messages the site still has in plain text, for a device to seal (AccountAPI.sealHistory). Not on a poll.
     var plainLeft: Int?
-    /// The viewer muted it (nil: not muted).
     var muted: ConversationMute?
 
     enum CodingKeys: String, CodingKey {
@@ -564,8 +518,7 @@ struct MessageThread: Decodable, Equatable {
     }
 }
 
-/// GET ?with=&plain=1: the oldest messages still in plain text once a
-/// conversation is encrypted, and how many are left.
+/// Once a conversation is encrypted: the oldest messages still plain, and how many are left.
 struct PlainBatch: Decodable {
     var plain: [DirectMessage] = []
     var plainLeft = 0
@@ -590,8 +543,7 @@ struct PlainBatch: Decodable {
     }
 }
 
-/// POST action=seal_history: which were taken, why the rest weren't (by id),
-/// and how many are still plain text.
+/// Which were taken, why the rest weren't (by id), and how many are still plain.
 struct SealedHistory: Decodable {
     var sealed: [Int] = []
     var refused: [String: String] = [:]
@@ -612,20 +564,16 @@ struct SealedHistory: Decodable {
     }
 }
 
-/// One step of sealing a conversation's earlier messages: how many are left,
-/// where the next step starts, and whether that's all for now.
 struct HistorySealing: Equatable {
     var plainLeft: Int
     var after: Int
     var done: Bool
 }
 
-/// POST action=edit or delete: the message as it is now.
 struct ChangedMessage: Decodable {
     var message: DirectMessage
 }
 
-/// POST action=send: the message as the site stored it.
 struct SentMessage: Decodable {
     var message: DirectMessage
     /// The nonce had been used: this is the message stored the first time.
@@ -640,12 +588,8 @@ struct SentMessage: Decodable {
     }
 }
 
-/// What the site may say a message can't be sent for, and what the screens
-/// say instead.
 struct MessageRefusal: LocalizedError, Equatable {
-    /// The site's reason: not_friends, blocked, unavailable, unverified,
-    /// rate_limited, too_long, empty, not_found, self, no_keys, keys_changed,
-    /// too_late, deleted, encryption_required, invalid.
+    /// The site's reason: not_friends, blocked, unavailable, unverified, rate_limited, too_long, empty, not_found, self, no_keys, keys_changed, too_late, deleted, encryption_required, invalid.
     let reason: String
     var name = ""
     var maxLength = MessageText.maxLength
@@ -657,7 +601,6 @@ struct MessageRefusal: LocalizedError, Equatable {
     var sealed = false
     /// With wrong_pin: tries left before the backup is deleted.
     var attemptsLeft: Int?
-    /// The HTTP status it came with, when it came from the site.
     var status: Int?
 
     static let reasons: Set<String> = [
@@ -666,15 +609,12 @@ struct MessageRefusal: LocalizedError, Equatable {
         "wrong_pin", "locked", "recovery_unavailable",
     ]
 
-    /// The other player can't be sent anything from here on (the box goes).
-    /// Only the site saying no (403): "unavailable" with a 5xx, from a site
-    /// from before server_error, is its own trouble and a retry away.
+    /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
     var closesConversation: Bool {
         ["not_friends", "blocked", "unavailable", "unverified"].contains(reason) && (status ?? 403) == 403
     }
 
-    /// The site won't take this message as it is, so it isn't sent again by itself next time: the
-    /// box went, or the words themselves were refused.
+    /// The site won't take this message as it is, so it isn't resent by itself: the box went, or the words were refused.
     var isFinal: Bool {
         closesConversation || ["too_long", "empty", "invalid", "self", "not_found"].contains(reason)
     }
@@ -687,7 +627,6 @@ struct MessageRefusal: LocalizedError, Equatable {
         Self.text(reason, name: name, maxLength: maxLength)
     }
 
-    /// The words for a reason, about `name` ("them" without one).
     static func text(_ reason: String?, name: String = "", maxLength: Int = MessageText.maxLength) -> String {
         let who = name.isEmpty ? "them" : name
         switch reason {
@@ -714,7 +653,7 @@ struct MessageRefusal: LocalizedError, Equatable {
     }
 }
 
-/// What a report can say is wrong with a message (dmReportReasons()).
+/// dmReportReasons().
 enum ReportReason: String, CaseIterable, Identifiable {
     case spam
     case harassment
@@ -733,11 +672,8 @@ enum ReportReason: String, CaseIterable, Identifiable {
     }
 }
 
-/// A message as the site will keep it, and the device's id for one.
 enum MessageText {
-    /// One to three emoji and nothing else: shown large, without a bubble, as
-    /// other messaging apps do. Spaces between them are fine; digits and
-    /// symbols that only can be emoji ("1", "#", "©") are not.
+    /// One to three emoji and nothing else: shown large, without a bubble. Spaces between are fine; digits and symbols that only can be emoji ("1", "#", "©") are not.
     static func isEmojiOnly(_ text: String) -> Bool {
         let marks = text.filter { !$0.isWhitespace }
         guard (1...3).contains(marks.count) else { return false }
@@ -751,14 +687,10 @@ enum MessageText {
         }
     }
 
-    /// The most a message holds (DM_MAX_LENGTH); the site says so with each
-    /// answer too.
+    /// DM_MAX_LENGTH; the site says so with each answer too.
     static let maxLength = 1000
 
-    /// Tidied as the site tidies it (dmBody()), for counting and sending:
-    /// Unix line ends, a tab as a space, no spaces at the end of a line, at
-    /// most one blank line in a row, nothing around it. The site has the last
-    /// word on the rest.
+    /// As the site tidies it (dmBody()): Unix line ends, tab as a space, no trailing spaces, at most one blank line in a row, nothing around it. The site has the last word on the rest.
     static func cleaned(_ text: String) -> String {
         var out = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -773,11 +705,7 @@ enum MessageText {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// No control characters but the line break, none of the ones that
-    /// reorder the text around them (they can make a message read as
-    /// something else), and none of the invisible breaks that hide inside
-    /// words from search (zero-width space, word joiner, Mongolian vowel
-    /// separator), as dmBody() leaves it.
+    /// No control characters but the line break, none that reorder text around them (a message could read as something else), none of the invisible breaks that hide inside words from search (zero-width space, word joiner, Mongolian vowel separator), as dmBody() leaves it.
     static func withoutControls(_ text: String) -> String {
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
@@ -790,9 +718,7 @@ enum MessageText {
         return String(scalars)
     }
 
-    /// Whether a message shows anything (dmVisible()): not only spaces,
-    /// marks, format characters or the letters that draw nothing (Hangul
-    /// fillers, the blank Braille pattern), which make an empty bubble.
+    /// dmVisible(): not only spaces, marks, format characters or letters that draw nothing (Hangul fillers, blank Braille), which make an empty bubble.
     static func isVisible(_ text: String) -> Bool {
         text.unicodeScalars.contains { scalar in
             switch scalar.properties.generalCategory {
@@ -805,9 +731,7 @@ enum MessageText {
         }
     }
 
-    /// An encrypted message as it is shown: the site can't tidy what it
-    /// can't read, so the reader does, and cuts it at the longest the site
-    /// would have taken.
+    /// The site can't tidy what it can't read, so the reader does, and cuts it at the longest the site would take.
     static func shown(_ text: String) -> String {
         let out = cleaned(text)
         guard !out.isEmpty else { return "\u{2026}" }
@@ -818,28 +742,23 @@ enum MessageText {
         return String(String(cut).reversed().drop(while: \.isWhitespace).reversed()) + "\u{2026}"
     }
 
-    /// How long the site counts a message as: characters, which for the site
-    /// are Unicode scalars (mb_strlen), not the grapheme clusters
-    /// String.count gives (one emoji with a skin tone is two of them).
+    /// The site counts Unicode scalars (mb_strlen), not the grapheme clusters String.count gives (an emoji with a skin tone is two).
     static func length(_ text: String) -> Int {
         cleaned(text).unicodeScalars.count
     }
 
-    /// Something to send: there is something to see once tidied.
     static func canSend(_ text: String) -> Bool {
         isVisible(cleaned(text))
     }
 
-    /// The first `scalars` code points of `text`, as the site cuts it (never
-    /// half of one).
+    /// As the site cuts it, never half of one.
     static func prefix(_ text: String, scalars: Int) -> String {
         var view = String.UnicodeScalarView()
         view.append(contentsOf: text.unicodeScalars.prefix(max(0, scalars)))
         return String(view)
     }
 
-    /// The device's id for one message, kept across its retries so the site
-    /// stores it once: 32 hex digits.
+    /// Kept across retries so the site stores it once: 32 hex digits.
     static func nonce() -> String {
         UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     }
@@ -849,16 +768,13 @@ enum MessageText {
     }
 }
 
-/// Web addresses in a message: drawn as links, and offered in its menu.
 enum MessageLinks {
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    /// The http and https addresses in the words, in order.
     static func urls(in text: String) -> [URL] {
         matches(in: text).map(\.url)
     }
 
-    /// The words with each address a link, underlined.
     static func attributed(_ text: String) -> AttributedString {
         var out = AttributedString(text)
         for match in matches(in: text) {
@@ -869,10 +785,7 @@ enum MessageLinks {
         return out
     }
 
-    /// As the website and the desktop app link them: written with http://,
-    /// https:// or www. (a bare name like example.com stays text), and never
-    /// one with a name before an @ (https://good.com@evil.com), which reads
-    /// as another site.
+    /// As the website and desktop app link them: http://, https:// or www. (a bare example.com stays text), never one with a name before an @ (https://good.com@evil.com), which reads as another site.
     private static func matches(in text: String) -> [(url: URL, range: Range<String.Index>)] {
         guard let detector, !text.isEmpty else { return [] }
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in

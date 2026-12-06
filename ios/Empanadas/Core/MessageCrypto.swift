@@ -49,11 +49,10 @@ enum MessageCrypto {
     static let pinSuggested = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
-    /// What v3 pads to (DM_PAD on the site).
+    /// DM_PAD on the site.
     static let pad = 256
 
-    /// Who the site says sent a message to whom, under which nonce: what a v2
-    /// envelope is bound to.
+    /// What a v2 envelope is bound to.
     struct Context: Equatable, Sendable {
         let sender: String
         let recipient: String
@@ -81,14 +80,13 @@ enum MessageCrypto {
             Data(("empanadas-dm/v3\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + commitment
         }
 
-        /// What m is over (dmCommitment() on the site).
+        /// dmCommitment() on the site.
         func committed(_ words: Data) -> Data {
             Data(("empanadas-dm/v3/commit\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + words
         }
     }
 
-    /// An opened envelope: `text` to show (MessageText.shown); `words` exactly
-    /// as sealed and `franking` (v3) for a report the site can check.
+    /// `words` exactly as sealed and `franking` (v3), for a report the site can check.
     struct Opened: Equatable, Sendable {
         let text: String
         let words: String
@@ -96,7 +94,6 @@ enum MessageCrypto {
         let version: Int
     }
 
-    /// This device's key for one account.
     struct DeviceKey {
         let privateKey: P256.KeyAgreement.PrivateKey
 
@@ -106,15 +103,11 @@ enum MessageCrypto {
     }
 
     enum Failure: Error, Equatable {
-        /// Nobody to seal it for.
         case noKeys
         /// Sealed before this device had a key, or for other devices only.
         case notForDevice
-        /// Damaged, tampered with, or not an envelope.
         case badPayload
-        /// A grant's target that isn't the key its id names.
         case badKey
-        /// Not a PIN: digits, pinMin to pinMax of them.
         case badPin
     }
 
@@ -122,10 +115,7 @@ enum MessageCrypto {
         SHA256.hash(data: rawPublicKey).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Seals `text` for every device in `recipients` (both players'). A key
-    /// whose id doesn't match it is left out. With `sender` (this device's
-    /// key) and `context`, a v3 envelope, which the app always makes; without,
-    /// v1 (tests only).
+    /// A key whose id doesn't match is left out. With `sender` (this device's key) and `context`, a v3 envelope, which the app always makes; without, v1 (tests only).
     static func seal(_ text: String, for recipients: [MessageKeys.Device],
                      from sender: DeviceKey? = nil, context: Context? = nil) throws -> String {
         var targets: [(id: String, raw: Data, key: P256.KeyAgreement.PublicKey)] = []
@@ -183,15 +173,11 @@ enum MessageCrypto {
         return String(decoding: json, as: UTF8.self)
     }
 
-    /// The words in an envelope, opened with this device's key and tidied as
-    /// the site would have kept them (MessageText.shown).
     static func open(_ cipher: String, with key: DeviceKey, context: Context? = nil) throws -> String {
         try opening(cipher, with: key, context: context).text
     }
 
-    /// An envelope opened with this device's key. A v2 or v3 one needs
-    /// `context`, what the site says it is, and opens only if it was sealed as
-    /// that; a v3 one also only if its words are what m commits to.
+    /// A v2 or v3 one needs `context` (what the site says it is) and opens only if sealed as that; v3 also only if its words are what m commits to.
     static func opening(_ cipher: String, with key: DeviceKey, context: Context? = nil) throws -> Opened {
         let (object, version) = try envelope(cipher)
         guard reaches(object, key.device) else { throw Failure.notForDevice }
@@ -238,13 +224,11 @@ enum MessageCrypto {
         (object["k"] as? [String: Any])?[device] is String || grant(of: object, device) != nil
     }
 
-    /// Whether an envelope opens with a device's key: sealed for it (k) or granted to it since (g).
     static func reaches(_ cipher: String, device: String) -> Bool {
         guard let parsed = try? envelope(cipher) else { return false }
         return reaches(parsed.0, device)
     }
 
-    /// The message key (32 bytes) of a parsed envelope for `key`, through k or g.
     private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> Data {
         let bound = Data(SHA256.hash(data: body))
         if let sealedKey = (object["k"] as? [String: Any])?[key.device] as? String {
@@ -268,17 +252,14 @@ enum MessageCrypto {
         return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
     }
 
-    /// The key that granted an envelope to `device` (its id), when that is how it opens there
-    /// (not sealed for it in k): one of the player's own, or the site could have made it.
+    /// When that is how it opens there (not sealed for it in k): one of the player's own, or the site could have made it.
     static func granter(_ cipher: String, device: String) -> String? {
         guard let parsed = try? envelope(cipher), (parsed.0["k"] as? [String: Any])?[device] == nil,
               let g = grant(of: parsed.0, device), let raw = data(base64URL: g.s) else { return nil }
         return deviceID(raw)
     }
 
-    /// A grant (g) of an envelope for one more device of the same player:
-    /// `granter` (this device's key, or the recovery key) opens its message key
-    /// and seals it again for `target`, checked against its id.
+    /// `granter` (this device's key or the recovery key) opens the message key and seals it again for `target`, checked against its id.
     static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device) throws -> [String: String] {
         let (object, version) = try envelope(cipher)
         guard reaches(object, granter.device) else { throw Failure.notForDevice }
@@ -295,14 +276,12 @@ enum MessageCrypto {
 
     // MARK: Message Recovery
 
-    /// A recovery PIN as typed, or nil: digits only, pinMin to pinMax of them.
     static func pin(_ text: String) -> String? {
         let out = text.filter { !$0.isWhitespace && $0 != "-" }
         guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
         return out
     }
 
-    /// What a PIN stretches to: the auth key the site checks and the wrap key it never sees.
     static func pinKeys(_ code: String, salt: Data, iterations: Int) throws -> (auth: Data, wrap: SymmetricKey) {
         guard let typed = pin(code), iterations > 0 else { throw Failure.badPin }
         let password = Data(typed.utf8)
@@ -329,7 +308,6 @@ enum MessageCrypto {
         Data(("empanadas-dm/recovery/key\n" + publicKey).utf8)
     }
 
-    /// A new recovery key for a PIN, and what action=recovery_set takes.
     static func newRecovery(_ code: String, iterations: Int = recoveryIterations) throws -> (key: DeviceKey, request: [(String, String)]) {
         let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
         let keys = try pinKeys(code, salt: salt, iterations: iterations)
@@ -340,8 +318,7 @@ enum MessageCrypto {
                       ("auth", base64URL(keys.auth)), ("sealed", base64URL(sealed))])
     }
 
-    /// The recovery key, from action=recovery_open's answer and the wrap key
-    /// pinKeys() gave; throws badPayload when it doesn't open or isn't the key it says.
+    /// Throws badPayload when it doesn't open or isn't the key it says.
     static func openRecovery(device: String, key publicKey: String, sealed: String, wrap: SymmetricKey) throws -> DeviceKey {
         guard let raw = data(base64URL: publicKey), raw.count == 65, raw.first == 4, deviceID(raw) == device,
               let box = data(base64URL: sealed),
@@ -353,12 +330,12 @@ enum MessageCrypto {
 
     // MARK: Pairing
 
-    /// A pairing code for a new device to show: pairLength characters of pairAlphabet (50 bits).
+    /// 50 bits.
     static func newPairCode() -> String {
         String((0..<pairLength).map { _ in pairAlphabet[Int(UInt8.random(in: .min ... .max) & 31)] })
     }
 
-    /// A pairing code as typed, or nil: case, spaces and dashes don't matter, O reads as 0, I and L as 1.
+    /// Case, spaces and dashes don't matter; O reads as 0, I and L as 1.
     static func pairCode(_ text: String) -> String? {
         let out = String(text.uppercased().filter { !$0.isWhitespace && $0 != "-" }.map { $0 == "O" ? "0" : ($0 == "I" || $0 == "L") ? "1" : $0 })
         guard out.count == pairLength, out.allSatisfy({ pairAlphabet.contains($0) }) else { return nil }
@@ -369,13 +346,12 @@ enum MessageCrypto {
         String(code.prefix(5)) + "-" + String(code.dropFirst(5))
     }
 
-    /// What a pairing QR code holds: the site's Messages with the code after the #, which is never sent.
+    /// The site's Messages with the code after the #, so opening it never sends the code.
     static func pairLink(_ code: String) -> String? {
         guard let typed = pairCode(code) else { return nil }
         return SiteURLs.site.absoluteString + "/v2/messages#pair=" + typed
     }
 
-    /// The code in a scanned QR code (a pairLink or the code by itself), or nil.
     static func pairCode(scanned text: String) -> String? {
         if let range = text.range(of: #"[#?&]pair=[0-9A-Za-z-]+"#, options: .regularExpression) {
             return pairCode(String(text[range].drop(while: { $0 != "=" }).dropFirst()))
@@ -383,13 +359,11 @@ enum MessageCrypto {
         return pairCode(text)
     }
 
-    /// What a new device posts with its ask: HMAC-SHA256 under the code over its key.
     static func pairTag(_ code: String, publicKey: String) -> String? {
         guard let typed = pairCode(code) else { return nil }
         return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))
     }
 
-    /// Whether a typed code matches an ask the site lists: its key under its id, and its tag.
     static func pairMatches(_ code: String, device: String, key publicKey: String, tag: String) -> Bool {
         guard let typed = pairCode(code), let raw = data(base64URL: publicKey), raw.count == 65, raw.first == 4,
               deviceID(raw) == device, let mac = data(base64URL: tag) else { return false }
@@ -397,9 +371,7 @@ enum MessageCrypto {
                                                       using: SymmetricKey(data: Data(typed.utf8)))
     }
 
-    /// The device a v2 or v3 envelope was sealed on (its id), or nil for v1
-    /// and anything else. Only meaningful once it has opened: opening uses
-    /// that key, so an envelope that opens was sealed on that device.
+    /// Nil for v1 and anything else. Only meaningful once opened: an envelope that opens was sealed on that device.
     static func sealedBy(_ cipher: String) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
               let version = object["v"] as? Int, version == 2 || version == 3,
@@ -407,8 +379,7 @@ enum MessageCrypto {
         return deviceID(raw)
     }
 
-    /// The franking key and the words of an opened v3 c: the length must fit,
-    /// and everything after the words be zeros.
+    /// The length must fit and everything after the words be zeros.
     private static func unpadded(_ plain: Data) throws -> (Data, Data) {
         let bytes = [UInt8](plain)
         guard bytes.count >= pad, bytes.count % pad == 0 else { throw Failure.badPayload }
@@ -417,9 +388,7 @@ enum MessageCrypto {
         return (Data(bytes[0..<32]), Data(bytes[34..<(34 + length)]))
     }
 
-    /// v2: HKDF over ECDH(a, x) | ECDH(b, y). Sealing, (one-time, device) and
-    /// (sending device, device); opening, (device, one-time) and (device,
-    /// sending device).
+    /// v2: HKDF over ECDH(a, x) | ECDH(b, y): sealing uses (one-time, device) and (sending device, device); opening the reverse.
     private static func wrapKeyV2(_ a: P256.KeyAgreement.PrivateKey, _ x: P256.KeyAgreement.PublicKey,
                                   _ b: P256.KeyAgreement.PrivateKey, _ y: P256.KeyAgreement.PublicKey,
                                   salt: Data, info: Data) throws -> SymmetricKey {
@@ -451,18 +420,11 @@ enum MessageCrypto {
     }
 }
 
-/// This device's message key for each account, in the Keychain. Readable
-/// after the first unlock (a reply from a notification seals in the
-/// background) and never copied to another device or a backup.
-///
-/// A key is only ever made when the Keychain says there is none: any other
-/// answer (locked before the first unlock, or anything else it can't do now)
-/// is no key for now, asked again next time, and never a new key in place of
-/// the one there, which would leave everything sealed for it unreadable here.
+/// Readable after the first unlock (a notification reply seals in the background), never copied to another device or a backup. A key is made only when the Keychain says there is none: any other answer (locked before first unlock, or anything it can't do now) is no key for now, never a new key in place of the one there, which would leave everything sealed for it unreadable here.
 enum MessageKeychain {
     private static let service = "io.empanadas.app.message-key"
 
-    /// Tests only: kept here instead, as an unsigned test host has no Keychain.
+    /// Tests only: an unsigned test host has no Keychain.
     nonisolated(unsafe) static var inMemory: [Int: Data]?
     /// Tests only: what the Keychain answers instead of the item, as a locked one would.
     nonisolated(unsafe) static var failReads: OSStatus?
@@ -495,14 +457,12 @@ enum MessageKeychain {
         }
     }
 
-    /// The account's key when the Keychain has one now, never making one.
     static func existing(for account: Int) -> MessageCrypto.DeviceKey? {
         guard account > 0, case .found(let raw) = read(account) else { return nil }
         return (try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw)).map { MessageCrypto.DeviceKey(privateKey: $0) }
     }
 
-    /// The account's key gone from the Keychain: signing out and forgetting
-    /// this iPhone. The next one made can't read what was sealed for this one.
+    /// Signing out and forgetting this iPhone: the next key can't read what was sealed for this one.
     static func forget(_ account: Int) {
         guard account > 0 else { return }
         if inMemory != nil {
@@ -532,7 +492,6 @@ enum MessageKeychain {
         }
     }
 
-    /// Added, never written over: errSecDuplicateItem when there is one.
     private static func add(_ raw: Data, for account: Int) -> OSStatus {
         if inMemory != nil {
             if inMemory?[account] != nil { return errSecDuplicateItem }

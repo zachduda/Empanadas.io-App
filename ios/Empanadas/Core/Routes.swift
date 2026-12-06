@@ -1,7 +1,5 @@
 import Foundation
 
-/// The games, as the site serves them. The only pages that open in the
-/// full-screen player.
 enum Game: String, CaseIterable, Identifiable {
     case spin
     case flappy
@@ -35,11 +33,7 @@ enum Game: String, CaseIterable, Identifiable {
 
     var url: URL { SiteURLs.page("/" + rawValue) }
 
-    /// Flappy and Tower draw their own close button in the top bar. The
-    /// player hides its native one for them, and their button closes the
-    /// player instead of loading the homepage (WebPage's game exit rule).
-    /// Spin draws one only in the app and says so through the bridge
-    /// (WebPage.drawsOwnCloseButton), so the player knows it from the page.
+    /// Flappy and Tower draw their own close button, which closes the player instead of loading the homepage (WebPage's game exit rule). Spin draws one only in the app and says so through the bridge (WebPage.drawsOwnCloseButton).
     var hasOwnCloseButton: Bool {
         switch self {
         case .spin: false
@@ -47,8 +41,7 @@ enum Game: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Which game a URL is, or nil. /spin, /spin.html and /spin?au=1 are all
-    /// Spin.
+    /// /spin, /spin.html and /spin?au=1 are all Spin.
     static func of(_ url: URL) -> Game? {
         guard SiteURLs.isAppURL(url) else { return nil }
         var path = SiteURLs.normalizedPath(url)
@@ -58,24 +51,19 @@ enum Game: String, CaseIterable, Identifiable {
 }
 
 /// Site pages the app shows natively instead of following the link in place.
-/// This is what replaces the site's own navigation: a tap on a link to the
-/// dashboard or the leaderboard opens that tab, one on the account page opens
-/// Settings, one on a game opens the player.
 enum NativeRoute: Equatable {
     case home
-    /// The Games tab (a deep link; the site has no page of the games).
+    /// A deep link only; the site has no page of the games.
     case games
     case leaderboard
     case settings
     case game(Game)
-    /// A player's profile, by id; nil for the player's own.
+    /// Nil for the player's own.
     case profile(String?)
     case findFriends
-    /// Send Feedback, with the subject the link asked for (?reason=), if any.
+    /// The subject the link asked for (?reason=), if any.
     case feedback(Int?)
-    /// The announcements, or one of them by its id (?post=).
     case updates(String?)
-    /// Messages, or the conversation with a player, by id.
     case messages(String?)
 
     static func of(_ url: URL) -> NativeRoute? {
@@ -94,9 +82,7 @@ enum NativeRoute: Equatable {
         return nil
     }
 
-    /// /v2/feedback and /v2/feedback.php, with ?reason= when a link picks
-    /// the subject. Not with ?sso=: that is zachduda.com's form, which keeps
-    /// its own subjects, on the web.
+    /// With ?reason= when a link picks the subject. Not with ?sso=: that is zachduda.com's form, which keeps its own subjects on the web.
     private static func feedbackRoute(_ url: URL) -> NativeRoute? {
         guard SiteURLs.isPath(url, in: SiteURLs.feedbackPaths) else { return nil }
         if let sso = SiteURLs.queryValue("sso", in: url), !sso.isEmpty, sso != "0" { return nil }
@@ -107,9 +93,7 @@ enum NativeRoute: Equatable {
         SiteURLs.queryValue("reason", in: url).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// /v2/profile (your own), /v2/profile/<id> and /v2/profile.php?id=<id>,
-    /// and any of them with ?search=1, which is Find Friends. An id that is
-    /// not one stays on the web, which says the player does not exist.
+    /// /v2/profile, /v2/profile/<id> and /v2/profile.php?id=<id>, and any of them with ?search=1, which is Find Friends. An id that is not one stays on the web, which says the player does not exist.
     private static func profileRoute(_ url: URL) -> NativeRoute? {
         guard SiteURLs.isAppURL(url) else { return nil }
         let path = SiteURLs.normalizedPath(url)
@@ -128,13 +112,7 @@ enum NativeRoute: Equatable {
         return .profile(id)
     }
 
-    /// empanadas-io://home, empanadas-io://games, empanadas-io://leaderboard,
-    /// empanadas-io://settings, empanadas-io://play/<game>,
-    /// empanadas-io://profile, empanadas-io://profile/<id>,
-    /// empanadas-io://friends, empanadas-io://feedback (?reason=<subject>),
-    /// empanadas-io://updates and empanadas-io://updates/<id>,
-    /// empanadas-io://messages and empanadas-io://messages/<id>. Anything
-    /// else is ignored.
+    /// empanadas-io://home, games, leaderboard, settings, play/<game>, profile[/<id>], friends, feedback (?reason=<subject>), updates[/<id>] and messages[/<id>]. Anything else is ignored.
     static func of(deepLink url: URL) -> NativeRoute? {
         guard url.scheme?.lowercased() == AppConfig.urlScheme else { return nil }
         let path = url.path(percentEncoded: false).split(separator: "/").map(String.init)
@@ -157,20 +135,13 @@ enum NativeRoute: Equatable {
     }
 }
 
-/// What a response says about the sign-in. Port of signInSignal() in the
-/// desktop app's lib/offline.js.
+/// Port of signInSignal() in the desktop app's lib/offline.js.
 enum SignInSignal: Equatable {
     case signedIn
     case signedOut
-    /// Possibly signed out; ask the site before acting on it.
     case unsure
 
-    /// - dashboard.php only answers 200 to a signed-in session.
-    /// - Every sign-out goes through /v2/auth/logout.php.
-    /// - Landing on the login page usually means the session has ended, but
-    ///   WKWebView only shows the final response of a redirect chain, so this
-    ///   cannot tell "the dashboard sent me here" from "I opened the login
-    ///   page". The caller checks with the site before signing out.
+    /// dashboard.php only answers 200 to a signed-in session, and every sign-out goes through /v2/auth/logout.php. Landing on the login page usually means the session ended, but WKWebView only shows the final response of a redirect chain, so this cannot tell "the dashboard sent me here" from "I opened the login page". The caller checks with the site before signing out.
     static func of(responseURL url: URL, statusCode: Int, isMainFrame: Bool) -> SignInSignal? {
         guard SiteURLs.isAppURL(url) else { return nil }
         if SiteURLs.isPath(url, in: SiteURLs.logoutPaths) { return .signedOut }

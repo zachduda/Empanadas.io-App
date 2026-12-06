@@ -1,30 +1,20 @@
 import UIKit
 import WebKit
 
-/// How every web view in the app is set up. All of them share the default
-/// website data store, so the cookies a sign-in sets in one are there in the
-/// rest, and the games keep the same localStorage (the same save) everywhere.
+/// All of them share the default website data store, so cookies a sign-in sets in one are in the rest and the games keep the same localStorage (the same save) everywhere.
 @MainActor
 enum WebEnvironment {
-    /// `bridge`: whether pages get window.empanadasApp. Every page the
-    /// player sees does; OfflineGames' blank page has no use for it.
+    /// `bridge`: whether pages get window.empanadasApp. OfflineGames' blank page has no use for it.
     static func makeConfiguration(bridge: Bool = true) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.applicationNameForUserAgent = AppConfig.userAgentSuffix
-        // Always the mobile site, iPad included. In its default (recommended)
-        // mode an iPad web view asks for desktop pages with a Mac user agent,
-        // chosen page by page and narrower in Split View, while
-        // readUserAgent() reads one from a web view that never loads
-        // anything. The session is tied to the user agent (checkSession() on
-        // the site), so the native requests must send exactly what the pages
-        // send.
+        // Always the mobile site, iPad included: the default mode asks for desktop pages with a Mac user agent, page by page and narrower in Split View, while readUserAgent() reads one from a web view that never loads anything. The site ties a session to the user agent (checkSession()), so native requests must send exactly what the pages send.
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.dataDetectorTypes = []
-        // The sign-in buttons call window.open() after a fetch, which is no
-        // longer inside the tap that started it.
+        // The sign-in buttons call window.open() after a fetch, which is no longer inside the tap that started it.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         allowFullFrameRate(configuration.preferences)
         if bridge {
@@ -33,12 +23,7 @@ enum WebEnvironment {
         return configuration
     }
 
-    /// WebKit holds requestAnimationFrame to 60 a second by default ("Prefer
-    /// Page Rendering Updates near 60fps"), so on a 120Hz ProMotion screen the
-    /// games drew half the frames it could show. The preference has no public
-    /// setting: it is found by its key among WebKit's features and turned off,
-    /// and a WebKit without it is left alone. Info.plist's
-    /// CADisableMinimumFrameDurationOnPhone lets the app go past 60Hz at all.
+    /// WebKit holds requestAnimationFrame to 60 a second by default ("Prefer Page Rendering Updates near 60fps"), so a 120Hz ProMotion screen drew half the frames it could. The preference has no public setting: it is found by key among WebKit's features and turned off, and a WebKit without it is left alone. Info.plist's CADisableMinimumFrameDurationOnPhone lets the app go past 60Hz at all.
     private static func allowFullFrameRate(_ preferences: WKPreferences) {
         let cls: AnyClass = WKPreferences.self
         let list = NSSelectorFromString("_features")
@@ -55,9 +40,7 @@ enum WebEnvironment {
         }
     }
 
-    /// Resources/bridge.js, which defines window.empanadasApp on the site's
-    /// pages. Main frame only: a third-party iframe never sees it, and
-    /// NativeBridge refuses messages from anywhere but the site regardless.
+    /// Main frame only: a third-party iframe never sees it, and NativeBridge refuses messages from anywhere but the site regardless.
     private static let bridgeScript: WKUserScript = {
         let source: String
         if let url = Bundle.main.url(forResource: "bridge", withExtension: "js"),
@@ -70,31 +53,21 @@ enum WebEnvironment {
         return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
     }()
 
-    /// The user agent as last read, and the iOS and app versions it was read
-    /// under (readUserAgent).
+    /// And the iOS and app versions it was read under.
     private static let userAgentKey = "web.userAgent"
     private static let userAgentStampKey = "web.userAgent.stamp"
 
-    /// The one read of the user agent, shared by every request that asks
-    /// for it, including those that ask while it is still on its way.
+    /// Shared by every request that asks, including those while it is still on its way.
     private static var userAgentRead: Task<String, Never>?
 
-    /// Which read userAgentRead is, so one that failed lets go of it only if
-    /// nothing replaced it meanwhile (adopt).
+    /// So a failed read lets go of userAgentRead only if nothing replaced it meanwhile (adopt).
     private static var readID = UUID()
 
-    /// Reads the user agent from a web view of its own, once. Called at
-    /// launch (AppModel.init), outside any Swift task: a web view made
-    /// inside one may set off the system's "unsafeForcedSync called from
-    /// Swift Concurrent context" log. The first requests start together;
-    /// each reading it for itself would make a web view of its own.
+    /// Once, at launch (AppModel.init), outside any Swift task: a web view made inside one may log "unsafeForcedSync called from Swift Concurrent context". The first requests start together; each reading it itself would make a web view each.
     @discardableResult
     static func readUserAgent() -> Task<String, Never> {
         if let userAgentRead { return userAgentRead }
-        // The one read last time, while it is still the one a web view would
-        // give: it only changes with iOS or with the app (its suffix). That
-        // spares making a web view, and starting its processes, at every
-        // launch, before anything needs one.
+        // The last read, while it is still the one a web view would give (it only changes with iOS or the app's suffix): spares a web view and its processes at every launch.
         let defaults = UserDefaults.standard
         if defaults.string(forKey: userAgentStampKey) == userAgentStamp,
            let saved = defaults.string(forKey: userAgentKey), !saved.isEmpty {
@@ -107,13 +80,11 @@ enum WebEnvironment {
         readID = id
         let read = Task {
             if let agent = await agent(of: first) { return agent }
-            // A launch in the background (a notification, the first after an
-            // update) may get no answer from the web view's process at once.
+            // A background launch (a notification, the first after an update) may get no answer from the web view's process at once.
             for _ in 0..<2 {
                 if let agent = await agent(of: await makeProbe(after: 1.5)) { return agent }
             }
-            // Read again at the next request, rather than send a guess for
-            // the rest of the launch: the session is tied to the user agent.
+            // Read again at the next request rather than send a guess for the rest of the launch.
             if readID == id { userAgentRead = nil }
             return estimatedUserAgent(saved: UserDefaults.standard.string(forKey: userAgentKey),
                                       suffix: AppConfig.userAgentSuffix,
@@ -124,8 +95,7 @@ enum WebEnvironment {
         return read
     }
 
-    /// The user agent a web view of the app's reported for itself
-    /// (SessionCheck): what the native requests send from now on.
+    /// What native requests send from now on (SessionCheck).
     static func adopt(_ agent: String) {
         guard !agent.isEmpty else { return }
         readID = UUID()
@@ -149,7 +119,6 @@ enum WebEnvironment {
         return agent
     }
 
-    /// A probe made outside any Swift task (see readUserAgent).
     private static func makeProbe(after delay: TimeInterval) async -> WKWebView {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -160,8 +129,7 @@ enum WebEnvironment {
         }
     }
 
-    /// The best guess when no web view answered: the last one read with
-    /// this version's token, which is right when only the app was updated.
+    /// The last one read with this version's token, right when only the app was updated.
     nonisolated static func estimatedUserAgent(saved: String?, suffix: String,
                                                systemVersion: String, isPad: Bool) -> String {
         if let saved, let range = saved.range(of: #"EmpanadasiOS/\S+ native-app"#, options: .regularExpression) {
@@ -172,17 +140,12 @@ enum WebEnvironment {
         return "Mozilla/5.0 (\(device) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 \(suffix)"
     }
 
-    /// The user agent the web views send. Native requests to the site must
-    /// send the same one: checkSession() on the site ties a session to the
-    /// user agent it was started with.
+    /// Native requests must send the same: checkSession() ties a session to the user agent it was started with.
     static func userAgent() async -> String {
         await readUserAgent().value
     }
 
-    /// Empties the caches but keeps cookies and local storage, so the player
-    /// stays signed in and keeps their game saves. Same as clearAppCache() in
-    /// the desktop app. The games saved for offline go too
-    /// (AppModel.cacheCleared saves them again).
+    /// Keeps cookies and local storage so the player stays signed in with their game saves. Same as clearAppCache() in the desktop app. The saved offline games go too (AppModel.cacheCleared saves them again).
     static func clearCache() async {
         let types: Set<String> = [
             WKWebsiteDataTypeDiskCache,
@@ -193,17 +156,12 @@ enum WebEnvironment {
         await WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast)
     }
 
-    /// How much clearCache() would free, in bytes. WebKit does not report
-    /// sizes, so this adds up its cache folders on disk: the HTTP cache
-    /// (NetworkCache), the fetch cache (CacheStorage) and the old application
-    /// cache, wherever this iOS version keeps them under Library. Cookies,
-    /// local storage and the app's own picture cache are not counted.
+    /// In bytes. WebKit doesn't report sizes, so this adds up its cache folders: the HTTP cache (NetworkCache), the fetch cache (CacheStorage) and the old application cache, wherever this iOS version keeps them under Library. Cookies, local storage and the app's picture cache are not counted.
     static func cacheSize() async -> Int64 {
         await Task.detached(priority: .utility) { WebEnvironment.measureCaches() }.value
     }
 
-    /// The walk itself, off the main actor. Synchronous: a directory
-    /// enumerator cannot be iterated in an async context.
+    /// Synchronous: a directory enumerator can't be iterated in an async context.
     private nonisolated static func measureCaches() -> Int64 {
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         let folders: Set<String> = ["NetworkCache", "CacheStorage", "OfflineWebApplicationCache", "ApplicationCache"]

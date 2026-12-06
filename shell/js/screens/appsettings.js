@@ -1,17 +1,11 @@
-// The app's own part of Settings, below the account's (settings.js mounts
-// it): updates, the cache, the games kept on this computer, Keep Spinning
-// When Closed, notifications, which versions of the app, Electron and
-// Chromium this is (for bug reports, as the 1.x account page showed), and how
-// the servers are (Server Status, as on iOS). None of it needs the site, so
-// it shows offline and when the account can't be loaded.
+// The app's own part of Settings, below the account's (settings.js mounts it): updates, cache, kept games, Keep Spinning When Closed, notifications, versions (for bug reports) and Server Status. None needs the site, so it shows offline.
 
 import { h, replace, button, icon } from '../dom.js';
 import { setting, settingsGroup as group, settingSwitch as toggle } from '../components.js';
 import { num, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
 import { levelOf, statusDot, openStatusSheet } from '../statussheet.js';
 
-// How often the light is asked about while Settings is showing: the
-// main process caches Statuspage's answer for as long.
+// The main process caches Statuspage's answer for as long.
 const STATUS_EVERY = 60 * 1000;
 
 const UPDATE_TEXT = {
@@ -31,8 +25,7 @@ const WORKING = ['checking', 'downloading', 'verifying', 'installing'];
 
 const PLATFORM = { darwin: 'Mac', win32: 'Windows', linux: 'Linux' };
 
-// Draws into `inner`, a part of the Settings screen; returns its refresh and
-// destroy.
+// Returns its refresh and destroy.
 export function mountAppPart(inner, { app }) {
 	let info = app.state.info || {};
 	let games = app.state.games;
@@ -59,8 +52,7 @@ export function mountAppPart(inner, { app }) {
 				const btn = e.currentTarget;
 				btn.disabled = true;
 				const r = await window.native.updater.check();
-				// The updater skips a check made within a minute of the last one
-				// and hands back where it got to.
+				// The updater skips a check made within a minute of the last and hands back where it got to.
 				if (r && r.status) update = r;
 				if (!r || r.status === 'idle') app.toast('Checked a moment ago. Try again in a minute.', 'info');
 				draw();
@@ -119,15 +111,13 @@ export function mountAppPart(inner, { app }) {
 		return rows;
 	}
 
-	// Which copy of the screens this is (lib/resources.js in the app).
 	function looksText(r) {
 		const checked = r.checkedAt ? ' Checked ' + ago(r.checkedAt) + '.' : '';
 		if (r.serving) return 'The latest from empanadas.io, updated ' + ago(r.updatedAt) + '.' + checked;
 		return 'Built into this version of the app.' + (r.enabled ? checked : '');
 	}
 
-	// Apps from before versions were in native.info() (these screens can
-	// reach them over the air) still say them in the user agent.
+	// Apps from before native.info() carried versions still say them in the user agent.
 	function fromUserAgent(name) {
 		const m = new RegExp('\\b' + name + '/([0-9.]+)').exec(navigator.userAgent || '');
 		return m ? m[1] : null;
@@ -189,9 +179,6 @@ export function mountAppPart(inner, { app }) {
 		return rows;
 	}
 
-	// The Server Status card from the site's Updates page: a light that says
-	// how the servers are, pulsing while it is kept up to date, and the full
-	// status page behind it (statussheet.js).
 	function statusRows() {
 		const online = navigator.onLine;
 		const text = online ? levelOf(serverLevel).title : 'You’re Offline';
@@ -218,10 +205,8 @@ export function mountAppPart(inner, { app }) {
 		}
 	}
 
-	// An app from before Game Frame Rate keeps no such preference.
 	function frameRateRow() {
 		if (!('frameRate' in prefs)) return null;
-		// Caps above what the display shows are hidden, and the same as Auto.
 		const caps = [30, 60, 120].filter((fps) => !prefs.refreshRate || fps <= prefs.refreshRate);
 		const current = caps.includes(Number(prefs.frameRate)) ? Number(prefs.frameRate) : 0;
 		const auto = 'Auto' + (prefs.refreshRate ? ' (' + prefs.refreshRate + ')' : '');
@@ -255,7 +240,6 @@ export function mountAppPart(inner, { app }) {
 				}, { label: 'Notifications' })),
 				setting('Message Previews', "What a message says, in its notification. Encrypted conversations' never show.", toggle(prefs.messagePreviews !== false, async (on) => {
 					prefs = await window.native.prefs.set({ messagePreviews: on });
-					// An app from before the setting keeps no such preference.
 					return prefs.messagePreviews === on;
 				}, { label: 'Message Previews' })),
 				frameRateRow()
@@ -283,7 +267,6 @@ export function mountAppPart(inner, { app }) {
 	offs.push(window.native.updater.onState((s) => { update = s; draw(); }));
 	if (hasStatus) {
 		checkStatus();
-		// Every minute while the row is showing, so the light is live.
 		const timer = setInterval(() => checkStatus(), STATUS_EVERY);
 		const onOnline = () => { draw(); checkStatus(true); };
 		const onOffline = () => draw();

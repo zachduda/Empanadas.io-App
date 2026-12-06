@@ -3,8 +3,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-// Pairing QR codes, drawn and read on this device, never by the site: the
-// code is what keeps the site from putting a key of its own in.
+// Drawn and read here, never by the site: the code keeps the site from putting in a key of its own.
 
 struct PairQRCode: View {
     let text: String
@@ -36,7 +35,6 @@ enum PairScanner {
     static var hasCamera: Bool { AVCaptureDevice.default(for: .video) != nil }
 }
 
-/// The camera, until it sees a pairing QR code; `found` gets the code.
 struct PairScannerSheet: View {
     let found: (String) -> Void
     @Environment(\.dismiss) private var dismiss

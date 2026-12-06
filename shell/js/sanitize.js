@@ -1,8 +1,4 @@
-// Announcements are written as HTML in the site's admin panel. This keeps the
-// part of HTML they use - paragraphs, bold and italics, links, headings,
-// lists, quotes, code, pictures - and rebuilds it as fresh elements, so
-// nothing else of the original (scripts, styles, handlers, frames) is ever
-// put on the page. An embedded video becomes a link to it.
+// Announcements are HTML written in the admin panel. This keeps the part they use and rebuilds it as fresh elements, so scripts, styles, handlers and frames never reach the page. An embedded video becomes a link.
 
 import { h, picture } from './dom.js';
 
@@ -39,8 +35,6 @@ function convert(node) {
 	if (tag === 'A') {
 		const href = safeUrl(node.getAttribute('href'));
 		if (!href) return h('span', null, kids());
-		// Opened by the app: its own screen for a page it has one for,
-		// the browser for anything else (guardShell() in main.js).
 		return h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, kids());
 	}
 	if (tag === 'IMG') {
@@ -55,7 +49,6 @@ function convert(node) {
 	}
 	if (HEADINGS[tag]) return h(HEADINGS[tag], null, kids());
 	if (KEEP.has(tag)) return h(tag.toLowerCase(), null, kids());
-	// Anything else: its text and allowed children, without the element.
 	const frag = document.createDocumentFragment();
 	for (const kid of kids()) frag.appendChild(kid);
 	return frag;

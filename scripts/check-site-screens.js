@@ -1,17 +1,7 @@
 'use strict';
 
-// Whether the site's copy of the screens (Content/Desktop/v<SHELL_API>/, which
-// apps of this version load over the air) is this app's shell/. A copy
-// published for this same version that differs means apps on it run other
-// screens than this release: publish again (scripts/publish-resources.js), or
-// bump the version.
-//
-//   node scripts/check-site-screens.js [path/to/Empanadas-io]
-//
-// With a checkout of the site (the argument, EMPANADAS_SITE_DIR, or
-// ../Empanadas-io) it compares the files there. Without one it asks the live
-// site (/v2/app/resources.php), and only notes it when the site can't be
-// reached. Exits 1 on a mismatch.
+// Checks that the site's copy of the screens (Content/Desktop/v<SHELL_API>/) for this version is this app's shell/. A differing copy means apps on this version run other screens than this release: republish (scripts/publish-resources.js) or bump the version.
+// Usage: node scripts/check-site-screens.js [path/to/Empanadas-io]. Compares files in a site checkout (argument, EMPANADAS_SITE_DIR, or ../Empanadas-io) or else asks the live site (/v2/app/resources.php), only noting when it can't be reached. Exits 1 on a mismatch.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -34,7 +24,6 @@ function hashes(dir, prefix = '', out = {}) {
 	return out;
 }
 
-// The files that differ between the app's screens and the site's copy.
 function differences(mine, theirs) {
 	const out = [];
 	for (const rel of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {

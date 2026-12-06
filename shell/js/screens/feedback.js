@@ -1,6 +1,4 @@
-// Send Feedback, from /v2/app/feedback.php: the site's subjects, its length
-// limits, and "I'd like a reply" with the address it goes to. Sent through
-// account_edit.php as the site's form sends it.
+// Send Feedback, from /v2/app/feedback.php, sent through account_edit.php as the site's form does.
 
 import { h, replace, button, icon } from '../dom.js';
 import { num } from '../format.js';

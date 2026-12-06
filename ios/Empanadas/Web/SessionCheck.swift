@@ -1,16 +1,10 @@
 import WebKit
 
-/// Asks the site whether the session is still signed in from a web view of
-/// the app's, with exactly the cookies and user agent its pages send. A
-/// native request's "no" may only mean it sent another user agent than the
-/// session was signed in with (WebEnvironment.readUserAgent), so the app is
-/// only signed out on this one's (AppModel.observe).
+/// With exactly the cookies and user agent its pages send. A native request's "no" may only mean it sent another user agent than the session was signed in with (WebEnvironment.readUserAgent), so the app is only signed out on this one's (AppModel.observe).
 @MainActor
 final class SessionCheck: NSObject, WKNavigationDelegate {
     struct Answer: Equatable {
-        /// Nil when the site could not be asked.
         var signedIn: Bool?
-        /// What the web view sent.
         var userAgent: String?
     }
 
@@ -24,8 +18,7 @@ final class SessionCheck: NSObject, WKNavigationDelegate {
     private func run(_ url: URL, timeout: TimeInterval) async -> Answer {
         await withCheckedContinuation { continuation in
             waiting = continuation
-            // The web view is made outside any Swift task (see
-            // WebEnvironment.readUserAgent).
+            // The web view is made outside any Swift task (see WebEnvironment.readUserAgent).
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self.load(url) }
             }

@@ -1,9 +1,6 @@
 'use strict';
 
-// The games kept on this computer (lib/gamebundle.js), what answers their
-// requests (lib/gameprotocol.js), and the cookies the games session shares
-// with the app's (lib/cookiebridge.js). A fake site stands in for
-// empanadas.io; nothing here needs Electron.
+// lib/gamebundle.js, lib/gameprotocol.js and lib/cookiebridge.js against a fake site; no Electron needed.
 
 const assert = require('assert');
 const EventEmitter = require('events');
@@ -18,7 +15,7 @@ const { createCookieBridge, isSiteCookie, setDetails, clearSiteCookies } = requi
 const failures = [];
 const queue = [];
 
-// One at a time: these share a fake site whose files change between tests.
+// These share a fake site whose files change between tests.
 function check(what, fn) {
 	queue.push([what, fn]);
 }
@@ -37,8 +34,6 @@ async function runAll() {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'empanadas-games-'));
 const SITE = 'https://empanadas.io';
-
-// --- A fake site --------------------------------------------------------
 
 function page(name, extra = '') {
 	return '<!doctype html><html><head>' +
@@ -84,8 +79,6 @@ function createSite() {
 	return site;
 }
 
-// --- Which files ----------------------------------------------------------
-
 check('the pages are kept under one name each, whatever they are asked for with', () => {
 	assert.strictEqual(bundleLib.keyOf(SITE + '/spin?au=1'), SITE + '/spin');
 	assert.strictEqual(bundleLib.keyOf(SITE + '/spin.html#top'), SITE + '/spin');
@@ -121,8 +114,6 @@ check('what a page, a stylesheet and a script name', () => {
 	const js = bundleLib.namedInScript('play("/Content/Sounds/a.mp3"); x = `/Content/Images/b.gif`; y = "/Content/Sounds/";', SITE + '/Content/Code/JS/a.js');
 	assert.deepStrictEqual(js, [SITE + '/Content/Sounds/a.mp3', SITE + '/Content/Images/b.gif']);
 });
-
-// --- Syncing --------------------------------------------------------------
 
 const site = createSite();
 const dir = path.join(tmp, 'bundle');
@@ -217,8 +208,6 @@ check('a file a game fetched that the crawl had not found is kept', async () => 
 	assert.ok(!(await bundle.learn(SITE + '/v2/getdata.php', new Response('{}'))), 'kept a save');
 });
 
-// --- Answering the games ------------------------------------------------
-
 function handlerFor(online = () => true) {
 	const forwarded = [];
 	const handle = createGameHandler({
@@ -290,8 +279,6 @@ check('clearing removes every kept file', async () => {
 	assert.ok(!bundle.status().games.spin.ready);
 	assert.strictEqual(bundle.status().files, 0);
 });
-
-// --- Cookies --------------------------------------------------------------
 
 class FakeCookies extends EventEmitter {
 	constructor() {

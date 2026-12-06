@@ -1,9 +1,6 @@
 import XCTest
 @testable import Empanadas
 
-/// The native profiles and Find Friends: what /v2/app/profile.php and
-/// /v2/app/search.php send (tests/iosapp_test.php on the site), the profile
-/// ids account_edit.php takes, and the links that open these screens.
 final class ProfileTests: XCTestCase {
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
@@ -13,7 +10,6 @@ final class ProfileTests: XCTestCase {
 
     // MARK: - Profiles
 
-    /// The player's own, as the endpoint answered on a test database.
     private let myProfile = """
         {"ok":true,"api":1,"profile":{"id":"11111111-1111-1111-1111-111111111111","username":"me",
          "pfp":"/Content/Images/ProfilePics/lg/me.png","default_pfp":false,"is_self":true,"admin":false,
@@ -157,7 +153,6 @@ final class ProfileTests: XCTestCase {
     }
 
     func testWhatCountsAsASearch() {
-        // iosSearchTerm() on the site.
         XCTAssertEqual(PlayerSearch.term("emp"), "emp")
         XCTAssertEqual(PlayerSearch.term("  emp  "), "emp")
         XCTAssertNil(PlayerSearch.term("e"))

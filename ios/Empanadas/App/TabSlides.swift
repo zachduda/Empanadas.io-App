@@ -1,31 +1,20 @@
 import SwiftUI
 import UIKit
 
-// Moving between the tabs slides them, as pages side by side: a tap on the tab
-// bar, the app's own changes of tab (a deep link, Home's "Play a Game"), and a
-// sideways swipe anywhere on a tab's first screen, which follows the finger to
-// the tab beside it.
-//
-// The tab bar stays the system's: SwiftUI's TabView, on UIKit's tab bar
-// controller. This gives that controller the transition, the way UIKit has a
-// tab bar controller's delegate supply one, and the pan that drives it.
+// Tabs slide as pages side by side: a tap on the tab bar, the app's own tab changes (deep link, Home's "Play a Game"), and a sideways swipe on a tab's first screen that follows the finger. The tab bar stays the system's SwiftUI TabView; this gives its UIKit tab bar controller the transition (as a controller delegate does) and the pan that drives it.
 
 extension View {
-    /// On each tab's content in the TabView: `tabs` in the TabView's order,
-    /// and its selection, which a swipe brings up to date (it changes the tab
-    /// from UIKit's side).
+    /// `tabs` in the TabView's order, and its selection, which a swipe updates (it changes the tab from UIKit's side).
     func slidesBetweenTabs<Tab: Hashable>(_ tabs: [Tab], selection: Binding<Tab>) -> some View {
         background(TabSlidesHook(tabs: tabs, selection: selection))
     }
 
-    /// A sideways drag that starts here stays this view's own, rather than
-    /// changing tab: the Spin chart's drag to read a day.
+    /// A sideways drag that starts here stays this view's own instead of changing tab: the Spin chart's drag to read a day.
     func keepsSidewaysDrags() -> some View {
         background(SidewaysDragMarker())
     }
 }
 
-/// Finds the tab bar controller its tab is in, and gives it the slides.
 private struct TabSlidesHook<Tab: Hashable>: UIViewRepresentable {
     let tabs: [Tab]
     let selection: Binding<Tab>
@@ -87,14 +76,12 @@ private final class SidewaysDragMarkerView: UIView {
 
 // MARK: - The swipe
 
-/// The pan across a tab bar controller's view, and the slides between its
-/// tabs, the tab bar's own and the swipe's alike. One for each controller.
+/// One per tab bar controller.
 @MainActor
 final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
-    /// Where a sideways drag is left alone (keepsSidewaysDrags).
+    /// See keepsSidewaysDrags.
     fileprivate static let markers = NSHashTable<UIView>.weakObjects()
 
-    /// The controller's, made the first time.
     static func attach(to controller: UITabBarController) -> TabSwipe {
         if let swipe = controller.view.gestureRecognizers?.lazy.compactMap({ ($0 as? Pan)?.swipe }).first {
             swipe.claimDelegate()
@@ -103,17 +90,14 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         return TabSwipe(controller)
     }
 
-    /// Tells the TabView which tab is showing, by its place in the tab bar.
+    /// By its place in the tab bar.
     var select: (@MainActor (Int) -> Void)?
 
     private weak var controller: UITabBarController?
     private weak var pan: Pan?
     private let transitions = Transitions()
-    /// The slide under way, if any.
     private var slide: Slide?
-    /// A finger is down, and the slide it starts is its to follow.
     private var isSwiping = false
-    /// The swipe's hold on the slide.
     private var interaction: SwipeInteraction?
 
     private init(_ controller: UITabBarController) {
@@ -122,21 +106,17 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         transitions.swipe = self
         claimDelegate()
 
-        // On the controller's view, which keeps it, and so this, as long as
-        // the controller lasts.
+        // The controller's view keeps it, and so this, as long as the controller lasts.
         let pan = Pan(target: self, action: #selector(swiped(_:)))
         pan.swipe = self
         pan.delegate = self
-        // A Mac's pointer drags rather than swipes, and a trackpad's sideways
-        // scroll is no pan: there the tab bar's taps slide, and that is all.
+        // A Mac's pointer drags rather than swipes and a trackpad's sideways scroll is no pan: there only the tab bar's taps slide.
         pan.isEnabled = !ProcessInfo.processInfo.isiOSAppOnMac
         controller.view.addGestureRecognizer(pan)
         self.pan = pan
     }
 
-    /// Stands in as the controller's delegate. SwiftUI's own, which follows
-    /// the taps on the tab bar (and a second tap on the tab showing), still
-    /// hears everything else.
+    /// SwiftUI's own delegate, which follows tab bar taps (and a second tap on the showing tab), still hears everything else.
     private func claimDelegate() {
         guard let controller, controller.delegate !== transitions else { return }
         transitions.forward = controller.delegate
@@ -187,9 +167,7 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    /// Whether a swipe this way (the sign of `x`: left is negative) can start
-    /// now: there is a tab that side, and the one showing is on its first
-    /// screen, with nothing presented over it and no change of tab under way.
+    /// `x` is the swipe's direction (left negative). Needs a tab that side, the showing one on its first screen, nothing presented over it and no change of tab under way.
     func canBegin(towards x: CGFloat) -> Bool {
         guard let controller, controller.transitionCoordinator == nil, controller.presentedViewController == nil,
               neighbour(towards: x) != nil
@@ -197,36 +175,26 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         return isOnFirstScreen(controller.selectedViewController)
     }
 
-    /// The finger is down: the tab at `target` starts on its way in.
     func begin(to target: Int) {
         guard let controller else { return }
         isSwiping = true
         interaction = nil
         controller.selectedIndex = target
-        // At once, not when the slide ends: SwiftUI doesn't hear of a change
-        // made from UIKit's side, and until its selection says the same, any
-        // update of the TabView would put the old tab back, in the middle of
-        // the slide.
+        // At once, not when the slide ends: SwiftUI doesn't hear of a change made from UIKit's side, and until its selection agrees any TabView update would put the old tab back mid-slide.
         select?(controller.selectedIndex)
     }
 
-    /// The finger is `x` points across from where it went down, on a view
-    /// `width` across.
     func follow(_ x: CGFloat, width: CGFloat) {
         guard let interaction else { return }
         interaction.update(progress(of: interaction.slide, x, width: width))
     }
 
-    /// The finger came up `x` across, moving at `speed` (points a second, left
-    /// negative), or the system took the touch (`cancelled`). Past the middle,
-    /// or short of it but flicked, the new tab comes the rest of the way;
-    /// otherwise the old one goes back.
+    /// `speed` in points a second (left negative); `cancelled`: the system took the touch. Past the middle, or short of it but flicked, the new tab comes the rest of the way; otherwise the old one goes back.
     func letGo(at x: CGFloat, speed: CGFloat, width: CGFloat, cancelled: Bool) {
         isSwiping = false
         guard let interaction else { return }
         let width = max(width, 1)
         let speed = along(interaction.slide, speed)
-        // Where the slide would come to rest if let go at this speed.
         let projected = progress(of: interaction.slide, x, width: width) + speed * 0.15 / width
         interaction.end(finishing: !cancelled && projected > 0.5, speed: speed, distance: width)
     }
@@ -235,7 +203,6 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         controller?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft
     }
 
-    /// Movement in the direction the slide goes, towards its end.
     private func along(_ slide: Slide, _ x: CGFloat) -> CGFloat {
         slide.entersFromRight ? -x : x
     }
@@ -244,8 +211,7 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         min(max(along(slide, x) / max(width, 1), 0), 1)
     }
 
-    /// The tab a swipe this way brings in: a swipe to the left, the one on
-    /// the right of the one showing. Nil past the first and the last.
+    /// A swipe to the left brings in the one on the right. Nil past the first and last.
     private func neighbour(towards x: CGFloat) -> Int? {
         guard let controller, let count = controller.viewControllers?.count, x != 0 else { return nil }
         let current = controller.selectedIndex
@@ -254,8 +220,7 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         return (0..<count).contains(target) ? target : nil
     }
 
-    /// Nothing pushed on the tab's navigation stack: further in, a swipe from
-    /// the left edge goes back instead.
+    /// Further in, a swipe from the left edge goes back instead.
     private func isOnFirstScreen(_ tab: UIViewController?) -> Bool {
         guard let tab else { return false }
         guard let navigation = Self.navigationController(in: tab) else { return true }
@@ -275,14 +240,12 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         guard let pan, recognizer === pan, let view = controller?.view else { return false }
         let velocity = pan.velocity(in: view)
-        // Clearly sideways: anything nearer up or down is a scroll.
+        // Anything nearer up or down is a scroll.
         return abs(velocity.x) > abs(velocity.y) * 1.5 && canBegin(towards: velocity.x)
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let controller, let touched = touch.view else { return true }
-        // The tab bar's own drag from tab to tab; a switch, a segmented
-        // control or a slider; a row that scrolls sideways.
         for view in sequence(first: touched, next: { $0.superview }) {
             if view === controller.view { break }
             if view === controller.tabBar || view is UIControl { return false }
@@ -294,13 +257,11 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
-/// The swipe's pan, which keeps the swipe.
 private final class Pan: UIPanGestureRecognizer {
     var swipe: TabSwipe?
 }
 
 private extension UIScrollView {
-    /// Wider than it is, so a sideways drag scrolls it.
     var scrollsSideways: Bool {
         isScrollEnabled && contentSize.width + adjustedContentInset.left + adjustedContentInset.right > bounds.width + 1
     }
@@ -308,8 +269,6 @@ private extension UIScrollView {
 
 // MARK: - The controller's delegate
 
-/// Supplies the slide, and the swipe's hold on it, and passes everything else
-/// on to the delegate it stands in for.
 private final class Transitions: NSObject, UITabBarControllerDelegate {
     weak var swipe: TabSwipe?
     nonisolated(unsafe) weak var forward: (any UITabBarControllerDelegate)?
@@ -340,8 +299,7 @@ private final class Transitions: NSObject, UITabBarControllerDelegate {
 
 // MARK: - The slide
 
-/// Both tabs move together, the one coming in from its side of the one
-/// going; with Reduce Motion, a fade instead.
+/// Both tabs move together, the incoming one from its side; with Reduce Motion, a fade.
 private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
     static let duration: TimeInterval = 0.32
 
@@ -406,10 +364,7 @@ private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
             }
         }
         animator.addCompletion { [self] _ in
-            // The tab that went (or, let go short of the middle, the one that
-            // was coming), as it was, for the next time it shows. Only that
-            // one: a tap on the tab bar before the end has another slide
-            // under way with the other.
+            // The tab that went (or, let go short of the middle, the one that was coming), as it was, for the next time. Only that one: a tap on the tab bar before the end has another slide under way with the other.
             let leaving = self.context?.transitionWasCancelled == true ? to : from
             leaving.transform = .identity
             leaving.alpha = 1
@@ -418,8 +373,6 @@ private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
         return animator
     }
 
-    /// Hands the tab to the controller, or back to the tab it was on if the
-    /// swipe was let go short of the middle.
     private func complete(removing incoming: UIView?) {
         guard let context else { return }
         self.context = nil
@@ -429,8 +382,7 @@ private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
     }
 }
 
-/// A swipe's hold on the slide: it follows the finger, then runs on from
-/// where the finger let go, at the finger's speed, to the new tab or back.
+/// It follows the finger, then runs on from where the finger let go, at its speed, to the new tab or back.
 private final class SwipeInteraction: NSObject, UIViewControllerInteractiveTransitioning {
     let slide: Slide
     private var context: (any UIViewControllerContextTransitioning)?
@@ -438,7 +390,6 @@ private final class SwipeInteraction: NSObject, UIViewControllerInteractiveTrans
     private var progress: CGFloat = 0
     /// Until a turn of the run loop after the controller starts the slide.
     private var isStarting = true
-    /// Let go before then.
     private var pendingEnd: (finishing: Bool, speed: CGFloat, distance: CGFloat)?
 
     init(slide: Slide) {
@@ -454,8 +405,7 @@ private final class SwipeInteraction: NSObject, UIViewControllerInteractiveTrans
         animator.fractionComplete = progress
         self.animator = animator
         context.updateInteractiveTransition(progress)
-        // Let go in the same turn as the start, the slide went on to the new
-        // tab whichever way it was let go: the end waits for the next.
+        // Let go in the same turn as the start, the slide went on to the new tab whichever way: the end waits for the next.
         Task { @MainActor [self] in
             isStarting = false
             if let pendingEnd {
@@ -484,7 +434,6 @@ private final class SwipeInteraction: NSObject, UIViewControllerInteractiveTrans
             context.cancelInteractiveTransition()
         }
         animator.isReversed = !finishing
-        // The spring starts at the finger's speed, as a share of the way left.
         let left = (finishing ? 1 - animator.fractionComplete : animator.fractionComplete) * distance
         let towardsEnd = finishing ? speed : -speed
         let initial = left > 1 ? max(towardsEnd, 0) / left : 0

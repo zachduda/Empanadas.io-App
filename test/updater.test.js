@@ -1,11 +1,6 @@
 'use strict';
 
-// The parts of updater.js that can be tested without Electron: version
-// comparison, URL filtering, filename handling and manifest parsing.
-//
-// updater.js requires 'electron' at the top, which is not resolvable outside a
-// running Electron, so a stub stands in. That is enough for these functions -
-// none of them touch it.
+// The parts of updater.js testable without Electron. It requires 'electron' at the top, so a stub stands in; none of these functions touch it.
 
 const path = require('path');
 const Module = require('module');
@@ -47,8 +42,6 @@ function equal(got, want, what) {
 		(what || '') + ' got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want));
 }
 
-// --- version comparison -----------------------------------------------
-
 check('compares versions numerically, not as strings', () => {
 	const cmp = updater.compareVersions;
 	assert(cmp('1.10.0', '1.9.0') > 0, '1.10.0 should beat 1.9.0');
@@ -64,8 +57,6 @@ check('treats a pre-release as older than the release', () => {
 	assert(cmp('1.11.0-beta.1', '1.11.0') < 0, 'and the reverse');
 });
 
-// --- URL filtering ----------------------------------------------------
-
 check('only trusts https GitHub hosts for downloads', () => {
 	const ok = updater.isAllowedUrl;
 	assert(ok('https://api.github.com/repos/a/b/releases/latest'), 'api.github.com');
@@ -77,8 +68,6 @@ check('only trusts https GitHub hosts for downloads', () => {
 	assert(!ok('javascript:alert(1)'), 'a script url');
 	assert(!ok('not a url at all'), 'unparseable input');
 });
-
-// --- asset filenames --------------------------------------------------
 
 check('reduces a release asset name to one safe path component', () => {
 	const safe = updater.safeAssetName;
@@ -92,9 +81,7 @@ check('reduces a release asset name to one safe path component', () => {
 	assert(safe('1.0.0', 'x'.repeat(500)).length <= 128, 'an overlong name');
 });
 
-// --- update manifests -------------------------------------------------
-
-// Exactly the shape electron-builder writes, taken from dist/latest.yml.
+// From dist/latest.yml.
 const WINDOWS_YML = [
 	'version: 1.10.8',
 	'files:',
@@ -107,8 +94,7 @@ const WINDOWS_YML = [
 	''
 ].join('\n');
 
-// A macOS manifest lists both architectures and both artifact types, which is
-// the case the old top-level-sha512 read got wrong.
+// Lists both architectures and artifact types, which the old top-level-sha512 read got wrong.
 const MAC_YML = [
 	'version: 1.10.9',
 	'files:',
@@ -133,8 +119,7 @@ check('reads the hash for a single-artifact manifest', () => {
 });
 
 check('picks the right hash when the manifest lists several artifacts', () => {
-	// This is the bug the per-asset lookup exists to prevent: taking the
-	// top-level sha512 would return the arm64 zip's hash for every one of these.
+	// Taking the top-level sha512 would return the arm64 zip's hash for all of these.
 	const get = (name) => updater.sha512FromManifest(MAC_YML, name);
 	equal(get('empanadas.io-1.10.9-mac-arm64.zip'), 'ARM64_ZIP_HASH==', 'arm64 zip');
 	equal(get('empanadas.io-1.10.9-mac-x64.zip'), 'X64_ZIP_HASH==', 'x64 zip');
@@ -142,8 +127,7 @@ check('picks the right hash when the manifest lists several artifacts', () => {
 });
 
 check('returns nothing for an asset the manifest does not list', () => {
-	// Must be null, not the top-level hash - a wrong hash here either blocks a
-	// good update or, worse, is quietly ignored.
+	// Must be null: a wrong hash either blocks a good update or is quietly ignored.
 	equal(updater.sha512FromManifest(MAC_YML, 'empanadas.io-1.10.9-mac-universal.zip'), null);
 	equal(updater.sha512FromManifest(WINDOWS_YML, 'something-else.exe'), null);
 });
@@ -161,8 +145,7 @@ check('handles percent-encoded names in a manifest', () => {
 });
 
 check('does not read past the end of the files list', () => {
-	// `sha512` appears again as a top-level key. An entry that does not match
-	// must not pick that up by falling through.
+	// An entry that doesn't match must not fall through to the top-level `sha512`.
 	const yml = [
 		'version: 1.0.0',
 		'files:',
@@ -175,8 +158,6 @@ check('does not read past the end of the files list', () => {
 	equal(updater.sha512FromManifest(yml, 'other.exe'), null);
 	equal(updater.sha512FromManifest(yml, 'real.exe'), 'TOP_LEVEL==');
 });
-
-// --- hash checking ----------------------------------------------------
 
 check('accepts hashes that match', () => {
 	updater.verifyHashes(
@@ -206,8 +187,7 @@ check('refuses to install when no hash was published', () => {
 });
 
 check('rejects a hash of the wrong length without throwing on the compare', () => {
-	// timingSafeEqual throws on unequal lengths; that must surface as a
-	// mismatch, not as an unhandled error.
+	// timingSafeEqual throws on unequal lengths; that must surface as a mismatch.
 	let threw = null;
 	try {
 		updater.verifyHashes({ sha256: 'abc' }, { sha256: 'abcdef' });

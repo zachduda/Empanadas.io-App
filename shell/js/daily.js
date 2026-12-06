@@ -1,16 +1,10 @@
-// The daily reward on Home, as the site's card and the iOS app's show it:
-// the streak, this week of it with a flame for every day claimed (each a
-// little bigger and livelier toward day 7), and Claim for today's peppers
-// (10 a day, 50 from day 7 of a streak on). Its status comes with
-// /v2/app/dashboard.php ("daily", dailyStatus() in the site's v2/_daily.php);
-// the claim goes through the main process (claimDaily, /v2/app/daily.php).
+// The daily reward card on Home (as on the site and iOS): streak, this week's flames, and Claim (10 peppers a day, 50 from day 7 of a streak). Status comes with /v2/app/dashboard.php ("daily", dailyStatus() in v2/_daily.php); claims go through the main process (claimDaily, /v2/app/daily.php).
 
 import { h, replace, button, icon } from './dom.js';
 import { num } from './format.js';
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 0 to 1: how far a day is toward the week's big reward.
 const heatOf = (day, d) => Math.min(Math.max(day, 1), d.streak_days) / d.streak_days;
 
 function flame(lit, heat) {
@@ -19,7 +13,6 @@ function flame(lit, heat) {
 	return node;
 }
 
-// "5h 12m", "12m", "less than a minute".
 function until(seconds) {
 	const s = Math.max(0, Math.floor(seconds));
 	const hours = Math.floor(s / 3600);
@@ -43,12 +36,11 @@ function hint(d, asOf) {
 	let out = d.day >= d.streak_days ? "You're on fire! Keep the streak going for " + num(d.streak_reward) + ' peppers every day.'
 		: left === 1 ? 'Tomorrow is day ' + d.streak_days + ': ' + num(d.streak_reward) + ' peppers, and every day after it!'
 		: 'Reach day ' + d.streak_days + ' for ' + num(d.streak_reward) + ' peppers every day. ' + left + ' days to go.';
-	// Where everyone can read it, not only in a tooltip.
 	if (d.best > d.streak) out += ' Your best streak: ' + num(d.best) + ' days.';
 	return out + resetText(d, asOf);
 }
 
-// " A new day starts at 9:00 PM your time.", when that isn't midnight here (it is midnight in New York).
+// Shown when the reset isn't midnight here (it is midnight in New York).
 function resetText(d, asOf) {
 	if (typeof d.resets_in !== 'number') return '';
 	const at = new Date(Math.round((asOf + d.resets_in * 1000) / 60000) * 60000);
@@ -56,10 +48,7 @@ function resetText(d, asOf) {
 	return ' A new day starts at ' + at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + ' your time.';
 }
 
-// The card. Returns { el, update(daily, asOf, lit), destroy() }: Home keeps
-// one and updates it, so the countdown and a claim under way carry over a
-// refresh. claim() resolves to the claim's result ({ ok, data, error });
-// stale() asks Home for a new dashboard once the day the card shows is over.
+// Returns { el, update(daily, asOf, lit), destroy() }. Home keeps one so the countdown and a claim under way survive refreshes. stale() asks Home for a new dashboard once the shown day is over.
 export function dailyCard({ claim, toast, stale }) {
 	const el = h('section', { class: 'card daily-card', 'aria-label': 'Daily reward' });
 	let daily = null;
@@ -71,10 +60,7 @@ export function dailyCard({ claim, toast, stale }) {
 
 	const secs = (v) => (typeof v === 'number' ? v : null);
 	const past = (s) => s !== null && Date.now() >= asOf + s * 1000;
-	// Where the day the card shows has got to, from an answer that may be a day or more old (a
-	// copy kept on disk): 'wait' (claimed, today), 'due' (claimed, and the next day has come),
-	// 'lapsed' (a whole day has gone by unclaimed: the streak is out and a claim pays the base
-	// reward, not `tomorrow`), or 'open' (today, not claimed yet).
+	// An answer may be a day or more old (kept on disk): 'wait' (claimed today), 'due' (claimed, next day has come), 'lapsed' (a day passed unclaimed: streak out, claim pays the base reward not `tomorrow`), 'open' (today, unclaimed).
 	function state() {
 		if (!daily) return '';
 		if (daily.claimed) {
@@ -128,7 +114,6 @@ export function dailyCard({ claim, toast, stale }) {
 				h('span', { class: 'daily-day-reward' }, icon('pepper'), num(day.reward)));
 			})),
 			h('div', { class: 'daily-foot' }, h('div', { class: 'daily-hint' }, hint(d, asOf)), footer(now)));
-		// What had the focus (Claim, now the countdown) keeps it.
 		if (refocus) {
 			const back = el.querySelector('.daily-claim, .daily-wait');
 			if (back) back.focus({ preventScroll: true });
@@ -136,8 +121,7 @@ export function dailyCard({ claim, toast, stale }) {
 		if (lit) embers();
 	}
 
-	// Every 30 seconds: the countdown's words, and the whole card only when where the day has got
-	// to changes (it rebuilt every flame, so their flicker jumped, and took the focus off Claim).
+	// Rebuilds the card only when where the day has got to changes: rebuilding every flame restarted their flicker and took focus off Claim.
 	function tick() {
 		if (!daily || claiming) return;
 		const now = state();
@@ -165,7 +149,6 @@ export function dailyCard({ claim, toast, stale }) {
 		}
 	}
 
-	// Claimed from the keyboard, the focus goes to what took Claim's place (the countdown).
 	function focusBack() {
 		const back = el.querySelector('.daily-claim:not([disabled]), .daily-wait');
 		if (back) back.focus({ preventScroll: true });
@@ -193,13 +176,12 @@ export function dailyCard({ claim, toast, stale }) {
 		}
 		draw(false);
 		const error = (result && result.error) || {};
-		// A copy of the app from before the daily reward, showing the site's newer screens.
+		// An older app showing the site's newer screens.
 		if (error.code === 'invalid') toast('Update Empanadas.io to claim from here, or claim it on the website.', 'info');
 		else toast(error.message || "Couldn't claim it. Try again in a moment.", 'error');
 	}
 
 	ticker = setInterval(tick, 30000);
-	// Claim needs a connection: it says so as soon as the connection goes or comes back.
 	window.addEventListener('online', tick);
 	window.addEventListener('offline', tick);
 

@@ -1,8 +1,6 @@
 'use strict';
 
-// lib/api.js, lib/signin.js and lib/answers.js: the native screens' requests
-// to the site, the browser sign-in's PKCE half, and the answers kept for
-// offline. None of it needs Electron: the requests go through a fake fetch.
+// lib/api.js, lib/signin.js and lib/answers.js against a fake fetch; no Electron needed.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -39,7 +37,6 @@ function json(body, status = 200) {
 	return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-// A fake site: routes is a list of [matcher, handler(url, init)].
 function fakeFetch(routes) {
 	const calls = [];
 	const fetch = async (url, init = {}) => {
@@ -51,8 +48,6 @@ function fakeFetch(routes) {
 	};
 	return { fetch, calls };
 }
-
-// --- PKCE -------------------------------------------------------------
 
 check('the challenge is base64url(SHA-256(verifier)) (RFC 7636 appendix B)', () => {
 	assert.strictEqual(signin.challengeFor('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),
@@ -93,7 +88,7 @@ check('a sign-in under way survives a restart, for the TTL and no longer', () =>
 	const started = store.start('login', 1000);
 	assert.ok(fs.existsSync(file));
 	const again = signin.createPendingStore(file);
-	// Read back with the real clock, so give it a fresh start time.
+	// Read with the real clock, so give it a fresh start time.
 	assert.strictEqual(again.get(1000 + 1), null, 'a request from the epoch is long expired');
 	const live = signin.createPendingStore(file);
 	const now = Date.now();
@@ -116,8 +111,6 @@ check('clearing a sign-in removes it from disk', () => {
 	assert.strictEqual(store.get(), null);
 	assert.ok(!fs.existsSync(file));
 });
-
-// --- parsing ----------------------------------------------------------
 
 check('an ok answer is returned whole', () => {
 	assert.deepStrictEqual(api.nativeBody('{"ok":true,"api":1,"x":2}', 200), { ok: true, api: 1, x: 2 });
@@ -159,8 +152,6 @@ check('save point reasons become sentences', () => {
 	assert.strictEqual(api.gameHistoryBody('{"result":true,"rows":[]}', 200).result, true);
 });
 
-// --- requests ---------------------------------------------------------
-
 check('requests carry the app\'s user agent and never a cached answer', async () => {
 	const site = fakeFetch([['https://empanadas.io/v2/app/dashboard.php', () => json({ ok: true, api: 1, spin: {} })]]);
 	const client = api.createApi({ fetch: site.fetch, userAgent: () => 'Test empanadas.io/9.9.9' });
@@ -195,7 +186,6 @@ check('a change goes to account_edit.php with the token, and once more with a fr
 	assert.deepStrictEqual(posted[0], { account_change: 'add_friend', uuid: 'ab12cd34000011112222333344445555', csrf: 'token1' });
 	assert.strictEqual(posted[1].csrf, 'token2');
 	assert.strictEqual(site.calls[1].init.headers['Content-Type'], 'application/x-www-form-urlencoded');
-	// The token is kept: the next change asks for no new one.
 	await client.updateBio('hi\nthere');
 	assert.strictEqual(tokens, 2);
 	assert.deepStrictEqual(posted[2], { account_change: 'bio', m: 'hi there', csrf: 'token2' });
@@ -328,8 +318,6 @@ check('isSignedIn() is null when the site could not be asked', async () => {
 	assert.strictEqual(await api.createApi({ fetch: site.fetch }).isSignedIn(), false);
 });
 
-// --- answers kept for offline ----------------------------------------
-
 check('answers are kept on disk without their token, and go at sign-out', () => {
 	const dir = path.join(tmp, 'answers');
 	let clock = 5000;
@@ -366,8 +354,6 @@ check('a daily reward claim pays, or says it was already claimed', () => {
 	assert.throws(() => api.dailyClaimBody('<html>', 404), (e) => e.code === 'unavailable');
 });
 
-// --- direct messages -------------------------------------------------------
-
 check('the inbox and a conversation are read from messages.php, and hand over the token', async () => {
 	const site = fakeFetch([[/v2\/app\/messages\.php/, (url) => json({ ok: true, api: 1, url, conversations: [], messages: [], csrf: 'msg-token' })]]);
 	const client = api.createApi({ fetch: site.fetch });
@@ -384,13 +370,10 @@ check('the inbox and a conversation are read from messages.php, and hand over th
 	assert.strictEqual(site.calls.length, 4);
 });
 
-// The account the fake site says is signed in, and the player messaged, as envelopes name them.
 const ME = '0123456789abcdef0123456789abcdef';
 const THEM = 'ab12cd34000011112222333344445555';
-// What a v2 envelope from this account to THEM under `nonce` is bound to.
 const toThem = (nonce) => ({ sender: ME, recipient: THEM, nonce });
 
-// A fake messages.php with one device for the other player, and the keys it was handed.
 async function messagesSite({ stale = false, e2ee = true, turnedOnMeanwhile = false } = {}) {
 	const state = { on: e2ee && !turnedOnMeanwhile };
 	const theirs = await dme2ee.newDeviceKey(true);
@@ -457,7 +440,6 @@ check('a message is sealed for both players\' devices, posted with its nonce and
 	assert.strictEqual(await dme2ee.sealedBy(sends[0].cipher), mine.device);
 	assert.strictEqual(await dme2ee.open(sends[0].cipher, { privateKey: await dme2ee.importPrivate(mine.jwk), publicKey: mine.publicKey, device: mine.device }, toThem('nonce-abc123')), 'hey\n\nthere');
 	assert.deepStrictEqual(Object.assign({}, sends[0], { cipher: '' }), { action: 'send', to: 'ab12cd34000011112222333344445555', nonce: 'nonce-abc123', csrf: 'token1', cipher: '' });
-	// The retry is the same message: the same nonce.
 	assert.strictEqual(sends[1].nonce, 'nonce-abc123');
 	assert.strictEqual(sends[1].csrf, 'token2');
 	await client.sendMessage('ab12cd34000011112222333344445555', 'again', 'bad nonce!');
@@ -578,7 +560,6 @@ check('a conversation is opened here; an edit is sealed again, and a delete has 
 	assert.deepStrictEqual([removed.message.deleted, removed.message.text], [true, 'Message deleted']);
 	await assert.rejects(client.editMessage(id, 'x', 'hi'), (e) => e.code === 'invalid');
 	const other = await dme2ee.newDeviceKey(true);
-	// Read by another computer: its own sealed message opens, one for another device doesn't.
 	const elsewhere = await dme2ee.seal('not for you', [{ device: other.device, key: other.publicKey }]);
 	const reveal = api.createApi({ fetch: fakeFetch([
 		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
@@ -739,7 +720,6 @@ check('control characters and ones that reorder text are taken out, as the site 
 	assert.strictEqual(api.messageText('a‮b\u0007c﻿'), 'abc');
 });
 
-// A key store as lib/dmkeys.js keeps one, with a keychain that can be made to say no.
 function lockableStore() {
 	const file = path.join(tmp, 'keys-' + Math.random().toString(16).slice(2) + '.json');
 	const keychain = { open: true, isEncryptionAvailable: () => true,
@@ -857,8 +837,6 @@ check('the first inbox of a launch hands the key over', async () => {
 	await client.conversations();
 	assert.strictEqual(registered, 1);
 });
-
-// --- conversations kept on this computer --------------------------------
 
 const msg = (id, extra) => Object.assign({ id, from_me: false, text: 'm' + id, sent: id }, extra || {});
 const KEPT_ME = 'ab12cd34000011112222333344445555';

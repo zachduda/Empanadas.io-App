@@ -1,8 +1,5 @@
 'use strict';
 
-// lib/urls.js decides where the shell will navigate and which pages may open a
-// window of their own. It requires nothing from Electron, so it tests directly.
-
 const assert = require('assert');
 const {
 	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl,
@@ -41,8 +38,7 @@ check('recognises the sign-in providers', () => {
 });
 
 check('does not treat the whole provider domain as a sign-in host', () => {
-	// The allowlist is exact hosts: a popup that can go anywhere on google.com
-	// is not the narrow exception this is meant to be.
+	// Exact hosts: a popup that can go anywhere on google.com isn't the narrow exception intended.
 	assert(!isAuthUrl('https://drive.google.com/'), 'another Google property');
 	assert(!isAuthUrl('https://gist.github.com/'), 'another GitHub property');
 	assert(!isAuthUrl('https://accounts.google.com.evil.test/'), 'a lookalike');
@@ -55,8 +51,7 @@ check('the site is not an auth host, and vice versa', () => {
 });
 
 check('the popup may follow the post-sign-in roundabout', () => {
-	// js.php sends the browser round the sibling sites so each sees the new
-	// session. Blocking them left the popup stuck on "Please Wait...".
+	// js.php sends the browser round the sibling sites; blocking them left the popup stuck on "Please Wait...".
 	assert(isSsoUrl('https://zachduda.com/v2/roundabout'), 'zachduda.com');
 	assert(isSsoUrl('https://www.he1ium.com/'), 'he1ium.com');
 	assert(isPopupUrl('https://zachduda.com/v2/roundabout'), 'the popup may go there');
@@ -85,7 +80,6 @@ check('a popup keeps the pages that are still mid-sign-in', () => {
 	assert(!isHandoffUrl('https://github.com/v2/account'), 'another host');
 });
 
-// Shaped like the site's appAuthToken(): letters and digits, 32 to 128 long.
 const TICKET = 'aB3'.repeat(20) + 'xyz1';
 const CODE = '9Zq'.repeat(20) + 'Q7r2';
 
@@ -95,8 +89,7 @@ check('the site can send a sign-in out to the browser', () => {
 });
 
 check('only that page, with a ticket, goes out to the browser', () => {
-	// ?done=1 is the page the browser itself ends on; the app never loads it,
-	// but it must not bounce it straight back out either.
+	// ?done=1 is where the browser itself ends; the app never loads it but must not bounce it out either.
 	assert(!isBrowserSignInUrl('https://empanadas.io/v2/auth/browser.php?done=1'), 'the return page');
 	assert(!isBrowserSignInUrl('https://empanadas.io/v2/auth/browser.php'), 'no ticket');
 	assert(!isBrowserSignInUrl('https://empanadas.io/v2/auth/browser.php?t=short'), 'a malformed ticket');
@@ -139,13 +132,11 @@ check('the auth user agent names neither Electron nor the app', () => {
 	const real = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
 		'(KHTML, like Gecko) Empanadas.io/1.11.0 Chrome/140.0.0.0 ' +
 		'Electron/44.1.1 Safari/537.36';
-	// app.getName() returns package.json's name, which is cased differently
-	// from the token in the user agent.
+	// app.getName() is cased differently from the user agent token.
 	const clean = browserUserAgent(real, 'empanadas.io');
 	assert(!/Electron/.test(clean), 'still names Electron: ' + clean);
 	assert(!/Empanadas\.io/.test(clean), 'still names the app: ' + clean);
-	// What is left has to still look like Chrome, or the providers serve a
-	// "browser not supported" page instead.
+	// The providers serve a "browser not supported" page unless it still looks like Chrome.
 	assert(/Chrome\/\d/.test(clean), 'lost the Chrome token: ' + clean);
 	assert(/Safari\/537\.36$/.test(clean), 'lost the Safari suffix: ' + clean);
 	assert(!/ {2}/.test(clean), 'left a double space: ' + clean);

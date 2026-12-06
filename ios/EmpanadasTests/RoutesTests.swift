@@ -34,7 +34,6 @@ final class RoutesTests: XCTestCase {
     }
 
     func testWhereAGameSendsThePlayerWhenTheyLeave() {
-        // backToGames() in the site's _flappy.js and _tower.js.
         XCTAssertTrue(SiteURLs.isGameExitURL(url("https://empanadas.io/#games")))
         XCTAssertTrue(SiteURLs.isGameExitURL(url("https://empanadas.io/")))
         XCTAssertTrue(SiteURLs.isGameExitURL(url("https://empanadas.io")))
@@ -98,8 +97,7 @@ final class AccountAPITests: XCTestCase {
     }
 
     func testTheSessionCookieReachesTheAccountEndpoint() {
-        // The site scopes its session cookie to /v2. At /ios/account.php the
-        // app was sent no cookie and told it was signed out.
+        // The site scopes its session cookie to /v2. At /ios/account.php the app was sent no cookie and told it was signed out.
         let session = cookie([.domain: "empanadas.io", .path: "/v2"])
         XCTAssertTrue(AccountAPI.cookie(session, appliesTo: SiteURLs.appAccount))
         XCTAssertFalse(AccountAPI.cookie(session, appliesTo: URL(string: "https://empanadas.io/ios/account.php")!))
@@ -120,7 +118,6 @@ final class AccountAPITests: XCTestCase {
         """
 
     func testReadsTheIOSAccountAnswer() throws {
-        // What /v2/app/account.php sends (tests/iosapp_test.php on the site).
         let snap = try snapshot("""
             {"ok":true,"api":1,"account":{"id":42,"username":"tester","email":"t@example.com",
              "email_verified":true,"pending_email":null,"pfp":"/Content/Images/ProfilePics/lg/abc.jpeg",

@@ -1,7 +1,4 @@
-// Save Points: the saves the site keeps as the Spin Game saves, newest first,
-// each against the account as it is now. Restoring one asks first; the site
-// keeps what it replaces as a new save point, so a restore can be undone
-// from the same list. Through the site's own /v2/gamehistory.php.
+// Save Points: restoring asks first; the site keeps what it replaces as a new save point, so a restore can be undone from the same list. Through /v2/gamehistory.php.
 
 import { h, replace, button, icon } from '../dom.js';
 import { num } from '../format.js';

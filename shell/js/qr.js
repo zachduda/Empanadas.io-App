@@ -1,12 +1,10 @@
-// Pairing QR codes, drawn and read on this computer, never by the site: the
-// code is what keeps the site from putting a key of its own in.
+// Drawn and read here, never by the site: the code keeps the site from putting in a key of its own.
 import qrcode from './vendor/qrcode.js';
 import { h } from './dom.js';
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export const PAIR_LINK = 'https://empanadas.io/v2/messages#pair=';
 
-// The code in a scanned QR code (the site's #pair= link or the code by itself), or null.
 export function pairCodeFrom(text) {
 	const found = /[#?&]pair=([0-9A-Za-z-]+)/.exec(String(text || ''));
 	const code = String(found ? found[1] : text || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
@@ -42,7 +40,6 @@ export async function canScan() {
 	}
 }
 
-// Reads `video` until a QR code `accept`s, then calls `found` with its text.
 export async function startScan(video, accept, found) {
 	let stopped = false;
 	let read;

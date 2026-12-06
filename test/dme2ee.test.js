@@ -1,7 +1,6 @@
 'use strict';
 
-// lib/dme2ee.js (the site's dm_e2ee.js): history on a new device. Grants, the
-// recovery key under a PIN, and pairing codes.
+// lib/dme2ee.js history on a new device: grants, the recovery key under a PIN, and pairing codes.
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -201,7 +200,6 @@ check('a typed code finds the device showing it, and no other', async () => {
 	const otherAsk = { device: other.device, key: other.publicKey, tag: await dme2ee.pairTag(dme2ee.newPairCode(), other.publicKey) };
 	assert.strictEqual((await dme2ee.pairMatch(dme2ee.formatPairCode(code), [otherAsk, ask])).device, fresh.device);
 	assert.strictEqual(await dme2ee.pairMatch(dme2ee.newPairCode(), [ask]), null);
-	// The site swapping in a key of its own under the real device's tag.
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ device: other.device, key: other.publicKey, tag: ask.tag }]), null);
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ ...ask, device: other.device }]), null);
 });

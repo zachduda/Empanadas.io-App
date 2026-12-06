@@ -1,15 +1,5 @@
-// Messages: the inbox beside the conversation open in it, from the site's
-// /v2/app/messages.php (the conversations and messages screens' data in
-// main.js). Friends only, as the site decides. An open conversation asks for
-// what's new every few seconds; the inbox every twenty. Everything a player
-// wrote goes on the page as text. A conversation can be end-to-end encrypted,
-// off until either player turns it on and then on for both: the main process
-// seals and opens them (lib/api.js), so text here is already plain. Your own
-// messages can be edited for a minute and deleted any time.
-//
-// { screen: 'messages' } opens the inbox, { screen: 'messages', id } the
-// conversation with that player (a profile's Message button,
-// empanadas-io://messages/<id>, a notification).
+// Messages: the inbox beside the open conversation, from /v2/app/messages.php. Friends only. An open conversation polls every few seconds, the inbox every twenty. Player text goes on the page as text. Encryption is on for both players once either turns it on; the main process seals and opens (lib/api.js), so text here is plain. Own messages can be edited for a minute and deleted any time.
+// { screen: 'messages' } opens the inbox, { screen: 'messages', id } the conversation with that player.
 
 import { h, replace, icon, iconButton, avatar, button } from '../dom.js';
 import { load, errorState, skeleton } from '../data.js';
@@ -17,15 +7,14 @@ import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
 
-// An open conversation asks every 4 seconds while it's lively, less often the longer it's quiet.
+// Slower the longer a conversation is quiet.
 const THREAD_POLL = 4000;
 const INBOX_POLL = 20000;
 // A gap this long between two messages gets the time written between them.
 const GAP = 15 * 60;
-// An unsent message older than this (seconds) waits to be sent by hand.
 const STALE_UNSENT = 600;
 
-// A message as the site keeps it (dmBody(), lib/dme2ee.js's tidy()), for counting.
+// For counting (dmBody(), lib/dme2ee.js tidy()).
 function tidy(text) {
 	return String(text === undefined || text === null ? '' : text)
 		.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u2028\u2029]/g, '\n')
@@ -34,13 +23,12 @@ function tidy(text) {
 		.replace(/[ \u00A0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Whether a message shows anything once tidied (dmVisible()): not only spaces, marks, format
-// characters or the letters that draw nothing, which make an empty bubble.
+// dmVisible(): not only spaces, marks, format characters or letters that draw nothing.
 export function visible(text) {
 	return /[^\p{Z}\p{Cc}\p{Cf}\p{M}\u3164\u115F\u1160\uFFA0\u2800]/u.test(String(text || ''));
 }
 
-// How long the site counts a message as: code points once tidied, not UTF-16 units.
+// Code points once tidied, not UTF-16 units.
 function typedLength(text) {
 	return Array.from(tidy(text)).length;
 }
@@ -52,7 +40,6 @@ const REPORT_REASONS = [
 	{ id: 'other', label: 'Something Else' }
 ];
 
-// Why the box isn't there, in the site's reasons.
 function reasonText(reason, name) {
 	const who = name || 'them';
 	switch (reason) {
@@ -78,20 +65,16 @@ function reasonText(reason, name) {
 	}
 }
 
-// A player's id however it came (dashed or not, any case), for comparing.
+// Dashed or not, any case.
 function key(id) {
 	return String(id || '').toLowerCase().replace(/-/g, '');
 }
 
-// Messages not sent yet, kept on this computer by account and conversation until
-// the site has them or they're deleted, so closing the app doesn't lose them, and
-// one account's never go out as another's. Cleared at sign-out (main.js).
+// Unsent messages are kept on this computer by account and conversation, so closing the app doesn't lose them and one account's never go out as another's. Cleared at sign-out (main.js).
 export const UNSENT_KEY = 'dm-unsent';
-// What was typed and not sent yet, the same way.
 export const DRAFTS_KEY = 'dm-drafts';
 
-// The account signed in, as the site's answers say (me). Until then (a site that
-// doesn't say) they are kept as before, and move to the account once it is known.
+// From the site's answers (me). Until known they are kept unscoped and move to the account once it is.
 let owner = null;
 
 function noteOwner(data) {
@@ -112,8 +95,7 @@ function keyed(base) {
 
 const isKeptKey = (k) => k === UNSENT_KEY || k === DRAFTS_KEY || k.startsWith(UNSENT_KEY + ':') || k.startsWith(DRAFTS_KEY + ':');
 
-// Where they're kept: the main process's file, locked by the keychain (lib/dmcache.js kept()),
-// read once into memory. localStorage only for an app whose main process can't.
+// The main process's file, locked by the keychain (lib/dmcache.js kept()); localStorage only for a main process that can't.
 const store = { data: {}, native: false, ready: null, timer: null };
 
 function keptReady() {
@@ -123,7 +105,7 @@ function keptReady() {
 			if (!result || !result.ok) return;
 			store.native = true;
 			store.data = result.data && typeof result.data === 'object' ? Object.assign({}, result.data) : {};
-			// From before: what localStorage held, moved over once and taken out of it.
+			// What localStorage held, moved over once.
 			let moved = false;
 			try {
 				for (const k of Object.keys(localStorage)) {
@@ -173,7 +155,7 @@ function writeKept(base, all, now) {
 	setKept(keyed(base), Object.keys(all).length ? JSON.stringify(all) : null, now);
 }
 
-// Every account's, at sign-out (the main process empties its file then too).
+// The main process empties its file too.
 export function forgetKept() {
 	owner = null;
 	clearTimeout(store.timer);
@@ -227,7 +209,6 @@ function setDraft(id, text) {
 
 const oneLine = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 
-// "Seen" with when: just now, the time today, yesterday, or the date.
 function seenWhen(seconds) {
 	if (!seconds) return '';
 	const d = new Date(seconds * 1000);
@@ -242,7 +223,6 @@ function seenWhen(seconds) {
 
 const TYPING_EVERY = 3000;
 
-// A note that one of them turned encryption on or off.
 function eventText(m, name) {
 	const who = m.from_me ? 'You' : (name || 'They');
 	return m.kind === 'e2ee_on' ? who + ' turned on end-to-end encryption. New messages are encrypted.'
@@ -253,8 +233,7 @@ function nonce() {
 	return crypto.randomUUID().replace(/-/g, '');
 }
 
-// One to three emoji and nothing else: shown large, without a bubble, as other messaging apps
-// do. Spaces between them are fine; what only can be emoji ("1", "#", "©") is not.
+// One to three emoji and nothing else, shown large without a bubble. Spaces between are fine; characters that merely can be emoji ("1", "#", "©") don't count.
 const graphemes = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
 export function isEmojiOnly(text) {
 	if (!graphemes || typeof text !== 'string') return false;
@@ -273,7 +252,6 @@ function version(m) {
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// The part of a name that matches what was typed, marked.
 function highlight(name, q) {
 	const text = String(name || '');
 	const at = q ? text.toLowerCase().indexOf(q) : -1;
@@ -281,10 +259,9 @@ function highlight(name, q) {
 	return [text.slice(0, at), h('mark', null, text.slice(at, at + q.length)), text.slice(at + q.length)];
 }
 
-// As the site's search compares: no case, no accents.
+// As the site's search compares.
 const fold = (text) => String(text || '').normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
 
-// A search result's words: around the first match, every match marked.
 function marked(text, terms) {
 	const chars = Array.from(String(text || '').replace(/\s+/g, ' ').trim());
 	let folded = '';
@@ -313,7 +290,6 @@ function marked(text, terms) {
 	return out;
 }
 
-// Rows that come in one after another.
 function stagger(rows, step = 28, max = 12) {
 	rows.forEach((row, i) => {
 		if (!row || !row.classList) return;
@@ -337,10 +313,9 @@ function clockTime(seconds) {
 
 const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
 
-// How long a conversation can be muted for, as the site takes it (for=).
+// As the site takes it (for=).
 const MUTES = [['For 1 Hour', 3600], ['For 8 Hours', 8 * 3600], ['For 1 Week', 7 * 86400], ['Until I Turn It Back On', 'forever']];
 
-// A mute as words: until when, or just muted.
 export function mutedText(muted, now = Math.floor(Date.now() / 1000)) {
 	if (!muted) return '';
 	if (!muted.until) return 'Muted';
@@ -353,7 +328,6 @@ function mutedIcon(muted) {
 	return at;
 }
 
-// Between two days of a conversation: Today, Yesterday, or the date.
 export function dayLabel(seconds, now = new Date()) {
 	const d = new Date(seconds * 1000);
 	if (d.toDateString() === now.toDateString()) return 'Today';
@@ -363,8 +337,7 @@ export function dayLabel(seconds, now = new Date()) {
 	return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
-// Web addresses in a message as links (http, https and www., as the website and the iPhone),
-// opened in the browser; the rest stays text.
+// http, https and www. as on the website and iPhone; opened in the browser.
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
 export function linked(text) {
 	const words = String(text || '');
@@ -388,8 +361,7 @@ export function linked(text) {
 	return out;
 }
 
-// The inbox's, as the website and the iOS app write it: Now, the time today, Yesterday, the
-// weekday this week, then the date (with the year when it isn't this one).
+// As the website and iOS write it: Now, time today, Yesterday, weekday this week, then the date (with year when not this one).
 export function shortStamp(seconds, now = new Date()) {
 	if (!seconds) return '';
 	const d = new Date(seconds * 1000);
@@ -402,14 +374,13 @@ export function shortStamp(seconds, now = new Date()) {
 	return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
-// Your newest message, for Seen: not a note, and not one deleted (the site doesn't count those).
+// Not a note, and not one deleted (the site doesn't count those).
 function newestOwnCandidate(messages) {
 	return [...messages].reverse().find((m) => !m.kind && !m.deleted);
 }
 
 export function mount(container, { app, params, onClose }) {
-	// Message search: the site's answer for what it can read, with the encrypted conversations this
-	// computer opened (main.js searchMessages). null while nothing is typed.
+	// The site's answer for what it can read, plus encrypted conversations this computer opened (main.js searchMessages). null while nothing is typed.
 	let searching = null;
 	let searchField = null;
 	const list = h('div', { class: 'dm-list' });
@@ -423,13 +394,11 @@ export function mount(container, { app, params, onClose }) {
 			onClose ? iconButton('close', 'Close Messages', onClose, { class: 'dm-close' }) : null),
 		searchWrap(),
 		list);
-	// Not live: every redraw read the conversation out again. What happens is said in sayBox.
+	// Not live: every redraw rereads the conversation; changes are said in sayBox.
 	const main = h('section', { class: 'dm-main', 'aria-label': 'Conversation' });
 	const sayBox = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
 	const root = h('div', { class: 'dm' }, side, main, sayBox);
 	replace(container, root);
-
-	// --- Search -----------------------------------------------------------------
 
 	function searchWrap() {
 		searchField = h('input', { class: 'field', type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', spellcheck: 'false', autocomplete: 'off' });
@@ -447,7 +416,7 @@ export function mount(container, { app, params, onClose }) {
 		return wrap;
 	}
 
-	// refresh: asked again while encrypted conversations are walked: the site's answer is reused.
+	// refresh: asked again while encrypted conversations are walked; the site's answer is reused.
 	async function runSearch(q, more = false, refresh = false) {
 		const s = searching;
 		if (!s || destroyed) return;
@@ -475,7 +444,7 @@ export function mount(container, { app, params, onClose }) {
 		s.results = (more ? s.results : []).concat(fresh.filter((r) => r && r.message && !seen.has(r.message.id)));
 		Object.assign(s, { next: d.next, hasMore: !!d.has_more, tooShort: !!d.too_short, offline: !!d.offline, indexing: !!d.indexing, unsearchable: Number(d.unsearchable) || 0 });
 		drawSearch();
-		// Still walking encrypted conversations back on this computer: asked again for what turned up.
+		// Still walking encrypted conversations back: asked again for what turned up.
 		if (s.indexing && !more && s.rounds++ < 30) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q, false, true); }, 4000);
 	}
 
@@ -538,7 +507,6 @@ export function mount(container, { app, params, onClose }) {
 		drawInbox();
 	}
 
-	// A result: its conversation, opened at the message.
 	async function openAt(person, id) {
 		if (!current || current.id !== key(person.id)) await open(person.id, person);
 		if (current && current.id === key(person.id) && !destroyed) goTo(id);
@@ -546,8 +514,7 @@ export function mount(container, { app, params, onClose }) {
 
 	let inbox = null;
 	let inboxSig = '';
-	// Conversations from the pages after the first (Show Older Conversations), kept across the first
-	// page's refreshes, and where the next page starts.
+	// Pages after the first (Show Older Conversations), kept across refreshes of the first.
 	const older = { list: [], next: null, more: false, busy: false };
 	function shownConversations() {
 		const first = Array.isArray(inbox && inbox.conversations) ? inbox.conversations : [];
@@ -573,7 +540,7 @@ export function mount(container, { app, params, onClose }) {
 			const fresh = (Array.isArray(result.data.conversations) ? result.data.conversations : []).filter((c) => !known.has(key(c.with && c.with.id)));
 			older.list = older.list.concat(fresh);
 			older.next = result.data.next || null;
-			// An app from before pages answers the first page again: nothing new, so no more.
+			// An app from before pages answers the first page again.
 			older.more = !!result.data.has_more && fresh.length > 0;
 		} else {
 			app.toast((result.error && result.error.message) || "Couldn't load older conversations.", 'error');
@@ -583,14 +550,14 @@ export function mount(container, { app, params, onClose }) {
 	let inboxError = null;
 	let sayTimer = null;
 
-	// A message that came in, one that didn't go, a new device: told to a screen reader.
+	// For a screen reader.
 	function say(text) {
 		clearTimeout(sayTimer);
 		sayBox.textContent = '';
 		sayTimer = setTimeout(() => { sayBox.textContent = text; }, 60);
 	}
 
-	// Redraws rebuild a list: the control that had the focus gets it back by its data-fk.
+	// A redraw rebuilds the list; the focused control is found again by data-fk.
 	function focusKeyIn(box) {
 		const at = document.activeElement;
 		return at && box.contains(at) ? at.getAttribute('data-fk') : null;
@@ -614,15 +581,11 @@ export function mount(container, { app, params, onClose }) {
 	let destroyed = false;
 	let reactions = ['\u{1F44D}', '\u{2764}\u{FE0F}', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F525}'];
 	let popover = null;
-	// What the inbox showed last: each conversation's newest message and unread count.
 	const inboxSeen = new Map();
 	let inboxFresh = true;
-	// Server time minus this computer's, from the last conversation answer.
 	let skew = 0;
 	const serverNow = () => Date.now() / 1000 + skew;
 	const canEdit = (m) => !!(m && m.from_me && m.id && !m.deleted && !m.sealed && m.editable_until && serverNow() < m.editable_until);
-
-	// --- The inbox ----------------------------------------------------------
 
 	function renderInbox(result) {
 		if (destroyed || !result) return;
@@ -637,7 +600,7 @@ export function mount(container, { app, params, onClose }) {
 		} else if (!inbox) {
 			inboxError = result;
 		}
-		// Only when something in it changed: a rebuild every 20 seconds took the focus out of it.
+		// A rebuild every 20 seconds took the focus out of it.
 		if (!picking && !searching && (inboxSig !== was || !!inboxError !== hadError || !inbox)) drawInbox();
 	}
 
@@ -680,7 +643,7 @@ export function mount(container, { app, params, onClose }) {
 			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
-			// Delete asks first; Backspace, easy to press by mistake, does nothing here.
+			// Backspace is easy to press by mistake.
 			row.addEventListener('keydown', (e) => {
 				if (e.key === 'Delete') { e.preventDefault(); deleteConversation(p); }
 				else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); convMenu(c); }
@@ -711,7 +674,6 @@ export function mount(container, { app, params, onClose }) {
 		refocus(list, fk);
 	}
 
-	// An inbox row's menu: open it, mark it read, mute it, or delete it (asked first).
 	function convMenu(c) {
 		const p = c.with || {};
 		app.contextMenu([
@@ -730,7 +692,6 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 
-	// Everything they sent marked read, from the inbox.
 	async function markConversationRead(c) {
 		const p = c.with || {};
 		const result = await window.native.data.act('readMessages', { id: p.id });
@@ -748,8 +709,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!picking && !searching) drawInbox();
 	}
 
-	// What this player shares while messaging: Seen (read receipts) and the typing dots. Turned off,
-	// nobody sees that from them, and they don't see it from others.
+	// Turned off, nobody sees that from them and they don't see it from others.
 	function settingsMenu() {
 		const now = (inbox && inbox.settings) || { read_receipts: true, typing: true };
 		const receipts = now.read_receipts !== false;
@@ -781,11 +741,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 
-	// --- Encrypted history on a new device ------------------------------------------------
-	// A device of this player's that can open a message seals its key again for another of theirs
-	// (lib/api.js historyStep): another device sends it, once the player types the code this one
-	// shows, or the Message Recovery key does, unlocked with their PIN. The main process does the
-	// sealing; this only asks and shows how far it has got.
+	// A device that can open a message seals its key again for another of the player's (lib/api.js historyStep): another device after the player types the code this one shows, or the Message Recovery key unlocked with their PIN. The main process seals; this only asks and shows progress.
 
 	const RECOVERY_TRIES = 10;
 	const PIN_MIN = 4;
@@ -797,7 +753,6 @@ export function mount(container, { app, params, onClose }) {
 	const countText = (n) => (n === 1 ? '1 message' : n.toLocaleString() + ' messages');
 	const digits = (text) => String(text || '').replace(/[\s-]/g, '');
 
-	// A sheet that says how far something has got, with a way out while it waits.
 	function sheet(title, message, { cancel = null, code = null, qr = null, body = null } = {}) {
 		const root = document.getElementById('modal-root');
 		const text = h('p', null, message);
@@ -819,7 +774,6 @@ export function mount(container, { app, params, onClose }) {
 		};
 	}
 
-	// Asks the main process for batches until the job is done.
 	async function runHistory(title, verb) {
 		const s = sheet(title, 'Starting…');
 		try {
@@ -895,7 +849,7 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// This computer can read more now: what it kept sealed goes, and everything is fetched again.
+	// This computer can read more now: what it kept sealed goes and everything is fetched again.
 	async function afterReceived(done) {
 		if (!done) await window.native.data.act('historyReceived', {});
 		await app.confirm({ title: 'History unlocked', cancel: 'Close', confirm: 'OK',
@@ -979,7 +933,6 @@ export function mount(container, { app, params, onClose }) {
 		if (!stopped && !destroyed) app.toast('That code expired. Try again.', 'error');
 	}
 
-	// The camera, until it sees a pairing QR code: the code, or null.
 	async function scanPairCode() {
 		let stream;
 		try {
@@ -1039,8 +992,6 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 
-	// --- New message: one of your friends ---------------------------------------
-
 	async function startPicking() {
 		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search friends and players', 'aria-label': 'Search friends and players', spellcheck: 'false', autocomplete: 'off' });
 		const results = h('div', { class: 'dm-results' }, skeleton(4, 36));
@@ -1072,8 +1023,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 
-	// Players with a public profile who aren't friends, after the friends.
-	// Only friends can be messaged, so they open the profile.
+	// Public-profile players who aren't friends, after the friends; they open the profile since only friends can be messaged.
 	async function searchPlayers() {
 		if (!picking) return;
 		const p = picking;
@@ -1153,8 +1103,6 @@ export function mount(container, { app, params, onClose }) {
 		drawInbox();
 	}
 
-	// --- A conversation -------------------------------------------------------
-
 	function placeholder() {
 		replace(main, bubbles(), h('div', { class: 'empty-state dm-empty' },
 			h('div', { class: 'dm-empty-icon' }, icon('message')),
@@ -1195,7 +1143,7 @@ export function mount(container, { app, params, onClose }) {
 		await keptReady();
 		if (destroyed || current !== convo) return;
 
-		// What this computer kept of it first, at once and offline; the site's newest page then replaces it.
+		// Shown at once and offline; the site's newest page then replaces it.
 		const kept = await window.native.data.cached('messages', { id: convo.raw });
 		if (destroyed || current !== convo) return;
 		if (kept && kept.ok && kept.data) {
@@ -1209,8 +1157,7 @@ export function mount(container, { app, params, onClose }) {
 		await fetchThread(convo, () => open(id, preview));
 	}
 
-	// The newest page from the site. Showing what was kept, a failure leaves it up and the
-	// next poll asks again.
+	// A failure leaves what was kept up; the next poll asks again.
 	async function fetchThread(convo, retry) {
 		if (convo.fetching) return;
 		convo.fetching = true;
@@ -1232,14 +1179,13 @@ export function mount(container, { app, params, onClose }) {
 		convo.cached = false;
 		setOffline(convo, false);
 		apply(result.data, false);
-		// Earlier ones read from this computer while offline stay, when the newest page meets them.
+		// Earlier ones read offline stay when the newest page meets them.
 		const fresh = convo.messages;
 		if (kept && kept.length && fresh.length && kept[0].id < fresh[0].id && fresh[0].id <= kept[kept.length - 1].id) {
 			convo.messages = kept.filter((m) => m.id < fresh[0].id).concat(fresh);
 			convo.hasMore = keptMore;
 		}
-		// What didn't go last time is tried again, in order and under the same nonce (so the site
-		// keeps it once); one written more than STALE_UNSENT ago waits to be sent by hand.
+		// Retried in order under the same nonce (so the site keeps it once); older than STALE_UNSENT waits to be sent by hand.
 		const stale = Date.now() / 1000 - STALE_UNSENT;
 		const waiting = unsentFor(convo.id).filter((m) => !convo.pending.some((p) => p.nonce === m.nonce))
 			.map((m) => m.refused
@@ -1248,12 +1194,12 @@ export function mount(container, { app, params, onClose }) {
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
 				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null });
 		convo.pending = convo.pending.concat(waiting);
-		// Where what they sent since you last looked starts, marked until you leave.
+		// Marked until you leave.
 		if (convo.unreadFrom === undefined) {
 			const firstUnread = convo.messages.find((m) => !m.from_me && !m.read && !m.kind && !m.deleted);
 			convo.unreadFrom = firstUnread ? firstUnread.id : 0;
 		}
-		// Opening: to the newest. Caught up later by a poll (back online): where the reader is.
+		// Opening goes to the newest; a later catch-up (back online) keeps where the reader is.
 		drawThread(!!retry);
 		if (retry) revealUnread(convo);
 		markRead();
@@ -1263,7 +1209,6 @@ export function mount(container, { app, params, onClose }) {
 		if (retry && convo.field) convo.field.focus();
 	}
 
-	// Opened with more unread than fit: from the first of them.
 	function revealUnread(convo) {
 		const box = convo.scroller;
 		const line = box.querySelector('.dm-unread-line');
@@ -1299,17 +1244,16 @@ export function mount(container, { app, params, onClose }) {
 		if (appendOnly) {
 			const have = new Set(current.messages.map((m) => m.id));
 			for (const m of incoming) if (!have.has(m.id)) current.messages.push(m);
-			// A poll and a send can cross: by id, as the site stored them.
+			// A poll and a send can cross.
 			current.messages.sort((a, b) => a.id - b.id);
 		} else {
 			current.messages = incoming;
 			current.hasMore = !!data.has_more;
 		}
-		// Newer ones the site has that aren't here: below a jump back (around=), or a poll past its most.
+		// Newer ones the site has that aren't here: below a jump back, or a poll past its most.
 		if (!appendOnly || data.has_newer !== undefined) current.hasNewer = !!data.has_newer;
 	}
 
-	// An edit or delete, from here or the other side.
 	function replaceMessage(m) {
 		const at = current.messages.findIndex((x) => x.id === m.id);
 		if (at >= 0) current.messages[at] = m;
@@ -1331,7 +1275,7 @@ export function mount(container, { app, params, onClose }) {
 				h('div', { class: 'name' }, p.username || '…', mutedIcon(current.muted)),
 				current.typing ? h('div', { class: 'sub' }, 'typing\u2026') : p.label ? h('div', { class: 'sub' }, p.label) : null));
 		who.addEventListener('click', openProfile);
-		// Only while they can message each other: neither changes it for the other after that.
+		// Neither can change it for the other once they can't message.
 		const lock = current.loaded && current.canMessage ? button(current.e2ee.on ? 'Encrypted' : 'Encrypt', () => setEncrypted(!current.e2ee.on),
 			{ kind: 'small' + (current.e2ee.on ? ' primary' : ''), icon: current.e2ee.on ? 'lock' : 'unlock',
 				title: current.e2ee.on ? 'End-to-end encryption is on. Turn it off' : 'Turn on end-to-end encryption' }) : null;
@@ -1369,7 +1313,7 @@ export function mount(container, { app, params, onClose }) {
 				+ (current.e2ee.by === 'me' ? ' (you turned it on)' : current.e2ee.by === 'them' ? ' (' + name + ' turned it on)' : '')
 				+ '. New messages can only be read by you and ' + name + '.'
 				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
-			// The site hands out the keys: a device that appears is said, not taken without a word.
+			// A new device is said, not taken without a word.
 			if (current.newDevices) {
 				const n = current.newDevices;
 				const mine = n.mine ? (n.mine === 1 ? 'a new device of yours' : n.mine + ' new devices of yours') + ' can read new messages here' : '';
@@ -1420,7 +1364,6 @@ export function mount(container, { app, params, onClose }) {
 				el.classList.add(m.deleted ? 'poof' : 'changed');
 			}
 		};
-		// Messages from the same player close together are drawn as one group.
 		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && a.sent && b.sent && b.sent - a.sent < 120
 			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !b.reply_to
 			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs)) && !(b.id && b.id === current.unreadFrom));
@@ -1447,8 +1390,7 @@ export function mount(container, { app, params, onClose }) {
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '')
 				+ (joins(all[i - 1], m) ? ' cont' : '') + (joins(m, all[i + 1]) ? ' cont-next' : '');
 			const live = m.id && !m.deleted && current.canMessage;
-			// Theirs can be reported even once deleted: the site kept it a while for that. A
-			// double-click selects a word, as anywhere else (React and the menu react).
+			// Theirs can be reported even once deleted: the site kept it a while for that. A double-click selects a word as elsewhere.
 			const reportable = !!(!m.from_me && m.id && m.deleted);
 			const row = h('div', { class: classes, 'data-id': m.id || null },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
@@ -1504,7 +1446,7 @@ export function mount(container, { app, params, onClose }) {
 			current.drawn = drawn;
 			current.primed = true;
 		}
-		// Filling in below a jump back: the reader stays where they are.
+		// Filling in below a jump back: the reader stays put.
 		const follow = !current.holdScroll && (toEnd || nearEnd || arrivedMine);
 		current.holdScroll = false;
 		if (follow && !first && (arrivedMine || arrivedTheirs) && !calm()) {
@@ -1524,21 +1466,16 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// Opened, but sealed on a device that isn't one of the sender's (lib/api.js knownDevices()):
-	// the site could have made it. An app whose main process doesn't say (no sealer) is not judged.
+	// Sealed on a device that isn't one of the sender's (lib/api.js knownDevices()) could have been made by the site. No sealer (older main process): not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
-		// Opened through a grant: only one of this player's own devices (or recovery key) gives one.
+		// Only one of this player's own devices (or recovery key) gives a grant.
 		if (m.granter && !current.known.mine.includes(m.granter)) return true;
-		// Sealed later (sent before encryption was on): by a device of either of them, and the site
-		// checked it holds the words it had.
+		// Sealed later (sent before encryption was on): by a device of either, and the site checked it holds the words it had.
 		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
-	// --- Replies, reactions and typing -----------------------------------------------
-
-	// The message one answers, above its bubble.
 	function quoteOf(m) {
 		if (!m.reply_to || m.deleted) return null;
 		const target = current.messages.find((x) => x.id === m.reply_to);
@@ -1550,8 +1487,7 @@ export function mount(container, { app, params, onClose }) {
 		return quote;
 	}
 
-	// A message scrolled to and flashed: when it isn't loaded, its page first (around=), however far
-	// back it is.
+	// When not loaded, its page first (around=), however far back.
 	async function goTo(id) {
 		const convo = current;
 		if (!convo) return;
@@ -1569,7 +1505,7 @@ export function mount(container, { app, params, onClose }) {
 		row.classList.add('flash');
 	}
 
-	// Each player's reaction, under the bubble. Yours takes it off; theirs adds the same.
+	// Yours takes it off; theirs adds the same.
 	function reactionsOf(m) {
 		if (!m.id) return null;
 		const k = mkey(m);
@@ -1594,7 +1530,7 @@ export function mount(container, { app, params, onClose }) {
 			: [r.theirs ? pill(r.theirs, false, false) : null, r.mine ? pill(r.mine, true, false) : null]);
 	}
 
-	// restore: give the focus back to the React button it opened from (Escape, Tab, a choice).
+	// restore: give focus back to the React button it opened from.
 	function closePopover(restore) {
 		const anchor = popover && popover.dataset.anchor;
 		if (popover) popover.remove();
@@ -1612,7 +1548,7 @@ export function mount(container, { app, params, onClose }) {
 			b.addEventListener('click', () => { closePopover(true); react(m, emoji === mine ? '' : emoji); });
 			return b;
 		}));
-		// A menu: the arrows go along it, Home and End to either end, Tab leaves it.
+		// Arrows go along it, Home and End to either end, Tab leaves it.
 		pop.addEventListener('keydown', (e) => {
 			const items = Array.from(pop.querySelectorAll('button'));
 			const at = items.indexOf(document.activeElement);
@@ -1679,7 +1615,7 @@ export function mount(container, { app, params, onClose }) {
 		current.replyBar.hidden = !m;
 	}
 
-	// That this player is typing, at most every few seconds, and that they stopped once the box is empty.
+	// At most every few seconds, and that they stopped once the box is empty.
 	function noteTyping(text) {
 		const convo = current;
 		if (!convo || !convo.canMessage) return;
@@ -1696,15 +1632,12 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// Leaving a conversation (another, closing, signing out) with words in the box: the other
-	// player's three dots go now, not 6 seconds later.
+	// The other player's dots go now, not 6 seconds later.
 	function stopTyping(convo) {
 		if (!convo || !convo.typingSent) return;
 		convo.typingSent = 0;
 		Promise.resolve(window.native.data.act('typingMessage', { id: convo.raw, on: false })).catch(() => {});
 	}
-
-	// --- End-to-end encryption, for both -------------------------------------------
 
 	async function setEncrypted(on) {
 		const convo = current;
@@ -1730,12 +1663,10 @@ export function mount(container, { app, params, onClose }) {
 		app.toast(on ? 'End-to-end encryption is on.' : 'End-to-end encryption is off.', 'success');
 		drawThread(false);
 		if (on && convo.plainLeft > 0) sealHistory(convo);
-		// The note it left in the conversation.
 		poll();
 	}
 
-	// Once it's encrypted, what was sent before as plain text is sealed too, by whichever device of
-	// either of them opens it next (lib/api.js sealHistory), a batch at a time.
+	// Once encrypted, earlier plain-text messages are sealed too, by whichever device opens it next (lib/api.js sealHistory), a batch at a time.
 	async function sealHistory(convo) {
 		if (convo.sealingHistory) return;
 		convo.sealingHistory = true;
@@ -1754,8 +1685,6 @@ export function mount(container, { app, params, onClose }) {
 			if (!destroyed && current === convo && convo.plainLeft === 0) say('Earlier messages in this conversation are encrypted too.');
 		}
 	}
-
-	// --- Editing and deleting your own --------------------------------------------
 
 	function startEditing(m) {
 		if (!canEdit(m) || !current.field) {
@@ -1806,7 +1735,7 @@ export function mount(container, { app, params, onClose }) {
 		} else {
 			m.text = before;
 			app.toast((result.error && result.error.message) || 'Not edited.', 'error');
-			// Not lost: back in the box, to edit again while it still can be, or send as a new one.
+			// Back in the box, to edit again while it still can be, or send as a new one.
 			if (current.field && !current.field.value.trim()) {
 				const fresh = current.messages.find((x) => x.id === m.id);
 				if (canEdit(fresh)) startEditing(fresh);
@@ -1880,7 +1809,6 @@ export function mount(container, { app, params, onClose }) {
 			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow(); }
 			if (e.key === 'Escape' && current.editing) { e.preventDefault(); e.stopPropagation(); stopEditing(); }
 			else if (e.key === 'Escape' && current.replying) { e.preventDefault(); e.stopPropagation(); stopReplying(); }
-			// Up in an empty box edits your last message, while it still can be.
 			if (e.key === 'ArrowUp' && !field.value && !current.editing) {
 				const last = [...current.messages].reverse().find((m) => m.from_me && !m.deleted && !m.kind);
 				if (canEdit(last)) { e.preventDefault(); startEditing(last); }
@@ -1930,13 +1858,12 @@ export function mount(container, { app, params, onClose }) {
 		drawMessages(true);
 		field.focus();
 		const convo = current;
-		// After a jump back, the newest page first, so it lands after what came before it.
+		// After a jump back, the newest page first, so it lands after what came before.
 		if (convo.hasNewer) showLatest(convo).then(() => deliver(pending, convo));
 		else deliver(pending, convo);
 	}
 
-	// One conversation's messages go one after another, so the site stores them in the order they
-	// were written (each waits for the one before, sent or not).
+	// One conversation's messages go in order, so the site stores them as written (each waits for the one before).
 	function deliver(pending, convo = current) {
 		convo.sending = convo.sending.then(() => deliverNow(convo, pending)).catch(() => {});
 		return convo.sending;
@@ -1945,9 +1872,7 @@ export function mount(container, { app, params, onClose }) {
 	async function deliverNow(convo, pending) {
 		if (pending.state !== 'pending') return;
 		const result = await window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined });
-		// Kept until the site has it or it is deleted; network trouble keeps it to send again. One the site
-		// refuses for good (a 400, or a 403 that closes the box) is kept to read or delete, but isn't
-		// sent again by itself next time.
+		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
 		else {
 			const error = (result && result.error) || {};
@@ -1969,7 +1894,7 @@ export function mount(container, { app, params, onClose }) {
 		} else {
 			const error = (result && result.error) || {};
 			pending.state = 'failed';
-			// No connection: it goes by itself once there is one (sendWaiting).
+			// Goes by itself once there is a connection (sendWaiting).
 			pending.waiting = error.code === 'network';
 			pending.error = pending.waiting ? "Waiting for a connection. It sends once you're back online." : (error.message || 'Not sent.');
 			say(pending.waiting ? pending.error : 'Not sent. ' + pending.error);
@@ -1979,12 +1904,10 @@ export function mount(container, { app, params, onClose }) {
 				convo.reason = error.code;
 			}
 		}
-		// Where the reader is: at the end it follows, further up it stays.
 		if (current === convo) drawThread(false);
 		loadInbox();
 	}
 
-	// A message that didn't go, taken back off the screen and this computer.
 	function discard(m) {
 		current.pending = current.pending.filter((x) => x !== m);
 		dropUnsent(current.id, m);
@@ -1999,14 +1922,13 @@ export function mount(container, { app, params, onClose }) {
 		deliver(m);
 	}
 
-	// The page with message `id` in the middle (around=), in place of what shows: the rest of the
-	// conversation is still above it and, unless it reaches the newest, below it (hasNewer).
+	// Replaces what shows; the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer).
 	async function showAround(convo, id) {
 		const result = await window.native.data.load('messages', { id: convo.raw, around: id });
 		if (destroyed || current !== convo || !result.ok) return false;
 		const list = Array.isArray(result.data.messages) ? result.data.messages : [];
 		if (!list.some((m) => m.id === id)) {
-			// An app from before around= hands back the newest page: earlier ones until it's there.
+			// An older app hands back the newest page: earlier ones until it's there.
 			for (let pages = 0; current === convo && !destroyed && pages < 40 && convo.hasMore && !convo.messages.some((m) => m.id === id); pages++) {
 				if (!(await olderPage(convo))) break;
 			}
@@ -2018,7 +1940,7 @@ export function mount(container, { app, params, onClose }) {
 		return true;
 	}
 
-	// Back to the newest page after a jump back, so what is sent or comes next follows on from it.
+	// So what is sent or comes next follows on.
 	async function showLatest(convo) {
 		const result = await window.native.data.load('messages', { id: convo.raw });
 		if (destroyed || current !== convo) return false;
@@ -2040,7 +1962,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!(await olderPage(convo)) && current === convo && !destroyed) btn.disabled = false;
 	}
 
-	// The page before the oldest shown, kept in place on screen. Whether it came.
+	// Kept in place on screen. Returns whether it came.
 	async function olderPage(convo) {
 		const first = convo.messages.length ? convo.messages[0].id : 0;
 		const result = await window.native.data.load('messages', { id: convo.raw, before: first });
@@ -2060,8 +1982,7 @@ export function mount(container, { app, params, onClose }) {
 		return true;
 	}
 
-	// Only while the window has the focus: visible behind another window isn't read, and its
-	// notification stays (§18 M17).
+	// Only while the window has focus: visible behind another window isn't read, and its notification stays.
 	async function markRead() {
 		if (!current || document.hidden || !document.hasFocus()) return;
 		const theirs = current.messages.filter((m) => !m.from_me && !m.read);
@@ -2101,10 +2022,9 @@ export function mount(container, { app, params, onClose }) {
 		});
 		const had = new Set(convo.messages.map((m) => m.id));
 		const wasOn = convo.e2ee.on;
-		// Below a jump back, a poll fills in what is between (up to its most at a time): not news.
+		// A poll fills in what is between (up to its most at a time): not news.
 		const catchingUp = !!convo.hasNewer;
 		apply(result.data, true);
-		// They turned it on: what was sent before gets sealed from here too.
 		if (!wasOn && convo.e2ee.on) sealHistory(convo);
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
@@ -2118,14 +2038,13 @@ export function mount(container, { app, params, onClose }) {
 			say(arrived.length === 1 ? who + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages from ' + who + '.');
 		}
 		if (changed || before.some((v, i) => v !== after[i])) {
-			// Words being selected (to copy) stay put: the redraw waits until they're let go of.
+			// Words being selected stay put: the redraw waits until they're let go of.
 			if (selectingIn(convo.scroller)) convo.redrawLater = true;
 			else drawThread(false);
 			markRead();
 		}
 	}
 
-	// Back online: what waited for a connection goes, in order.
 	function sendWaiting(convo) {
 		if (!convo || convo !== current) return;
 		for (const m of convo.pending) if (m.state === 'failed' && m.waiting) retry(m);
@@ -2176,13 +2095,10 @@ export function mount(container, { app, params, onClose }) {
 		threadTimer = null;
 	}
 
-	// Something happened here: back to asking often.
 	function noteActivity() {
 		activeAt = Date.now();
 		if (threadTimer && pollWait > THREAD_POLL) schedulePoll(THREAD_POLL);
 	}
-
-	// --- Copy, report and block -----------------------------------------------
 
 	function messageMenu(m) {
 		const items = m.sealed || m.deleted ? [] : [{ id: 'copy', label: 'Copy' }];
@@ -2207,7 +2123,6 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 
-	// One on its way or not sent: copy it, and once it didn't go, send or delete it.
 	function unsentMenu(m) {
 		const items = [{ id: 'copy', label: 'Copy' }];
 		if (m.state === 'failed') items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
@@ -2241,8 +2156,7 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// A conversation's notifications, from the inbox or the conversation, for this player only: for
-	// seconds, 'forever', or 0 to unmute. Its messages still count as unread.
+	// Notifications for this player only: seconds, 'forever', or 0 to unmute. Its messages still count as unread.
 	async function muteConversation(person, length) {
 		const id = key(person && person.id);
 		if (!id) return;
@@ -2261,12 +2175,11 @@ export function mount(container, { app, params, onClose }) {
 		if (!picking && !searching) drawInbox();
 	}
 
-	// Either only out of this player's inbox (back when they open it again or a message arrives), or
-	// that and everything they sent in it deleted for both of them.
+	// Either out of this player's inbox only (back when they open it again or a message arrives), or that and everything they sent in it deleted for both.
 	async function deleteConversation(person) {
 		if (!person || !person.id) return;
 		const name = person.username || 'them';
-		// The choice that can be undone is the main button; deleting for both is the red one beside it.
+		// The undoable choice is the main button; deleting for both is the red one.
 		const choice = await app.confirm({
 			title: 'Delete conversation with ' + name + '?',
 			message: 'Remove from My Messages hides it for you only; it comes back if you message ' + name + ' again or they message you. '
@@ -2325,15 +2238,12 @@ export function mount(container, { app, params, onClose }) {
 		if (current && current.id === key(person.id)) open(current.raw, current.with);
 	}
 
-	// --- Start -----------------------------------------------------------------
-
 	const onVisible = () => { if (!document.hidden) { noteActivity(); poll(); loadInbox(); } };
 	document.addEventListener('visibilitychange', onVisible);
 	const onFocus = () => { if (current && current.loaded) markRead(); };
 	window.addEventListener('focus', onFocus);
 	const inboxTimer = setInterval(() => { if (!document.hidden) loadInbox(); }, INBOX_POLL);
-	// The main process's own check (every minute, for the badge) lands here too.
-	// Times written relative to now (Now, Yesterday, Seen just now) kept true without a redraw.
+	// The main process's own check (every minute, for the badge) lands here too. Keeps relative times (Now, Yesterday, Seen just now) true without a redraw.
 	const clockTimer = setInterval(() => {
 		for (const el of list.querySelectorAll('.when[data-sent]')) {
 			const text = shortStamp(Number(el.dataset.sent));

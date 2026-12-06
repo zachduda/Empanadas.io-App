@@ -1,5 +1,3 @@
-// Home: the dashboard, from /v2/app/dashboard.php. The stats, a card per
-// game, the Spin Progress chart, experience and rank, and friends online.
 
 import { h, replace, button, icon, avatar } from '../dom.js';
 import { num, short, plural, greeting, pumpkinSeason, GAMES, GAME_ORDER } from '../format.js';
@@ -29,16 +27,13 @@ export function mount(container, { app }) {
 	let counting = [];
 	let gone = false;
 
-	// The daily reward: one card for as long as Home is up, so the countdown
-	// and a claim under way carry over a refresh.
+	// One card while Home is up, so the countdown and a claim under way survive refreshes.
 	const daily = dailyCard({
 		toast: (message, kind) => app.toast(message, kind),
-		// The day the card shows is over: the dashboard again, for the new one.
 		stale: () => { if (!gone) refresh(); },
 		async claim() {
 			const result = await window.native.data.act('claimDaily', {});
 			if (result && result.ok && result.data && !gone) {
-				// The new balance at once; the whole dashboard follows.
 				if (app.state.dashboard && Number.isFinite(result.data.peppers)) app.state.dashboard.peppers = result.data.peppers;
 				setTimeout(() => { if (!gone) refresh(); }, 2500);
 			}
@@ -46,13 +41,10 @@ export function mount(container, { app }) {
 		}
 	});
 
-	// What the experience came from, under the rank: the dashboard's
-	// breakdown, as a profile has it.
 	function partsOf(xp) {
 		return Array.isArray(xp.breakdown) && xp.breakdown.length ? xpBreakdown(xp.breakdown) : null;
 	}
 
-	// A tile's number rolls up from zero, easing out, the first time Home shows.
 	function countUp(el, value) {
 		const target = Number(value);
 		if (!el || !Number.isFinite(target) || target === 0 || calm()) return;
@@ -88,8 +80,7 @@ export function mount(container, { app }) {
 		const tower = d.tower || {};
 		const friends = d.friends || { list: [] };
 
-		// The first picture of Home rises in, card by card, and its numbers
-		// count up. Later refreshes just swap the numbers in.
+		// The first draw rises in card by card; later refreshes just swap numbers.
 		const entering = !shown;
 		shown = true;
 		inner.classList.toggle('entering', entering);

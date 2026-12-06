@@ -1,25 +1,10 @@
 'use strict';
 
 // Empanadas.io for the desktop: the main process.
-//
-// The app is native rather than the website in a window. Its screens - Home,
-// Games, Leaderboards, Friends, Messages, Profiles, Settings, Updates - are its own
-// (shell/, served from app://shell), drawn from the site's JSON API for
-// native apps (lib/api.js), and kept for offline (lib/answers.js). Signing in
-// happens in the player's own browser (lib/signin.js). The games are still
-// the site's own, but kept on this computer (lib/gamebundle.js) and played in
-// a view of their own over the window (playGame()), from disk, under the
-// site's address (lib/gameprotocol.js).
-//
+// The screens (shell/, served from app://shell) are the app's own, drawn from the site's JSON API for native apps (lib/api.js) and kept for offline (lib/answers.js). Sign-in happens in the player's browser (lib/signin.js). The games are the site's own, kept on this computer (lib/gamebundle.js) and played from disk in a separate view under the site's address (playGame(), lib/gameprotocol.js).
 // Two sessions:
-//
-//  - The default session: the app's screens, the API, and the site's own
-//    account pages (a window of their own: openSiteWindow()). It goes to the
-//    network the way any browser does.
-//  - persist:play: the games. Its https requests are answered by
-//    lib/gameprotocol.js. Its empanadas.io cookies are kept the same as the
-//    default session's (lib/cookiebridge.js), so the games save to the
-//    account that is signed in.
+// - default: screens, API and the site's account pages (openSiteWindow()); goes to the network like any browser.
+// - persist:play: the games; its https requests are answered by lib/gameprotocol.js and its empanadas.io cookies mirror the default session's (lib/cookiebridge.js) so games save to the signed-in account.
 
 const {
 	app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
@@ -44,7 +29,6 @@ const { createMessageNotes } = require('./lib/messagenotes');
 const { createApi, ApiError } = require('./lib/api');
 const { createKeyStore } = require('./lib/dmkeys');
 
-// Each conversation's devices as this computer last saw them (lib/api.js deviceBook).
 function createDeviceBook(file) {
 	const keyOf = (account, player) => String(account) + ':' + String(player);
 	return {
@@ -76,8 +60,7 @@ const PLAY_PARTITION = 'persist:play';
 const SHELL_ORIGIN = 'app://shell';
 const SHELL_URL = SHELL_ORIGIN + '/index.html';
 const SHELL_ROOT = path.join(__dirname, 'shell');
-// The loading screen: always the app's own copy (Content/Loading/), never one
-// from the site, since it is what shows while the site's copy is checked.
+// Always the app's own copy: it shows while the site's copy is checked.
 const LOADING_ORIGIN = 'app://loading';
 const LOADING_URL = LOADING_ORIGIN + '/index.html';
 const LOADING_ROOT = path.join(__dirname, 'Content', 'Loading');
@@ -85,48 +68,29 @@ const SHELL_PRELOAD = path.join(__dirname, 'Content/JS/shell-preload.js');
 const GAME_PRELOAD = path.join(__dirname, 'Content/JS/game-preload.js');
 const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
 
-// The height of the app's title bar (shell/app.css --titlebar). A game is
-// laid out below it, so its Back button and title stay on screen.
+// shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
 const GAME_BACKGROUND = '#1e1e91';
 const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
 
-// How often a sync of the kept games happens by itself, and how old one may
-// be before a game is started without checking for a newer version first.
+// Sync interval of the kept games, and how old a copy may be before a game starts without checking for a newer version.
 const BUNDLE_RESYNC = 6 * 60 * 60 * 1000;
 const BUNDLE_FRESH_FOR_PLAY = 30 * 60 * 1000;
-// Home is kept fresh while the app is open: friend requests, presence.
 const DASHBOARD_POLL = 3 * 60 * 1000;
-// How often the inbox is asked about while the app is open, for the Dock
-// badge, the sidebar and a notification of a new message: as often as the
-// Messages screen's own inbox, so a notification is never more than this late.
-// An open conversation asks far more often itself (shell/js/screens/messages.js).
+// As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
 
-// The screens' own files can come from the site (lib/resources.js). SHELL_API
-// is the contract between them and this main process and its preload: bump
-// it whenever the screens need something new of either (an IPC channel, a
-// field of one), and publish the screens to the site's new folder for it.
-// 2: the Messages screen (the conversations and messages screens' data,
-// sendMessage with replyTo, readMessages, blockPlayer, reportMessage with
-// text, editMessage, deleteMessage, reactMessage, typingMessage,
-// prepareMessages, setEncrypted, and messages' since). Grown in place before
-// any release had it; the next change it needs is 3. muteConversation came
-// later, as did hideConversation: the screens say to update when an older main
-// process doesn't know them.
+// SHELL_API is the contract between the site-served screens and this main process and preload: bump it whenever the screens need something new of either (an IPC channel or field), and publish the screens to the site's new folder.
+// 2: the Messages screen. muteConversation and hideConversation came later; screens say to update when an older main process doesn't know them.
 const SHELL_API = 2;
-// How long the loading screen waits for the site's list of the screens'
-// files, and for any that changed, before carrying on with what is on disk
-// (the check finishes in the background, for the next launch).
+// How long the loading screen waits for the list and changed files before carrying on with disk (the check finishes in the background for the next launch).
 const RESOURCES_WAIT = 6000;
-// Long enough for the logo to land; the check is waited for after that.
+// The check is waited for after that.
 const LOADING_MIN = 900;
-// How long screens from the site get to say they are up (native.ready())
-// before the app gives up on them and shows its own.
+// Before the app gives up on site screens and shows its own.
 const SHELL_READY_WAIT = 15000;
 
-// The app's own screens, served from disk. Standard and secure, so they are
-// an origin of their own with the modern web platform (modules, fetch).
+// Standard and secure, so an origin of their own with modules and fetch.
 protocol.registerSchemesAsPrivileged([{
 	scheme: 'app',
 	privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true }
@@ -135,8 +99,7 @@ protocol.registerSchemesAsPrivileged([{
 app.commandLine.appendSwitch('disable-webgl');
 app.commandLine.appendSwitch('disable-webgl2');
 
-// Keep Spinning When Closed's tray-only process (lib/background.js): no
-// window, no GPU process, and the network service in this process.
+// No window, no GPU process, network service in this process.
 const LEAN_BACKGROUND = process.argv.includes(background.LEAN_ARG);
 if (LEAN_BACKGROUND) {
 	app.disableHardwareAcceleration();
@@ -146,25 +109,19 @@ if (LEAN_BACKGROUND) {
 	}
 }
 
-// Older builds set NSFullScreenMenuItemEverywhere on every launch, which
-// stays in the app's preferences. macOS adds its own Enter Full Screen to the
-// View menu once it is gone.
+// Older builds set this on every launch and it stays in preferences; macOS adds its own Enter Full Screen once it is gone.
 if (isMac) systemPreferences.removeUserDefault('NSFullScreenMenuItemEverywhere');
 
 app.enableSandbox();
 
 const log = (...args) => console.log(...args);
 
-// --- State ------------------------------------------------------------------
-
 let win = null;
-// The game being played: { name, view, closing, hidden }.
 let game = null;
 let gameFullscreen = false;
 let quitting = false;
 let closingForReal = false;
 let handingOff = false;
-// Keep Spinning When Closed (lib/background.js): { tray, runner, leaving }.
 let bg = null;
 let backgroundSettings = null;
 
@@ -182,23 +139,18 @@ let prefs = null;
 let playHistory = null;
 let userAgent = '';
 let lastPending = null;
-// What the badge adds up: friend requests waiting, messages unread.
 let pendingFriends = 0;
 let unreadMessages = 0;
-// The message notifications still up, so each comes off once its
-// conversation is read anywhere or its message is deleted.
+// So each comes off once its conversation is read anywhere or its message deleted.
 const messageNotes = createMessageNotes({ thread: (id, opts) => api.thread(id, opts) });
-// The newest message received the inbox has shown, so a newer one can be
-// told about; null until the first answer since signing in.
+// null until the first answer since signing in.
 let lastMessageId = null;
 let pendingRoute = null;
 let pendingPlay = null;
 let resources = null;
-// The launch's check of the screens' files, once per run.
 let startup = null;
 let loadingState = { phase: 'starting' };
-// Whether the screens in the window have said they are up, and the watchdog
-// for screens from the site that do not.
+// And the watchdog for site screens that never do.
 let shellReady = false;
 let readyTimer = null;
 
@@ -206,8 +158,6 @@ const authContents = new WeakSet();
 const siteContents = new WeakSet();
 const siteWindows = new Set();
 let openingAuthWindow = false;
-
-// --- One app at a time, and the links it is opened with --------------------
 
 if (process.defaultApp) {
 	if (process.argv.length >= 2) {
@@ -260,7 +210,6 @@ function handleDeepLink(url) {
 		return;
 	}
 	if (LEAN_BACKGROUND) {
-		// The app proper takes the link once it is started again.
 		if (bg) leaveBackground({ open: true, link: url });
 		return;
 	}
@@ -275,9 +224,7 @@ function handleDeepLink(url) {
 }
 
 // --- From the web-wrapper app ------------------------------------------------
-// Versions before this one loaded the site in the default session, so the
-// games' saves (localStorage) are there. The games now play in persist:play:
-// their storage is copied across once, before either session is opened.
+// Versions before this one loaded the site in the default session, so the games' saves (localStorage) are there. Copied across once, before either session is opened.
 
 function migrateFromWebShell() {
 	const userData = app.getPath('userData');
@@ -301,9 +248,7 @@ function migrateFromWebShell() {
 	return result;
 }
 
-// --- Sessions ---------------------------------------------------------------
-
-// The camera, for the app's own screens only (scanning a pairing QR code), never the microphone.
+// The camera only for the app's own screens (pairing QR codes), never the microphone.
 const isShellUrl = (url) => typeof url === 'string' && (url === SHELL_ORIGIN || url.startsWith(SHELL_ORIGIN + '/'));
 const videoOnly = (types) => Array.isArray(types) && types.length > 0 && types.every((t) => t === 'video');
 
@@ -335,9 +280,7 @@ function lockDownPermissions(ses) {
 	if (ses.setBluetoothPairingHandler) ses.setBluetoothPairingHandler(() => {});
 }
 
-// Google refuses OAuth from a user agent it recognises as an embedded
-// browser. Only matters in the site windows' sign-in popups now (connecting a
-// provider on the account page); signing in to the app is in the browser.
+// Google refuses OAuth from a user agent it recognises as an embedded browser. Matters only in site windows' sign-in popups (connecting a provider); app sign-in is in the browser.
 function useBrowserUserAgentForAuth(ses) {
 	const clean = browserUserAgent(app.userAgentFallback, app.getName());
 	const filter = { urls: [...AUTH_HOSTS].map((host) => 'https://' + host + '/*') };
@@ -366,9 +309,7 @@ const SHELL_CSP = [
 	"font-src 'self'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
 ].join('; ');
 
-// app://shell/...: shell/ (or the site's copy of it, lib/resources.js), its
-// fonts and pictures from Content/, and the picture cache at /__img?u=. And
-// app://loading/...: the loading screen, only ever the app's own.
+// app://loading/...: the loading screen, only ever the app's own. Pictures come from the cache at /__img?u=.
 function decodePath(pathname) {
 	let decoded;
 	try {
@@ -419,7 +360,7 @@ async function shellProtocol(request) {
 	}
 
 	const file = url.host === 'shell' ? shellFile(url.pathname) : loadingFile(url.pathname);
-	// The type from the address: a file from the site is kept under its hash.
+	// A file from the site is kept under its hash.
 	const decoded = decodePath(url.pathname) || '';
 	const type = file && CONTENT_TYPES[path.extname(decoded).toLowerCase()];
 	if (!file || !type) return new Response('Not found', { status: 404 });
@@ -439,9 +380,7 @@ function passThrough(request, signal) {
 	return play.fetch(request, init);
 }
 
-// What the site's games read to know they are in the app (dashboard.php sets
-// it for the web-wrapper app): their own close buttons then go back to the
-// dashboard, which closes the game here, rather than to the homepage.
+// What the site's games read to know they are in the app (dashboard.php sets it for the web-wrapper app): their close buttons then go back to the dashboard, which closes the game here.
 function setAppCookie() {
 	const cookie = {
 		url: SITE + '/', name: 'IUNA', value: '1', path: '/', secure: true, httpOnly: false, sameSite: 'lax',
@@ -490,16 +429,14 @@ function setUpSessions() {
 	dmCache = createMessageCache(path.join(userData, 'Messages'), sealer);
 	searchIndex = createSearchIndex(path.join(userData, 'Messages'), sealer);
 
-	// The screens' files from the site. Off when running from source unless
-	// asked for, so shell/ is what a developer sees; EMPANADAS_RESOURCES=off
-	// turns it off in the installed app too.
+	// Off when running from source unless asked for, so developers see shell/; EMPANADAS_RESOURCES=off disables it in the installed app too.
 	const resourcesSetting = String(process.env.EMPANADAS_RESOURCES || '').toLowerCase();
 	resources = createResources({
 		dir: path.join(userData, 'Resources'),
 		fetch: (url, init) => main.fetch(url, init),
 		api: SHELL_API,
 		appVersion: app.getVersion(),
-		// So a set published from older screens under this same version doesn't replace this build's.
+		// A set published from older screens under this version doesn't replace this build's.
 		bundledRevision: revisionOfDir(path.join(__dirname, 'shell')),
 		userAgent: () => userAgent,
 		enabled: resourcesSetting === 'off' ? false : (app.isPackaged || resourcesSetting === 'on'),
@@ -511,7 +448,7 @@ function setUpSessions() {
 		onSignedOut: () => markSignedOut('expired'),
 		dmKeys: createKeyStore(path.join(userData, 'message-keys.json'), safeStorage),
 		deviceBook: createDeviceBook(path.join(userData, 'message-devices.json')),
-		// Only for the account signed in: an answer that lands after signing out isn't kept.
+		// An answer landing after sign-out isn't kept.
 		searchIndex: {
 			add: (...a) => { if (accountState.get().signedIn) searchIndex.add(...a); },
 			unreadable: (...a) => { if (accountState.get().signedIn) searchIndex.unreadable(...a); },
@@ -533,8 +470,6 @@ function setUpSessions() {
 		emitTimer = setTimeout(send, wait);
 	});
 }
-
-// --- The signed-in account ---------------------------------------------------
 
 function isSignedIn() {
 	return !!(accountState && accountState.get().signedIn);
@@ -588,8 +523,7 @@ async function finishSignIn(link) {
 	finishingSignIn = true;
 	sendToShell('signin', { state: 'finishing' });
 	try {
-		// The last account's cookies could otherwise ride along with the new
-		// session's until a page replaced them.
+		// The last account's cookies could otherwise ride along.
 		await clearSiteCookies(session.defaultSession.cookies);
 		const reply = await api.redeemSignIn(code, request.verifier);
 		pendingSignIn.clear();
@@ -615,11 +549,7 @@ async function finishSignIn(link) {
 	}
 }
 
-// /v2/auth/js.php, which every sign-in on the site passes through, fills in
-// what the site's scripts keep in storage about the account (the cache
-// core.js reads before it asks the site anything). A sign-in made in the
-// browser left that in the browser, so it is loaded once, out of sight, in
-// the games' session, and stopped where it would go on to the dashboard.
+// /v2/auth/js.php, which every site sign-in passes through, fills in what the site's scripts keep in storage about the account (the cache core.js reads). A browser sign-in left that in the browser, so it is loaded once out of sight in the games' session and stopped before the dashboard.
 function runSignedInHandoff() {
 	const hidden = new BrowserWindow({
 		show: false,
@@ -666,8 +596,7 @@ async function signOut() {
 	return sessionInfo();
 }
 
-// The account is gone from the app: signed out here, or the site said the
-// session has ended ('expired').
+// Signed out here, or the site said the session has ended ('expired').
 function markSignedOut(why) {
 	if (!accountState.get().signedIn) return;
 	accountState.set({ signedIn: false, username: '' });
@@ -682,13 +611,10 @@ function markSignedOut(why) {
 	pendingFriends = 0;
 	unreadMessages = 0;
 	lastMessageId = null;
-	// The last account's messages don't stay up for the next one.
 	messageNotes.clear();
 	setBadge(0);
 	notifySession({ why });
 }
-
-// --- Screens' data -----------------------------------------------------------
 
 function errorOf(err) {
 	if (err instanceof ApiError) {
@@ -698,7 +624,6 @@ function errorOf(err) {
 	return { code: 'unknown', message: (err && err.message) || 'Something went wrong.' };
 }
 
-// Tokens stay in this process.
 function forShell(body) {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
 	const out = Object.assign({}, body);
@@ -720,21 +645,17 @@ const LOADERS = {
 	announcement: (params) => api.announcement(params || {})
 };
 
-// The signed-in account's id, from its kept answer (cleared at sign-out): whose
-// conversations are kept on this computer (lib/dmcache.js).
+// Whose conversations are kept on this computer (lib/dmcache.js); cleared at sign-out.
 function keptAccountId() {
 	const entry = answers.load('account');
 	const id = entry && entry.body && entry.body.account && entry.body.account.id;
 	return id ? String(id) : null;
 }
 
-// A conversation's page: older ones from this computer when it has them, else the site's,
-// kept as they come. After the newest page meets what was kept, what was edited or deleted
-// among the kept ones since is asked for, so their older pages are current too.
+// Older pages come from this computer when it has them, else the site, kept as they come. After the newest page meets what was kept, edits and deletions among the kept ones are asked for, so older pages are current too.
 async function loadThread({ id, before, after, since, around }) {
 	const account = keptAccountId();
-	// A page from the middle (a search result, a quoted message): not kept, since what is kept is
-	// always one unbroken run of the newest.
+	// A page from the middle (search result, quote) isn't kept: what is kept is one unbroken run of the newest.
 	if (around) return api.thread(id, { around });
 	if (before && account) {
 		const page = dmCache.older(account, id, before);
@@ -755,11 +676,8 @@ async function loadThread({ id, before, after, since, around }) {
 	return body;
 }
 
-// Message search: the site's answer (what it can read) with what this computer opened of the
-// encrypted conversations (lib/dmsearch.js), newest first, one page at a time. Encrypted ones on
-// this computer go with the site's page they fall in, so pages stay in order; offline, all of them.
-// The site's last answer, for a search asked again while encrypted conversations are walked
-// (refresh): only what this computer found since is new, so the site isn't asked again.
+// The site's answer (what it can read) with this computer's encrypted conversations (lib/dmsearch.js), newest first, a page at a time. Encrypted ones go with the site page they fall in, so pages stay in order; offline, all of them.
+// lastSiteSearch is the site's last answer, reused when a search is asked again while encrypted conversations are walked (refresh): only what this computer found since is new.
 let lastSiteSearch = null;
 
 async function searchMessages({ q, id, before, refresh }) {
@@ -808,14 +726,12 @@ async function searchMessages({ q, id, before, refresh }) {
 		next: site ? site.next : null,
 		too_short: !!(site && site.too_short),
 		offline: !!failed,
-		// Still walking an encrypted conversation back: more may turn up if asked again.
 		indexing: backfill.queue.length > 0 || backfill.running,
 		unsearchable: local.unsearchable
 	};
 }
 
-// Encrypted conversations walked back a page at a time, newest first, so everything this
-// computer can open is searchable; then kept up with newer ones. One page every BACKFILL_PAUSE.
+// Walked back a page at a time, newest first, so everything this computer can open is searchable; then kept up with newer ones. One page every BACKFILL_PAUSE.
 const BACKFILL_PAUSE = 1500;
 const backfill = { queue: [], running: false, after: new Map() };
 
@@ -833,9 +749,8 @@ function startBackfill(account, players) {
 		try {
 			const at = searchIndex.progress(account, player);
 			if (at.done) {
-				// Caught up with what came since it was walked, 100 at a time.
 				const from = backfill.after.get(player) || searchIndex.newest(account, player);
-				// peek: walked to search it, not opened, so one taken out of the inbox stays out of it.
+				// peek: walked to search, not opened, so one taken out of the inbox stays out.
 				const body = await api.thread(player, { after: from || undefined, peek: true });
 				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
 				if (from && ids.length >= 100) backfill.after.set(player, Math.max(...ids));
@@ -851,7 +766,6 @@ function startBackfill(account, players) {
 				if (!body.has_more || !oldest) backfill.queue.shift();
 			}
 		} catch (err) {
-			// Offline or refused: tried again the next time a search asks.
 			backfill.queue.shift();
 		}
 		const t = setTimeout(step, BACKFILL_PAUSE);
@@ -860,7 +774,6 @@ function startBackfill(account, players) {
 	step();
 }
 
-// A conversation's newest page as kept on this computer, opened: null when none is.
 async function cachedThread(params) {
 	const account = keptAccountId();
 	if (!account || !params || !params.id || params.before || params.after) return null;
@@ -874,7 +787,6 @@ async function cachedThread(params) {
 	}
 }
 
-// Which answers are kept for offline, under which key.
 function keepAs(key, params) {
 	if (key === 'profile') return params && params.id ? null : 'profile';
 	if (key === 'announcement') return params && !params.id && !params.page ? 'updates' : null;
@@ -882,8 +794,7 @@ function keepAs(key, params) {
 	return ['account', 'dashboard', 'leaderboard'].includes(key) ? key : null;
 }
 
-// The inbox as kept on disk for offline: an encrypted conversation's last message stays
-// unreadable there, as it is on the site.
+// An encrypted conversation's last message stays unreadable there, as on the site.
 function withoutOpenedPreviews(body) {
 	if (!body || !Array.isArray(body.conversations)) return body;
 	return Object.assign({}, body, {
@@ -941,13 +852,11 @@ const ACTIONS = {
 	pairFind: (p) => api.pairFind(String(p.code || '')),
 	historyStep: async () => {
 		const step = await api.historyStep();
-		// This computer can read more now: what it kept sealed is fetched again.
 		const account = keptAccountId();
 		if (step.received && account) dmCache.forgetAccount(account);
 		return step;
 	},
 	cancelHistory: async () => api.cancelHistory(),
-	// Another device sent this computer its history.
 	historyReceived: async () => {
 		const account = keptAccountId();
 		if (account) dmCache.forgetAccount(account);
@@ -959,7 +868,7 @@ const ACTIONS = {
 	muteConversation: (p) => api.muteConversation(p.id, p.for),
 	hideConversation: async (p) => {
 		const reply = await api.hideConversation(p.id, p.delete === true);
-		// What they sent in it is deleted for both: not kept or found on this computer either.
+		// Deleted for both: not kept or found on this computer either.
 		const account = keptAccountId();
 		if (p.delete === true && account) {
 			dmCache.forget(account, p.id);
@@ -1026,9 +935,7 @@ function setUnreadMessages(count) {
 	updateBadge();
 }
 
-// The inbox's answer: the badge, and a notification for a message newer than
-// any it has shown, while the window isn't in front. One conversation's is
-// its sender and words; more than one, how many.
+// The badge, and a notification for a message newer than any shown while the window isn't in front: sender and words for one conversation, a count for more.
 
 function afterConversations(body) {
 	const list = body && Array.isArray(body.conversations) ? body.conversations : null;
@@ -1039,12 +946,10 @@ function afterConversations(body) {
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false &&
 		(!win || win.isDestroyed() || !win.isFocused())) {
-		// Muted conversations still count toward the badge, but don't notify.
 		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted);
 		let note = null;
 		if (fresh.length === 1) {
-			// The words only when they may show: never an encrypted conversation's (as on an
-			// iPhone), and not at all with Message Previews off.
+			// Never an encrypted conversation's (as on iPhone), and not with Message Previews off.
 			const c = fresh[0];
 			const words = !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
 			note = notify(String(c.with.username || 'New message'), words, { screen: 'messages', id: c.with.id },
@@ -1083,13 +988,11 @@ function notify(title, body, route, reply = null) {
 		note.show();
 		return note;
 	} catch (err) {
-		// The badge says so too.
 		return null;
 	}
 }
 
-// A reply typed in a message's notification: sent as the conversation's box sends it, then what
-// they sent is read. One that doesn't go says so, and a click opens the conversation.
+// Sent as the conversation's box sends it, then read. A failure says so and a click opens the conversation.
 async function replyFromNotification(reply, text) {
 	const words = String(text || '').trim();
 	if (!words || !isSignedIn()) return;
@@ -1136,11 +1039,8 @@ function startDashboardPoll() {
 	};
 	messagesTimer = setInterval(checkMessages, MESSAGES_POLL);
 	if (messagesTimer.unref) messagesTimer.unref();
-	// Soon after launch too, so the badge and a first notification don't wait a minute.
 	setTimeout(checkMessages, 8000).unref?.();
 }
-
-// --- The kept games ----------------------------------------------------------
 
 function gamesStatus() {
 	const status = bundle.status();
@@ -1175,9 +1075,7 @@ function withTimeout(promise, ms) {
 	]).finally(() => clearTimeout(timer));
 }
 
-// --- The game player ---------------------------------------------------------
-
-// Settings' Game Frame Rate: 0 is Auto (the display's own rate).
+// 0 is Auto (the display's own rate).
 const FRAME_RATES = [0, 30, 60, 120];
 
 function gameFrameRate() {
@@ -1211,7 +1109,6 @@ async function playGame(name) {
 	showWindow();
 	if (!win) return { ok: false };
 	if (!showingShell() && !shellReady) {
-		// Still on the loading screen: it starts once the screens are up.
 		pendingPlay = name;
 		return { ok: true, pending: true };
 	}
@@ -1226,8 +1123,7 @@ async function playGame(name) {
 	if (!online && !bundle.gameReady(name)) {
 		return { ok: false, error: { code: 'offline', message: GAME_TITLES[name] + " hasn't been downloaded yet. Connect to the internet to play it the first time." } };
 	}
-	// A game is not started on a copy more than a while old without asking
-	// the site whether it changed (almost always a page of "no").
+	// A copy more than a while old is checked with the site first (almost always a page of "no").
 	if (online && Date.now() - bundle.status().syncedAt > BUNDLE_FRESH_FOR_PLAY) {
 		sendToShell('game', { name, title: GAME_TITLES[name], loading: true });
 		await withTimeout(bundle.sync(), 6000);
@@ -1267,9 +1163,7 @@ async function playGame(name) {
 	return { ok: true };
 }
 
-// Takes the game off screen without closing it: a game's link to one of the
-// app's own screens (Spin's Report a Problem, a player's profile) shows that
-// screen, with a way back to the game.
+// A game's link to one of the app's own screens (Report a Problem, a profile) shows that screen with a way back to the game.
 function hideGame() {
 	if (!game || game.hidden) return;
 	game.hidden = true;
@@ -1292,8 +1186,7 @@ async function closeGame() {
 	const g = game;
 	g.closing = true;
 	const contents = g.view.webContents;
-	// Leaving the page lets it save on the way out, as closing a browser tab
-	// would (its pagehide and unload handlers run).
+	// Lets it save on the way out (pagehide and unload handlers run), as closing a tab would.
 	if (!contents.isDestroyed()) {
 		await withTimeout(contents.loadURL('about:blank').catch(() => {}), 2500);
 	}
@@ -1304,7 +1197,6 @@ async function closeGame() {
 	sendGameState();
 	sendToShell('games', gamesStatus());
 	if (win && !win.isDestroyed()) win.webContents.focus();
-	// What the round changed, once the site has the save.
 	setTimeout(async () => {
 		if (!isSignedIn() || !win || win.isDestroyed()) return;
 		sendToShell('data', { key: 'dashboard', result: await loadScreen('dashboard') });
@@ -1376,7 +1268,6 @@ function guardGame(contents) {
 		sendGameState();
 	});
 	contents.on('before-input-event', (event, input) => {
-		// Cmd/Ctrl+W closes the game, as it would a tab, rather than the app.
 		if (input.type === 'keyDown' && (input.meta || input.control) && !input.alt && !input.shift &&
 			String(input.key).toLowerCase() === 'w') {
 			event.preventDefault();
@@ -1385,9 +1276,7 @@ function guardGame(contents) {
 	});
 }
 
-// A link to the site from a game or a site page: the app's own screen when it
-// has one, the site's account pages in a window of their own, anything else
-// of the site's in the browser.
+// The app's own screen when it has one, the site's account pages in a separate window, anything else in the browser.
 function followSiteLink(url) {
 	const route = routes.siteRoute(url);
 	if (route) {
@@ -1412,11 +1301,7 @@ function goTo(route) {
 }
 
 // --- The site's own pages ---------------------------------------------------
-// Changing the profile picture, the address or username, connections,
-// passkeys and two-factor are the site's pages, signed in as the app is, in a
-// window of their own with a native frame. Its rules are the web-wrapper
-// app's for its main window: the site and the sign-in providers only, a
-// popup only when the site asks for one.
+// Profile picture, address or username, connections, passkeys and two-factor are the site's pages, signed in as the app is, in a framed window of their own. Rules are the web-wrapper app's main window: the site and sign-in providers only, a popup only when the site asks.
 
 const SITE_PAGES = {
 	account: '/v2/account',
@@ -1478,7 +1363,6 @@ function openSiteWindow(url) {
 	setTimeout(() => { if (!w.isDestroyed() && !w.isVisible()) w.show(); }, 2000);
 	w.on('closed', () => {
 		siteWindows.delete(w);
-		// The page may have changed the account (a new picture, a setting).
 		sendToShell('refresh', { reason: 'site-window' });
 	});
 	w.webContents.on('did-navigate', (_event, url) => {
@@ -1504,9 +1388,7 @@ function siteWindowOf(contents) {
 	return null;
 }
 
-// Connecting Google/GitHub/Discord on the account page happens in the
-// browser: the site sends the page to /v2/auth/browser?t=<ticket>, and the
-// browser comes back with an empanadas-io://auth link (authRedeemUrl()).
+// Connecting a provider on the account page happens in the browser: the site sends /v2/auth/browser?t=<ticket> and the browser returns an empanadas-io://auth link (authRedeemUrl()).
 const BROWSER_CONNECT_TTL = 10 * 60 * 1000;
 let browserConnectAt = 0;
 
@@ -1529,62 +1411,42 @@ function finishBrowserConnect(link) {
 }
 
 // --- Server status ------------------------------------------------------------
-// The light in Settings (lib/serverstatus.js), and the full status page
-// behind it in a sheet over the window, as the iOS app's StatusPageView: the
-// screens draw the sheet (its title bar with Done, and Back once a link has
-// been followed) and say where its body is (status:layout); the page itself
-// is a view of its own laid there. It is Statuspage's, not the site's, so it
-// is kept apart from everything of the app's: no preload, a session of its
-// own kept in memory only (no persist: prefix), and no way off the status
-// page but the browser.
+// The Settings light (lib/serverstatus.js) and the full status page in a sheet, as iOS StatusPageView: the screens draw the sheet (title bar with Done, Back after a link) and say where its body is (status:layout); the page is a separate view laid there. It is Statuspage's, not the site's, so it is kept apart: no preload, an in-memory session, and no way off but the browser.
 
 const STATUS_PARTITION = 'statuspage';
-// What the sheet can hold: the status page, and the site's two legal pages,
-// each with the title the sheet shows. The site's pages are public and need
-// nothing of the app's, so they are kept apart in the same way.
+// The status page and the site's two legal pages, public and needing nothing of the app, kept apart the same way.
 const SHEET_PAGES = {
 	status: { url: STATUS_PAGE, title: 'Server Status' },
 	privacy: { url: EXTERNAL.privacy, title: 'Privacy Policy' },
 	terms: { url: EXTERNAL.terms, title: 'Terms of Service' }
 };
-// How long the page gets to draw before it is shown however far it got: a
-// slow picture should not keep a spinner over the page.
+// Shown however far it got after this long: a slow picture shouldn't keep a spinner over the page.
 const STATUS_REVEAL_AFTER = 1500;
 
 const serverStatus = createServerStatus({ fetch: (url, options) => net.fetch(url, options) });
 
-// The page's background as it last drew it: what the sheet is painted while
-// the page loads, so it opens in the page's colour rather than changing to it.
+// What the sheet is painted while the page loads, so it opens in the page's colour.
 const statusPageColors = {};
-// { kind, url, view, host, bounds, hasContent, error, revealTimer }
 let statusPage = null;
 
-// Put in on every page of it, so it looks like one of the app's screens. The
-// class names are Statuspage's hosted-page markup; one that is not there
-// changes nothing.
+// Injected into every page so it looks like an app screen. Class names are Statuspage's markup; a missing one changes nothing.
 const STATUS_PAGE_CSS = [
-	// Subscribe to Updates (email, text and webhook sign-ups, some of them
-	// on other sites) and the Powered by line. The logo stays.
+	// Subscribe to Updates (some sign-ups go to other sites) and the Powered by line. The logo stays.
 	'.updates-dropdown-container, .show-updates-dropdown, #show-updates-dropdown,',
 	'.powered-by, a[href*="atlassian.com"] { display: none !important; }',
-	// The logo links to the website: not something to click in the sheet.
 	'.masthead a, .logo-container a { pointer-events: none !important; cursor: default !important; }',
-	// Clicks as on the app's own screens, not a web page's.
 	'body { -webkit-user-select: none !important; user-select: none !important; }',
 	'input, textarea { -webkit-user-select: auto !important; user-select: auto !important; }',
-	// The system font, as everywhere else in the app (icons keep theirs).
 	'body, body *:not(i):not([class*="icon"]) {',
 	'  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif !important;',
 	'}'
 ].join('\n');
 
-// The site's privacy policy and terms: no navbar or footer, the sheet has
-// its own title bar.
+// No navbar or footer: the sheet has its own title bar.
 const LEGAL_PAGE_CSS = '#nav, footer { display: none !important; }';
 const LEGAL_PATHS = new Set(['/privacy', '/privacy.html', '/terms', '/terms.html']);
 
-// The page's background: the body's, or the document's if that is
-// see-through, or white if both are.
+// The body's, or the document's if see-through, or white.
 const STATUS_PAGE_BACKGROUND = `(function () {
 	var parts = [document.body, document.documentElement].filter(Boolean)
 		.map(function (el) { return getComputedStyle(el).backgroundColor; });
@@ -1598,9 +1460,7 @@ const STATUS_PAGE_BACKGROUND = `(function () {
 	return 'rgb(255, 255, 255)';
 })()`;
 
-// The page before this one in the sheet, if there is one. By its place in
-// the history rather than canGoBack(), which skips pages Chromium decides
-// were not asked for (a page that sent itself on without a click).
+// By place in the history, not canGoBack(), which skips pages Chromium decides weren't asked for (a page that redirected itself).
 function statusPageBackIndex() {
 	if (!statusPage || statusPage.view.webContents.isDestroyed()) return -1;
 	const history = statusPage.view.webContents.navigationHistory;
@@ -1693,9 +1553,7 @@ function closeStatusPage() {
 	return true;
 }
 
-// Where the sheet's body is, in the screens' CSS pixels (null while it is
-// not on screen: opening, closing). Whatever the screens say, the view stays
-// inside the window.
+// In the screens' CSS pixels (null while not on screen). The view stays inside the window whatever the screens say.
 function layoutStatusPage(rect) {
 	if (!statusPage || !win || win.isDestroyed()) return false;
 	if (!rect || typeof rect !== 'object') {
@@ -1716,8 +1574,7 @@ function layoutStatusPage(rect) {
 	return true;
 }
 
-// On screen once the sheet has a place for it and the page has drawn, and
-// off it while there is an error to show instead.
+// Shown once the sheet has a place and the page has drawn; hidden while an error shows instead.
 function showStatusPageIfReady() {
 	if (!statusPage) return;
 	const { view, bounds, hasContent, error } = statusPage;
@@ -1751,9 +1608,7 @@ function cssToHex(color) {
 
 function guardStatusPage(contents) {
 	const pageHost = new URL(statusPage.url).hostname;
-	// The status page's own pages, over https. Before it has drawn anything,
-	// wherever its first load is redirected (nothing on it can have been
-	// clicked yet).
+	// The status page's own pages, over https. Before it has drawn anything, wherever its first load redirects (nothing can have been clicked yet).
 	const allows = (url) => {
 		let target;
 		try {
@@ -1764,7 +1619,7 @@ function guardStatusPage(contents) {
 		if (target.protocol !== 'https:') return false;
 		if (!statusPage || !statusPage.host) return true;
 		if (statusPage.kind !== 'status') {
-			// The legal pages never leave each other: anything else, the browser.
+			// The legal pages never leave each other; anything else goes to the browser.
 			return target.hostname === pageHost && LEGAL_PATHS.has(target.pathname.replace(/\/+$/, '') || '/');
 		}
 		return target.hostname === statusPage.host || target.hostname === pageHost;
@@ -1776,7 +1631,7 @@ function guardStatusPage(contents) {
 		typeof event.isMainFrame === 'boolean' ? event.isMainFrame : positional !== false;
 	const guard = (event, url, isMainFrame) => {
 		if (!isMainFrame) {
-			// An embedded chart or captcha: https and the like only.
+			// Embedded chart or captcha: https and the like only.
 			if (!/^(https|about|blob|data):/i.test(url)) event.preventDefault();
 			return;
 		}
@@ -1786,8 +1641,7 @@ function guardStatusPage(contents) {
 	};
 	contents.on('will-navigate', (event, url, _inPlace, isMainFrame) => guard(event, url, mainFrame(event, isMainFrame)));
 	contents.on('will-redirect', (event, url, _inPlace, isMainFrame) => guard(event, url, mainFrame(event, isMainFrame)));
-	// A target="_blank" link: followed here if it is the status page's, in
-	// the browser otherwise. Never a window of its own.
+	// A target="_blank" link is followed here if it is the status page's, otherwise in the browser. Never a window of its own.
 	contents.setWindowOpenHandler(({ url }) => {
 		if (statusPage && statusPage.host && allows(url)) contents.loadURL(url).catch(() => {});
 		else elsewhere(url);
@@ -1825,7 +1679,7 @@ function guardStatusPage(contents) {
 		revealStatusPage(contents);
 	});
 	contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
-		// -3: given up on for another navigation (or one refused above).
+		// -3: given up for another navigation (or one refused above).
 		if (!isMainFrame || code === -3 || !statusPage || statusPage.view.webContents !== contents) return;
 		statusPage.error = { offline: !net.isOnline(), message: String(description || '') };
 		showStatusPageIfReady();
@@ -1838,7 +1692,6 @@ function guardStatusPage(contents) {
 		if (input.type !== 'keyDown') return;
 		const key = String(input.key).toLowerCase();
 		const command = (input.meta || input.control) && !input.alt;
-		// Escape and Cmd/Ctrl+W close the sheet, as Done does.
 		if ((key === 'escape' && !command && !input.alt) || (command && !input.shift && key === 'w')) {
 			event.preventDefault();
 			closeStatusPage();
@@ -1928,8 +1781,7 @@ function openAuthWindow(url, parent) {
 	authWindow.loadURL(url);
 }
 
-// A sign-in popup finished on a page that belongs in the site window (the
-// account page after linking GitHub), or one of the app's own screens.
+// A sign-in popup finished on a page that belongs in the site window (account page after linking GitHub) or one of the app's own screens.
 function handOff(popupContents, url) {
 	const parent = siteWindowOf(popupContents);
 	const route = routes.siteRoute(url);
@@ -1972,9 +1824,7 @@ function guardSite(contents) {
 
 		if (isAppUrl(url)) {
 			if (!isMainFrame) return;
-			// A page of the site's that the app has its own screen for (the
-			// dashboard after verifying the address, a profile) closes the
-			// window and shows that screen instead.
+			// A site page with its own app screen (dashboard after verifying the address, a profile) closes the window and shows that screen.
 			const route = routes.siteRoute(url);
 			if (route && !/^\/v2\/account(\/|\/index\.php)?$/.test(new URL(url).pathname)) {
 				event.preventDefault();
@@ -1984,7 +1834,6 @@ function guardSite(contents) {
 				return;
 			}
 			if (/^\/v2\/login(\.php)?$/.test(new URL(url).pathname)) {
-				// Signed out meanwhile: the app's welcome screen signs in.
 				event.preventDefault();
 				const w = siteWindowOf(contents);
 				if (w && !w.isDestroyed()) setImmediate(() => w.close());
@@ -2010,8 +1859,7 @@ function guardSite(contents) {
 		guard(event, url, true, mainFrame(event, isMainFrame)));
 
 	contents.setWindowOpenHandler(({ url, disposition }) => {
-		// Only the site itself gets to raise a sign-in window, and a popup
-		// cannot raise another one.
+		// Only the site itself raises a sign-in window; a popup can't raise another.
 		const fromSite = isAppUrl(contents.getURL()) && !authContents.has(contents);
 
 		if (fromSite && isBrowserSignInUrl(url)) {
@@ -2037,8 +1885,7 @@ function guardSite(contents) {
 	contents.on('did-create-window', (child) => decorateAuthWindow(child));
 }
 
-// Every web contents the app makes gets the rules for what it is. Anything
-// that is none of the app's (there should be nothing) can go nowhere.
+// Anything that is none of the app's (there should be nothing) can go nowhere.
 app.on('web-contents-created', (_event, contents) => {
 	if (openingAuthWindow) {
 		openingAuthWindow = false;
@@ -2046,8 +1893,7 @@ app.on('web-contents-created', (_event, contents) => {
 	}
 	contents.on('will-attach-webview', (event) => event.preventDefault());
 
-	// Decided once the contents is attached to something, which is after this
-	// event: the creator adds it to siteContents or calls guardGame().
+	// Decided after this event, once the creator has attached the contents (siteContents or guardGame()).
 	setImmediate(() => {
 		if (contents.isDestroyed()) return;
 		if (siteContents.has(contents) || authContents.has(contents)) {
@@ -2058,11 +1904,9 @@ app.on('web-contents-created', (_event, contents) => {
 	});
 });
 
-// The app's own screens stay on app://shell: a link to the site goes through
-// followSiteLink(), anything else to the browser.
+// Links to the site go through followSiteLink(), anything else to the browser.
 function guardShell(contents) {
-	// A link in a message can be http as well as https, as on the website and the iPhone: the
-	// browser opens it, never this window.
+	// A link in a message can be http as well as https, as on the website and iPhone; the browser opens it, never this window.
 	const guard = (event, url) => {
 		if (url.startsWith(SHELL_ORIGIN + '/')) return;
 		event.preventDefault();
@@ -2078,8 +1922,6 @@ function guardShell(contents) {
 	});
 }
 
-// --- The window --------------------------------------------------------------
-
 const WINDOW_STATE_FILE = () => path.join(app.getPath('userData'), 'window-state.json');
 
 function titleBarOverlay() {
@@ -2091,8 +1933,7 @@ function windowBackground() {
 	return nativeTheme.shouldUseDarkColors ? '#17172b' : '#f6f6fb';
 }
 
-// The loading screen's blue (Content/Loading/loading.css --bg), under the
-// Windows caption buttons too while it shows.
+// Content/Loading/loading.css --bg, also under the Windows caption buttons.
 const LOADING_BACKGROUND = '#1e1e91';
 
 function loadingTitleBarOverlay() {
@@ -2110,10 +1951,7 @@ function sendToShell(channel, payload) {
 }
 
 // --- The loading screen -------------------------------------------------------
-// What the window shows at launch while the screens' files are checked
-// against the site's (lib/resources.js): Content/Loading/, the splash of the
-// 1.x app. It is told how the check goes ('native:loading'), and the screens
-// load once the check is done, or has had RESOURCES_WAIT.
+// What the window shows at launch while the screens' files are checked against the site's (lib/resources.js). Told how the check goes ('native:loading'); screens load once it is done or RESOURCES_WAIT passes.
 
 function setLoading(state) {
 	loadingState = Object.assign({}, state);
@@ -2149,7 +1987,6 @@ function startupCheck() {
 	return startup;
 }
 
-// Leaves the loading screen for the screens.
 async function loadShell(target) {
 	if (!target || target.isDestroyed()) return;
 	if (target.webContents.getURL().startsWith(LOADING_ORIGIN + '/')) {
@@ -2163,8 +2000,7 @@ async function loadShell(target) {
 	clearTimeout(readyTimer);
 	const fromSite = resources.begin();
 	if (fromSite) {
-		// Screens from the site that never say they are up (a bad deploy, a
-		// file missing): the app's own, and that set is never tried again.
+		// Site screens that never say they are up (bad deploy, missing file): the app's own, and that set is never tried again.
 		readyTimer = setTimeout(() => {
 			if (shellReady || target.isDestroyed() || target !== win) return;
 			if (resources.markBad(fromSite)) target.loadURL(SHELL_URL).catch(() => {});
@@ -2223,8 +2059,7 @@ function createShellWindow({ playOnLoad } = {}) {
 		}
 	};
 	if (isMac) {
-		// The system's own title bar buttons, inset into the app's title bar,
-		// and the translucent sidebar material Finder and Mail use.
+		// The system's title bar buttons inset into the app's title bar, and the translucent sidebar material Finder and Mail use.
 		Object.assign(options, {
 			titleBarStyle: 'hiddenInset',
 			trafficLightPosition: { x: 16, y: 15 },
@@ -2233,8 +2068,7 @@ function createShellWindow({ playOnLoad } = {}) {
 			backgroundColor: '#00000000'
 		});
 	} else if (isWindows) {
-		// The system's own minimize, maximize and close (with Snap Layouts),
-		// drawn over the app's title bar.
+		// System minimize, maximize and close (with Snap Layouts) drawn over the app's title bar.
 		Object.assign(options, { titleBarStyle: 'hidden', titleBarOverlay: firstLoad ? loadingTitleBarOverlay() : titleBarOverlay() });
 	} else {
 		options.autoHideMenuBar = true;
@@ -2288,8 +2122,7 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.on('blur', () => sendToShell('window', { focused: false }));
 
 	win.webContents.on('did-finish-load', () => {
-		// The screens were loaded again: a status page left from before has no
-		// sheet around it any more.
+		// A status page from before has no sheet around it any more.
 		closeStatusPage();
 		if (!self.webContents.getURL().startsWith(SHELL_ORIGIN + '/')) return;
 		if (pendingRoute) {
@@ -2306,7 +2139,7 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.webContents.on('render-process-gone', (_event, details) => {
 		if (!details || details.reason === 'clean-exit' || self.isDestroyed()) return;
 		console.warn('[window] the app\'s page went away: ' + details.reason);
-		// Screens from the site that crash before they are up are not tried again.
+		// Site screens that crash before they are up are not tried again.
 		if (!shellReady && resources.status().serving) resources.markBad();
 		loadShell(self);
 	});
@@ -2327,8 +2160,7 @@ function applyTheme(value) {
 }
 
 // --- Keep Spinning When Closed ---------------------------------------------
-// lib/background.js has the rules; this is the Electron half: the hand-over
-// from the game, the save requests, the tray, and the process priority.
+// lib/background.js has the rules; this is the Electron half: hand-over from the game, save requests, tray and process priority.
 
 const OPEN_SPIN_ARG = '--open-spin-game';
 
@@ -2353,15 +2185,11 @@ function shouldKeepSpinning() {
 	return backgroundStatus().enabled && !quitting && !bg && !!game && game.name === 'spin' && !game.closing;
 }
 
-// window.spinBackgroundHandoff() and spinBackgroundResume() are the Spin
-// Game's (_spin.js in the Empanadas-io repo). A game from before them answers
-// null, and closes as it always has.
+// _spin.js in the Empanadas-io repo. An older game answers null and closes as it always has.
 const HANDOFF_SCRIPT = "typeof window.spinBackgroundHandoff === 'function' ? window.spinBackgroundHandoff() : null";
 const RESUME_SCRIPT = "typeof window.spinBackgroundResume === 'function' ? window.spinBackgroundResume() : null";
 
-// One save to updatedata.php, with the account's cookies and the game's user
-// agent (the site ties a session to the browser that signed in). Resolves
-// { status, body } or null for no answer.
+// With the account's cookies and the game's user agent (the site ties a session to the browser that signed in). Resolves { status, body } or null.
 function postSave(fields, ua) {
 	return new Promise((resolve) => {
 		let done = false;
@@ -2409,11 +2237,7 @@ function postSave(fields, ua) {
 	});
 }
 
-// Closing the window during Spin with the setting on. The game hands over its
-// state and stops; that save is posted, and only once it has landed do the
-// window and the game go and the tray take over. Anything else (an older
-// game, nothing for Auto Spinners to do, offline, a refused save) closes as
-// it would have.
+// Closing the window during Spin with the setting on: the game hands over its state and stops, that save is posted, and only once it has landed do the window and game go and the tray take over. Anything else (older game, nothing to do, offline, refused save) closes as it would have.
 async function handOffToBackground() {
 	if (!game || !win) return;
 	handingOff = true;
@@ -2426,8 +2250,7 @@ async function handOffToBackground() {
 			const ua = contents.getUserAgent();
 			const first = background.judgeReply(await postSave(background.saveFields(handoff.save), ua));
 			if (first.action === 'ok' && !quitting) {
-				// The tray-only process, if the app can be started again as
-				// one; otherwise this process goes to the tray as it is.
+				// Otherwise this process goes to the tray as it is.
 				if (await relaunchIntoTray(handoff, ua)) return;
 				startBackground(handoff, ua);
 				started = true;
@@ -2444,7 +2267,6 @@ async function handOffToBackground() {
 		handingOff = false;
 	}
 	if (started) {
-		// The game already saved: no need to let it unload.
 		const g = game;
 		game = null;
 		if (win && !win.isDestroyed()) {
@@ -2463,8 +2285,7 @@ function handoffFile() {
 	return path.join(app.getPath('userData'), 'background-handoff.json');
 }
 
-// Starts the app again with these arguments, and ends this process. Links
-// and the background's own arguments are this launch's, not the next one's.
+// Links and the background's own arguments are this launch's, not the next one's.
 function relaunchApp(extra) {
 	const args = process.argv.slice(1).filter((arg) => arg !== OPEN_SPIN_ARG && arg !== background.LEAN_ARG &&
 		!(typeof arg === 'string' && arg.startsWith('empanadas-io:')));
@@ -2472,11 +2293,7 @@ function relaunchApp(extra) {
 	app.exit(0);
 }
 
-// The first save has landed: the window, the game and the GPU go with this
-// process, and a tray-only one takes the hand-over. app.exit() skips
-// before-quit and Chromium's own writes on the way out, so the cookies the
-// next process saves with, the games' saves and the kept games' index are
-// written first. False (nothing changed) when the hand-over could not be.
+// The window, game and GPU go with this process and a tray-only one takes the hand-over. app.exit() skips before-quit and Chromium's own writes, so cookies, the games' saves and the kept games' index are written first. False when the hand-over couldn't be.
 async function relaunchIntoTray(handoff, ua) {
 	try {
 		background.writeHandoffFile(handoffFile(), handoff, ua, Date.now());
@@ -2493,8 +2310,7 @@ async function relaunchIntoTray(handoff, ua) {
 	return true;
 }
 
-// The ready of a launch with LEAN_ARG: the hand-over and the tray, nothing
-// else. Without a hand-over to take, the app starts as usual, with the game.
+// Without a hand-over to take, the app starts as usual with the game.
 function startLeanBackground() {
 	if (isMac && app.dock) app.dock.hide();
 	backgroundSettings = background.createSettings(path.join(app.getPath('userData'), 'background.json'));
@@ -2503,7 +2319,6 @@ function startLeanBackground() {
 		relaunchApp([OPEN_SPIN_ARG]);
 		return;
 	}
-	// The spins of the second or two the relaunch took.
 	background.advance(taken.handoff, taken.elapsed, Date.now());
 	startBackground(taken.handoff, taken.ua);
 	powerMonitor.on('suspend', () => { if (bg) bg.runner.pause(); });
@@ -2535,9 +2350,7 @@ function drawTray(view) {
 	]));
 }
 
-// The app's own processes at the lowest priority while in the tray, and back
-// to normal after. Returns false when one could not be put back: a Mac only
-// lets a process be made less important, never more, without admin rights.
+// Lowest priority while in the tray, normal after. Returns false when one couldn't be put back: a Mac only lets a process become less important without admin rights.
 function setAppPriority(priority) {
 	let ok = true;
 	const pids = new Set([process.pid]);
@@ -2598,7 +2411,6 @@ async function leaveBackground(opts) {
 		return;
 	}
 	if (LEAN_BACKGROUND) {
-		// A process started from one at the lowest priority starts there too.
 		setAppPriority(os.constants.priority.PRIORITY_NORMAL);
 		relaunchApp(opts.link ? [opts.link] : [OPEN_SPIN_ARG]);
 		return;
@@ -2614,10 +2426,7 @@ async function leaveBackground(opts) {
 	createShellWindow({ playOnLoad: 'spin' });
 }
 
-// --- Cache -------------------------------------------------------------------
-
-// Empties the network and code caches of both sessions and the kept
-// pictures. Never cookies, the saves (localStorage) or the kept games.
+// Both sessions' network and code caches and the kept pictures; never cookies, saves (localStorage) or the kept games.
 async function clearAppCache() {
 	const results = await Promise.allSettled([
 		...[session.defaultSession, play].flatMap((ses) => [
@@ -2668,7 +2477,6 @@ async function appCacheSize() {
 	return { bytes: sizes.reduce((a, b) => a + b, 0) + await images.size() };
 }
 
-// "macOS 15.1 (arm64)", "Windows 10.0.26100", "Linux 6.8.0".
 function osDescription() {
 	try {
 		if (isMac) return 'macOS ' + process.getSystemVersion();
@@ -2678,8 +2486,6 @@ function osDescription() {
 		return os.type() + ' ' + os.release();
 	}
 }
-
-// --- IPC ---------------------------------------------------------------------
 
 function isShellSender(event) {
 	try {
@@ -2731,7 +2537,6 @@ function registerIpcHandlers() {
 	handle('app:info', () => ({
 		version: app.getVersion(), platform: process.platform, isMac, isWindows,
 		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT,
-		// For Settings → App: what this copy runs on, for bug reports.
 		versions: {
 			electron: process.versions.electron, chrome: process.versions.chrome,
 			node: process.versions.node, v8: process.versions.v8
@@ -2771,7 +2576,6 @@ function registerIpcHandlers() {
 		return !!url;
 	});
 
-	// The server status light, and the full status page in a sheet.
 	handle('status:get', (force) => serverStatus.get(force === true));
 	handle('status:open', (name) => openStatusPage(name));
 	handle('status:layout', (rect) => layoutStatusPage(rect));
@@ -2808,7 +2612,6 @@ function registerIpcHandlers() {
 	});
 	handle('theme:get', () => ({ theme: prefs.get().theme, dark: nativeTheme.shouldUseDarkColors }));
 
-	// A native context menu: items are [{ id, label, enabled?, type? }].
 	handle('menu:popup', (items) => new Promise((resolve) => {
 		if (!Array.isArray(items) || !win) {
 			resolve(null);
@@ -2827,7 +2630,6 @@ function registerIpcHandlers() {
 	});
 	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()) }));
 	handle('window:zoom', () => {
-		// A double-click on a title bar, as the system's own does.
 		if (!win) return;
 		if (isMac) {
 			const action = systemPreferences.getUserDefault('AppleActionOnDoubleClick', 'string');
@@ -2843,8 +2645,6 @@ function registerIpcHandlers() {
 		return true;
 	});
 }
-
-// --- Menus, the Dock and the jump list --------------------------------------
 
 function quickPlayOrder() {
 	const history = playHistory ? playHistory.get() : {};
@@ -2890,8 +2690,6 @@ function buildAppMenu() {
 		{ label: 'Check for Updates…', click: () => updater.checkFromRenderer() },
 		sep,
 		{
-			// The same setting as the switch in Settings and in the Spin
-			// Game's own settings.
 			label: 'Keep Spinning When Closed',
 			type: 'checkbox',
 			checked: backgroundStatus().enabled,
@@ -2920,8 +2718,7 @@ function buildAppMenu() {
 	});
 	template.push({
 		label: 'View',
-		// No togglefullscreen role: macOS adds its own Enter Full Screen here,
-		// and the role item showed twice.
+		// No togglefullscreen role: macOS adds its own Enter Full Screen and the role item showed twice.
 		submenu: [
 			{ label: 'Refresh', accelerator: mod + '+R', click: () => sendToShell('refresh', { reason: 'menu' }) },
 			...(isMac ? [] : [{ label: 'Full Screen', accelerator: 'F11', click: () => { if (win) win.setFullScreen(!win.isFullScreen()); } }]),
@@ -2975,8 +2772,6 @@ function buildAppMenu() {
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-// --- Starting and stopping -----------------------------------------------------
-
 let migration = null;
 if (gotTheLock && !LEAN_BACKGROUND) migration = migrateFromWebShell();
 
@@ -2993,15 +2788,13 @@ app.on('ready', () => {
 	pendingSignIn = signin.createPendingStore(path.join(userData, 'signin.json'));
 	backgroundSettings = background.createSettings(path.join(userData, 'background.json'));
 
-	// The web-wrapper app's player was signed in: carry on as them, and let
-	// the site say otherwise.
+	// The web-wrapper app's player was signed in: carry on as them and let the site say otherwise.
 	if (migration && migration.firstRun && migration.hadSignIn) accountState.set({ signedIn: true });
 	applyTheme(Number(prefs.get().theme) || 0);
 
 	setUpSessions();
 	if (migration && migration.firstRun) {
-		// The site's offline worker the web-wrapper app registered: the games
-		// are kept by the app itself now.
+		// The web-wrapper app's offline worker: the app keeps the games itself now.
 		session.defaultSession.clearStorageData({ origin: SITE, storages: ['serviceworkers', 'cachestorage'] })
 			.catch((err) => console.warn('[migrate] could not remove the old offline games: ' + err.message));
 	}
@@ -3024,7 +2817,6 @@ app.on('ready', () => {
 	startBundleSchedule();
 	startDashboardPoll();
 
-	// Is the session the app believes in still good? Asked once at launch.
 	if (isSignedIn()) {
 		api.isSignedIn().then((still) => { if (still === false) markSignedOut('expired'); });
 	}
@@ -3056,6 +2848,5 @@ app.on('before-quit', (event) => {
 });
 
 app.on('window-all-closed', () => {
-	// Not while the game is in the tray, or on its way there.
 	if (!isMac && !bg && !handingOff) app.quit();
 });

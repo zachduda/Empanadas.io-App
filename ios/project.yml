@@ -1,10 +1,4 @@
-# XcodeGen spec for the iOS app. The .xcodeproj is generated from this file
-# and not checked in:
-#
-#   brew install xcodegen
-#   cd ios && xcodegen generate && open Empanadas.xcodeproj
-#
-# See ios/README.md.
+# XcodeGen spec; the .xcodeproj is generated and not checked in (ios/README.md).
 name: Empanadas
 
 options:
@@ -18,13 +12,9 @@ settings:
   base:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Swift 6: data races are compile errors, and what runs on the main
-    # actor is checked.
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # The Apple Developer Team ID, for signing. The site's
-    # apple-app-site-association names the app by it (MWBT4TC7JN.io.empanadas.app),
-    # so passkeys only work in a build signed by this team.
+    # The site's apple-app-site-association names the app by this team, so passkeys only work in a build signed by it.
     DEVELOPMENT_TEAM: "MWBT4TC7JN"
     CODE_SIGN_STYLE: Automatic
 
@@ -36,14 +26,11 @@ targets:
       - path: Empanadas
         excludes:
           - Resources/bridge.js
-      # Injected into the web views at runtime, so it ships as a resource
-      # rather than being treated as source.
+      # Injected at runtime, so a resource rather than source.
       - path: Empanadas/Resources/bridge.js
         buildPhase: resources
-      # What the app tells the widget (GamesSnapshot), in both.
       - path: Shared
     dependencies:
-      # The Home Screen widget, embedded in the app.
       - target: EmpanadasWidget
     settings:
       base:
@@ -60,8 +47,6 @@ targets:
       testTargets:
         - EmpanadasTests
 
-  # The Home Screen widget (EmpanadasWidget/GamesWidget.swift). It shares an
-  # App Group with the app, which writes what it shows there.
   EmpanadasWidget:
     type: app-extension
     platform: iOS

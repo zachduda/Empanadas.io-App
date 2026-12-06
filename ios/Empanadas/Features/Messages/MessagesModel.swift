@@ -1,42 +1,34 @@
 import Foundation
 
-/// A conversation, pushed on the Messages tab's inbox or on whichever tab
-/// showed a friend's profile (messagesDestinations()).
+/// Pushed on the Messages tab's inbox or on whichever tab showed a friend's profile (messagesDestinations()).
 enum MessagesRoute: Hashable {
     /// The name is the title until the conversation loads.
     case conversation(id: String, name: String?)
-    /// A search result: the conversation, walked back to that message.
     case message(id: String, name: String?, messageID: Int)
 }
 
-/// State behind the inbox: the conversations, newest first, and the players
-/// the viewer blocked. Asked for as it shows and every 20 seconds while it
-/// does (MessagesView), so a new message moves its conversation to the top.
+/// Asked for as it shows and every 20 seconds while it does (MessagesView), so a new message moves its conversation to the top.
 @MainActor
 @Observable
 final class InboxModel {
     private(set) var inbox: Inbox?
     private(set) var isLoading = false
     private(set) var error: Error?
-    /// The player a block or unblock is being sent for.
     private(set) var working: String?
     var actionError: String?
-    /// Conversations from the pages after the first (Show Older Conversations), kept across the
-    /// first page's refreshes, and where the next page starts.
+    /// Pages after the first (Show Older Conversations), kept across refreshes of the first page.
     private(set) var older: [Conversation] = []
     private(set) var olderNext: Int?
     private(set) var olderMore = false
     private(set) var isLoadingOlder = false
 
-    /// The first page, then the older ones it doesn't have (a conversation with a new message
-    /// moves up into the first page).
+    /// A conversation with a new message moves up into the first page.
     var shown: [Conversation] {
         let first = inbox?.conversations ?? []
         let ids = Set(first.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
         return first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
     }
 
-    /// Whether there are conversations still to show.
     var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
 
     func loadOlder(app: AppModel) async {
@@ -49,17 +41,15 @@ final class InboxModel {
             let fresh = page.conversations.filter { !known.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
             older += fresh
             olderNext = page.next
-            // A site from before pages answers the first page again: nothing new, so no more.
             olderMore = page.hasMore && !fresh.isEmpty
         } catch {
             actionError = error.localizedDescription
         }
     }
 
-    /// How often the inbox asks again while it shows.
     static let pollInterval: Duration = .seconds(20)
 
-    /// The copy kept on this device first (MessageCache), until the site answers.
+    /// Starts from the copy kept on this device (MessageCache) until the site answers.
     init() {
         guard let copy = MessageCache.inbox() else { return }
         var saved = Inbox()
@@ -89,7 +79,6 @@ final class InboxModel {
         }
     }
 
-    /// A conversation muted (or unmuted, `nil`) from a swipe in the inbox.
     func setMuted(_ conversation: Conversation, for length: MuteLength?, app: AppModel) async {
         do {
             let muted = try await app.account.muteConversation(conversation.with.playerID, for: length)
@@ -106,8 +95,7 @@ final class InboxModel {
         }
     }
 
-    /// A conversation out of the inbox until a newer message or it is opened again; `deleteMine`
-    /// also deletes everything the viewer sent in it, for both of them.
+    /// Hidden until a newer message or it is opened again; `deleteMine` also deletes everything the viewer sent in it, for both.
     func delete(_ conversation: Conversation, deleteMine: Bool, app: AppModel) async {
         do {
             let unread = try await app.account.hideConversation(conversation.with.playerID, deleteMine: deleteMine)
@@ -129,7 +117,6 @@ final class InboxModel {
         }
     }
 
-    /// Everything in a conversation marked read, from a swipe in the inbox.
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
@@ -148,10 +135,8 @@ final class InboxModel {
         }
     }
 
-    /// What the viewer shares while messaging, as the site last said.
     var settings: MessageSettings { inbox?.settings ?? MessageSettings.known }
 
-    /// Read receipts or the typing indicator on or off (nil leaves one as it is).
     func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, app: AppModel) async {
         do {
             let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing)
@@ -184,31 +169,24 @@ final class InboxModel {
     }
 }
 
-/// A message on its way: shown at once, greyed until the site has it, and
-/// with Try Again (under the same nonce, so the site keeps it once) if it
-/// didn't go.
+/// Shown at once, greyed until the site has it, with Try Again (under the same nonce, so the site keeps it once) if it didn't go.
 struct PendingMessage: Identifiable, Equatable, Codable {
     let nonce: String
     let text: String
     let at: Date
     var failed: String?
-    /// The message it answers.
     var replyTo: Int?
     /// Written longer ago than ConversationModel.staleUnsent: waits to be sent by hand.
     var stale: Bool?
-    /// The site's reason for refusing it for good (MessageRefusal.isFinal): kept to read or
-    /// delete, but not sent again by itself.
+    /// The site's reason for refusing it for good (MessageRefusal.isFinal): kept to read or delete, not resent by itself.
     var refused: String?
-    /// Not sent for want of a connection: it goes by itself once there is one (sendWaiting).
+    /// No connection: it goes by itself once there is one (sendWaiting).
     var waiting: Bool?
 
     var id: String { nonce }
 }
 
-/// Which account the messages kept on this device (UnsentMessages,
-/// MessageDrafts) are, as the site and the dashboard say (its uuid): each is
-/// kept under it, so one account's never go out or show as another's. Until
-/// an account is known they are kept as before, and move to it once it is.
+/// Which account the kept messages (UnsentMessages, MessageDrafts) belong to (its uuid), so one account's never go out or show as another's. Until known they are kept unscoped and move to the account once it is.
 enum MessageStore {
     static let ownerKey = "messagesAccount"
 
@@ -216,8 +194,7 @@ enum MessageStore {
         UserDefaults.standard.string(forKey: ownerKey).flatMap(PlayerID.raw)
     }
 
-    /// The signed-in account, from an answer. What was kept before they were
-    /// by account was the account signed in then, as sign-out clears them.
+    /// What was kept before it was by account belonged to the account signed in then, as sign-out clears them.
     @MainActor
     static func noteOwner(_ uuid: String?) {
         guard let uuid, let raw = PlayerID.raw(uuid), raw != owner else { return }
@@ -238,7 +215,7 @@ enum MessageStore {
         [UnsentMessages.key, MessageDrafts.key].contains { name == $0 || name.hasPrefix($0 + ".") }
     }
 
-    /// Every account's, and whose they were: at sign-out.
+    /// At sign-out.
     @MainActor
     static func forget() {
         MessageKeptFile.removeAll()
@@ -246,11 +223,7 @@ enum MessageStore {
     }
 }
 
-/// Where drafts and unsent messages are kept (MessageDrafts, UnsentMessages):
-/// a file of their own in OfflineStore's folder, out of backups and the app's
-/// preferences, locked by the passcode until the device is first unlocked.
-/// Read once into memory. What UserDefaults held from before is moved over
-/// the first time it is asked for.
+/// A file of their own in OfflineStore's folder, out of backups and preferences, locked by the passcode until first unlock. Read once into memory; what UserDefaults held before is moved over on first use.
 @MainActor
 enum MessageKeptFile {
     private static var memory: [String: Data]?
@@ -265,8 +238,7 @@ enum MessageKeptFile {
             memory = [:]
             return [:]
         }
-        // There but not readable now (before the first unlock after a restart): asked again
-        // next time, and nothing written over it meanwhile.
+        // There but unreadable now (before the first unlock after a restart): asked again next time, and nothing written over it meanwhile.
         guard let raw = try? Data(contentsOf: url), let all = try? JSONDecoder().decode([String: Data].self, from: raw) else { return [:] }
         memory = all
         return all
@@ -283,7 +255,7 @@ enum MessageKeptFile {
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// From before: a copy UserDefaults held, taken out of it.
+    /// A copy UserDefaults held, taken out of it.
     private static func legacy(_ key: String) -> Data? {
         let defaults = UserDefaults.standard
         guard let old = defaults.object(forKey: key) else { return nil }
@@ -309,7 +281,7 @@ enum MessageKeptFile {
         write(all)
     }
 
-    /// Every account's, and what UserDefaults still held from before.
+    /// Including what UserDefaults still held.
     static func removeAll() {
         let defaults = UserDefaults.standard
         for name in defaults.dictionaryRepresentation().keys where MessageStore.isKept(name) {
@@ -326,9 +298,7 @@ enum MessageKeptFile {
     }
 }
 
-/// Messages not sent yet, kept on this device by account (MessageStore) and
-/// conversation until the site has them or they're deleted, so closing the app
-/// doesn't lose them. Cleared at sign-out (AppModel).
+/// Kept by account (MessageStore) and conversation until the site has them or they're deleted. Cleared at sign-out (AppModel).
 @MainActor
 enum UnsentMessages {
     nonisolated static let key = "unsentMessages"
@@ -371,9 +341,7 @@ enum UnsentMessages {
     }
 }
 
-/// What was typed and not sent yet, by account (MessageStore) and
-/// conversation, kept on this device until it is sent or cleared. Cleared at
-/// sign-out (AppModel).
+/// Kept by account (MessageStore) and conversation until sent or cleared. Cleared at sign-out (AppModel).
 @MainActor
 enum MessageDrafts {
     nonisolated static let key = "messageDrafts"
@@ -402,10 +370,7 @@ enum MessageDrafts {
     }
 }
 
-/// State behind one conversation: its messages, oldest first, what the viewer
-/// is typing, and the messages on their way. Asks for what's new every few
-/// seconds while it shows (ConversationView), and marks what the other player
-/// sent read once it's on screen.
+/// Asks for what's new every few seconds while it shows (ConversationView), and marks what the other player sent read once it's on screen.
 @MainActor
 @Observable
 final class ConversationModel {
@@ -415,80 +380,61 @@ final class ConversationModel {
         didSet { scheduleSave() }
     }
     private(set) var pending: [PendingMessage] = []
-    /// Older messages to show: kept on this device, or on the site.
+    /// Kept on this device, or on the site.
     private(set) var hasMore = false
-    /// Newer messages the site has that aren't here: below a page opened
-    /// around a message (showAround), until polls fill it in or showLatest.
+    /// Below a page opened around a message (showAround), until polls fill it in or showLatest.
     private(set) var hasNewer = false
-    /// Messages a poll just filled in below a jump back: not news, so the
-    /// conversation neither scrolls to them nor counts them as new.
+    /// Filled in below a jump back: not news, so the conversation neither scrolls to them nor counts them as new.
     @ObservationIgnored private var quietAppend = false
-    /// Older messages kept on this device (MessageCache) and not shown yet,
-    /// oldest first: shown a page at a time as the top comes into view.
+    /// Kept on this device (MessageCache) and not shown yet, oldest first: shown a page at a time as the top comes into view.
     @ObservationIgnored private var stored: [DirectMessage] = []
-    /// The site has older ones than the oldest here, shown or stored.
+    /// Older than the oldest here, shown or stored.
     @ObservationIgnored private var siteHasMore = false
     /// The site's `now` when the copy kept on this device was its answer.
     @ObservationIgnored private var cachedSince: Date?
     @ObservationIgnored private var saving: Task<Void, Never>?
-    /// How many kept messages are shown at once, and added as the top shows.
     static let pageSize = 50
     private(set) var seenUpTo = 0
     private(set) var canMessage = false
-    /// Why not: not_friends, blocked, unavailable, unverified.
+    /// not_friends, blocked, unavailable, unverified.
     private(set) var reason: String?
-    /// The viewer blocked them.
     private(set) var blocked = false
-    /// End-to-end encryption, the same for both of them.
     private(set) var e2ee = ConversationEncryption()
-    /// The viewer muted it: its messages don't notify (for the viewer alone).
+    /// For the viewer alone.
     private(set) var muted: ConversationMute?
     var isMuted: Bool { muted?.holds() == true }
     private(set) var maxLength = MessageText.maxLength
     private(set) var isLoading = false
     private(set) var isLoadingOlder = false
-    /// The last try at older messages failed: they are still there, behind Try Again.
+    /// Still there, behind Try Again.
     private(set) var olderFailed = false
     private(set) var error: Error?
-    /// A block, unblock or report under way.
     private(set) var working = false
     var draft = ""
     var actionError: String?
-    /// One of the viewer's own being edited in the box, while it still can be.
+    /// While it still can be.
     private(set) var editing: DirectMessage?
-    /// The message the next one answers.
     private(set) var replying: DirectMessage?
-    /// The other player is typing.
     private(set) var theyAreTyping = false
-    /// When the other player read the viewer's newest they have read.
     private(set) var seenAt: Date?
-    /// What a message can be reacted with.
     private(set) var reactionChoices = MessageReactions.all
-    /// When the site was last told the viewer is typing.
     private var typingSentAt: Date?
-    /// What was in the box before an edit took it, put back after.
     private var draftBeforeEdit = ""
-    /// Words put back in the box by the app (after an edit, a reply from a notification), not
-    /// typed: the other player isn't told the viewer is typing for them.
+    /// Put back by the app (after an edit, a reply from a notification), not typed: the other player isn't told the viewer is typing.
     @ObservationIgnored private var quietDraft: String?
-    /// Their first message the viewer hadn't read when it opened: a line goes above it.
+    /// A line goes above it.
     private(set) var unreadFrom: Int?
-    /// Devices that appeared since this device last looked, while it is encrypted.
     private(set) var newDevices: NewDevices?
-    /// The messages on their way, one after another, so the site stores them in
-    /// the order they were written.
+    /// One after another, so the site stores them in the order they were written.
     @ObservationIgnored private var sending: Task<Void, Never>?
-    /// The site's clock minus this device's, from the last answer.
     private var skew: TimeInterval = 0
-    /// The last answer's `now`: a poll asks what changed since.
+    /// A poll asks what changed since.
     private var since: Date?
 
-    /// Now, by the site's clock: when an edit is still allowed.
+    /// When an edit is still allowed.
     var serverNow: Date { Date().addingTimeInterval(skew) }
 
-    /// How often an open conversation asks for what's new: every few seconds
-    /// while it's lively, less often the longer it has been quiet. A
-    /// notification for it asks at once (AppModel.openConversationNudges).
+    /// Every few seconds while lively, less often the longer it has been quiet. A notification for it asks at once (AppModel.openConversationNudges).
     static let pollInterval: Duration = .seconds(4)
 
     static func pollInterval(quietFor quiet: TimeInterval) -> Duration {
@@ -497,8 +443,7 @@ final class ConversationModel {
         return .seconds(15)
     }
 
-    /// When something last happened here: a message either way, an edit,
-    /// a reaction, them typing, or the viewer typing.
+    /// A message either way, an edit, a reaction, them typing, or the viewer typing.
     @ObservationIgnored private var activeAt = Date()
 
     var nextPoll: Duration { Self.pollInterval(quietFor: Date().timeIntervalSince(activeAt)) }
@@ -506,8 +451,7 @@ final class ConversationModel {
     func noteActivity() {
         activeAt = Date()
     }
-    /// An unsent message older than this waits to be sent by hand rather than
-    /// arriving out of the blue.
+    /// Waits to be sent by hand rather than arriving out of the blue.
     static let staleUnsent: TimeInterval = 600
 
     init(playerID: String, name: String?) {
@@ -530,41 +474,35 @@ final class ConversationModel {
         }
     }
 
-    /// Something to show: the first page, or the copy kept on this device.
+    /// The first page, or the copy kept on this device.
     private(set) var loaded = false
-    /// The site couldn't be reached last time it was asked, and what shows is what was kept.
+    /// What shows is what was kept.
     private(set) var offline = false
-    /// Encrypted: earlier messages the site still has in plain text, sealed from
-    /// here as it opens (sealHistory). -1: some may be, not counted yet.
+    /// Encrypted: earlier messages the site still has in plain text, sealed from here as it opens (sealHistory). -1: some may be, not counted yet.
     private(set) var plainLeft = 0
     @ObservationIgnored private var sealingHistory = false
-    /// On screen (not under a profile pushed over it): only then is what they sent marked read.
+    /// Only then is what they sent marked read.
     @ObservationIgnored private var isVisible = false
-    /// The site has answered since this opened.
     private(set) var isFresh = false
 
     var title: String { with?.username ?? "Messages" }
 
-    /// What the box can send now: something, and not too much.
     var canSend: Bool {
         let length = MessageText.length(draft)
         return (canMessage || editing != nil) && MessageText.canSend(draft) && length <= maxLength
     }
 
-    /// Shown under the box as the limit nears.
     var charactersLeft: Int? {
         let left = maxLength - MessageText.length(draft)
         return left < 100 ? left : nil
     }
 
-    /// The viewer's newest message, when the other player has read it.
     var seenMessageID: Int? {
         // Not a deleted one: the site doesn't count those as seen. Only at the newest.
         guard pending.isEmpty, !hasNewer, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe, seenUpTo >= newest.id else { return nil }
         return newest.id
     }
 
-    /// The newest page.
     func load(app: AppModel) async {
         guard app.session == .signedIn, !isLoading else { return }
         isLoading = true
@@ -577,7 +515,6 @@ final class ConversationModel {
             isFresh = true
             offline = false
             error = nil
-            // What was edited or deleted among the kept ones since they were kept.
             if kept, let catchUp = cachedSince {
                 cachedSince = nil
                 if let changes = try? await app.account.thread(with: playerID, after: messages.last?.id, since: catchUp) {
@@ -601,13 +538,11 @@ final class ConversationModel {
         }
     }
 
-    /// What's new since the newest message shown, and whether they've read
-    /// the viewer's. Quiet: a poll that fails is tried again by the next.
+    /// Quiet: a poll that fails is tried again by the next.
     func poll(app: AppModel) async {
         guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
             let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: since)
-            // Below a jump back, a poll fills in what is between (up to its most at a time).
             let fillingIn = hasNewer
             offline = false
             apply(thread)
@@ -629,7 +564,6 @@ final class ConversationModel {
         }
     }
 
-    /// The page before the oldest shown, as the top comes into view.
     func loadOlder(app: AppModel) async {
         guard hasMore, !isLoadingOlder else { return }
         if !stored.isEmpty {
@@ -653,22 +587,18 @@ final class ConversationModel {
             // Scrolled away before the answer: the next time the top shows, it asks again.
         } catch let error as URLError where error.code == .cancelled {
         } catch {
-            // Still more to load: Try Again asks.
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             olderFailed = true
         }
     }
 
-    /// Whether what a poll just added filled in below a jump back (asked once).
+    /// Asked once.
     func takeQuietAppend() -> Bool {
         defer { quietAppend = false }
         return quietAppend
     }
 
-    /// The page with message `id` in the middle (around=), in place of what
-    /// shows: the rest of the conversation is still above it and, unless it
-    /// reaches the newest, below it (hasNewer). False when the site didn't
-    /// answer with it (or is from before around=).
+    /// Replaces what shows: the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when the site didn't answer with it (or predates around=).
     func showAround(_ id: Int, app: AppModel) async -> Bool {
         guard let thread = try? await app.account.thread(with: playerID, around: id),
               thread.messages.contains(where: { $0.id == id }) else { return false }
@@ -682,8 +612,6 @@ final class ConversationModel {
         return true
     }
 
-    /// Back to the newest page after a jump back, so what is sent or comes
-    /// next follows on from it.
     func showLatest(app: AppModel) async {
         guard let thread = try? await app.account.thread(with: playerID) else {
             actionError = "Couldn't load the latest messages."
@@ -714,7 +642,6 @@ final class ConversationModel {
         let wasOn = e2ee.on
         e2ee = thread.e2ee
         if let left = thread.plainLeft { plainLeft = left }
-        // Turned on (by either of them): what was sent before gets sealed from here too.
         if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
         if let fresh = thread.newDevices { newDevices = fresh }
         if let now = thread.now {
@@ -723,9 +650,7 @@ final class ConversationModel {
         }
     }
 
-    /// The newest page, after what was kept on this device: the kept ones
-    /// older than it stay when the two meet, else only the page. Whether
-    /// any kept ones stayed.
+    /// The kept ones older than it stay when the two meet, else only the page. Returns whether any kept ones stayed.
     private func merge(_ thread: MessageThread) -> Bool {
         let fresh = thread.messages
         let known = stored + messages
@@ -744,7 +669,7 @@ final class ConversationModel {
     }
 
     private func scheduleSave() {
-        // Not while a page from the middle shows: what is kept is the newest.
+        // What is kept is the newest.
         guard with != nil, !removed, !hasNewer else { return }
         let generation = OfflineStore.generation
         saving?.cancel()
@@ -766,7 +691,6 @@ final class ConversationModel {
         MessageCache.save(copy, for: playerID, generation: generation)
     }
 
-    /// An edit or delete, from this device or the other side's.
     private func replace(_ message: DirectMessage) {
         if let index = stored.firstIndex(where: { $0.id == message.id }) {
             stored[index] = message
@@ -781,7 +705,6 @@ final class ConversationModel {
         if message.deleted, editing?.id == message.id { stopEditing() }
     }
 
-    /// Marks what they sent read, once it's been seen here.
     private func markRead(app: AppModel) async {
         guard isVisible, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
         guard let unread = try? await app.account.markMessagesRead(from: playerID, upTo: newest.id) else { return }
@@ -791,13 +714,12 @@ final class ConversationModel {
         app.setUnreadMessages(unread)
     }
 
-    /// On screen again (back from their profile, or opened): what came meanwhile is read now.
     func appeared(app: AppModel) {
         isVisible = true
         Task { await markRead(app: app) }
     }
 
-    /// Off screen: not read while hidden, and their three dots go now rather than 6 seconds later.
+    /// Not read while hidden, and their three dots go now rather than 6 seconds later.
     func disappeared(app: AppModel) {
         isVisible = false
         guard typingSentAt != nil else { return }
@@ -806,7 +728,6 @@ final class ConversationModel {
         Task { try? await app.account.setTyping(false, to: id) }
     }
 
-    /// Back online: what waited for a connection goes, in order.
     func sendWaiting(app: AppModel) {
         for index in pending.indices where pending[index].waiting == true {
             pending[index].waiting = nil
@@ -834,7 +755,6 @@ final class ConversationModel {
         MessageDrafts.save("", for: playerID)
         pending.append(message)
         UnsentMessages.keep(message, for: playerID)
-        // After a jump back, the newest page first, so it lands after what came before it.
         if hasNewer {
             Task {
                 await showLatest(app: app)
@@ -854,12 +774,10 @@ final class ConversationModel {
         enqueue(again, app: app)
     }
 
-    /// The devices note was read.
     func dismissNewDevices() {
         newDevices = nil
     }
 
-    /// After the one before it, sent or not.
     private func enqueue(_ message: PendingMessage, app: AppModel) {
         let previous = sending
         sending = Task { [weak self] in
@@ -868,14 +786,12 @@ final class ConversationModel {
         }
     }
 
-    /// Takes a message that didn't go back off the screen.
     func discard(_ message: PendingMessage) {
         pending.removeAll { $0.id == message.id }
         UnsentMessages.drop(message, for: playerID)
     }
 
-    /// What didn't go last time, tried again under the same nonce (so the site
-    /// keeps it once), once the conversation has loaded.
+    /// Under the same nonce so the site keeps it once.
     private func resendUnsent(app: AppModel) {
         let stale = Date().addingTimeInterval(-Self.staleUnsent)
         let waiting = UnsentMessages.load(playerID).filter { saved in !pending.contains { $0.nonce == saved.nonce } }
@@ -898,7 +814,6 @@ final class ConversationModel {
     }
 
     private func deliver(_ message: PendingMessage, app: AppModel) async {
-        // Offline: it waits, and goes once the connection is back (sendWaiting).
         guard app.isOnline else {
             markWaiting(message)
             return
@@ -928,7 +843,6 @@ final class ConversationModel {
                 ?? error.localizedDescription
             if let index = pending.firstIndex(where: { $0.id == message.id }) {
                 pending[index].failed = words
-                // Refused for good: kept to read or delete, not sent again by itself next time.
                 pending[index].refused = refusal?.isFinal == true ? refusal?.reason : nil
                 UnsentMessages.keep(pending[index], for: playerID)
             }
@@ -944,7 +858,6 @@ final class ConversationModel {
 
     // MARK: - Replies, reactions and typing
 
-    /// The message a reply answers, when it's loaded.
     func message(_ id: Int) -> DirectMessage? {
         messages.first { $0.id == id }
     }
@@ -959,7 +872,7 @@ final class ConversationModel {
         replying = nil
     }
 
-    /// The viewer's reaction, or "" to take it off. Shown at once, put back if the site says no.
+    /// Put back if the site says no.
     func react(_ message: DirectMessage, emoji: String, app: AppModel) async {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         let before = messages[index].reactions
@@ -977,8 +890,7 @@ final class ConversationModel {
         }
     }
 
-    /// The box changed: kept as a draft, and the other player told the viewer is typing (at most
-    /// every few seconds), or that they stopped once it's empty.
+    /// Kept as a draft; the other player is told the viewer is typing (at most every few seconds), or that they stopped once it's empty.
     func draftChanged(app: AppModel) {
         guard editing == nil else { return }
         MessageDrafts.save(draft, for: playerID)
@@ -1003,7 +915,6 @@ final class ConversationModel {
 
     // MARK: - End-to-end encryption
 
-    /// On or off for both of them.
     func setEncrypted(_ on: Bool, app: AppModel) async {
         guard !working else { return }
         working = true
@@ -1011,7 +922,6 @@ final class ConversationModel {
         do {
             e2ee = try await app.account.setEncrypted(on, with: playerID)
             Haptics.play("success")
-            // The note it left in the conversation.
             await poll(app: app)
             if on {
                 plainLeft = -1
@@ -1025,9 +935,7 @@ final class ConversationModel {
         }
     }
 
-    /// Once it's encrypted, what was sent before as plain text is sealed too, by
-    /// whichever device of either of them opens it next, a batch at a time
-    /// (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
+    /// By whichever device of either opens it next, a batch at a time (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
     func sealHistory(app: AppModel) async {
         guard !sealingHistory, e2ee.on, app.isOnline else { return }
         sealingHistory = true
@@ -1036,7 +944,6 @@ final class ConversationModel {
         for _ in 0..<200 {
             guard e2ee.on, !Task.isCancelled else { return }
             guard let step = try? await app.account.sealHistory(with: playerID, after: after) else {
-                // Asked again the next time it opens, when the count comes with it.
                 plainLeft = max(plainLeft, 0)
                 return
             }
@@ -1052,7 +959,6 @@ final class ConversationModel {
         message.canEdit(serverNow: serverNow)
     }
 
-    /// Puts one of the viewer's own in the box to change it.
     func startEditing(_ message: DirectMessage) {
         guard canEdit(message) else {
             actionError = MessageRefusal.text("too_late")
@@ -1064,7 +970,6 @@ final class ConversationModel {
         draft = message.text
     }
 
-    /// Puts words in the box without telling the other player the viewer is typing.
     func restoreDraft(_ text: String) {
         quietDraft = text
         draft = text
@@ -1092,7 +997,6 @@ final class ConversationModel {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                 ?? error.localizedDescription
-            // Not lost: back in the box, to edit again while it still can be, or send as a new one.
             if editing == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let fresh = messages.first(where: { $0.id == message.id }), canEdit(fresh) { startEditing(fresh) }
                 restoreDraft(text)
@@ -1100,7 +1004,6 @@ final class ConversationModel {
         }
     }
 
-    /// Deleted for both of them.
     func delete(_ message: DirectMessage, app: AppModel) async {
         guard !working else { return }
         working = true
@@ -1118,10 +1021,9 @@ final class ConversationModel {
 
     // MARK: - Delete the conversation
 
-    /// Deleted from the inbox (see InboxModel.delete). Nothing more is saved for it after.
+    /// See InboxModel.delete. Nothing more is saved for it after.
     private(set) var removed = false
 
-    /// True when the site has it, and the conversation should close.
     func deleteConversation(deleteMine: Bool, app: AppModel) async -> Bool {
         guard !working else { return false }
         working = true
@@ -1147,7 +1049,7 @@ final class ConversationModel {
 
     // MARK: - Mute
 
-    /// Its notifications muted for a while or until turned off (`nil` unmutes), for the viewer only.
+    /// For the viewer alone.
     func setMuted(_ length: MuteLength?, app: AppModel) async {
         guard !working else { return }
         working = true
@@ -1173,7 +1075,6 @@ final class ConversationModel {
             let unread = try await app.account.setBlocked(playerID, block)
             Haptics.play("success")
             app.setUnreadMessages(unread)
-            // Blocking ends the friendship: profiles and Home say so.
             app.friendsChanged()
             await load(app: app)
         } catch {
@@ -1182,7 +1083,6 @@ final class ConversationModel {
         }
     }
 
-    /// Files the message as a report. True when the site has it.
     func report(_ message: DirectMessage, reason: ReportReason, note: String, app: AppModel) async -> Bool {
         guard !working else { return false }
         working = true

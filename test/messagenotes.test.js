@@ -1,7 +1,5 @@
 'use strict';
 
-// lib/messagenotes.js: which message notifications main.js takes off again.
-
 const assert = require('assert');
 const { createMessageNotes, MAX_NOTES } = require('../lib/messagenotes');
 
