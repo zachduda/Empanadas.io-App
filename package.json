@@ -76,7 +76,10 @@
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
-      "notarize": true
+      "notarize": true,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history."
+      }
     },
     "dmg": {
       "artifactName": "${name}-${version}-mac-${arch}.${ext}",

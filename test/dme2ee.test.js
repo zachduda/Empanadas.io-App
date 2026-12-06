@@ -178,6 +178,20 @@ check('a pairing code is ten characters that read back as typed', () => {
 	assert.strictEqual(dme2ee.pairCode('ABCDE1234U'), null);
 });
 
+check('a pairing QR code holds the code after the #, and reads back from a scan', () => {
+	const code = dme2ee.newPairCode();
+	const link = dme2ee.pairLink(dme2ee.formatPairCode(code));
+	assert.strictEqual(link, 'https://empanadas.io/v2/messages#pair=' + code);
+	assert.strictEqual(new URL(link).search, '');
+	assert.strictEqual(dme2ee.pairCodeFrom(link), code);
+	assert.strictEqual(dme2ee.pairCodeFrom(dme2ee.pairLink(code, 'http://localhost:8080')), code);
+	assert.strictEqual(dme2ee.pairCodeFrom(dme2ee.formatPairCode(code)), code);
+	assert.strictEqual(dme2ee.pairCodeFrom('https://empanadas.io/v2/messages#pair=ABCDE1234'), null);
+	assert.strictEqual(dme2ee.pairCodeFrom('https://example.com/'), null);
+	assert.strictEqual(dme2ee.pairCodeFrom(null), null);
+	assert.throws(() => dme2ee.pairLink('nope'));
+});
+
 check('a typed code finds the device showing it, and no other', async () => {
 	const fresh = await dme2ee.newDeviceKey(true);
 	const other = await dme2ee.newDeviceKey(true);
