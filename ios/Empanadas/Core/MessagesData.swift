@@ -370,9 +370,12 @@ struct Inbox: Decodable, Equatable {
     var next: Int?
     /// Nil from a site from before.
     var settings: MessageSettings?
+    /// Other devices of the viewer's asking for their messages.
+    var pairingWaiting = 0
 
     enum CodingKeys: String, CodingKey {
         case conversations, unread, blocked, csrf, me, next, settings
+        case pairingWaiting = "pairing_waiting"
         case maxLength = "max_length"
         case deviceKnown = "device_known"
         case hasMore = "has_more"
@@ -392,6 +395,7 @@ struct Inbox: Decodable, Equatable {
         hasMore = c.lenient(.hasMore, false)
         next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
         settings = (try? c.decodeIfPresent(MessageSettings.self, forKey: .settings)) ?? nil
+        pairingWaiting = max(0, c.lenient(.pairingWaiting, 0))
     }
 
     /// The site can list a conversation twice, and SwiftUI shows rows with the same id twice. The first (newest) wins.

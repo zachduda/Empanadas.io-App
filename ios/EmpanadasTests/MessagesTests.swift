@@ -676,6 +676,8 @@ final class MessagesTests: XCTestCase {
         let current = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"settings":{"read_receipts":true,"typing":true,"encrypt":false}}"#))
         XCTAssertEqual(current.settings?.encrypt, false)
         XCTAssertEqual(MessageSettings().encrypt, true, "on by default")
+        XCTAssertEqual(try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"pairing_waiting":2}"#)).pairingWaiting, 2)
+        XCTAssertEqual(current.pairingWaiting, 0, "a site from before pairing_waiting")
         XCTAssertEqual(MessageCrypto.newPinMin, 6)
         XCTAssertNotNil(MessageCrypto.pin("1234"), "a PIN set before still unlocks")
         XCTAssertNil(try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[]}"#)).settings, "a site from before says nothing")

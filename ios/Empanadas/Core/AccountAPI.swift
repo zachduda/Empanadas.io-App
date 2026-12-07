@@ -680,6 +680,16 @@ final class AccountAPI {
         _ = try? await messagesPost([("action", "pair_cancel"), ("device", key.device)])
     }
 
+    /// Other devices of the player's waiting for one to approve them, newest first.
+    func pairAsks() async throws -> [PairAsk] {
+        let own = try await ownMessageKey().device
+        let asks = try await messagesGet([("pairing", "1")])["pairing"] as? [[String: Any]] ?? []
+        return asks.compactMap { ask in
+            guard let device = ask["device"] as? String, device != own, let publicKey = ask["key"] as? String else { return nil }
+            return PairAsk(device: device, key: publicKey, label: ask["label"] as? String ?? "")
+        }
+    }
+
     /// Finds the device showing the typed code, which historyStep() sends this device's history to. The code proves the key is that device's, not one the site made.
     func pairFind(code: String) async throws -> PairAsk {
         guard MessageCrypto.pairCode(code) != nil else { throw MessageRefusal(reason: "invalid") }

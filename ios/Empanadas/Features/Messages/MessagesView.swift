@@ -88,6 +88,9 @@ struct MessagesView: View {
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
     @State private var showingHistory = false
+    @State private var inboxHistoryStart = MessageHistoryModel.Start.menu
+    @State private var approvalCode = ""
+    @State private var confirmingNotMe: AccountAPI.PairAsk?
 
     var body: some View {
         List {
@@ -155,7 +158,48 @@ struct MessagesView: View {
             }
         }
         .sheet(isPresented: $showingHistory) {
-            MessageHistoryView { showingHistory = false; Task { await inbox.load(app: model) } }
+            MessageHistoryView(start: inboxHistoryStart) { showingHistory = false; Task { await inbox.load(app: model) } }
+        }
+        .alert("New Device Wants Your Messages",
+               isPresented: Binding(get: { inbox.approval != nil && !showingHistory && confirmingNotMe == nil },
+                                    set: { if !$0, let ask = inbox.approval { inbox.answer(ask) } }),
+               presenting: inbox.approval) { ask in
+            TextField("XXXXX-XXXXX", text: $approvalCode)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("Approve") {
+                inbox.answer(ask)
+                inboxHistoryStart = .approve(approvalCode)
+                approvalCode = ""
+                showingHistory = true
+            }
+            Button("Not Me", role: .destructive) {
+                approvalCode = ""
+                inbox.answer(ask)
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    confirmingNotMe = ask
+                }
+            }
+            Button("Later", role: .cancel) {
+                approvalCode = ""
+                inbox.answer(ask)
+            }
+        } message: { ask in
+            Text("“\(ask.label.isEmpty ? "A new device" : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve."
+                + (PairScanner.hasCamera ? " Or leave it empty to scan its QR code." : ""))
+        }
+        .confirmationDialog("Remove \(confirmingNotMe.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
+                            isPresented: Binding(get: { confirmingNotMe != nil }, set: { if !$0 { confirmingNotMe = nil } }),
+                            titleVisibility: .visible, presenting: confirmingNotMe) { ask in
+            Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
+        } message: { _ in
+            Text("It won't get your messages. If you didn't try to add a device, change your password: someone may be signed in to your account.")
+        }
+        .alert("Removed", isPresented: Binding(get: { inbox.removedNote != nil }, set: { if !$0 { inbox.removedNote = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(inbox.removedNote ?? "")
         }
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
@@ -196,7 +240,10 @@ struct MessagesView: View {
                         Label("Encrypt New Conversations", systemImage: "lock")
                     }
                 }
-                Button { showingHistory = true } label: {
+                Button {
+                    inboxHistoryStart = .menu
+                    showingHistory = true
+                } label: {
                     Label("Encrypted Messages…", systemImage: "key.horizontal")
                 }
             }
@@ -772,6 +819,7 @@ struct ConversationView: View {
     @State private var historyStart = MessageHistoryModel.Start.restore
     @State private var historyHintSeen = false
     @State private var offeringBackup = false
+    @State private var devicesDetails: String?
     private static let backupAsked = "messages.backupAsked"
     /// What comes in is scrolled to.
     @State private var atEnd = true
@@ -840,13 +888,13 @@ struct ConversationView: View {
 
     private var rows: [Row] {
         var out: [Row] = []
+        // One notice at a time: what can't be read here comes first.
+        let restore = conversation.loaded && !historyHintSeen && conversation.messages.contains(where: { $0.sealed && !$0.deleted })
         if conversation.loaded && conversation.e2ee.on {
             out.append(.encrypted)
-            if let fresh = conversation.newDevices { out.append(.devices(fresh)) }
+            if !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
         }
-        if conversation.loaded, !historyHintSeen, conversation.messages.contains(where: { $0.sealed && !$0.deleted }) {
-            out.append(.history)
-        }
+        if restore { out.append(.history) }
         let calendar = Calendar.current
         let all = conversation.messages
         var previous: Date?
@@ -1038,6 +1086,12 @@ struct ConversationView: View {
             guard !Task.isCancelled, model.isOnline, let state = try? await model.account.recoveryState(), state.available, !state.set else { return }
             UserDefaults.standard.set(true, forKey: Self.backupAsked)
             offeringBackup = true
+        }
+        .alert("Devices Changed", isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
+            Button("Got It") { conversation.dismissNewDevices() }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(devicesDetails ?? "")
         }
         .alert("Keep These Messages If You Get a New Device?", isPresented: $offeringBackup) {
             Button("Set PIN") {
@@ -1244,14 +1298,17 @@ struct ConversationView: View {
                 .padding(.bottom, 6)
         case .devices(let fresh):
             VStack(spacing: 12) {
-                Label(devicesNote(fresh), systemImage: "lock.trianglebadge.exclamationmark")
+                Label(devicesHeadline(fresh), systemImage: "lock.trianglebadge.exclamationmark")
                     .font(.caption)
                     .multilineTextAlignment(.center)
-                Button("Got It") { conversation.dismissNewDevices() }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                HStack {
+                    Button("Details") { devicesDetails = devicesNote(fresh) }
+                    Button("Got It") { conversation.dismissNewDevices() }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
             }
             .padding(14)
             .frame(maxWidth: .infinity)
@@ -1645,6 +1702,11 @@ struct ConversationView: View {
         .disabled(!mine && !conversation.canMessage)
         .accessibilityLabel("\(who) reacted \(emoji)")
         .accessibilityHint(mine ? "Takes your reaction off" : "Adds the same reaction")
+    }
+
+    private func devicesHeadline(_ fresh: NewDevices) -> String {
+        if fresh.theirs > 0 || fresh.theirsRecovery { return name + "'s devices changed." }
+        return "Your devices changed."
     }
 
     /// The site hands out the keys, so a new device is said, not taken without a word.

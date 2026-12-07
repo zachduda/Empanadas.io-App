@@ -17,7 +17,8 @@ final class MessageHistoryModel {
 
     static let tries = 10
 
-    enum Start { case menu, restore, backup }
+    /// approve: the code another device shows, or empty to scan or type it.
+    enum Start { case menu, restore, backup, approve(String) }
 
     var step: Step = .menu
     var state: AccountAPI.RecoveryState?
@@ -39,11 +40,15 @@ final class MessageHistoryModel {
         if let listed = try? await app.account.messageDevices() { devices = listed.devices }
     }
 
-    func begin(_ start: Start, app: AppModel) {
+    func begin(_ start: Start, app: AppModel) async {
         switch start {
         case .menu: break
         case .restore: restoreMessages(app: app)
         case .backup: if state?.available == true { step = .newPin(changing: state?.set == true) }
+        case .approve(let typed):
+            step = .enterCode
+            code = typed
+            if MessageCrypto.pairCode(typed) != nil { await find(app: app) }
         }
     }
 
@@ -233,7 +238,7 @@ struct MessageHistoryView: View {
                 }
                 .task {
                     await history.load(app: app)
-                    history.begin(start, app: app)
+                    await history.begin(start, app: app)
                 }
                 .sheet(isPresented: $scanning) {
                     PairScannerSheet { code in
