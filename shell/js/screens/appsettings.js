@@ -34,6 +34,8 @@ export function mountAppPart(inner, { app }) {
 	let cacheBytes = null;
 	let clearing = false;
 	let looks = null;
+	let checkingAll = false;
+	const canCheckAll = !!(window.native && window.native.resources && window.native.resources.check);
 	let prefs = { notifications: true, messagePreviews: true };
 	let serverLevel = 'checking';
 	const hasStatus = !!(window.native && window.native.status);
@@ -88,7 +90,7 @@ export function mountAppPart(inner, { app }) {
 				(s.syncedAt ? ' · checked ' + ago(s.syncedAt) : '') +
 				(busy && s.progress ? ' · updating ' + num(s.progress.done) + ' of ' + num(s.progress.total) : '') +
 				(s.lastError ? ' · ' + s.lastError : ''),
-				[button('Check Now', async (e) => {
+				[canCheckAll ? null : button('Check Now', async (e) => {
 					e.currentTarget.disabled = true;
 					games = await window.native.games.update();
 					draw();
@@ -152,12 +154,35 @@ export function mountAppPart(inner, { app }) {
 		return ok ? Promise.resolve() : Promise.reject(new Error('not copied'));
 	}
 
+	async function checkAll() {
+		checkingAll = true;
+		draw();
+		try {
+			const r = await window.native.resources.check();
+			if (r) {
+				looks = r.resources || looks;
+				games = r.games || games;
+				const res = r.result || {};
+				if (res.status === 'failed' || (games && games.lastError)) app.toast('Couldn’t finish checking. Try again later.', 'error');
+				else if (res.changed) app.toast('Downloaded new app components. Restart the app to use them.', 'success');
+				else app.toast('Everything is up to date.', 'success');
+			}
+		} catch (err) {
+			app.toast('Couldn’t check right now.', 'error');
+		}
+		checkingAll = false;
+		draw();
+	}
+
 	function aboutRows() {
 		const lines = versionLines();
 		const rows = lines.map(([label, value]) => h('div', { class: 'setting version-row' },
 			h('div', { class: 'main' }, h('div', { class: 'title' }, label)),
 			h('div', { class: 'control' }, h('code', { class: 'selectable' }, value))));
-		if (looks) rows.push(setting('App Components', looksText(looks), null));
+		if (looks) {
+			rows.push(setting('App Components and Games', looksText(looks) + ((looks.kept && looks.kept !== looks.serving) ? ' A newer set downloaded. Restart the app to use it.' : ''),
+				canCheckAll ? button(checkingAll ? 'Checking…' : 'Check Now', checkAll, { kind: 'small', icon: 'refresh', disabled: checkingAll || (games && games.syncing) || !navigator.onLine }) : null));
+		}
 		const ua = info.userAgent || navigator.userAgent;
 		if (ua) {
 			rows.push(h('div', { class: 'setting' },
