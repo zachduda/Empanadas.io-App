@@ -2,6 +2,38 @@ import SwiftUI
 
 // Message Settings > Encrypted Messages: this device, the Message Backup and the player's devices. A device that can open a message seals its key again for another of theirs (AccountAPI.historyStep): one it approves with the code the other shows, or the backup key unlocked with the Backup PIN.
 
+/// Offering Message Backup: once an encrypted conversation is open, and right after approving another device (linked). Not Now is kept: asked again after `again` days, `times` in all.
+enum BackupAsk {
+    static let again: TimeInterval = 14 * 86400
+    static let times = 3
+    private static let declinesKey = "messages.backupDeclines"
+    private static let declinedAtKey = "messages.backupDeclinedAt"
+    /// From before asking again: true once asked.
+    private static let askedKey = "messages.backupAsked"
+
+    private static var declines: (times: Int, at: Date) {
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: askedKey) {
+            defaults.removeObject(forKey: askedKey)
+            defaults.set(max(1, defaults.integer(forKey: declinesKey)), forKey: declinesKey)
+            defaults.set(Date().timeIntervalSince1970, forKey: declinedAtKey)
+        }
+        return (defaults.integer(forKey: declinesKey), Date(timeIntervalSince1970: defaults.double(forKey: declinedAtKey)))
+    }
+
+    static func mayAsk(linked: Bool) -> Bool {
+        let was = declines
+        if was.times >= times { return false }
+        return linked || was.times == 0 || Date().timeIntervalSince(was.at) >= again
+    }
+
+    static func declined() {
+        let was = declines
+        UserDefaults.standard.set(was.times + 1, forKey: declinesKey)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: declinedAtKey)
+    }
+}
+
 @MainActor
 @Observable
 final class MessageHistoryModel {
@@ -28,7 +60,12 @@ final class MessageHistoryModel {
     var pinAgain = ""
     var code = ""
     var found: AccountAPI.PairAsk?
+    /// While another device sends this one its history, newest first: how far it has got.
+    var receiving: String?
+    /// Right after this device sent another its history, with no backup yet: offered once there.
+    var offerBackup = false
     @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var readingNow = false
 
     func load(app: AppModel) async {
         do {
@@ -52,9 +89,18 @@ final class MessageHistoryModel {
         }
     }
 
-    /// The Backup PIN when there is a backup, otherwise another device approves this one.
+    /// The code for another device, with the Backup PIN offered beside it when there is a backup.
     func restoreMessages(app: AppModel) {
-        if state?.set == true { step = .enterPin } else { askForHistory(app: app) }
+        askForHistory(app: app)
+    }
+
+    /// From the code screen: the Backup PIN instead.
+    func usePin(app: AppModel) {
+        job?.cancel()
+        job = nil
+        receiving = nil
+        Task { await app.account.pairCancel() }
+        step = .enterPin
     }
 
     func remove(_ device: AccountAPI.MessageDevice, app: AppModel) async {
@@ -66,9 +112,11 @@ final class MessageHistoryModel {
     }
 
     func cancel(app: AppModel) {
-        job?.cancel()
-        job = nil
-        if case .showCode = step { Task { await app.account.pairCancel() } }
+        if !readingNow {
+            job?.cancel()
+            job = nil
+        }
+        if case .showCode = step, receiving == nil { Task { await app.account.pairCancel() } }
         app.account.cancelHistory()
         reset()
     }
@@ -78,17 +126,23 @@ final class MessageHistoryModel {
         pinAgain = ""
         code = ""
         found = nil
+        receiving = nil
         step = .menu
     }
 
     private static func count(_ n: Int) -> String { n == 1 ? "1 message" : "\(n.formatted()) messages" }
+
+    /// Newest first, as a share of every message walked (a site from before says only how many were sealed).
+    static func progress(_ verb: String, walked: Int, total: Int) -> String {
+        total > 0 ? "\(verb) \(min(100, walked * 100 / total))% of \(count(total)), newest first…" : "\(verb) \(count(walked))…"
+    }
 
     private func run(_ verb: String, app: AppModel) async -> AccountAPI.HistoryProgress? {
         step = .working("Starting…")
         while !Task.isCancelled {
             do {
                 let progress = try await app.account.historyStep()
-                step = .working(verb + " " + Self.count(progress.granted) + "…")
+                step = .working(Self.progress(verb, walked: progress.total > 0 ? progress.walked : progress.granted, total: progress.total))
                 if progress.done { return progress }
             } catch AccountError.rateLimited {
                 try? await Task.sleep(for: .seconds(20))
@@ -158,34 +212,54 @@ final class MessageHistoryModel {
             + (done.unopenable > 0 ? " " + Self.count(done.unopenable) + " were sent before your backup had them, and can't be." : ""))
     }
 
+    /// Waits for another device to approve this one. Once it starts sending, newest first, Start Reading lets the player in while the rest arrives: what can be read is fetched again as more comes, until it's done.
     func askForHistory(app: AppModel) {
         job?.cancel()
+        receiving = nil
+        readingNow = false
         job = Task {
             do {
                 let asked = try await app.account.pairRequest()
                 step = .showCode(asked.code)
-                let until = Date().addingTimeInterval(TimeInterval(asked.seconds))
+                var until = Date().addingTimeInterval(TimeInterval(asked.seconds))
+                var seen = -1
                 while !Task.isCancelled, Date() < until {
-                    try await Task.sleep(for: .seconds(3))
-                    let now = (try? await app.account.pairState()) ?? "waiting"
-                    if now == "done" {
+                    try await Task.sleep(for: .seconds(readingNow ? 5 : 3))
+                    guard let now = try? await app.account.pairState() else { continue }
+                    if now.state == "sending" {
+                        until = Date().addingTimeInterval(TimeInterval(asked.seconds))
+                        receiving = Self.progress("Received", walked: now.done, total: now.total)
+                        if readingNow, now.done != seen { received(app: app) }
+                        seen = now.done
+                        continue
+                    }
+                    if now.state == "done" {
                         await app.account.pairCancel()
                         received(app: app)
-                        step = .finished("Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now.")
+                        receiving = nil
+                        if !readingNow { step = .finished("Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now.") }
                         return
                     }
-                    if now != "waiting" { break }
+                    if now.state != "waiting" { break }
                 }
                 guard !Task.isCancelled else { return }
                 await app.account.pairCancel()
-                error = "That code expired. Try again."
-                step = .menu
+                receiving = nil
+                error = readingNow ? "Your other device stopped sending messages. Restore again to get the rest." : "That code expired. Try again."
+                if !readingNow { step = .menu }
             } catch is CancellationError {
             } catch {
                 self.error = error.localizedDescription
                 step = .menu
             }
         }
+    }
+
+    /// While the rest keeps arriving.
+    func startReading(app: AppModel) {
+        readingNow = true
+        received(app: app)
+        step = .finished("Your newest messages can be read now. The rest keep arriving while Messages is open.")
     }
 
     func find(app: AppModel) async {
@@ -200,6 +274,7 @@ final class MessageHistoryModel {
         code = ""
         guard let done = await run("Sent", app: app) else { return }
         step = .finished(Self.count(done.granted) + " can be read on " + label + " now.")
+        offerBackup = state?.available == true && state?.set == false && BackupAsk.mayAsk(linked: true)
     }
 
     /// What it kept sealed goes and everything is fetched again.
@@ -296,8 +371,25 @@ struct MessageHistoryView: View {
             }
         case .finished(let text):
             Section { Text(text) }
+            if history.offerBackup {
+                Section {
+                    Button("Set Up Backup") {
+                        history.offerBackup = false
+                        history.step = .newPin(changing: false)
+                    }
+                    Button("Not Now") {
+                        history.offerBackup = false
+                        BackupAsk.declined()
+                    }
+                } header: {
+                    Text("Skip This Step Next Time?")
+                } footer: {
+                    Text("Set a Backup PIN, and your next phone or computer can restore your encrypted messages on its own, without another device. We can't see your messages or reset the PIN.")
+                }
+            }
             Section {
                 Button("Done") {
+                    if history.offerBackup { BackupAsk.declined() }
                     history.reset()
                     onReceived()
                 }
@@ -410,7 +502,7 @@ struct MessageHistoryView: View {
         }
     }
 
-    private func showCode(_ code: String) -> some View {
+    @ViewBuilder private func showCode(_ code: String) -> some View {
         Section {
             if let link = MessageCrypto.pairLink(code) {
                 PairQRCode(text: link)
@@ -425,12 +517,23 @@ struct MessageHistoryView: View {
                 .accessibilityLabel(code.map(String.init).joined(separator: " "))
             HStack(spacing: 12) {
                 ProgressView()
-                Text("Waiting for your other device…")
+                Text(history.receiving ?? "Waiting for your other device…")
             }
         } header: {
-            Text("Approve This \(AccountAPI.deviceLabel)")
+            Text("Restore Your Messages")
         } footer: {
-            Text("Open Messages on a device that can read your messages. It will ask you for this code. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a Device With Its Code.")
+            Text("Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a Device With Its Code.")
+        }
+        if history.receiving != nil {
+            Section {
+                Button("Start Reading") { history.startReading(app: app) }
+            } footer: {
+                Text("You can read your newest messages now, and the rest keep arriving.")
+            }
+        } else if history.state?.set == true {
+            Section {
+                Button("Use Backup PIN Instead") { history.usePin(app: app) }
+            }
         }
     }
 

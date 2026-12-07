@@ -113,15 +113,42 @@ struct FriendNotification: Equatable, Sendable {
     static let threadID = "friends"
 }
 
+/// "pair": pushPairPayload() in v2/_push.php. Another device of the player's asks for their encrypted messages; a tap opens Messages, which asks for its code.
+struct PairNotification: Equatable, Sendable {
+    let device: String
+    let label: String
+
+    init(device: String, label: String) {
+        self.device = device
+        self.label = label
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let pair = userInfo["pair"] as? [String: Any], let device = pair["device"] as? String,
+              device.count == 32, device.allSatisfy(\.isHexDigit) else { return nil }
+        self.device = device.lowercased()
+        label = pair["label"] as? String ?? ""
+    }
+
+    var userInfo: [String: Any] {
+        ["pair": ["device": device, "label": label]]
+    }
+
+    static let threadID = "pair"
+}
+
 enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
+    case pair(PairNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
         if let message = MessageNotification(userInfo: userInfo) {
             self = .message(message)
         } else if let friend = FriendNotification(userInfo: userInfo) {
             self = .friend(friend)
+        } else if let pair = PairNotification(userInfo: userInfo) {
+            self = .pair(pair)
         } else {
             return nil
         }
@@ -131,6 +158,7 @@ enum PushNotice: Equatable, Sendable {
         switch self {
         case .message(let message): .messages(message.from)
         case .friend(let friend): .profile(friend.from)
+        case .pair: .messages(nil)
         }
     }
 }
@@ -362,6 +390,10 @@ final class PushNotifications: NSObject {
             if message.edited { return [.list] }
         case .friend:
             app?.friendsChanged()
+        case .pair(let pair):
+            // Not on the device that asked; elsewhere Messages, if open, asks for the code.
+            if pair.device == app?.account.ownMessageDevice { return [] }
+            app?.pairAsked += 1
         case nil:
             break
         }
@@ -512,6 +544,9 @@ final class PushNotifications: NSObject {
         case .friend(let friend):
             content.threadIdentifier = FriendNotification.threadID
             content.userInfo = friend.userInfo
+        case .pair(let pair):
+            content.threadIdentifier = PairNotification.threadID
+            content.userInfo = pair.userInfo
         }
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

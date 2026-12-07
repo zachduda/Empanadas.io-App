@@ -625,6 +625,9 @@ final class AppModel {
     /// Notifications that came for the open conversation (and weren't shown) make it ask for what's new at once rather than at its next poll.
     var openConversationNudges = 0
 
+    /// A notification that another device of the player's asks for their messages: the inbox asks for its code.
+    var pairAsked = 0
+
     /// Set by a tap on the app's "didn't send" notification.
     @ObservationIgnored var unsentReply: (playerID: String, text: String)?
 

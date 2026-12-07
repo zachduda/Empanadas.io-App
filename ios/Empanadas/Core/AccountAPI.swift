@@ -166,6 +166,8 @@ final class AccountAPI {
     private let session: URLSession
     private let cookieStore: WKHTTPCookieStore
     private var messageKey: (account: Int, key: MessageCrypto.DeviceKey)?
+    /// This device's message key, once loaded.
+    var ownMessageDevice: String? { messageKey?.key.device }
     private var lastUnlistedRegister = Date.distantPast
     private var conversationKeys: [String: MessageKeys] = [:]
     private var conversationE2ee: [String: Bool] = [:]
@@ -543,7 +545,9 @@ final class AccountAPI {
         var granter: MessageCrypto.DeviceKey
         var target: MessageKeys.Device
         var pair: String?
-        var after = 0
+        var before = 0
+        var walked = 0
+        var total = 0
         var granted = 0
         var unopenable = 0
     }
@@ -551,8 +555,17 @@ final class AccountAPI {
     struct HistoryProgress: Equatable {
         var granted = 0
         var unopenable = 0
+        var walked = 0
+        var total = 0
         var done = false
         var received = false
+    }
+
+    /// A new device's ask for its history: waiting, sending (another device is sealing it, newest first, done of total so far), done, expired or none.
+    struct PairProgress: Equatable {
+        var state = "none"
+        var done = 0
+        var total = 0
     }
 
     struct RecoveryState: Equatable {
@@ -669,10 +682,11 @@ final class AccountAPI {
         return (MessageCrypto.formatPairCode(code), Self.intValue(reply["pair_seconds"]) ?? 900)
     }
 
-    /// waiting, done, expired or none.
-    func pairState() async throws -> String {
+    func pairState() async throws -> PairProgress {
         let key = try await ownMessageKey()
-        return try await messagesGet([("pairing", "1"), ("device", key.device)])["state"] as? String ?? "none"
+        let reply = try await messagesGet([("pairing", "1"), ("device", key.device), ("progress", "1")])
+        let p = reply["progress"] as? [String: Any] ?? [:]
+        return PairProgress(state: reply["state"] as? String ?? "none", done: Self.intValue(p["done"]) ?? 0, total: Self.intValue(p["total"]) ?? 0)
     }
 
     func pairCancel() async {
@@ -685,7 +699,8 @@ final class AccountAPI {
         let own = try await ownMessageKey().device
         let asks = try await messagesGet([("pairing", "1")])["pairing"] as? [[String: Any]] ?? []
         return asks.compactMap { ask in
-            guard let device = ask["device"] as? String, device != own, let publicKey = ask["key"] as? String else { return nil }
+            guard let device = ask["device"] as? String, device != own, let publicKey = ask["key"] as? String,
+                  (Self.intValue(ask["granted"]) ?? 0) == 0 else { return nil }
             return PairAsk(device: device, key: publicKey, label: ask["label"] as? String ?? "")
         }
     }
@@ -704,10 +719,14 @@ final class AccountAPI {
         throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
     }
 
-    /// Asked again until done.
+    /// Asked again until done. Newest first, so recent conversations open first on the other end; a device that asked (pair) is told how far it has got.
     func historyStep() async throws -> HistoryProgress {
         guard var job = historyJob else { return HistoryProgress(done: true) }
-        let todo = try await messagesGet([("grants", "1"), ("for", job.target.device), ("from", job.granter.device), ("after", String(job.after))])
+        var query = [("grants", "1"), ("newest", "1"), ("for", job.target.device), ("from", job.granter.device)]
+        if job.before > 0 { query.append(("before", String(job.before))) }
+        let todo = try await messagesGet(query)
+        if let total = Self.intValue(todo["total"]) { job.total = total }
+        job.walked += Self.intValue(todo["read"]) ?? 0
         job.unopenable += Self.intValue(todo["unopenable"]) ?? 0
         var items: [[String: Any]] = []
         for item in todo["items"] as? [[String: Any]] ?? [] {
@@ -715,23 +734,25 @@ final class AccountAPI {
                   let grant = try? MessageCrypto.grant(cipher, from: job.granter, to: job.target) else { job.unopenable += 1; continue }
             items.append(["id": id, "grant": grant])
         }
-        if !items.isEmpty {
+        if !items.isEmpty || (job.pair != nil && job.walked > 0) {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
-            let reply = Self.object(try await messagesPost([("action", "grant"), ("for", job.target.device), ("items", json)]))
+            var fields = [("action", "grant"), ("for", job.target.device), ("items", json)]
+            if job.pair != nil { fields += [("progress", String(job.walked)), ("total", String(job.total))] }
+            let reply = Self.object(try await messagesPost(fields))
             job.granted += (reply["granted"] as? [Any])?.count ?? 0
         }
         let next = Self.intValue(todo["next"]) ?? 0
-        let done = (todo["done"] as? Bool ?? false) || next <= job.after
-        job.after = next
+        let done = (todo["done"] as? Bool ?? false) || next == 0 || (job.before > 0 && next >= job.before)
+        job.before = next
         guard done else {
             historyJob = job
-            return HistoryProgress(granted: job.granted, unopenable: job.unopenable)
+            return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total)
         }
         historyJob = nil
         if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair)]) }
         let received = job.target.device == messageKey?.key.device
         if received { historyReceived() }
-        return HistoryProgress(granted: job.granted, unopenable: job.unopenable, done: true, received: received)
+        return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total, done: true, received: received)
     }
 
     func cancelHistory() {
