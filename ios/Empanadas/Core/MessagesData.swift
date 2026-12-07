@@ -467,6 +467,8 @@ struct MessageThread: Decodable, Equatable {
     var now: Date?
     /// With `since`: edited or deleted since then.
     var changed: [DirectMessage] = []
+    /// More changed than one answer holds: asked again with changed_before.
+    var changedMore = false
     var seenAt: Date?
     var typing = false
     var reactions = MessageReactions.all
@@ -489,11 +491,13 @@ struct MessageThread: Decodable, Equatable {
         case maxLength = "max_length"
         case seenAt = "seen_at"
         case deviceKnown = "device_known"
+        case changedMore = "changed_more"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         with = try c.decode(MessagePerson.self, forKey: .with)
+        changedMore = c.lenient(.changedMore, false)
         canMessage = c.lenient(.canMessage, false)
         reason = try? c.decodeIfPresent(String.self, forKey: .reason)
         blocked = c.lenient(.blocked, false)
@@ -697,9 +701,9 @@ enum MessageText {
             .replacingOccurrences(of: "\t", with: " ")
             .replacingOccurrences(of: "\u{2028}", with: "\n")
             .replacingOccurrences(of: "\u{2029}", with: "\n")
+        out = withoutControls(out)
         // At most four combining marks on a character, as dmBody() keeps them.
         out = out.replacingOccurrences(of: "(\\p{M}{4})\\p{M}+", with: "$1", options: .regularExpression)
-        out = withoutControls(out)
         out = out.replacingOccurrences(of: "[ \u{00A0}]+\n", with: "\n", options: .regularExpression)
         out = out.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
