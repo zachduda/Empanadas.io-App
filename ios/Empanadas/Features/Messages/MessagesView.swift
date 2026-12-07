@@ -1635,6 +1635,7 @@ struct ConversationView: View {
     }
 
     private func eventText(_ message: DirectMessage) -> String {
+        if message.auto { return "Messages here are end-to-end encrypted." }
         let who = message.fromMe ? "You" : name
         return message.kind == "e2ee_on"
             ? "\(who) turned on end-to-end encryption. New messages are encrypted."
