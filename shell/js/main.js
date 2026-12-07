@@ -99,7 +99,7 @@ export const app = {
 	},
 
 	// Resolves true/false, or the typed text when `input` is given. `other` adds a second choice resolving 'other' (red with `otherDanger`).
-	confirm({ title, message, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null, otherDanger = false }) {
+	confirm({ title, message, body = null, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null, otherDanger = false }) {
 		return new Promise((resolve) => {
 			const root = $('modal-root');
 			let field = null;
@@ -122,9 +122,10 @@ export const app = {
 			};
 			document.addEventListener('keydown', onKey, true);
 			const backdrop = h('div', { class: 'modal-backdrop' },
-				h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+				h('div', { class: 'modal' + (body ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
 					h('h2', null, title),
 					message ? h('p', null, message) : null,
+					body,
 					field,
 					h('div', { class: 'actions' }, button(cancel, () => close(input ? null : false)),
 						other ? button(other, () => close('other'), otherDanger ? { kind: 'danger solid' } : {}) : null, ok)));
