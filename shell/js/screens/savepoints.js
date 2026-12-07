@@ -1,94 +1,211 @@
-// Save Points: restoring asks first; the site keeps what it replaces as a new save point, so a restore can be undone from the same list. Through /v2/gamehistory.php.
+// Save Points: restoring asks first; the site keeps what it replaces as a new save point, so a restore can be undone from the same list. Through /v2/gamehistory.php. Laid out as the iOS app's Manage Game Data (SavePointsView.swift).
 
 import { h, replace, button, icon } from '../dom.js';
-import { num } from '../format.js';
+import { num, ago } from '../format.js';
+import { gameGlyph } from '../components.js';
 import { errorState, skeleton } from '../data.js';
 
 const FIELDS = [
-	['prestige', 'Prestige'],
-	['ascensions', 'Ascensions'],
-	['manual_spins', 'Manual Spins'],
-	['peppers', 'Peppers'],
-	['flappy_best', 'Flappy Best'],
-	['tower_best', 'Tower Best']
+	{ key: 'prestige', label: 'Prestige', icon: 'star', tint: 't-friends' },
+	{ key: 'ascensions', label: 'Ascensions', icon: 'spark', tint: 't-ascensions' },
+	{ key: 'manual_spins', label: 'Manual Spins', game: 'spin', tint: 't-spin', spin: true },
+	{ key: 'peppers', label: 'Peppers', icon: 'pepper', tint: 't-peppers' },
+	{ key: 'flappy_best', label: 'Flappy Best', game: 'flappy', tint: 't-flappy' },
+	{ key: 'tower_best', label: 'Tower Best', game: 'tower', tint: 't-tower' }
 ];
+const SPIN_KEYS = ['prestige', 'ascensions', 'manual_spins'];
+
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const nyParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+
+// The site writes "Y-m-d H:i:s" in New York's time.
+export function siteDate(text) {
+	const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(text || ''));
+	if (!m) return null;
+	const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+	const p = Object.fromEntries(nyParts.formatToParts(new Date(wall)).map((x) => [x.type, Number(x.value)]));
+	const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - wall;
+	return new Date(wall - offset);
+}
+
+const value = (n) => (n === null || n === undefined ? '—' : num(n));
+const changes = (point, key) => point.full || SPIN_KEYS.includes(key);
+
+function when(point) {
+	const at = siteDate(point.date);
+	const thisYear = at && at.getFullYear() === new Date().getFullYear();
+	return {
+		at,
+		title: !at ? (point.label || point.date) : thisYear
+			? at.toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+			: at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+		date: at ? at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : (point.label || point.date),
+		ago: at ? ago(at.getTime()) : (point.ago || '')
+	};
+}
+
+function glyph(f, kept) {
+	return h('span', { class: 'sp-glyph ' + (kept ? 'kept' : f.tint), 'aria-hidden': 'true' }, f.game ? gameGlyph(f.game) : icon(f.icon));
+}
+
+function delta(diff) {
+	const up = diff > 0;
+	return h('span', { class: 'sp-delta ' + (up ? 'up' : 'down'), title: num(Math.abs(diff)) + (up ? ' higher' : ' lower') + ' than now' },
+		up ? '↑' : '↓', compact.format(Math.abs(diff)));
+}
+
+function stats(source, { now, point } = {}) {
+	return h('div', { class: 'sp-stats' + (point ? '' : ' tiled') }, FIELDS.map((f) => {
+		const kept = point ? !changes(point, f.key) : false;
+		const diff = now && !kept ? Number(source[f.key] || 0) - Number(now[f.key] || 0) : 0;
+		return h('div', { class: 'sp-stat' + (point ? '' : ' ' + f.tint) + (kept ? ' kept' : ''), title: kept ? 'Not in this save point, so restoring it leaves this as it is' : null },
+			h('div', { class: 'k' }, glyph(f, kept), f.label),
+			h('div', { class: 'v' }, value(source[f.key])),
+			kept ? h('div', { class: 'sp-unchanged' }, 'Unchanged') : diff ? delta(diff) : null);
+	}));
+}
+
+function calendar(at, faded) {
+	return h('div', { class: 'sp-cal' + (faded ? ' faded' : ''), 'aria-hidden': 'true' },
+		h('div', { class: 'm' }, at ? at.toLocaleString(undefined, { month: 'short' }).toUpperCase() : '—'),
+		h('div', { class: 'd' }, at ? String(at.getDate()) : '?'));
+}
+
+function tag(text, iconName, kind) {
+	return h('span', { class: 'sp-tag ' + kind }, icon(iconName), text);
+}
+
+function sectionTitle(text, iconName) {
+	return h('h2', { class: 'sp-section' }, icon(iconName), text);
+}
+
+function notice(iconName, kind, title, text, action) {
+	return h('div', { class: 'card sp-notice' },
+		h('span', { class: 'sp-notice-ico ' + kind, 'aria-hidden': 'true' }, icon(iconName)),
+		h('div', null, title ? h('div', { class: 'title' }, title) : null, h('div', { class: 'text' }, text), action || null));
+}
 
 export function mount(container, { app }) {
 	const inner = h('div', { class: 'content-inner narrow' });
-	const list = h('div', { class: 'list' });
-	const more = h('div', { style: { padding: '12px 16px' } });
 	replace(container, inner);
 
 	let current = null;
 	let before = null;
+	let points = [];
+	let list = null;
+	let more = null;
+	let note = null;
+	let currentCard = null;
 
-	function compare(point, key) {
-		const then = point[key];
-		const now = current ? current[key] : null;
-		if (then === null || then === undefined) return null;
-		const diff = now === null || now === undefined ? 0 : Number(then) - Number(now);
-		return h('div', { class: 'stat' },
-			h('div', { class: 'k' }, FIELDS.find(([k]) => k === key)[1]),
-			h('div', { class: 'v' }, num(then),
-				diff ? h('span', { class: 'small', style: { color: diff > 0 ? 'var(--success)' : 'var(--danger)', marginLeft: '6px', fontWeight: '600' } }, (diff > 0 ? '▲ ' : '▼ ') + num(Math.abs(diff))) : null));
+	function compareRows(point) {
+		return h('div', { class: 'sp-compare' },
+			h('div', { class: 'sp-compare-head' }, h('span', null, ''), h('span', null, 'Now → Save Point')),
+			FIELDS.map((f) => {
+				const moves = changes(point, f.key);
+				const diff = Number(point[f.key] || 0) - Number(current[f.key] || 0);
+				return h('div', { class: 'sp-compare-row' },
+					h('span', { class: 'k' }, glyph(f, !moves), f.label),
+					moves
+						? h('span', { class: 'v' }, h('span', { class: 'was' }, value(current[f.key])), h('span', { class: 'to', 'aria-label': 'becomes' }, '→'),
+							h('b', null, value(point[f.key])), diff ? h('span', { class: 'sp-trend ' + (diff > 0 ? 'up' : 'down') }, diff > 0 ? '▲' : '▼') : null)
+						: h('span', { class: 'v kept' }, value(current[f.key]) + ' · No change'));
+			}));
+	}
+
+	let busy = false;
+
+	async function restore(point) {
+		if (busy) return;
+		const sure = await app.confirm({
+			title: 'Overwrite Save?',
+			message: 'Your saves will be overwritten with the save point from ' + when(point).date + '.',
+			body: h('div', null,
+				compareRows(point),
+				h('p', { class: 'sp-fine' }, point.full
+					? 'Your Spin, Flappy and Tower saves and your pepper balance all go back to this point.'
+					: 'This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.'),
+				h('p', { class: 'sp-fine' }, 'Your current progress is kept as a new save point first, so you can undo this.')),
+			confirm: 'Overwrite My Saves',
+			danger: true
+		});
+		if (!sure) return;
+		busy = true;
+		const result = await window.native.data.act('restoreSavePoint', { id: point.id });
+		busy = false;
+		if (!result.ok) {
+			app.toast(result.error.message, 'error');
+			return;
+		}
+		app.toast('Restored. Your games pick it up the next time they open.', 'success');
+		start();
 	}
 
 	function row(point) {
-		const restore = button('Restore', async () => {
-			const changes = FIELDS.filter(([k]) => point[k] !== null && point[k] !== undefined && current && Number(point[k]) !== Number(current[k]))
-				.map(([k, label]) => label + ': ' + num(current[k]) + ' → ' + num(point[k]));
-			const sure = await app.confirm({
-				title: 'Restore this save point?',
-				message: (point.full ? '' : 'This older save point puts back the Spin Game only. ') +
-					(changes.length ? changes.join(' · ') + '. ' : '') + 'What you have now is kept as a save point too, so you can undo this.',
-				confirm: 'Restore'
-			});
-			if (!sure) return;
-			restore.disabled = true;
-			const result = await window.native.data.act('restoreSavePoint', { id: point.id });
-			restore.disabled = false;
-			if (!result.ok) {
-				app.toast(result.error.message, 'error');
-				return;
-			}
-			app.toast('Restored. The games pick it up next time they open.', 'success');
-			start();
-		}, { kind: 'small', disabled: !point.restorable });
-		return h('div', { class: 'list-row', style: { alignItems: 'flex-start', flexDirection: 'column', gap: '10px' } },
-			h('div', { class: 'row-flex', style: { width: '100%' } },
-				icon('history'),
-				h('div', { class: 'main' },
-					h('div', { class: 'title' }, point.label || point.date),
-					h('div', { class: 'subtitle' }, point.restorable ? (point.full ? 'All games' : 'Spin only') : 'From before an anti-cheat reset: can’t be restored')),
-				restore),
-			h('div', { class: 'stat-grid', style: { width: '100%' } }, FIELDS.map(([k]) => compare(point, k))));
+		const w = when(point);
+		const tags = [
+			!point.full ? tag('Spin Only', 'refresh', 'spin') : null,
+			!point.restorable ? tag('Before an anti-cheat reset', 'shield', 'danger') : null
+		].filter(Boolean);
+		const head = h('div', { class: 'sp-point-head' },
+			calendar(w.at, !point.restorable),
+			h('div', { class: 'main' },
+				h('div', { class: 'title' }, w.title),
+				w.ago ? h('div', { class: 'ago' }, w.ago.charAt(0).toUpperCase() + w.ago.slice(1)) : null),
+			point.restorable
+				? h('span', { class: 'sp-restore' }, icon('history'), 'Restore')
+				: h('span', { class: 'sp-lock', title: 'Can’t be restored' }, icon('lock')));
+		const body = [head, tags.length ? h('div', { class: 'sp-tags' }, tags) : null, h('div', { class: 'sp-divider' }), stats(point, { now: current, point })];
+		if (!point.restorable) return h('div', { class: 'card sp-point' }, body);
+		return h('button', { type: 'button', class: 'card sp-point clickable', 'aria-label': 'Restore the save point from ' + w.date, onclick: () => restore(point) }, body);
+	}
+
+	function draw() {
+		replace(currentCard,
+			h('div', { class: 'card-title' }, h('span', { class: 'sp-glyph t-spin', 'aria-hidden': 'true' }, gameGlyph('spin')), 'Your Current Save'),
+			stats(current));
+		replace(list, points.length
+			? points.map(row)
+			: notice('clock', 't-idle', 'No save points yet', 'They’re recorded as you play the Spin Game, about once a day. Check back after your next session.'));
+		note.hidden = !points.some((p) => !p.full);
 	}
 
 	async function page(first) {
 		const result = await window.native.data.load('savePoints', first ? {} : { before });
 		if (!result.ok) {
-			if (first) replace(inner, errorState(result, start));
+			if (first) replace(inner, header(), errorState(result, start));
 			else app.toast(result.error.message, 'error');
 			return;
 		}
 		const d = result.data;
-		if (first) replace(list);
-		current = d.current || current;
+		current = d.current || current || {};
 		before = d.before;
-		for (const point of d.points || []) list.appendChild(row(point));
-		if (first && !(d.points || []).length) list.appendChild(h('div', { class: 'list-empty' }, 'No save points yet. They’re made as the Spin Game saves.'));
-		replace(more, d.more ? button('Show Older', () => page(false), { kind: 'small' }) : null);
+		const listed = new Set(points.map((p) => p.id));
+		points = (first ? [] : points).concat((d.points || []).filter((p) => first || !listed.has(p.id)));
+		if (first) {
+			currentCard = h('div', { class: 'card sp-current' });
+			list = h('div', { class: 'sp-list' });
+			more = h('div', { class: 'sp-more' });
+			note = h('p', { class: 'sp-note', hidden: true }, icon('info'), 'Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.');
+			replace(inner, header(), currentCard, sectionTitle('Save Points', 'history'), list, more, note);
+		}
+		draw();
+		replace(more, d.more ? button('Show Older', () => page(false), { kind: 'small pill' }) : null);
+	}
+
+	function header() {
+		return h('div', { class: 'sp-banner' },
+			h('span', { class: 'sp-banner-ico', 'aria-hidden': 'true' }, icon('history')),
+			h('div', null,
+				h('h1', null, 'Your Progress, Backed Up'),
+				h('p', null, 'Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.')));
 	}
 
 	function start() {
-		replace(list);
-		replace(inner,
-			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Save Points'), h('div', { class: 'sub' }, 'Put your games back the way they were at an earlier save.'))),
-			h('div', { class: 'card flush' }, list, more));
-		replace(list, h('div', { style: { padding: '16px' } }, skeleton(4, 40)));
+		points = [];
+		replace(inner, header(), h('div', { class: 'card' }, skeleton(4, 40)));
 		page(true);
 	}
 
 	start();
-	return { title: 'Save Points', refresh: start };
+	return { title: 'Manage Game Data', refresh: start };
 }
