@@ -137,10 +137,37 @@ struct PairNotification: Equatable, Sendable {
     static let threadID = "pair"
 }
 
+/// "daily": dailyReminderPayload() in v2/_daily_push.php. The 8PM nudge to claim today's daily reward; a tap opens Home.
+struct DailyNotification: Equatable, Sendable {
+    let day: String
+    let streak: Int
+    let reward: Int
+
+    init(day: String, streak: Int, reward: Int) {
+        self.day = day
+        self.streak = streak
+        self.reward = reward
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let daily = userInfo["daily"] as? [String: Any], let day = daily["on"] as? String else { return nil }
+        self.day = day
+        streak = max(0, (daily["streak"] as? NSNumber)?.intValue ?? 0)
+        reward = max(0, (daily["reward"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    var userInfo: [String: Any] {
+        ["daily": ["on": day, "streak": streak, "reward": reward]]
+    }
+
+    static let threadID = "daily"
+}
+
 enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
     case pair(PairNotification)
+    case daily(DailyNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
         if let message = MessageNotification(userInfo: userInfo) {
@@ -149,6 +176,8 @@ enum PushNotice: Equatable, Sendable {
             self = .friend(friend)
         } else if let pair = PairNotification(userInfo: userInfo) {
             self = .pair(pair)
+        } else if let daily = DailyNotification(userInfo: userInfo) {
+            self = .daily(daily)
         } else {
             return nil
         }
@@ -159,6 +188,7 @@ enum PushNotice: Equatable, Sendable {
         case .message(let message): .messages(message.from)
         case .friend(let friend): .profile(friend.from)
         case .pair: .messages(nil)
+        case .daily: .home
         }
     }
 }
@@ -240,6 +270,8 @@ final class PushNotifications: NSObject {
     /// And when the site was last given it for the signed-in account.
     private static let sentTokenKey = "push.sentToken"
     private static let sentAtKey = "push.sentAt"
+    /// The zone the site was given with it: a trip somewhere else sends it again, so the daily reminder comes at 8PM there.
+    private static let sentZoneKey = "push.sentZone"
     /// The sign-out couldn't reach the site.
     private static let unregisterKey = "push.unregisterPending"
     /// So the site's copy is kept up to date (and back if it was lost).
@@ -286,19 +318,22 @@ final class PushNotifications: NSObject {
         let token = PushToken.hex(deviceToken)
         defaults.set(token, forKey: Self.tokenKey)
         guard let app, app.session == .signedIn else { return }
+        let zone = TimeZone.current.identifier
         if defaults.string(forKey: Self.sentTokenKey) == token,
+           defaults.string(forKey: Self.sentZoneKey) == zone,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
            Date().timeIntervalSince(at) < Self.resendAfter {
             return
         }
         Task {
             do {
-                try await app.account.registerPush(token: token, environment: PushToken.environment)
+                try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone)
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
                     defaults.removeObject(forKey: Self.unregisterKey)
                 }
                 defaults.set(token, forKey: Self.sentTokenKey)
+                defaults.set(zone, forKey: Self.sentZoneKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
             } catch {
                 // Tried again at the next launch or return to the front.
@@ -358,6 +393,11 @@ final class PushNotifications: NSObject {
         if let unread = sync.unread { app?.setUnreadMessages(unread) }
     }
 
+    /// Today's is claimed, so its reminder is no longer true.
+    func dailyClaimed() {
+        Task { await Self.removeDelivered(thread: DailyNotification.threadID) }
+    }
+
     func conversationOpened(with playerID: String) {
         let thread = MessageNotification.threadID(for: playerID)
         Task { await Self.removeDelivered(thread: thread) }
@@ -395,6 +435,8 @@ final class PushNotifications: NSObject {
             // Not on the device that asked; elsewhere Messages, if open, asks for the code.
             if pair.device == app?.account.ownMessageDevice { return [] }
             app?.pairAsked += 1
+        case .daily:
+            break
         case nil:
             break
         }
@@ -548,6 +590,9 @@ final class PushNotifications: NSObject {
         case .pair(let pair):
             content.threadIdentifier = PairNotification.threadID
             content.userInfo = pair.userInfo
+        case .daily(let daily):
+            content.threadIdentifier = DailyNotification.threadID
+            content.userInfo = daily.userInfo
         }
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
