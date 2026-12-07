@@ -189,9 +189,15 @@ struct MessagesView: View {
                     Label("Typing Indicator", systemImage: "ellipsis.message")
                 }
             }
-            Section("Encrypted Message History") {
+            Section("Encryption") {
+                if let encrypt = inbox.settings.encrypt {
+                    Toggle(isOn: Binding(get: { encrypt },
+                                         set: { on in Task { await inbox.setSettings(encrypt: on, app: model) } })) {
+                        Label("Encrypt New Conversations", systemImage: "lock")
+                    }
+                }
                 Button { showingHistory = true } label: {
-                    Label("Message Recovery and History…", systemImage: "key.horizontal")
+                    Label("Encrypted Messages…", systemImage: "key.horizontal")
                 }
             }
         } label: {
@@ -763,7 +769,10 @@ struct ConversationView: View {
     @State private var deleting: DirectMessage?
     @State private var confirmingEncryption = false
     @State private var gettingHistory = false
+    @State private var historyStart = MessageHistoryModel.Start.restore
     @State private var historyHintSeen = false
+    @State private var offeringBackup = false
+    private static let backupAsked = "messages.backupAsked"
     /// What comes in is scrolled to.
     @State private var atEnd = true
     /// The pill that goes down to it says how many.
@@ -1023,6 +1032,22 @@ struct ConversationView: View {
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
+        .task(id: conversation.loaded && conversation.e2ee.on) {
+            guard conversation.loaded, conversation.e2ee.on, !UserDefaults.standard.bool(forKey: Self.backupAsked) else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, model.isOnline, let state = try? await model.account.recoveryState(), state.available, !state.set else { return }
+            UserDefaults.standard.set(true, forKey: Self.backupAsked)
+            offeringBackup = true
+        }
+        .alert("Keep These Messages If You Get a New Device?", isPresented: $offeringBackup) {
+            Button("Set PIN") {
+                historyStart = .backup
+                gettingHistory = true
+            }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("Set a Backup PIN, and a new phone or computer can restore your encrypted messages. We can't see your messages or reset the PIN.")
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
@@ -1113,7 +1138,7 @@ struct ConversationView: View {
             Text("Do you want to block \(name) too? You won't be able to message each other.")
         }
         .sheet(isPresented: $gettingHistory) {
-            MessageHistoryView {
+            MessageHistoryView(start: historyStart) {
                 gettingHistory = false
                 historyHintSeen = true
                 conversation = ConversationModel(playerID: conversation.playerID, name: conversation.with?.username)
@@ -1235,12 +1260,15 @@ struct ConversationView: View {
             .accessibilityElement(children: .combine)
         case .history:
             VStack(spacing: 12) {
-                Label("Some messages were sent before this \(AccountAPI.deviceLabel) could read them. Another device of yours, or your Recovery PIN, can unlock them.",
+                Label("Some messages here can't be read on this \(AccountAPI.deviceLabel) yet.",
                       systemImage: "lock.rotation")
                     .font(.caption)
                     .multilineTextAlignment(.center)
                 HStack {
-                    Button("Get History") { gettingHistory = true }
+                    Button("Restore") {
+                        historyStart = .restore
+                        gettingHistory = true
+                    }
                     Button("Not Now") { historyHintSeen = true }
                 }
                 .font(.caption.weight(.semibold))
@@ -1627,8 +1655,8 @@ struct ConversationView: View {
             : mine.prefix(1).uppercased() + mine.dropFirst()
         let count = fresh.theirs + fresh.mine
         let them = count == 1 ? "it" : "them"
-        let recovery = [fresh.theirsRecovery ? name + " turned on Message Recovery" : "",
-                        fresh.mineRecovery ? "Message Recovery was turned on for your account" : ""].filter { !$0.isEmpty }.joined(separator: ", and ")
+        let recovery = [fresh.theirsRecovery ? name + " turned on Message Backup" : "",
+                        fresh.mineRecovery ? "Message Backup was turned on for your account" : ""].filter { !$0.isEmpty }.joined(separator: ", and ")
         return (count > 0 ? said + ". New messages are encrypted for \(them) too. " : "")
             + (recovery.isEmpty ? "" : recovery + ": new messages are also backed up, locked with a PIN. ")
             + "If that's unexpected, check with \(name) before sending anything private."

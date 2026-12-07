@@ -164,28 +164,32 @@ struct ConversationEncryption: Decodable, Equatable {
     }
 }
 
-/// What the player shares while messaging (the site's dm_settings): Seen (read receipts) and the typing dots, both ways: turned off, nobody sees that from them and they don't see it from others.
+/// What the player shares while messaging (the site's dm_settings): Seen (read receipts) and the typing dots, both ways: turned off, nobody sees that from them and they don't see it from others. Encrypt turns encryption on in new conversations when both players have it on.
 struct MessageSettings: Decodable, Equatable, Sendable {
     var readReceipts = true
     var typing = true
+    /// nil from a site from before it.
+    var encrypt: Bool? = true
 
     enum CodingKeys: String, CodingKey {
-        case typing
+        case typing, encrypt
         case readReceipts = "read_receipts"
     }
 
     /// The viewer's, as the inbox last said: a conversation doesn't tell them about typing when they don't share it.
     @MainActor static var known = MessageSettings()
 
-    init(readReceipts: Bool = true, typing: Bool = true) {
+    init(readReceipts: Bool = true, typing: Bool = true, encrypt: Bool? = true) {
         self.readReceipts = readReceipts
         self.typing = typing
+        self.encrypt = encrypt
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         readReceipts = c.lenient(.readReceipts, true)
         typing = c.lenient(.typing, true)
+        encrypt = (try? c.decodeIfPresent(Bool.self, forKey: .encrypt)) ?? nil
     }
 }
 
@@ -651,9 +655,9 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "too_late": return "Messages can only be edited for a minute after they're sent."
         case "deleted": return "That message was deleted."
         case "encryption_required": return "This conversation is end-to-end encrypted now. Try again."
-        case "wrong_pin": return "That's not your Recovery PIN."
+        case "wrong_pin": return "That's not your Backup PIN."
         case "locked": return "That was the last try, so your message backup was deleted."
-        case "recovery_unavailable": return "Message Recovery isn't available right now."
+        case "recovery_unavailable": return "Message Backup isn't available right now."
         case "invalid": return "That message couldn't be sent. Try again."
         default: return "You can't message \(who)."
         }

@@ -502,10 +502,11 @@ final class AccountAPI {
     }
 
     /// nil leaves one as it is.
-    func messageSettings(readReceipts: Bool? = nil, typing: Bool? = nil) async throws -> MessageSettings {
+    func messageSettings(readReceipts: Bool? = nil, typing: Bool? = nil, encrypt: Bool? = nil) async throws -> MessageSettings {
         var fields = [("action", "settings")]
         if let readReceipts { fields.append(("read_receipts", readReceipts ? "1" : "0")) }
         if let typing { fields.append(("typing", typing ? "1" : "0")) }
+        if let encrypt { fields.append(("encrypt", encrypt ? "1" : "0")) }
         return try Self.decode(SettingsChange.self, try await messagesPost(fields)).settings
     }
 
@@ -567,6 +568,14 @@ final class AccountAPI {
         init(_ text: String) { errorDescription = text }
     }
 
+    struct MessageDevice: Equatable, Identifiable {
+        var device: String
+        var label: String
+        var seen: Date?
+        var current: Bool
+        var id: String { device }
+    }
+
     struct PairAsk: Equatable {
         var device: String
         var key: String
@@ -591,6 +600,28 @@ final class AccountAPI {
         return RecoveryState(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
                              attemptsLeft: Self.intValue(r["attempts_left"]), salt: r["salt"] as? String,
                              iterations: Self.intValue(r["iterations"]))
+    }
+
+    /// The player's devices that get encrypted messages, this one first.
+    func messageDevices() async throws -> (devices: [MessageDevice], recovery: RecoveryState) {
+        let own = try await ownMessageKey().device
+        let reply = try await messagesGet([("devices", "1")])
+        let r = reply["recovery"] as? [String: Any] ?? [:]
+        let recovery = RecoveryState(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
+                                     attemptsLeft: Self.intValue(r["attempts_left"]))
+        let devices = (reply["devices"] as? [[String: Any]] ?? []).compactMap { d -> MessageDevice? in
+            guard let device = d["device"] as? String else { return nil }
+            return MessageDevice(device: device, label: d["label"] as? String ?? "", seen: Self.intValue(d["seen"]).map { Date(timeIntervalSince1970: TimeInterval($0)) },
+                                 current: device == own)
+        }
+        return (devices.filter(\.current) + devices.filter { !$0.current }, recovery)
+    }
+
+    /// Another of the player's devices stops getting encrypted messages. Signing out forgets this one.
+    func forgetDevice(_ device: String) async throws {
+        let own = try await ownMessageKey().device
+        guard device != own else { throw MessageRefusal(reason: "invalid") }
+        _ = try await messagesPost([("action", "forget_key"), ("device", device)])
     }
 
     /// A new recovery key whose private half is sealed under the PIN on this device. Then historyStep() backs up what this device can read.

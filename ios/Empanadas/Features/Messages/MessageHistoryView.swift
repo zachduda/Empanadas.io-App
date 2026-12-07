@@ -1,6 +1,6 @@
 import SwiftUI
 
-// A device of the player's that can open a message seals its key again for another of theirs (AccountAPI.historyStep): another device after the player types or scans the code this one shows, or the Message Recovery key unlocked with their PIN.
+// Message Settings > Encrypted Messages: this device, the Message Backup and the player's devices. A device that can open a message seals its key again for another of theirs (AccountAPI.historyStep): one it approves with the code the other shows, or the backup key unlocked with the Backup PIN.
 
 @MainActor
 @Observable
@@ -17,8 +17,11 @@ final class MessageHistoryModel {
 
     static let tries = 10
 
+    enum Start { case menu, restore, backup }
+
     var step: Step = .menu
     var state: AccountAPI.RecoveryState?
+    var devices: [AccountAPI.MessageDevice]?
     var error: String?
     var pin = ""
     var pinAgain = ""
@@ -27,7 +30,34 @@ final class MessageHistoryModel {
     @ObservationIgnored private var job: Task<Void, Never>?
 
     func load(app: AppModel) async {
-        do { state = try await app.account.recoveryState() } catch { self.error = error.localizedDescription }
+        do {
+            state = try await app.account.recoveryState()
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        if let listed = try? await app.account.messageDevices() { devices = listed.devices }
+    }
+
+    func begin(_ start: Start, app: AppModel) {
+        switch start {
+        case .menu: break
+        case .restore: restoreMessages(app: app)
+        case .backup: if state?.available == true { step = .newPin(changing: state?.set == true) }
+        }
+    }
+
+    /// The Backup PIN when there is a backup, otherwise another device approves this one.
+    func restoreMessages(app: AppModel) {
+        if state?.set == true { step = .enterPin } else { askForHistory(app: app) }
+    }
+
+    func remove(_ device: AccountAPI.MessageDevice, app: AppModel) async {
+        do {
+            try await app.account.forgetDevice(device.device)
+            devices?.removeAll { $0.device == device.device }
+            Haptics.play("light")
+        } catch { self.error = error.localizedDescription }
     }
 
     func cancel(app: AppModel) {
@@ -72,12 +102,12 @@ final class MessageHistoryModel {
         do {
             try await app.account.recoveryOff()
             await load(app: app)
-            step = .finished("Message Recovery is off.")
+            step = .finished("Message Backup is off.")
         } catch { self.error = error.localizedDescription }
     }
 
     func setUp(app: AppModel) async {
-        guard let typed = MessageCrypto.pin(pin) else { error = "Use \(MessageCrypto.pinMin) or more digits."; return }
+        guard let typed = MessageCrypto.pin(pin), typed.count >= MessageCrypto.newPinMin else { error = "Use \(MessageCrypto.newPinMin) or more digits."; return }
         guard MessageCrypto.pin(pinAgain) == typed else { error = "The PINs don't match."; return }
         step = .working("Locking the backup with your PIN…")
         do {
@@ -96,20 +126,20 @@ final class MessageHistoryModel {
     }
 
     func restore(app: AppModel) async {
-        guard let typed = MessageCrypto.pin(pin) else { error = "Your PIN is \(MessageCrypto.pinMin) or more digits."; return }
+        guard let typed = MessageCrypto.pin(pin) else { error = "Your Backup PIN is \(MessageCrypto.pinMin) or more digits."; return }
         step = .working("Checking your PIN…")
         do {
             try await app.account.openRecovery(pin: typed)
         } catch let refusal as MessageRefusal where refusal.reason == "wrong_pin" {
             pin = ""
             state?.attemptsLeft = refusal.attemptsLeft
-            error = "That's not your Recovery PIN." + (refusal.attemptsLeft.map { " " + ($0 == 1 ? "1 try" : "\($0) tries") + " left before the backup is deleted." } ?? "")
+            error = "That's not your Backup PIN." + (refusal.attemptsLeft.map { " " + ($0 == 1 ? "1 try" : "\($0) tries") + " left before the backup is deleted." } ?? "")
             step = .enterPin
             return
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
             pin = ""
             await load(app: app)
-            step = .finished("That was the last try, so the backup is gone. You can still get your history from another device of yours, and turn Message Recovery on again.")
+            step = .finished("That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can set up Message Backup again.")
             return
         } catch {
             self.error = error.localizedDescription
@@ -136,7 +166,7 @@ final class MessageHistoryModel {
                     if now == "done" {
                         await app.account.pairCancel()
                         received(app: app)
-                        step = .finished("Your other device sent this \(AccountAPI.deviceLabel) your message history.")
+                        step = .finished("Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now.")
                         return
                     }
                     if now != "waiting" { break }
@@ -179,17 +209,20 @@ struct MessageHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var history = MessageHistoryModel()
     @State private var confirmingOff = false
+    @State private var removing: AccountAPI.MessageDevice?
     @State private var scanning = false
+    private let start: MessageHistoryModel.Start
     private let onReceived: () -> Void
 
-    init(onReceived: @escaping () -> Void = {}) {
+    init(start: MessageHistoryModel.Start = .menu, onReceived: @escaping () -> Void = {}) {
+        self.start = start
         self.onReceived = onReceived
     }
 
     var body: some View {
         NavigationStack {
             Form { content }
-                .navigationTitle("Message History")
+                .navigationTitle("Encrypted Messages")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -198,7 +231,10 @@ struct MessageHistoryView: View {
                         }
                     }
                 }
-                .task { await history.load(app: app) }
+                .task {
+                    await history.load(app: app)
+                    history.begin(start, app: app)
+                }
                 .sheet(isPresented: $scanning) {
                     PairScannerSheet { code in
                         history.code = MessageCrypto.formatPairCode(code)
@@ -211,18 +247,25 @@ struct MessageHistoryView: View {
                 } message: {
                     Text(history.error ?? "")
                 }
-                .confirmationDialog("Turn Off Message Recovery?", isPresented: $confirmingOff, titleVisibility: .visible) {
+                .confirmationDialog("Turn Off Message Backup?", isPresented: $confirmingOff, titleVisibility: .visible) {
                     Button("Turn Off", role: .destructive) { Task { await history.turnOff(app: app) } }
                 } message: {
-                    Text("The backup is deleted. A new device will only be able to get your history from a device you still have.")
+                    Text("The backup is deleted. A new device will need one of your devices to approve it.")
                 }
-                .confirmationDialog("Send Your History to \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
+                .confirmationDialog("Remove \(removing.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
+                                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                    titleVisibility: .visible, presenting: removing) { device in
+                    Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
+                } message: { _ in
+                    Text("It stops getting your encrypted messages. If you didn't add it, change your password: someone may be signed in to your account.")
+                }
+                .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
                                     isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
                                     titleVisibility: .visible) {
-                    Button("Send History") { Task { await history.send(app: app) } }
+                    Button("Approve") { Task { await history.send(app: app) } }
                     Button("Cancel", role: .cancel) { app.account.cancelHistory() }
                 } message: {
-                    Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only do this for a device that's yours.")
+                    Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
                 }
         }
     }
@@ -260,84 +303,105 @@ struct MessageHistoryView: View {
     @ViewBuilder private var menu: some View {
         let state = history.state
         Section {
+            Button("Restore Messages") { history.restoreMessages(app: app) }
+                .disabled(state == nil)
+        } header: {
+            Text("This \(AccountAPI.deviceLabel)")
+        } footer: {
+            Text("If some messages can't be read here, restore them "
+                + (state?.set == true ? "with your Backup PIN or another device." : "by approving this \(AccountAPI.deviceLabel) on another device."))
+        }
+        Section {
             if let state, state.available {
+                LabeledContent("Backup", value: state.set ? "On" : "Off")
                 if state.set {
-                    Button("Change Recovery PIN") { history.step = .newPin(changing: true) }
-                    Button("Turn Off Message Recovery", role: .destructive) { confirmingOff = true }
+                    Button("Change Backup PIN") { history.step = .newPin(changing: true) }
+                    Button("Turn Off Message Backup", role: .destructive) { confirmingOff = true }
                 } else {
-                    Button("Turn On Message Recovery") { history.step = .newPin(changing: false) }
+                    Button("Set Up Backup") { history.step = .newPin(changing: false) }
                 }
             } else if state != nil {
-                Text("Message Recovery isn't available right now.").foregroundStyle(.secondary)
+                Text("Message Backup isn't available right now.").foregroundStyle(.secondary)
             } else {
                 ProgressView()
             }
         } header: {
-            Text("Message Recovery")
+            Text("Message Backup")
         } footer: {
-            Text("Your encrypted messages are backed up, locked with a PIN only you know, so a new device can read them. After \(MessageHistoryModel.tries) wrong PINs the backup is deleted."
-                + (state?.set == true ? " It's on." : ""))
+            Text("Your encrypted messages are backed up, locked with a Backup PIN only you know, so a new device can restore them. We can't see your messages or reset the PIN. After \(MessageHistoryModel.tries) wrong PINs the backup is deleted.")
         }
-        Section {
-            if state?.set == true {
-                Button("Use Recovery PIN") { history.step = .enterPin }
+        if let devices = history.devices, !devices.isEmpty {
+            Section {
+                ForEach(devices) { device in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(device.label.isEmpty ? "Device" : device.label)
+                            Text(device.current ? "This \(AccountAPI.deviceLabel)" : device.seen.map { "Last used " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if !device.current {
+                            Button("Remove", role: .destructive) { removing = device }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text("Your Devices")
+            } footer: {
+                Text("These can read your new encrypted messages.")
             }
-            Button("Use Another Device") { history.askForHistory(app: app) }
-        } header: {
-            Text("Get History on This \(AccountAPI.deviceLabel)")
-        } footer: {
-            Text("Encrypted messages sent before this \(AccountAPI.deviceLabel) had a key can be sealed again for it.")
         }
         Section {
-            Button("Send History to a New Device") { history.step = .enterCode }
+            Button("Approve a Device With Its Code") { history.step = .enterCode }
         } footer: {
-            Text(PairScanner.hasCamera ? "Scan the QR code your new device shows, or type its code." : "Type the code your new device shows.")
+            Text("Getting a new device? Open Messages on it and choose Restore Messages. " + (PairScanner.hasCamera ? "Then scan the QR code it shows, or type its code." : "Then type the code it shows."))
         }
     }
 
     @ViewBuilder private func newPin(_ changing: Bool) -> some View {
         @Bindable var history = history
         Section {
-            SecureField("New PIN (\(MessageCrypto.pinMin) or more digits)", text: $history.pin)
+            SecureField("New Backup PIN (\(MessageCrypto.newPinMin) or more digits)", text: $history.pin)
                 .keyboardType(.numberPad)
                 .textContentType(.newPassword)
             SecureField("Confirm PIN", text: $history.pinAgain)
                 .keyboardType(.numberPad)
                 .textContentType(.newPassword)
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                if changing {
-                    Text("This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it.")
-                }
-                let typed = MessageCrypto.pin(history.pin)
-                if let typed, typed.count < MessageCrypto.pinSuggested {
-                    Text("Short PINs are easier to guess. Your PIN only gets \(MessageHistoryModel.tries) tries, but if our servers were ever broken into, a PIN under \(MessageCrypto.pinSuggested) digits could be guessed.")
-                        .foregroundStyle(Palette.warningText)
-                }
+            if changing {
+                Text("This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it.")
+            } else {
+                Text("Keep your PIN somewhere safe: we can't reset it.")
             }
         }
         Section {
-            Button(changing ? "Change PIN" : "Turn On") { Task { await history.setUp(app: app) } }
-                .disabled(MessageCrypto.pin(history.pin) == nil || history.pinAgain.isEmpty)
+            Button(changing ? "Change PIN" : "Set Up Backup") { Task { await history.setUp(app: app) } }
+                .disabled((MessageCrypto.pin(history.pin)?.count ?? 0) < MessageCrypto.newPinMin || history.pinAgain.isEmpty)
         }
     }
 
     @ViewBuilder private var enterPin: some View {
         @Bindable var history = history
         Section {
-            SecureField("Recovery PIN", text: $history.pin)
+            SecureField("Backup PIN", text: $history.pin)
                 .keyboardType(.numberPad)
                 .textContentType(.password)
+        } header: {
+            Text("Restore Messages")
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
                 Text((left == 1 ? "1 try" : "\(left) tries") + " left before the backup is deleted.")
             } else {
-                Text("The PIN you chose when you turned on Message Recovery.")
+                Text("The PIN you chose when you set up Message Backup.")
             }
         }
         Section {
-            Button("Unlock") { Task { await history.restore(app: app) } }
+            Button("Restore") { Task { await history.restore(app: app) } }
                 .disabled(MessageCrypto.pin(history.pin) == nil)
+            Button("Use Another Device Instead") { history.askForHistory(app: app) }
         }
     }
 
@@ -359,9 +423,9 @@ struct MessageHistoryView: View {
                 Text("Waiting for your other device…")
             }
         } header: {
-            Text("Scan or Type This Code on Your Other Device")
+            Text("Approve This \(AccountAPI.deviceLabel)")
         } footer: {
-            Text("On a device that can read your messages, open Messages, then Message Settings, then Send History to a New Device.")
+            Text("Open Messages on a device that can read your messages. It will ask you for this code. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a Device With Its Code.")
         }
     }
 
@@ -375,7 +439,7 @@ struct MessageHistoryView: View {
                     Label("Scan QR Code", systemImage: "qrcode.viewfinder")
                 }
             } footer: {
-                Text("On your new device, choose Get History, then Use Another Device. Scan the QR code it shows, or type its code below.")
+                Text("On your new device, open Messages and choose Restore Messages. Scan the QR code it shows, or type its code below.")
             }
         }
         Section {
@@ -385,7 +449,7 @@ struct MessageHistoryView: View {
                 .font(.body.monospaced())
         } footer: {
             if !PairScanner.hasCamera {
-                Text("On your new device, choose Get History, then Use Another Device. Type the code it shows.")
+                Text("On your new device, open Messages and choose Restore Messages. Type the code it shows.")
             }
         }
         Section {

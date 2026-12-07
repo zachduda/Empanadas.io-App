@@ -672,7 +672,12 @@ final class MessagesTests: XCTestCase {
 
     func testReadsTheViewersMessageSettingsAndAPageAroundAMessage() throws {
         let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"settings":{"read_receipts":false,"typing":true}}"#))
-        XCTAssertEqual(inbox.settings, MessageSettings(readReceipts: false, typing: true))
+        XCTAssertEqual(inbox.settings, MessageSettings(readReceipts: false, typing: true, encrypt: nil), "a site from before encrypt")
+        let current = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"settings":{"read_receipts":true,"typing":true,"encrypt":false}}"#))
+        XCTAssertEqual(current.settings?.encrypt, false)
+        XCTAssertEqual(MessageSettings().encrypt, true, "on by default")
+        XCTAssertEqual(MessageCrypto.newPinMin, 6)
+        XCTAssertNotNil(MessageCrypto.pin("1234"), "a PIN set before still unlocks")
         XCTAssertNil(try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[]}"#)).settings, "a site from before says nothing")
         let around = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"messages":[],"has_more":true,"has_newer":true}"#))
         XCTAssertTrue(around.hasNewer)

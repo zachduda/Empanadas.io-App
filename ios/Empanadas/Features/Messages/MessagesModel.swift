@@ -139,9 +139,9 @@ final class InboxModel {
 
     var settings: MessageSettings { inbox?.settings ?? MessageSettings.known }
 
-    func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, app: AppModel) async {
+    func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, encrypt: Bool? = nil, app: AppModel) async {
         do {
-            let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing)
+            let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing, encrypt: encrypt)
             Haptics.play("light")
             if var current = inbox {
                 current.settings = fresh
