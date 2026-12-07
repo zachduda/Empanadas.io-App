@@ -644,10 +644,12 @@ check('message settings, and forgetting this computer\'s key, post what the site
 	const client = api.createApi({ fetch: site.fetch, dmKeys });
 	await client.messageSettings({ readReceipts: false });
 	await client.messageSettings({ typing: true });
+	await client.messageSettings({ encrypt: false });
 	await client.forgetMessageKey();
 	assert.deepStrictEqual(posted, [
 		{ action: 'settings', read_receipts: '0', csrf: 't' },
 		{ action: 'settings', typing: '1', csrf: 't' },
+		{ action: 'settings', encrypt: '0', csrf: 't' },
 		{ action: 'forget_key', device: 'd'.repeat(32), csrf: 't' }
 	]);
 	assert.strictEqual(store.has('42'), false, 'the key is gone from this computer');

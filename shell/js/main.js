@@ -128,7 +128,7 @@ export const app = {
 					message ? h('p', null, message) : null,
 					body,
 					field,
-					h('div', { class: 'actions' }, button(cancel, () => close(input ? null : false)),
+					h('div', { class: 'actions' }, cancel ? button(cancel, () => close(input ? null : false)) : null,
 						other ? button(other, () => close('other'), otherDanger ? { kind: 'danger solid' } : {}) : null, ok)));
 			backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(input ? null : false); });
 			replace(root, backdrop);

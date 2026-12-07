@@ -80,6 +80,8 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var sealed = false
     /// A note in the conversation, not a message: "e2ee_on" or "e2ee_off".
     var kind: String?
+    /// An "e2ee_on" note for encryption turned on by default, by neither player.
+    var auto = false
     var replyTo: Int?
     var reactions = MessageReactions()
     /// The sending device's id for it, which its envelope (and any edit) is bound to.
@@ -92,7 +94,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var encrypted: Bool { cipher != nil }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, sent, read, cipher, edited, deleted, kind, reactions, nonce, resealed
+        case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed
         case fromMe = "from_me"
         case editableUntil = "editable_until"
         case replyTo = "reply_to"
@@ -118,6 +120,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
         deleted = c.lenient(.deleted, false)
         editableUntil = Self.date(c, .editableUntil)
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+        auto = c.lenient(.auto, false)
         replyTo = (try? c.decodeIfPresent(Int.self, forKey: .replyTo)) ?? nil
         reactions = c.lenient(.reactions, MessageReactions())
         nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil

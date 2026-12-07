@@ -981,6 +981,14 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .modal .field { margin-top: 12px; }
 .modal .dm-pair-qr { display: flex; justify-content: center; margin: 4px 0 10px; }
 .modal .qr-code { image-rendering: pixelated; border-radius: 8px; }
+.modal .dm-enc { text-align: left; font-size: 13px; margin-bottom: 8px; }
+.modal .dm-enc-head { margin: 14px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim, inherit); opacity: .75; }
+.modal .dm-enc-head:first-child { margin-top: 0; }
+.modal .dm-enc-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
+.modal .dm-enc-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.modal .dm-enc-text span { font-size: 12px; opacity: .7; }
+.modal .dm-enc-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.modal .dm-enc-note { margin: 12px 0 0; font-size: 12px; opacity: .8; }
 .modal .dm-pair-code { font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; user-select: all; text-align: center; color: var(--text); }
 .modal .dm-scan-video { display: block; width: 100%; transform: scaleX(-1); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #000; margin: 4px 0 10px; }
 @keyframes fade { from { opacity: 0; } }

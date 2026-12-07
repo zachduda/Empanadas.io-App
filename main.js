@@ -876,7 +876,10 @@ const ACTIONS = {
 		}
 		return reply;
 	},
-	messageSettings: (p) => api.messageSettings({ readReceipts: p.readReceipts, typing: p.typing }),
+	messageSettings: (p) => api.messageSettings({ readReceipts: p.readReceipts, typing: p.typing, encrypt: p.encrypt }),
+	messageDevices: () => api.messageDevices(),
+	forgetDevice: (p) => api.forgetDevice(String(p.device || '')),
+	pairAsks: () => api.pairAsks(),
 	forgetMessageKey: () => api.forgetMessageKey(),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
 	deleteMessage: (p) => api.deleteMessage(p.message, p.id),

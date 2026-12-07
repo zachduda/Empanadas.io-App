@@ -635,11 +635,14 @@ final class MessagesTests: XCTestCase {
         let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"""
         {"with":{"username":"Jeff"},"messages":[
           {"id":4,"from_me":true,"text":"hi","sent":100,"read":true},
-          {"id":5,"from_me":false,"kind":"e2ee_on","text":"🔒 Turned on end-to-end encryption.","sent":110,"read":true}
+          {"id":5,"from_me":false,"kind":"e2ee_on","text":"🔒 Turned on end-to-end encryption.","sent":110,"read":true},
+          {"id":6,"from_me":true,"kind":"e2ee_on","auto":true,"text":"🔒 Messages here are end-to-end encrypted.","sent":120,"read":true}
         ]}
         """#))
         XCTAssertNil(thread.messages[0].kind)
         XCTAssertEqual(thread.messages[1].kind, "e2ee_on")
+        XCTAssertFalse(thread.messages[1].auto, "turned on by one of them")
+        XCTAssertTrue(thread.messages[2].auto, "on by default, by neither")
         var note = thread.messages[1]
         note.editableUntil = .distantFuture
         XCTAssertFalse(note.canEdit(serverNow: .distantPast), "a note isn't a message to edit")
