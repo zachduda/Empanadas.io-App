@@ -253,6 +253,11 @@ struct SettingsView: View {
                     Label("Two-Factor Authentication", systemImage: "lock.shield")
                 }
             }
+            NavigationLink {
+                SessionsView()
+            } label: {
+                Label("Activity & Sessions", systemImage: "person.badge.clock")
+            }
             NavigationLink(value: GameDataRoute.savePoints) {
                 Label("Manage Game Data", systemImage: "externaldrive.fill.badge.timemachine")
             }

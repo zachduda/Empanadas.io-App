@@ -1,0 +1,174 @@
+import SwiftUI
+
+/// Native replacement for the site's /v2/logs page: where the account is signed in, signing one or all of them out, and recent account activity.
+struct SessionsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var sessions = SessionsModel()
+    @State private var pendingSignOut: AccountSession?
+    @State private var confirmingEverywhere = false
+
+    var body: some View {
+        Form {
+            if let data = sessions.data {
+                content(data)
+            } else if let error = sessions.error, !sessions.isLoading {
+                Section {
+                    Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                    Button("Try Again") { Task { await sessions.refresh(app: model) } }
+                }
+            } else {
+                Section {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .disabled(sessions.busy || !model.isOnline)
+        .readableListWidth()
+        .navigationTitle("Activity & Sessions")
+        .navigationBarTitleDisplayMode(.inline)
+        .glassNavigationBar()
+        .task { await sessions.refresh(app: model) }
+        .refreshable { await sessions.refresh(app: model) }
+        .onChange(of: model.isOnline) { _, online in
+            if online { Task { await sessions.refresh(app: model) } }
+        }
+        .alert(sessions.notice?.title ?? "", isPresented: Binding(
+            get: { sessions.notice != nil },
+            set: { if !$0 { sessions.notice = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(sessions.notice?.message ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ data: AccountSessions) -> some View {
+        if !model.isOnline {
+            Section {
+                OfflineNotice(isOnline: false, updatedAt: nil, refreshFailed: false)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+
+        if let current = data.current {
+            Section("This Device") {
+                SessionRow(session: current)
+            }
+        }
+
+        Section {
+            if data.others.isEmpty {
+                Text("You aren't signed in anywhere else.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(data.others) { session in
+                    SessionRow(session: session)
+                        .swipeActions {
+                            Button("Sign Out", role: .destructive) { pendingSignOut = session }
+                        }
+                        .contextMenu {
+                            Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                                pendingSignOut = session
+                            }
+                        }
+                }
+            }
+        } header: {
+            Text("Other Sessions")
+        } footer: {
+            Text("Swipe a session to sign it out. Sessions inactive for 30 days or longer are signed out automatically.")
+        }
+        .confirmationDialog("Sign out \(pendingSignOut?.name ?? "this session")?",
+                            isPresented: Binding(get: { pendingSignOut != nil }, set: { if !$0 { pendingSignOut = nil } }),
+                            titleVisibility: .visible, presenting: pendingSignOut) { session in
+            Button("Sign Out", role: .destructive) {
+                Haptics.play("warning")
+                Task { await sessions.signOut(session, app: model) }
+            }
+        }
+
+        Section {
+            Button("Sign Out Everywhere", role: .destructive) {
+                Haptics.play("warning")
+                confirmingEverywhere = true
+            }
+            .disabled(data.nothingToSignOut)
+            .confirmationDialog("Sign out everywhere?", isPresented: $confirmingEverywhere, titleVisibility: .visible) {
+                if data.hasOtherApps {
+                    Button("Sign Out Everywhere", role: .destructive) {
+                        Task { await sessions.signOutEverywhere(includingApps: true, app: model) }
+                    }
+                    Button("Sign Out Web Only", role: .destructive) {
+                        Task { await sessions.signOutEverywhere(includingApps: false, app: model) }
+                    }
+                } else {
+                    Button("Sign Out Everywhere", role: .destructive) {
+                        Task { await sessions.signOutEverywhere(includingApps: true, app: model) }
+                    }
+                }
+            } message: {
+                Text(everywhereMessage(data))
+            }
+        } footer: {
+            if data.trustedBrowsers > 0 {
+                Text(data.trustedBrowsers == 1
+                     ? "1 browser skips your 2FA code. Signing out everywhere makes it ask again."
+                     : "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again.")
+            } else {
+                Text("Signs out every device except this one. It can take up to 30 minutes to reach them all.")
+            }
+        }
+
+        Section("Recent Activity") {
+            if data.activity.isEmpty {
+                Text("There's no activity to show yet.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(data.activity) { entry in
+                    LabeledContent {
+                        Text(SessionTime.ago(entry.secondsAgo))
+                    } label: {
+                        Text(entry.action)
+                            .font(.callout)
+                    }
+                }
+            }
+        }
+    }
+
+    private func everywhereMessage(_ data: AccountSessions) -> String {
+        var text = "Every other device will be signed out, and other devices stop getting notifications and new encrypted messages until they sign in again."
+        if data.hasOtherApps { text += " Sign out the Empanadas.io apps too, or only browsers?" }
+        return text
+    }
+}
+
+private struct SessionRow: View {
+    let session: AccountSession
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: session.systemImage)
+                .font(.title3)
+                .foregroundStyle(session.current ? Color.green : session.app ? Color.accentColor : Color.secondary)
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.name)
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    if !session.ip.isEmpty { Text(session.ip) }
+                    if !session.current, let seconds = session.secondsAgo {
+                        Text("·")
+                        Text(SessionTime.ago(seconds))
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

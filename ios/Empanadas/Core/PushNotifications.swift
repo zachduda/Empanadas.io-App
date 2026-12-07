@@ -236,6 +236,7 @@ final class PushNotifications: NSObject {
 
     /// Kept so it can be handed back at sign-out, even after a relaunch.
     private static let tokenKey = "push.token"
+    var deviceToken: String? { defaults.string(forKey: Self.tokenKey) }
     /// And when the site was last given it for the signed-in account.
     private static let sentTokenKey = "push.sentToken"
     private static let sentAtKey = "push.sentAt"
