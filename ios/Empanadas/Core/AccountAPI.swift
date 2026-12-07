@@ -928,6 +928,46 @@ final class AccountAPI {
         return intValue(object?["unread"])
     }
 
+    // MARK: - Sessions
+
+    func sessions() async throws -> AccountSessions {
+        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appSessions))
+        let sessions = try Self.decode(AccountSessions.self, Self.messagesBody(data, status: response.statusCode))
+        remember(sessions.csrf)
+        return sessions
+    }
+
+    func signOutSession(_ id: Int) async throws -> AccountSessions {
+        try await sessionsPost([("action", "sign_out"), ("session", String(id))])
+    }
+
+    /// This device keeps its push token and message key; every other one loses theirs, as on the web.
+    func signOutEverywhere(includingApps apps: Bool) async throws -> AccountSessions {
+        let device = await ownMessageDevice() ?? ""
+        return try await sessionsPost([("action", "sign_out_all"), ("apps", apps ? "1" : "0"),
+                                       ("keep_push", PushNotifications.shared.deviceToken ?? ""),
+                                       ("keep_device", device)])
+    }
+
+    private func ownMessageDevice() async -> String? {
+        if let messageKey { return messageKey.key.device }
+        guard let account = try? await snapshot().account.id else { return nil }
+        return MessageKeychain.existing(for: account)?.device
+    }
+
+    private func sessionsPost(_ fields: [(String, String)]) async throws -> AccountSessions {
+        let sessions = try await withToken { csrf in
+            var request = URLRequest(url: SiteURLs.appSessions)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.formBody(fields + [("csrf", csrf)])
+            let (data, response) = try await self.sendNative(request)
+            return try Self.decode(AccountSessions.self, Self.messagesBody(data, status: response.statusCode))
+        }
+        remember(sessions.csrf)
+        return sessions
+    }
+
     // MARK: - Feedback
 
     /// GET /v2/app/feedback.php. A site without it gets the web form's subjects (FeedbackForm.builtIn) and a token from the account endpoint. Kept a few minutes (CacheAge.feedbackForm) so reopening it (Report a Problem from a game, then Settings) asks nothing; it only changes when the site's subjects or the player's address do. The send renews the token itself when the site has moved on (withToken).

@@ -1,0 +1,74 @@
+import Foundation
+
+/// The native Activity & Sessions screen (the site's /v2/logs): read afresh each time it opens, never kept offline.
+@MainActor
+@Observable
+final class SessionsModel {
+    private(set) var data: AccountSessions?
+    private(set) var isLoading = false
+    private(set) var error: AccountError?
+    private(set) var busy = false
+    var notice: (title: String, message: String)?
+    @ObservationIgnored private var generation = 0
+
+    func refresh(app: AppModel) async {
+        generation += 1
+        let generation = self.generation
+        isLoading = true
+        defer {
+            if generation == self.generation { isLoading = false }
+        }
+        do {
+            let fresh = try await app.account.sessions()
+            guard generation == self.generation else { return }
+            data = fresh
+            error = nil
+        } catch {
+            guard generation == self.generation, !Task.isCancelled else { return }
+            let failure = error as? AccountError ?? .network
+            if failure == .signedOut { app.observe(.unsure) }
+            self.error = failure
+        }
+    }
+
+    func signOut(_ session: AccountSession, app: AppModel) async {
+        await perform(app) { try await app.account.signOutSession(session.id) }
+    }
+
+    func signOutEverywhere(includingApps apps: Bool, app: AppModel) async {
+        let trusted = data?.trustedBrowsers ?? 0
+        let done = await perform(app) { try await app.account.signOutEverywhere(includingApps: apps) }
+        guard done else { return }
+        var message = "Every other device will be signed out within the next 30 minutes."
+        if trusted > 0 { message += " Browsers that skipped your 2FA code will ask for it again." }
+        notice = ("Signed Out Everywhere", message)
+    }
+
+    @discardableResult
+    private func perform(_ app: AppModel, _ body: () async throws -> AccountSessions) async -> Bool {
+        guard !busy else { return false }
+        busy = true
+        defer { busy = false }
+        generation += 1
+        do {
+            data = try await body()
+            error = nil
+            return true
+        } catch {
+            let failure = error as? AccountError ?? .network
+            if failure == .signedOut { app.observe(.unsure) }
+            notice = ("Couldn't Sign Out", Self.message(for: failure))
+            Task { await refresh(app: app) }
+            return false
+        }
+    }
+
+    nonisolated static func message(for failure: AccountError) -> String {
+        switch failure {
+        case .network: "Couldn't reach Empanadas.io. Check your connection and try again."
+        case .unavailable("not_found"): "That session has already signed out."
+        case .unavailable("current"): "To sign out this device, use Sign Out in Settings."
+        default: failure.localizedDescription
+        }
+    }
+}
