@@ -21,6 +21,11 @@ final class InboxModel {
     private(set) var olderNext: Int?
     private(set) var olderMore = false
     private(set) var isLoadingOlder = false
+    /// Another device of the viewer's asking for their messages.
+    var approval: AccountAPI.PairAsk?
+    var removedNote: String?
+    /// Answered this launch: not asked about again.
+    @ObservationIgnored private var answered: Set<String> = []
 
     /// A conversation with a new message moves up into the first page.
     var shown: [Conversation] {
@@ -76,6 +81,27 @@ final class InboxModel {
             guard !Task.isCancelled else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             self.error = error
+            return
+        }
+        if (inbox?.pairingWaiting ?? 0) > 0, approval == nil, let asks = try? await app.account.pairAsks() {
+            approval = asks.first { !answered.contains($0.device) }
+        }
+    }
+
+    func answer(_ ask: AccountAPI.PairAsk) {
+        answered.insert(ask.device)
+        if approval?.device == ask.device { approval = nil }
+    }
+
+    func notMe(_ ask: AccountAPI.PairAsk, app: AppModel) async {
+        answer(ask)
+        do {
+            try await app.account.forgetDevice(ask.device)
+            Haptics.play("success")
+            removedNote = "If that wasn't you, change your password: someone may be signed in to your account."
+        } catch {
+            Haptics.play("error")
+            actionError = error.localizedDescription
         }
     }
 
@@ -139,9 +165,9 @@ final class InboxModel {
 
     var settings: MessageSettings { inbox?.settings ?? MessageSettings.known }
 
-    func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, app: AppModel) async {
+    func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, encrypt: Bool? = nil, app: AppModel) async {
         do {
-            let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing)
+            let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing, encrypt: encrypt)
             Haptics.play("light")
             if var current = inbox {
                 current.settings = fresh
