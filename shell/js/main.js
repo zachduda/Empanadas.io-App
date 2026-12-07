@@ -1,6 +1,7 @@
 
 import { h, icon, iconButton, avatar, replace, clear, button } from './dom.js';
-import { GAMES } from './format.js';
+import { GAMES, GAME_ORDER, num, short, ago, plural, pumpkinSeason } from './format.js';
+import { gameArt, presenceOf } from './components.js';
 import * as welcome from './screens/welcome.js';
 import * as home from './screens/home.js';
 import * as games from './screens/games.js';
@@ -19,12 +20,12 @@ const SCREENS = { home, games, leaderboard, friends, messages, profile, settings
 
 // In the Go menu's order (⌘1 to ⌘6); Your account, at the bottom, is Settings.
 const SECTIONS = [
-	{ screen: 'home', label: 'Home', icon: 'home' },
-	{ screen: 'games', label: 'Games', icon: 'games' },
-	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophy' },
-	{ screen: 'friends', label: 'Friends', icon: 'users' },
-	{ screen: 'messages', label: 'Messages', icon: 'message' },
-	{ screen: 'profile', label: 'My Profile', icon: 'user' }
+	{ screen: 'home', label: 'Home', icon: 'home', group: 'Play' },
+	{ screen: 'games', label: 'Games', icon: 'games', group: 'Play' },
+	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophy', group: 'Play' },
+	{ screen: 'friends', label: 'Friends', icon: 'users', group: 'Social' },
+	{ screen: 'messages', label: 'Messages', icon: 'message', group: 'Social' },
+	{ screen: 'profile', label: 'My Profile', icon: 'user', group: 'Social' }
 ];
 
 // App Settings is the app's part of Settings now (empanadas-io://appsettings and older apps' menu item).
@@ -276,6 +277,83 @@ function sectionOf(route) {
 // Kept between redraws so it slides rather than jumps.
 const navIndicator = h('span', { class: 'nav-indicator', 'aria-hidden': 'true' });
 
+let dashSeen = null;
+let dashSeenAt = 0;
+let dailyTimer = 0;
+
+function countdown(seconds) {
+	const s = Math.max(0, Math.round(seconds));
+	const hours = Math.floor(s / 3600);
+	const minutes = Math.floor((s % 3600) / 60);
+	return hours ? hours + 'h ' + minutes + 'm' : minutes ? minutes + 'm' : 'under a minute';
+}
+
+function navLabel(text, aside) {
+	return h('div', { class: 'nav-section' }, h('span', null, text), aside ? h('span', { class: 'aside' }, aside) : null);
+}
+
+function navFriends(friends) {
+	const list = (Array.isArray(friends.list) ? friends.list : []).slice(0, 3);
+	const online = Number(friends.online) || 0;
+	if (!list.length) {
+		const find = h('button', { type: 'button', class: 'nav-friend empty' }, h('span', { class: 'nav-ic' }, icon('userPlus')), h('span', null, 'Find friends to play with'));
+		find.addEventListener('click', () => app.navigate({ screen: 'friends', search: true }));
+		return h('div', { class: 'nav-block nav-friends' }, navLabel('Friends'), find);
+	}
+	return h('div', { class: 'nav-block nav-friends' },
+		navLabel(online ? 'Online Now' : 'Recently Active', online ? h('span', { class: 'live' }, h('span', { class: 'live-dot' }), num(online)) : null),
+		list.map((f) => {
+			const row = h('button', { type: 'button', class: 'nav-friend', title: 'View ' + f.username + "'s profile" },
+				avatar(f.pfp, 'sm', presenceOf(f.state)),
+				h('span', { class: 'who' }, h('span', { class: 'name' }, f.username), h('span', { class: 'state' }, f.label || f.state)));
+			row.addEventListener('click', () => app.navigate({ screen: 'profile', id: f.uuid }));
+			return row;
+		}));
+}
+
+function navRecent() {
+	const history = (state.games && state.games.history) || {};
+	const order = GAME_ORDER.slice().sort((a, b) => (history[b] || 0) - (history[a] || 0));
+	const played = order.some((n) => history[n]);
+	return h('div', { class: 'nav-block nav-recent' },
+		navLabel(played ? 'Jump Back In' : 'Start Playing'),
+		h('div', { class: 'nav-games' }, order.map((name) => {
+			const b = h('button', { type: 'button', class: 'nav-game', title: 'Play ' + GAMES[name].full + (history[name] ? ' (played ' + ago(history[name]) + ')' : '') },
+				gameArt(name, { compact: true }), h('span', null, GAMES[name].name));
+			b.addEventListener('click', () => app.play(name));
+			return b;
+		})));
+}
+
+function navDaily(daily) {
+	if (!daily) return null;
+	const ready = !daily.claimed;
+	const line = h('span', { class: 'sub' });
+	const paint = () => {
+		if (ready) line.textContent = 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers';
+		else if (Number.isFinite(daily.next_in)) line.textContent = 'Next in ' + countdown(daily.next_in - (Date.now() - dashSeenAt) / 1000);
+		else line.textContent = 'Come back tomorrow';
+	};
+	paint();
+	clearInterval(dailyTimer);
+	if (!ready) dailyTimer = setInterval(paint, 30000);
+	const streak = Number(daily.streak) || 0;
+	const b = h('button', { type: 'button', class: 'nav-daily' + (ready ? ' ready' : ''), title: ready ? 'Claim it on Home' : 'Daily reward' },
+		h('span', { class: 'nav-ic' }, icon(ready ? 'gift' : 'flame')),
+		h('span', { class: 'who' }, h('span', { class: 'name' }, ready ? 'Daily reward ready' : streak ? num(streak) + '-day streak' : 'Daily reward'), line));
+	b.addEventListener('click', () => app.navigate({ screen: 'home' }));
+	return b;
+}
+
+function navWallet(d) {
+	const chip = (iconName, value, title, cls) => h('span', { class: 'nav-chip' + (cls ? ' ' + cls : ''), title }, iconName ? icon(iconName) : h('span', { 'aria-hidden': 'true' }, '🎃'), short(value));
+	const xp = d.xp || {};
+	return h('div', { class: 'nav-wallet' },
+		chip('pepper', d.peppers, num(d.peppers) + ' peppers', 'pepper'),
+		pumpkinSeason() ? chip(null, d.pumpkins, num(d.pumpkins) + ' pumpkins', 'pumpkin') : null,
+		chip('star', xp.total, num(xp.total) + ' XP', 'xp'));
+}
+
 function drawSidebar() {
 	const nav = $('sidebar');
 	const current = state.panel && !state.panel.closing ? 'messages' : sectionOf(state.route);
@@ -284,8 +362,9 @@ function drawSidebar() {
 		const b = h('button', {
 			type: 'button',
 			class: 'nav-item',
+			'data-screen': section.screen,
 			'aria-current': current === section.screen ? 'page' : null
-		}, icon(section.icon), h('span', null, section.label),
+		}, h('span', { class: 'nav-ic' }, icon(section.icon)), h('span', null, section.label),
 		section.screen === 'friends' && state.pendingFriends ? h('span', { class: 'count', title: state.pendingFriends + ' friend requests' }, String(state.pendingFriends)) : null,
 		section.screen === 'messages' && state.unreadMessages ? h('span', { class: 'count unread', title: state.unreadMessages + ' unread' }, state.unreadMessages > 99 ? '99+' : String(state.unreadMessages)) : null);
 		b.addEventListener('click', () => app.navigate({ screen: section.screen }));
@@ -293,18 +372,43 @@ function drawSidebar() {
 		return b;
 	};
 
-	const account = state.dashboard && state.dashboard.account;
+	const d = state.dashboard;
+	if (d !== dashSeen) {
+		dashSeen = d;
+		dashSeenAt = Date.now();
+	}
+	const account = d && d.account;
+	const xp = (d && d.xp) || {};
 	const name = (account && account.username) || state.session.username || 'You';
+	const rank = xp.rank ? (xp.icon ? xp.icon + ' ' : '') + xp.rank : 'Settings';
 	const who = h('button', { type: 'button', class: 'nav-account', title: 'Settings', 'aria-current': current === 'settings' ? 'page' : null },
 		avatar(account && account.pfp, 'md'),
 		h('span', { class: 'who' },
 			h('div', { class: 'name' }, name),
-			h('div', { class: 'sub' }, navigator.onLine ? 'Settings' : 'Offline')));
+			h('div', { class: 'sub' }, navigator.onLine ? rank : 'Offline'),
+			xp.rank ? h('div', { class: 'meter gold', title: xp.next_rank ? num(Math.max(0, (xp.next || 0) - (xp.total || 0))) + ' XP to ' + xp.next_rank : 'Top rank' },
+				h('span', { style: { width: Math.max(0, Math.min(100, Number(xp.progress) || 0)) + '%' } })) : null),
+		h('span', { class: 'gear' }, icon('settings')));
 	who.addEventListener('click', () => app.navigate({ screen: 'settings' }));
+
+	const parts = [];
+	let group = null;
+	for (const section of SECTIONS) {
+		if (section.group !== group) {
+			group = section.group;
+			parts.push(navLabel(group));
+		}
+		parts.push(item(section));
+	}
+	if (d) parts.push(navFriends(d.friends || {}));
+	parts.push(navRecent(), h('div', { class: 'nav-spacer' }));
+	if (d) parts.push(navDaily(d.daily), navWallet(d));
+	else clearInterval(dailyTimer);
+	parts.push(who);
 
 	for (const child of [...nav.childNodes]) if (child !== navIndicator) nav.removeChild(child);
 	if (!navIndicator.parentNode) nav.appendChild(navIndicator);
-	for (const el of [...SECTIONS.map(item), h('div', { class: 'nav-spacer' }), who]) nav.appendChild(el);
+	for (const el of parts) if (el) nav.appendChild(el);
 
 	const previous = nav.dataset.current || '';
 	nav.dataset.current = current || '';
@@ -450,7 +554,9 @@ async function start() {
 		app.emit(key, result);
 	});
 	native.on('games', (status) => {
+		const before = JSON.stringify((state.games && state.games.history) || {});
 		state.games = status;
+		if (state.session.signedIn && before !== JSON.stringify((status && status.history) || {})) drawSidebar();
 		app.emit('games', status);
 	});
 	native.on('game', (g) => {
