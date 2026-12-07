@@ -2533,6 +2533,10 @@ function registerIpcHandlers() {
 		return true;
 	});
 	handle('resources:status', () => resources.status());
+	handle('resources:check', async () => {
+		const [result] = await Promise.all([resources.check(), bundle.sync().catch(() => null)]);
+		return { result, resources: resources.status(), games: gamesStatus() };
+	});
 
 	handle('app:info', () => ({
 		version: app.getVersion(), platform: process.platform, isMac, isWindows,

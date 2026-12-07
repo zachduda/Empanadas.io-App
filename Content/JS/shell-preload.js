@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('native', {
 
 	// How the check of the screens' files is going; updates come as on('loading').
 	loading: { state: () => invoke('loading:state') },
-	resources: { status: () => invoke('resources:status') },
+	resources: { status: () => invoke('resources:status'), check: () => invoke('resources:check') },
 
 	session: {
 		get: () => invoke('session:get'),
