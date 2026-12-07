@@ -157,6 +157,10 @@ struct MessagesView: View {
                 await inbox.load(app: model)
             }
         }
+        .onChange(of: model.pairAsked) { _, _ in
+            inbox.askAgain()
+            Task { await inbox.load(app: model) }
+        }
         .sheet(isPresented: $showingHistory) {
             MessageHistoryView(start: inboxHistoryStart) { showingHistory = false; Task { await inbox.load(app: model) } }
         }
@@ -819,8 +823,8 @@ struct ConversationView: View {
     @State private var historyStart = MessageHistoryModel.Start.restore
     @State private var historyHintSeen = false
     @State private var offeringBackup = false
+    @State private var backupOffered = false
     @State private var devicesDetails: String?
-    private static let backupAsked = "messages.backupAsked"
     /// What comes in is scrolled to.
     @State private var atEnd = true
     /// The pill that goes down to it says how many.
@@ -1081,10 +1085,10 @@ struct ConversationView: View {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
         .task(id: conversation.loaded && conversation.e2ee.on) {
-            guard conversation.loaded, conversation.e2ee.on, !UserDefaults.standard.bool(forKey: Self.backupAsked) else { return }
+            guard conversation.loaded, conversation.e2ee.on, !backupOffered, BackupAsk.mayAsk(linked: false) else { return }
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, model.isOnline, let state = try? await model.account.recoveryState(), state.available, !state.set else { return }
-            UserDefaults.standard.set(true, forKey: Self.backupAsked)
+            backupOffered = true
             offeringBackup = true
         }
         .alert("Devices Changed", isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
@@ -1098,7 +1102,7 @@ struct ConversationView: View {
                 historyStart = .backup
                 gettingHistory = true
             }
-            Button("Not Now", role: .cancel) {}
+            Button("Not Now", role: .cancel) { BackupAsk.declined() }
         } message: {
             Text("Set a Backup PIN, and a new phone or computer can restore your encrypted messages. We can't see your messages or reset the PIN.")
         }

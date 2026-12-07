@@ -88,6 +88,11 @@ final class InboxModel {
         }
     }
 
+    /// A device that asked again (its notification): asked about again even after Later.
+    func askAgain() {
+        answered.removeAll()
+    }
+
     func answer(_ ask: AccountAPI.PairAsk) {
         answered.insert(ask.device)
         if approval?.device == ask.device { approval = nil }
