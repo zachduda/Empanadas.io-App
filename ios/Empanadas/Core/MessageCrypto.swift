@@ -47,6 +47,8 @@ enum MessageCrypto {
     static let pinMin = 4
     static let pinMax = 32
     static let pinSuggested = 6
+    /// A new Backup PIN; one set before it still unlocks.
+    static let newPinMin = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
     /// DM_PAD on the site.
