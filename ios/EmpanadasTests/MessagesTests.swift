@@ -465,6 +465,12 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(MessageCrypto.pin(String(repeating: "1", count: 33)))
     }
 
+    func testHistoryProgressIsAShareOfEveryMessageNewestFirst() {
+        XCTAssertEqual(MessageHistoryModel.progress("Sent", walked: 50, total: 200), "Sent 25% of 200 messages, newest first…")
+        XCTAssertEqual(MessageHistoryModel.progress("Sent", walked: 300, total: 200), "Sent 100% of 200 messages, newest first…")
+        XCTAssertEqual(MessageHistoryModel.progress("Sent", walked: 1, total: 0), "Sent 1 message…", "a site from before says no total")
+    }
+
     func testAPairingCodeAndItsTagMatchTheWebsites() {
         XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE"), "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI")
         XCTAssertTrue(MessageCrypto.pairMatches("ABCDE 12345", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))

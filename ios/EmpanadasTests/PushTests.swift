@@ -33,6 +33,18 @@ final class PushTests: XCTestCase {
     func testATapOpensWhatItIsAbout() {
         XCTAssertEqual(PushNotice.message(MessageNotification(from: player, messageID: 1)).route, .messages(player))
         XCTAssertEqual(PushNotice.friend(FriendNotification(from: player, name: "x", kind: .request)).route, .profile(player))
+        XCTAssertEqual(PushNotice.pair(PairNotification(device: String(repeating: "a", count: 32), label: "")).route, .messages(nil))
+    }
+
+    func testReadsAPairingAsksNotification() {
+        let info = userInfo(#"""
+        {"aps":{"alert":{"title":"New Device Wants Your Messages","body":"Chrome on Mac is asking to read your encrypted messages. Tap to approve it."},"thread-id":"pair","category":"pair"},
+         "pair":{"device":"0123456789ABCDEF0123456789ABCDEF","label":"Chrome on Mac"}}
+        """#)
+        XCTAssertEqual(PushNotice(userInfo: info), .pair(PairNotification(device: "0123456789abcdef0123456789abcdef", label: "Chrome on Mac")))
+        XCTAssertNil(PairNotification(userInfo: userInfo(#"{"pair":{"device":"not a device"}}"#)))
+        let mine = PairNotification(device: String(repeating: "b", count: 32), label: "iPhone")
+        XCTAssertEqual(PairNotification(userInfo: mine.userInfo), mine)
     }
 
     func testTheAppsOwnNotificationReadsBackAsTheSites() {

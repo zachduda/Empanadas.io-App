@@ -759,6 +759,10 @@ export function mount(container, { app, params, onClose }) {
 	const errorText = (result, fallback) => (unknownAction(result)
 		? 'Update Empanadas.io to restore your messages.' : (result && result.error && result.error.message) || fallback);
 	const countText = (n) => (n === 1 ? '1 message' : n.toLocaleString() + ' messages');
+	// Newest first, as a share of every message walked when the app says how many (an app from before says only how many it sealed).
+	const progressText = (verb, step) => (step.total
+		? verb + ' ' + Math.min(100, Math.round((step.walked || step.done || 0) * 100 / step.total)) + '% of ' + countText(step.total) + ', newest first…'
+		: verb + ' ' + countText(step.walked || step.granted || step.done || 0) + '…');
 	const digits = (text) => String(text || '').replace(/[\s-]/g, '');
 
 	function sheet(title, message, { cancel = null, code = null, qr = null, body = null } = {}) {
@@ -794,7 +798,7 @@ export function mount(container, { app, params, onClose }) {
 					return null;
 				}
 				const step = result.data || {};
-				s.set(verb + ' ' + countText(step.granted || 0) + '…');
+				s.set(progressText(verb, step));
 				if (step.done) { s.close(); return step; }
 			}
 		} catch (err) { /* below */ }
@@ -929,14 +933,13 @@ export function mount(container, { app, params, onClose }) {
 		if (current) open(current.raw, current.with);
 	}
 
-	// Restore picks the way: the Backup PIN when there's a backup, else a code for another device.
+	// One screen: the QR code and code for another device, and the Backup PIN beside it when there's a backup.
 	async function restoreMessages() {
 		if (historyBusy) return;
 		const state = await window.native.data.act('recoveryState', {});
 		if (destroyed) return;
 		if (!state.ok) { app.toast(errorText(state, "Couldn't check your message backup."), 'error'); return; }
-		if (state.data && state.data.available && state.data.set) return restoreWithPin(state.data);
-		return pairThisComputer();
+		return pairThisComputer(state.data && state.data.available && state.data.set ? state.data : null);
 	}
 
 	async function restoreWithPin(state) {
@@ -945,7 +948,7 @@ export function mount(container, { app, params, onClose }) {
 			const pin = await app.confirm({ title: 'Restore your messages', confirm: 'Restore', other: 'Use Another Device',
 				message: 'Enter your Backup PIN.' + (Number.isInteger(left) && left < RECOVERY_TRIES ? ' ' + (left === 1 ? '1 try' : left + ' tries') + ' left before the backup is deleted.' : ''),
 				input: { placeholder: 'Backup PIN', type: 'password', inputmode: 'numeric' } });
-			if (pin === 'other') return pairThisComputer();
+			if (pin === 'other') return pairThisComputer(state);
 			if (pin === null || destroyed) return;
 			historyBusy = true;
 			const s = sheet('Restoring…', 'Checking your PIN…');
@@ -956,7 +959,7 @@ export function mount(container, { app, params, onClose }) {
 			const code = opened.error && opened.error.code;
 			if (code === 'locked') {
 				if (await app.confirm({ title: 'Backup deleted', cancel: 'Close', confirm: 'Use Another Device',
-					message: 'That was the last try, so the backup is gone. You can still restore your messages from another device of yours.' })) return pairThisComputer();
+					message: 'That was the last try, so the backup is gone. You can still restore your messages from another device of yours.' })) return pairThisComputer(null);
 				return;
 			}
 			if (code === 'wrong_pin') { left = opened.error.attemptsLeft; app.toast("That's not your Backup PIN.", 'error'); continue; }
@@ -972,32 +975,83 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	async function pairThisComputer() {
+	// backup: the recovery state when there's a Message Backup, offered beside the code. Once the
+	// other device starts sending, newest first, Start Reading lets the player in while the rest
+	// arrives (watchReceiving()).
+	async function pairThisComputer(backup) {
 		const asked = await window.native.data.act('pairRequest', {});
 		if (destroyed) return;
 		if (!asked.ok || !asked.data) { app.toast(errorText(asked, "Couldn't ask for your messages."), 'error'); return; }
 		const until = Date.now() + (asked.data.seconds || 900) * 1000;
 		let qr = null;
 		try { qr = qrCanvas(asked.data.link || PAIR_LINK + digits(asked.data.code), 180); } catch (err) { /* the code is enough */ }
-		const s = sheet('Approve this computer',
-			"Open Messages on a device that can read your messages. It will ask you for this code. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a device with its code.",
-			{ cancel: 'Cancel', code: asked.data.code, qr });
-		let stopped = false;
+		let stopped = false, usePin = false, s = null;
+		const stop = () => { stopped = true; if (s) s.close(); };
+		const pinButton = backup ? button('Use Backup PIN Instead', () => { usePin = true; stop(); }, { kind: 'small' }) : null;
+		const readButton = button('Start Reading', stop, { kind: 'small primary' });
+		readButton.hidden = true;
+		s = sheet('Restore your messages',
+			"Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this computer. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a device with its code.",
+			{ cancel: 'Cancel', code: asked.data.code, qr, body: h('div', { class: 'dm-enc-actions' }, pinButton, readButton) });
 		s.onCancel(() => { stopped = true; });
 		let state = 'waiting';
 		while (!stopped && !destroyed && Date.now() < until) {
 			await new Promise((r) => setTimeout(r, 3000));
 			if (stopped || destroyed) break;
 			const now = await window.native.data.act('pairState', {});
-			if (now.ok && now.data && now.data.state !== 'waiting') { state = now.data.state; break; }
+			if (stopped || destroyed) break;
+			if (!now.ok || !now.data) continue;
+			if (now.data.state === 'sending') {
+				state = 'sending';
+				readButton.hidden = false;
+				if (pinButton) pinButton.hidden = true;
+				s.set(progressText('Received', now.data.progress || {}) + ' You can start reading now, and the rest keep arriving.');
+				continue;
+			}
+			if (now.data.state !== 'waiting') { state = now.data.state; break; }
 		}
 		s.close();
+		if (destroyed) return;
+		if (state === 'sending') {
+			await window.native.data.act('historyReceived', {});
+			loadInbox();
+			if (current) open(current.raw, current.with);
+			watchReceiving();
+			return;
+		}
 		window.native.data.act('pairCancel', {});
 		if (state === 'done') {
 			await afterReceived(null);
 			return;
 		}
-		if (!stopped && !destroyed) app.toast('That code expired. Try again.', 'error');
+		if (usePin) return restoreWithPin(backup);
+		if (!stopped) app.toast('That code expired. Try again.', 'error');
+	}
+
+	// The other device is still sending: conversations are fetched again as more can be read, until it's done.
+	function watchReceiving() {
+		let seen = -1, reopened = Date.now();
+		const check = async () => {
+			if (destroyed) return;
+			const now = await window.native.data.act('pairState', {});
+			if (destroyed) return;
+			if (!now.ok || !now.data) { setTimeout(check, 10000); return; }
+			const done = now.data.progress ? now.data.progress.done : 0;
+			const finished = now.data.state !== 'sending';
+			// At most every 30 seconds, so reading isn't interrupted.
+			if ((seen >= 0 && done !== seen && Date.now() - reopened > 30000) || finished) {
+				reopened = Date.now();
+				await window.native.data.act('historyReceived', {});
+				loadInbox();
+				if (current && current.messages && current.messages.some((m) => m.sealed && !m.deleted)) open(current.raw, current.with);
+			}
+			seen = done;
+			if (!finished) { setTimeout(check, 5000); return; }
+			window.native.data.act('pairCancel', {});
+			if (now.data.state === 'done') app.toast('All your messages are restored.', 'success');
+			else app.toast('Your other device stopped sending messages. Restore again to get the rest.', 'error');
+		};
+		setTimeout(check, 5000);
 	}
 
 	async function scanPairCode() {
@@ -1040,6 +1094,7 @@ export function mount(container, { app, params, onClose }) {
 		} finally {
 			historyBusy = false;
 		}
+		if (!destroyed) await offerBackup(true);
 	}
 
 	async function sendHistory() {
@@ -1101,22 +1156,40 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
-	// Asked once an encrypted conversation is open, if there's no backup yet. Not Now is kept on this computer.
+	// Asked once an encrypted conversation is open, if there's no backup yet, and right after approving another device (linked). Not Now is kept on this computer: asked again after BACKUP_ASK_AGAIN days, BACKUP_ASK_TIMES in all.
 	let backupState = null, backupAsked = false;
 	const BACKUP_ASKED = 'dm-backup-asked';
-	async function offerBackup() {
-		if (backupAsked || historyBusy || destroyed || !current || !current.e2ee.on || document.querySelector('#modal-root .modal')) return;
-		try { if (localStorage.getItem(BACKUP_ASKED)) { backupAsked = true; return; } } catch (err) { /* asked once a launch */ }
+	const BACKUP_ASK_AGAIN = 14, BACKUP_ASK_TIMES = 3;
+	function backupDeclines() {
+		let raw = null;
+		try { raw = localStorage.getItem(BACKUP_ASKED); } catch (err) { /* none */ }
+		if (!raw) return { times: 0, at: 0 };
+		// '1' is from before asking again: once, counted from now.
+		if (raw === '1') {
+			const was = { times: 1, at: Date.now() };
+			try { localStorage.setItem(BACKUP_ASKED, JSON.stringify(was)); } catch (err) { /* asked again next launch */ }
+			return was;
+		}
+		try { const v = JSON.parse(raw); return { times: Number(v.times) || 0, at: Number(v.at) || 0 }; } catch (err) { return { times: BACKUP_ASK_TIMES, at: 0 }; }
+	}
+	async function offerBackup(linked) {
+		linked = linked === true;
+		if (historyBusy || destroyed || document.querySelector('#modal-root .modal')) return;
+		if (!linked && (backupAsked || !current || !current.e2ee.on)) return;
+		const declined = backupDeclines();
+		if (declined.times >= BACKUP_ASK_TIMES) return;
+		if (!linked && declined.times && Date.now() - declined.at < BACKUP_ASK_AGAIN * 86400000) { backupAsked = true; return; }
 		backupAsked = true;
-		if (!backupState) {
+		if (!backupState || linked) {
 			const state = await window.native.data.act('recoveryState', {});
 			backupState = state.ok ? state.data : null;
 		}
 		if (!backupState || !backupState.available || backupState.set || destroyed || document.querySelector('#modal-root .modal')) return;
-		const yes = await app.confirm({ title: 'Keep these messages if you get a new device?', confirm: 'Set PIN', cancel: 'Not Now',
-			message: "Set a Backup PIN, and a new phone or computer can restore your encrypted messages. We can't see your messages or reset the PIN." });
+		const yes = await app.confirm({ title: linked ? 'Skip this step next time?' : 'Keep these messages if you get a new device?', confirm: 'Set PIN', cancel: 'Not Now',
+			message: linked ? "Set a Backup PIN, and your next phone or computer can restore your encrypted messages on its own, without another device. We can't see your messages or reset the PIN."
+				: "Set a Backup PIN, and a new phone or computer can restore your encrypted messages. We can't see your messages or reset the PIN." });
 		if (yes) return setUpBackup(false);
-		try { localStorage.setItem(BACKUP_ASKED, '1'); } catch (err) { /* asked again next launch */ }
+		try { localStorage.setItem(BACKUP_ASKED, JSON.stringify({ times: declined.times + 1, at: Date.now() })); } catch (err) { /* asked again next launch */ }
 	}
 
 	async function startPicking() {
