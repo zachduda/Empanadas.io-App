@@ -108,6 +108,8 @@ final class InboxModel {
             }
             older.removeAll { $0.id == conversation.id }
             if deleteMine { MessageCache.forget(conversation.with.playerID) }
+            UnsentMessages.forget(conversation.with.playerID)
+            MessageDrafts.save("", for: conversation.with.playerID)
             PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
             app.setUnreadMessages(unread)
         } catch {
@@ -332,6 +334,10 @@ enum UnsentMessages {
 
     static func clear() {
         MessageStore.forget()
+    }
+
+    static func forget(_ playerID: String) {
+        save([], for: playerID)
     }
 
     private static func save(_ list: [PendingMessage], for playerID: String) {
@@ -1031,6 +1037,10 @@ final class ConversationModel {
         do {
             let unread = try await app.account.hideConversation(playerID, deleteMine: deleteMine)
             Haptics.play("success")
+            pending = []
+            UnsentMessages.forget(playerID)
+            draft = ""
+            MessageDrafts.save("", for: playerID)
             if deleteMine {
                 removed = true
                 saving?.cancel()

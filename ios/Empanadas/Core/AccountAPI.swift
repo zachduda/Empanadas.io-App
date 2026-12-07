@@ -166,6 +166,7 @@ final class AccountAPI {
     private let session: URLSession
     private let cookieStore: WKHTTPCookieStore
     private var messageKey: (account: Int, key: MessageCrypto.DeviceKey)?
+    private var lastUnlistedRegister = Date.distantPast
     private var conversationKeys: [String: MessageKeys] = [:]
     private var conversationE2ee: [String: Bool] = [:]
     /// By envelope and what it was opened as.
@@ -310,12 +311,23 @@ final class AccountAPI {
                                        device: messageKey?.key.device)
         let (data, response) = try await sendNative(URLRequest(url: url))
         var thread = try Self.decode(MessageThread.self, Self.messagesBody(data, status: response.statusCode))
+        var pages = 0
+        while thread.changedMore, let lowest = thread.changed.map(\.id).filter({ $0 > 0 }).min(), pages < 20 {
+            pages += 1
+            let next = SiteURLs.appMessages(with: playerID, after: after, since: since, device: messageKey?.key.device, changedBefore: lowest)
+            let (more, moreResponse) = try await sendNative(URLRequest(url: next))
+            let page = try Self.decode(MessageThread.self, Self.messagesBody(more, status: moreResponse.statusCode))
+            thread.changed += page.changed
+            thread.changedMore = page.changedMore
+        }
         remember(thread.csrf)
         noteMe(thread.me)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
         // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
-        if let own = messageKey, thread.deviceKnown == false || !thread.keys.mine.contains(where: { $0.device == own.key.device }) {
+        if let own = messageKey, thread.deviceKnown == false
+            || (!thread.keys.mine.contains(where: { $0.device == own.key.device }) && Date().timeIntervalSince(lastUnlistedRegister) > 600) {
+            if thread.deviceKnown != false { lastUnlistedRegister = Date() }
             await registerAgain()
         }
         if let account = messageKey?.account {
