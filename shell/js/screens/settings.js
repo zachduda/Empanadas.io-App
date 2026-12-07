@@ -108,7 +108,7 @@ export function mount(container, { app, params = {} }) {
 				setting('Everything Else', null, accountToggle('otheremails', s))
 			]),
 			group('Game Data', [
-				setting('Save Points', 'Missing or overwrote your progress? Put an earlier save back.',
+				setting('Manage Game Data', 'Missing or overwrote your progress? Put an earlier save back.',
 					button('Manage', () => app.navigate({ screen: 'savepoints' }), { kind: 'small' }), 'history')
 			]));
 		scrollIfAsked();
