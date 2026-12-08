@@ -474,9 +474,9 @@ final class ConversationModel {
     private(set) var newDevices: NewDevices?
     /// One after another, so the site stores them in the order they were written.
     @ObservationIgnored private var sending: Task<Void, Never>?
-    private var skew: TimeInterval = 0
+    @ObservationIgnored private var skew: TimeInterval = 0
     /// A poll asks what changed since.
-    private var since: Date?
+    @ObservationIgnored private var since: Date?
 
     /// When an edit is still allowed.
     var serverNow: Date { Date().addingTimeInterval(skew) }
@@ -653,7 +653,6 @@ final class ConversationModel {
         guard let thread = try? await app.account.thread(with: playerID, around: id),
               thread.messages.contains(where: { $0.id == id }) else { return false }
         stored = []
-        hasNewer = thread.hasNewer
         messages = thread.messages
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
@@ -668,7 +667,6 @@ final class ConversationModel {
             return
         }
         stored = []
-        hasNewer = false
         messages = thread.messages
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
@@ -678,26 +676,30 @@ final class ConversationModel {
     }
 
     private func apply(_ thread: MessageThread) {
-        hasNewer = thread.hasNewer
-        with = thread.with
-        canMessage = thread.canMessage
-        reason = thread.reason
-        blocked = thread.blocked
-        seenUpTo = thread.seenUpTo
-        seenAt = thread.seenAt
-        theyAreTyping = thread.canMessage && thread.typing
-        muted = thread.muted
-        reactionChoices = thread.reactions
-        maxLength = thread.maxLength
+        update(\.hasNewer, thread.hasNewer)
+        update(\.with, thread.with)
+        update(\.canMessage, thread.canMessage)
+        update(\.reason, thread.reason)
+        update(\.blocked, thread.blocked)
+        update(\.seenUpTo, thread.seenUpTo)
+        update(\.seenAt, thread.seenAt)
+        update(\.theyAreTyping, thread.canMessage && thread.typing)
+        update(\.muted, thread.muted)
+        update(\.reactionChoices, thread.reactions)
+        update(\.maxLength, thread.maxLength)
         let wasOn = e2ee.on
-        e2ee = thread.e2ee
-        if let left = thread.plainLeft { plainLeft = left }
+        update(\.e2ee, thread.e2ee)
+        if let left = thread.plainLeft { update(\.plainLeft, left) }
         if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
-        if let fresh = thread.newDevices { newDevices = fresh }
+        if let fresh = thread.newDevices { update(\.newDevices, fresh) }
         if let now = thread.now {
             since = now
             skew = now.timeIntervalSinceNow
         }
+    }
+
+    private func update<T: Equatable>(_ key: ReferenceWritableKeyPath<ConversationModel, T>, _ value: T) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
     /// The kept ones older than it stay when the two meet, else only the page. Returns whether any kept ones stayed.

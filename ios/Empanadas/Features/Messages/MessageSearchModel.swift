@@ -12,8 +12,10 @@ final class MessageSearchModel {
         let onDevice: Bool
     }
 
-    var query = ""
-    private(set) var searched = ""
+    private(set) var searched = "" {
+        didSet { if searched != oldValue { terms = MessageSearchIndex.terms(searched) ?? [] } }
+    }
+    private(set) var terms: [String] = []
     private(set) var hits: [Hit] = []
     private(set) var isSearching = false
     private(set) var isLoadingMore = false
@@ -27,18 +29,17 @@ final class MessageSearchModel {
     @ObservationIgnored private var next: Int?
     @ObservationIgnored private var walking: Task<Void, Never>?
     @ObservationIgnored private var people: [Conversation] = []
+    @ObservationIgnored private var asked = ""
 
     static let walkPause: Duration = .milliseconds(800)
 
-    var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var isActive: Bool { !trimmed.isEmpty }
-    var terms: [String] { MessageSearchIndex.terms(searched) ?? [] }
+    static func trimmed(_ query: String) -> String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    func search(app: AppModel, people: [Conversation]) async {
+    func search(_ q: String, app: AppModel, people: [Conversation]) async {
         self.people = people
-        let q = trimmed
+        asked = q
         guard MessageSearchIndex.terms(q) != nil else {
-            hits = []
+            if !hits.isEmpty { hits = [] }
             searched = q
             return
         }
@@ -47,7 +48,7 @@ final class MessageSearchModel {
         var encrypted: [String] = []
         do {
             let answer = try await app.account.searchMessages(q)
-            guard q == trimmed else { return }
+            guard q == asked else { return }
             site = answer.results.map { Hit(person: $0.with, message: $0.message, onDevice: false) }
             next = answer.next
             hasMore = answer.hasMore
@@ -55,7 +56,7 @@ final class MessageSearchModel {
             offline = false
             encrypted = answer.encrypted
         } catch {
-            guard !Task.isCancelled, q == trimmed else { return }
+            guard !Task.isCancelled, q == asked else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             site = []
             next = nil
@@ -85,7 +86,7 @@ final class MessageSearchModel {
     private func merge() {
         let floor = hasMore && !offline ? next ?? 0 : 0
         let found = MessageSearchIndex.search(searched, after: floor)
-        unsearchable = found.unsearchable
+        if unsearchable != found.unsearchable { unsearchable = found.unsearchable }
         var seen = Set(site.map(\.id))
         var all = site
         for hit in found.hits where !seen.contains(hit.id) {
@@ -93,7 +94,8 @@ final class MessageSearchModel {
             all.append(Hit(person: person(hit.player), message: DirectMessage(id: hit.id, fromMe: hit.fromMe, text: hit.text, sent: hit.sent),
                            onDevice: true))
         }
-        hits = all.sorted { $0.id > $1.id }
+        all.sort { $0.id > $1.id }
+        if all != hits { hits = all }
     }
 
     private func person(_ player: String) -> MessagePerson {
@@ -109,7 +111,7 @@ final class MessageSearchModel {
             for player in players {
                 var at = MessageSearchIndex.progress(player: player)
                 while !Task.isCancelled, generation == MessageSearchIndex.generation, app.isOnline {
-                    self?.indexing = true
+                    if self?.indexing == false { self?.indexing = true }
                     if at.done {
                         let newest = MessageSearchIndex.newest(player: player)
                         if newest > 0 { _ = try? await app.account.thread(with: player, after: newest, peek: true) }
