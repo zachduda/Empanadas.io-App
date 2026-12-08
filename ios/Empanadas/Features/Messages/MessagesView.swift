@@ -87,6 +87,7 @@ struct MessagesView: View {
     @State private var deletingConversation: Conversation?
     @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
+    @State private var query = ""
     @State private var showingHistory = false
     @State private var inboxHistoryStart = MessageHistoryModel.Start.menu
     @State private var approvalCode = ""
@@ -94,20 +95,21 @@ struct MessagesView: View {
 
     var body: some View {
         List {
-            if search.isActive {
-                searchResults
+            if isSearching {
+                SearchResults(search: search, pending: search.searched != MessageSearchModel.trimmed(query))
             } else {
                 inboxRows
             }
         }
         .listStyle(.insetGrouped)
-        .overlay { if !search.isActive { placeholder } }
-        .searchable(text: $search.query, prompt: "Search Messages")
-        .task(id: search.query) {
-            guard search.isActive else { return }
+        .overlay { if !isSearching { placeholder } }
+        .searchable(text: $query, prompt: "Search Messages")
+        .task(id: query) {
+            let q = MessageSearchModel.trimmed(query)
+            guard !q.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            await search.search(app: model, people: inbox.shown)
+            await search.search(q, app: model, people: inbox.shown)
         }
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.large)
@@ -404,62 +406,7 @@ struct MessagesView: View {
         }
     }
 
-    private var searchNotes: [String] {
-        var out: [String] = []
-        if search.offline {
-            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this iPhone."
-                                      : "You're offline. Showing encrypted messages found on this iPhone.")
-        }
-        if search.tooShort { out.append("Type a longer word to search every conversation.") }
-        if search.indexing { out.append("Still looking through encrypted conversations on this iPhone\u{2026}") }
-        if search.unsearchable == 1 { out.append("1 encrypted message from before this iPhone had a key can't be searched here.") }
-        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this iPhone had a key can't be searched here.") }
-        return out
-    }
-
-    @ViewBuilder private var searchResults: some View {
-        if !search.hits.isEmpty {
-            Section {
-                ForEach(search.hits) { hit in
-                    NavigationLink(value: MessagesRoute.message(id: hit.person.playerID, name: hit.person.username, messageID: hit.id)) {
-                        SearchHitRow(hit: hit, terms: search.terms)
-                    }
-                    .disabled(hit.person.playerID.isEmpty)
-                }
-                if search.hasMore {
-                    Button {
-                        Task { await search.loadMore(app: model) }
-                    } label: {
-                        HStack {
-                            Text("More Results")
-                            if search.isLoadingMore {
-                                Spacer()
-                                ProgressView()
-                            }
-                        }
-                    }
-                    .disabled(search.isLoadingMore)
-                }
-            } footer: {
-                if !searchNotes.isEmpty { Text(searchNotes.joined(separator: "\n")) }
-            }
-        } else if search.isSearching || search.searched != search.trimmed {
-            Section {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
-                }
-            }
-        } else {
-            Section {
-                Text("No messages found.")
-                    .foregroundStyle(.secondary)
-            } footer: {
-                if !searchNotes.isEmpty { Text(searchNotes.joined(separator: "\n")) }
-            }
-        }
-    }
+    private var isSearching: Bool { !MessageSearchModel.trimmed(query).isEmpty }
 
     @ViewBuilder
     private var placeholder: some View {
@@ -547,6 +494,70 @@ private struct ConversationRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityValue(conversation.unread > 0 ? "\(conversation.unread) unread" : "")
+    }
+}
+
+/// Its own view, so typing only rebuilds it when the search it shows changes.
+private struct SearchResults: View {
+    @Environment(AppModel.self) private var model
+    let search: MessageSearchModel
+    let pending: Bool
+
+    private var notes: [String] {
+        var out: [String] = []
+        if search.offline {
+            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this iPhone."
+                                      : "You're offline. Showing encrypted messages found on this iPhone.")
+        }
+        if search.tooShort { out.append("Type a longer word to search every conversation.") }
+        if search.indexing { out.append("Still looking through encrypted conversations on this iPhone\u{2026}") }
+        if search.unsearchable == 1 { out.append("1 encrypted message from before this iPhone had a key can't be searched here.") }
+        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this iPhone had a key can't be searched here.") }
+        return out
+    }
+
+    var body: some View {
+        if !search.hits.isEmpty {
+            Section {
+                ForEach(search.hits) { hit in
+                    NavigationLink(value: MessagesRoute.message(id: hit.person.playerID, name: hit.person.username, messageID: hit.id)) {
+                        SearchHitRow(hit: hit, terms: search.terms)
+                    }
+                    .disabled(hit.person.playerID.isEmpty)
+                }
+                if search.hasMore {
+                    Button {
+                        Task { await search.loadMore(app: model) }
+                    } label: {
+                        HStack {
+                            Text("More Results")
+                            if search.isLoadingMore {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(search.isLoadingMore)
+                }
+            } footer: {
+                if !notes.isEmpty { Text(notes.joined(separator: "\n")) }
+            }
+        } else if search.isSearching || pending {
+            Section {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+            }
+        } else {
+            Section {
+                Text("No messages found.")
+                    .foregroundStyle(.secondary)
+            } footer: {
+                if !notes.isEmpty { Text(notes.joined(separator: "\n")) }
+            }
+        }
     }
 }
 
