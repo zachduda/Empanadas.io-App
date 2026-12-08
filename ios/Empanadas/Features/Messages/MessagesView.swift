@@ -93,7 +93,7 @@ struct MessagesView: View {
     @State private var approvalCode = ""
     @State private var confirmingNotMe: AccountAPI.PairAsk?
 
-    var body: some View {
+    private var listContent: some View {
         List {
             if isSearching {
                 SearchResults(search: search, pending: search.searched != MessageSearchModel.trimmed(query))
@@ -104,13 +104,7 @@ struct MessagesView: View {
         .listStyle(.insetGrouped)
         .overlay { if !isSearching { placeholder } }
         .searchable(text: $query, prompt: "Search Messages")
-        .task(id: query) {
-            let q = MessageSearchModel.trimmed(query)
-            guard !q.isEmpty else { return }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            await search.search(q, app: model, people: inbox.shown)
-        }
+        .task(id: query) { await runSearch() }
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -126,6 +120,18 @@ struct MessagesView: View {
             drafts = MessageDrafts.all()
             if inbox.inbox != nil { Task { await inbox.load(app: model) } }
         }
+    }
+
+    private func runSearch() async {
+        let q = MessageSearchModel.trimmed(query)
+        guard !q.isEmpty else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        await search.search(q, app: model, people: inbox.shown)
+    }
+
+    var body: some View {
+        listContent
         .confirmationDialog(muting.map { "Mute \($0.with.username)?" } ?? "", isPresented: Binding(
             get: { muting != nil },
             set: { if !$0 { muting = nil } }
