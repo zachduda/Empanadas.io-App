@@ -70,6 +70,11 @@ const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
 
 // shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
+// In full screen the bar hides; the cursor at the top edge brings it back over the game or screen.
+const BAR_REVEAL_EDGE = 2;
+const BAR_REVEAL_KEEP = 24;
+const BAR_REVEAL_POLL = 50;
+const BAR_HIDE_DELAY = 400;
 const GAME_BACKGROUND = '#1e1e91';
 const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
 
@@ -119,6 +124,9 @@ const log = (...args) => console.log(...args);
 let win = null;
 let game = null;
 let gameFullscreen = false;
+let barRevealed = false;
+let barWatch = null;
+let barHideAt = 0;
 let quitting = false;
 let closingForReal = false;
 let handingOff = false;
@@ -1094,8 +1102,50 @@ function displayRefreshRate() {
 function layoutGame() {
 	if (!game || !win || win.isDestroyed()) return;
 	const [width, height] = win.getContentSize();
-	const top = gameFullscreen ? 0 : TITLEBAR_HEIGHT;
-	game.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+	if (gameFullscreen || win.isFullScreen()) {
+		// Shifted rather than resized, so the game doesn't relayout each time the bar shows.
+		game.view.setBounds({ x: 0, y: barRevealed ? TITLEBAR_HEIGHT : 0, width, height });
+		return;
+	}
+	game.view.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width, height: Math.max(0, height - TITLEBAR_HEIGHT) });
+}
+
+function setBarRevealed(value) {
+	if (barRevealed === value) return;
+	barRevealed = value;
+	layoutGame();
+	sendToShell('window', { barRevealed: value });
+}
+
+function watchBar() {
+	if (!barWatch) barWatch = setInterval(checkBar, BAR_REVEAL_POLL);
+}
+
+function unwatchBar() {
+	clearInterval(barWatch);
+	barWatch = null;
+	barHideAt = 0;
+	setBarRevealed(false);
+}
+
+function checkBar() {
+	if (!win || win.isDestroyed() || !win.isFullScreen()) return unwatchBar();
+	const b = win.getContentBounds();
+	const p = screen.getCursorScreenPoint();
+	const inside = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+	const y = p.y - b.y;
+	if (!barRevealed) {
+		if (inside && y <= BAR_REVEAL_EDGE) setBarRevealed(true);
+		return;
+	}
+	if (inside && y < TITLEBAR_HEIGHT + BAR_REVEAL_KEEP) {
+		barHideAt = 0;
+	} else if (!barHideAt) {
+		barHideAt = Date.now() + BAR_HIDE_DELAY;
+	} else if (Date.now() >= barHideAt) {
+		barHideAt = 0;
+		setBarRevealed(false);
+	}
 }
 
 function gameState() {
@@ -2114,9 +2164,10 @@ function createShellWindow({ playOnLoad } = {}) {
 
 	const relayout = () => { layoutGame(); };
 	win.on('resize', relayout);
-	win.on('enter-full-screen', () => { relayout(); sendToShell('window', { fullscreen: true }); });
+	win.on('enter-full-screen', () => { watchBar(); relayout(); sendToShell('window', { fullscreen: true }); });
 	win.on('leave-full-screen', () => {
 		gameFullscreen = false;
+		unwatchBar();
 		relayout();
 		sendToShell('window', { fullscreen: false });
 		sendGameState();
@@ -2635,7 +2686,7 @@ function registerIpcHandlers() {
 		if (win) win.setFullScreen(!win.isFullScreen());
 		return win ? win.isFullScreen() : false;
 	});
-	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()) }));
+	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()), barRevealed }));
 	handle('window:zoom', () => {
 		if (!win) return;
 		if (isMac) {
