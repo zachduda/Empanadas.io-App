@@ -415,6 +415,46 @@ struct OfflineNotice: View {
     }
 }
 
+/// Home's heads-up while Low Power Mode is on (PowerMode).
+struct LowPowerNotice: View {
+    var dismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "battery.25percent")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.yellow)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Low Power Mode Is On")
+                    .font(.subheadline.weight(.semibold))
+                Text("Games run at up to 30 FPS and some may feel less smooth. Screens refresh less often to save battery.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if let dismiss {
+                Button(action: dismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss")
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.vertical, dismiss == nil ? 12 : 2)
+        .padding(.trailing, dismiss == nil ? 12 : 0)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
 // MARK: - Pictures
 
 /// Kept in memory and on disk so an offline screen still has its faces, and a picture the site was asked about lately is drawn without asking again (PictureFreshness).
@@ -661,6 +701,7 @@ extension View {
             StatTile(title: "Peppers", value: 1234, suffix: "k", systemImage: "flame.fill", tint: Palette.peppers)
             OfflineNotice(isOnline: false, updatedAt: .now.addingTimeInterval(-600), refreshFailed: false)
             OfflineNotice(isOnline: true, updatedAt: .now, refreshFailed: true, retry: {})
+            LowPowerNotice(dismiss: {})
             Text("Welcome back")
                 .font(.brand(.title2, .bold))
                 .padding(24)

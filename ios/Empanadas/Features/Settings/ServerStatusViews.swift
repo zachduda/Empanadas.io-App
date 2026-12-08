@@ -44,7 +44,7 @@ extension ServerStatus.Level {
     }
 }
 
-/// A dot in the status's colour, and while the answer is live, a ring that keeps pulsing out of it. Still under Reduce Motion.
+/// A dot in the status's colour, and while the answer is live, a ring that keeps pulsing out of it. Still under Reduce Motion and Low Power Mode.
 struct StatusDot: View {
     let color: Color
     var pulses = true
@@ -52,15 +52,19 @@ struct StatusDot: View {
     var reach: CGFloat = 2.6
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lowPower = PowerMode.isLow
 
     var body: some View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
             .background {
-                if pulses && !reduceMotion {
+                if pulses && !reduceMotion && !lowPower {
                     PulseRing(color: color, size: size, reach: reach)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = PowerMode.isLow
             }
             .animation(.easeOut(duration: 0.2), value: color)
             .accessibilityHidden(true)

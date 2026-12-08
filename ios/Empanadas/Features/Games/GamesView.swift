@@ -358,6 +358,7 @@ struct GamePlayerView: View {
                 page?.webView.scrollView.bounces = false
             }
         }
+        .onChange(of: model.isLowPowerMode) { _, _ in page?.updateFrameRateCap() }
     }
 
     private var showsNativeClose: Bool {

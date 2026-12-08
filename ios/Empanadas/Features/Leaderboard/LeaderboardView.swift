@@ -118,7 +118,7 @@ struct LeaderboardView: View {
         // The boards in hand are the site's newest until its cache is next rebuilt.
         await leaderboard.load(app: model, maxAge: leaderboard.pollInterval)
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(leaderboard.nextPoll))
+            try? await Task.sleep(for: .seconds(PowerMode.paced(leaderboard.nextPoll)))
             guard !Task.isCancelled else { return }
             // See HomeView.keepFresh.
             if model.isOnline, !model.isLowDataMode, model.activeGame == nil {
