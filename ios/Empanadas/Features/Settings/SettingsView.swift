@@ -329,7 +329,7 @@ struct SettingsView: View {
         } header: {
             Text("App")
         } footer: {
-            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Game Frame Rate applies from the next game you open.")
+            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Game Frame Rate applies from the next game you open." + (model.isLowPowerMode ? " Low Power Mode is on, so games run at 30 FPS at most." : ""))
         }
     }
 

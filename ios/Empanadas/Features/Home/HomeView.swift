@@ -18,6 +18,10 @@ struct HomeView: View {
                         Task { await dashboard.load(app: model) }
                     }
 
+                    if model.isLowPowerMode && !model.lowPowerNoticeDismissed {
+                        LowPowerNotice { model.lowPowerNoticeDismissed = true }
+                    }
+
                     if let data = dashboard.data {
                         DashboardContent(data: data, show: show, open: open)
                     } else if let error = dashboard.error, !dashboard.isLoading {
@@ -32,6 +36,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
                 .readableWidth(ReadableWidth.wide)
                 .animation(.smooth, value: model.isOnline)
+                .animation(.smooth, value: model.isLowPowerMode && !model.lowPowerNoticeDismissed)
                 .animation(.smooth, value: dashboard.data == nil)
             }
             .background(Color(uiColor: .systemGroupedBackground))
@@ -73,7 +78,7 @@ struct HomeView: View {
         await model.dashboard.load(app: model, maxAge: CacheAge.dashboard)
         await model.updates.check(app: model, maxAge: Self.updatesMaxAge)
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(model.dashboard.pollInterval))
+            try? await Task.sleep(for: .seconds(PowerMode.paced(model.dashboard.pollInterval)))
             guard !Task.isCancelled else { return }
             // Not under a game: the cover does not stop this task. Closing the game reloads anyway (AppModel.gameClosed). Not in Low Data Mode either; pulling down still asks.
             guard model.isOnline, !model.isLowDataMode, model.activeGame == nil else { continue }

@@ -94,6 +94,11 @@ final class AppModel {
     @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     /// The screens stop refreshing by themselves (pulling down still asks).
     @ObservationIgnored private(set) var isLowDataMode = false
+    /// PowerMode: slower refreshes, games at 30 FPS, and Home's notice.
+    private(set) var isLowPowerMode = PowerMode.isLow
+    /// Home's notice, until Low Power Mode next turns on.
+    var lowPowerNoticeDismissed = false
+    @ObservationIgnored private var powerObserver: NSObjectProtocol?
 
     /// The screenshot tests give it one that answers for the site.
     init(account: AccountAPI? = nil) {
@@ -116,6 +121,7 @@ final class AppModel {
             signOutOnSite()
         }
         monitorConnection()
+        monitorPowerMode()
         // Before the first request needs it, and outside any Swift task.
         WebEnvironment.readUserAgent()
         if session == .signedIn { gameCenter.start() }
@@ -661,7 +667,7 @@ final class AppModel {
                 await serverStatus.refresh()
                 asked = true
             }
-            try? await Task.sleep(for: .seconds(interval))
+            try? await Task.sleep(for: .seconds(PowerMode.paced(interval)))
         }
     }
 
@@ -680,6 +686,20 @@ final class AppModel {
 
     /// The path drops for a moment on a network handover and as the app comes to the front: not long enough to say the player is offline.
     static let offlineGrace: Duration = .seconds(3)
+
+    private func monitorPowerMode() {
+        powerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange,
+                                                               object: nil, queue: .main) { [weak self] _ in
+            let low = PowerMode.isLow
+            Task { @MainActor in self?.powerModeChanged(low: low) }
+        }
+    }
+
+    private func powerModeChanged(low: Bool) {
+        guard low != isLowPowerMode else { return }
+        isLowPowerMode = low
+        if low { lowPowerNoticeDismissed = false }
+    }
 
     private func monitorConnection() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
