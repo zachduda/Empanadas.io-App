@@ -106,6 +106,11 @@ final class WebPage: NSObject, Identifiable {
 
     var ownRoute: NativeRoute? { options?.ownRoute }
 
+    func updateFrameRateCap() {
+        guard case .game? = ownRoute else { return }
+        webView.evaluateJavaScript(FrameRate.updateScript())
+    }
+
     private func setUp(pullToRefresh: Bool) {
         webView.navigationDelegate = self
         webView.uiDelegate = self

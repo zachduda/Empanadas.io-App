@@ -7,7 +7,9 @@ enum FrameRate {
 
     static var cap: Int {
         let value = UserDefaults.standard.integer(forKey: Preferences.frameRateKey)
-        return choices.contains(value) ? value : 0
+        let chosen = choices.contains(value) ? value : 0
+        guard PowerMode.isLow else { return chosen }
+        return chosen == 0 ? PowerMode.gameFrameRate : min(chosen, PowerMode.gameFrameRate)
     }
 
     @MainActor
@@ -30,9 +32,17 @@ enum FrameRate {
                             forMainFrameOnly: true, in: .page)
     }
 
+    /// For a game already open when Low Power Mode changes: sets the cap, installing the shim first if the page has none.
+    @MainActor
+    static func updateScript() -> String {
+        let fps = cap
+        return "if (window.__appFrameCap) { window.__appFrameCap(\(fps)); } else if (\(fps) > 0) { (\(shim))(\(fps)); }"
+    }
+
     static let shim = """
     function (fps) {
-      var interval = 1000 / fps;
+      var interval = fps > 0 ? 1000 / fps : 0;
+      window.__appFrameCap = function (next) { interval = next > 0 ? 1000 / next : 0; };
       var raf = window.requestAnimationFrame.bind(window);
       var queue = new Map();
       var nextId = 0;

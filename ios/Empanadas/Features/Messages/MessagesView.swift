@@ -159,7 +159,7 @@ struct MessagesView: View {
             guard scenePhase == .active else { return }
             await inbox.load(app: model)
             while !Task.isCancelled {
-                try? await Task.sleep(for: InboxModel.pollInterval)
+                try? await Task.sleep(for: PowerMode.paced(InboxModel.pollInterval))
                 guard !Task.isCancelled else { return }
                 guard model.isOnline, !model.isLowDataMode else { continue }
                 await inbox.load(app: model)
@@ -1132,7 +1132,7 @@ struct ConversationView: View {
                 } else {
                     await conversation.load(app: model)
                 }
-                try? await Task.sleep(for: conversation.nextPoll)
+                try? await Task.sleep(for: PowerMode.paced(conversation.nextPoll))
             }
         }
         .onChange(of: model.openConversationNudges) { _, _ in
@@ -1922,7 +1922,7 @@ private struct TypingBubble: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onAppear { up = !calm }
+        .onAppear { up = !calm && !PowerMode.isLow }
     }
 }
 
