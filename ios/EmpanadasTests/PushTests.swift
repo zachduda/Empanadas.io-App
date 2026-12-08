@@ -34,6 +34,18 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushNotice.message(MessageNotification(from: player, messageID: 1)).route, .messages(player))
         XCTAssertEqual(PushNotice.friend(FriendNotification(from: player, name: "x", kind: .request)).route, .profile(player))
         XCTAssertEqual(PushNotice.pair(PairNotification(device: String(repeating: "a", count: 32), label: "")).route, .messages(nil))
+        XCTAssertEqual(PushNotice.daily(DailyNotification(day: "2026-12-07", streak: 3, reward: 10)).route, .home)
+    }
+
+    func testReadsADailyRemindersNotification() {
+        let info = userInfo(#"""
+        {"aps":{"alert":{"title":"Don't blow your 4-day streak now","body":"You've come this far for 10 peppers."},"sound":"default","thread-id":"daily"},
+         "daily":{"on":"2026-12-07","streak":4,"reward":10}}
+        """#)
+        let daily = DailyNotification(day: "2026-12-07", streak: 4, reward: 10)
+        XCTAssertEqual(PushNotice(userInfo: info), .daily(daily))
+        XCTAssertEqual(DailyNotification(userInfo: daily.userInfo), daily)
+        XCTAssertNil(DailyNotification(userInfo: userInfo(#"{"daily":{"streak":1}}"#)))
     }
 
     func testReadsAPairingAsksNotification() {
@@ -102,12 +114,13 @@ final class PushTests: XCTestCase {
         let api = AccountAPI(protocolClasses: [PushSite.self])
         _ = try await api.conversations()
         let token = String(repeating: "a1", count: 32)
-        try await api.registerPush(token: token, environment: "sandbox")
+        try await api.registerPush(token: token, environment: "sandbox", timeZone: "America/Chicago")
         try await api.unregisterPush(token: token)
         XCTAssertEqual(PushSite.posted.count, 2)
         XCTAssertEqual(PushSite.posted[0]["action"], "register")
         XCTAssertEqual(PushSite.posted[0]["token"], token)
         XCTAssertEqual(PushSite.posted[0]["environment"], "sandbox")
+        XCTAssertEqual(PushSite.posted[0]["timezone"], "America/Chicago", "the zone the daily reminder is sent at 8PM in")
         XCTAssertEqual(PushSite.posted[0]["csrf"], "account-token", "registering carries the session's token")
         XCTAssertEqual(PushSite.posted[1]["action"], "unregister")
         XCTAssertEqual(PushSite.posted[1]["token"], token)

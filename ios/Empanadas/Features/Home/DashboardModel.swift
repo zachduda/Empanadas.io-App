@@ -116,6 +116,7 @@ final class DashboardModel {
         defer { isClaimingDaily = false }
         let account = data?.account.uuid
         let claim = try await app.account.claimDailyReward()
+        PushNotifications.shared.dailyClaimed()
         // Signed out meanwhile: not this account's to show. A refresh sent before the claim isn't a reason to drop it: its answer is older and the reload below replaces it.
         guard app.session == .signedIn, data?.account.uuid == account else { return claim }
         if var shown = data {
