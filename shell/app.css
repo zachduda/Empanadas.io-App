@@ -229,6 +229,23 @@ html.platform-darwin .app.playing .titlebar { background: var(--bg); }
 .app.playing .titlebar::after { left: 0; }
 .app.playing .titlebar-title { text-align: center; }
 
+/* Full screen: the bar hides above the window; main.js shows it when the cursor reaches the top edge. */
+.app.fullscreen { grid-template-rows: 0 minmax(0, 1fr); }
+.app.fullscreen .titlebar {
+	position: absolute; left: 0; right: 0; top: 0;
+	background: var(--bg);
+	transform: translateY(-100%);
+	transition: transform .18s ease, box-shadow .18s ease;
+	z-index: 60;
+}
+.app.fullscreen .titlebar::after { left: 0; }
+.app.fullscreen.bar-revealed .titlebar { transform: none; box-shadow: 0 6px 18px rgba(14, 14, 40, .16); }
+.app.fullscreen.playing .titlebar { transition: none; box-shadow: none; }
+.app.fullscreen.signed-out .titlebar { background: transparent; }
+html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
+.app.fullscreen .dm-layer { top: 0; }
+.app.fullscreen ~ .toasts { top: 12px; }
+
 /* --- Sidebar ----------------------------------------------------------- */
 
 .side-brand { position: absolute; left: 18px; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; font: 800 14.5px var(--font-brand); letter-spacing: -.02em; color: var(--text); pointer-events: none; }

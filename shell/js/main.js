@@ -46,7 +46,8 @@ const state = {
 	unreadMessages: 0,
 	panel: null,
 	hasNewUpdates: false,
-	signin: null
+	signin: null,
+	fullscreen: false
 };
 
 const listeners = new Map();
@@ -469,10 +470,8 @@ function drawTitlebar() {
 		root.classList.add('playing');
 		lead.appendChild(button('Home', () => native.games.close(), { kind: 'quiet small', icon: 'back', title: 'Close the game and go back (' + (state.info && state.info.isMac ? '⌘' : 'Ctrl+') + 'W)' }));
 		replace(title, g.loading ? h('span', { class: 'row-flex', style: { justifyContent: 'center' } }, h('span', { class: 'spinner' }), 'Loading ' + g.title + '…') : (GAMES[g.name] ? GAMES[g.name].full : g.title));
-		trail.appendChild(iconButton(g.fullscreen ? 'exitFullscreen' : 'fullscreen', 'Full Screen', async () => {
-			const fullscreen = await native.window.toggleFullscreen();
-			state.game = Object.assign({}, state.game, { fullscreen });
-			drawTitlebar();
+		trail.appendChild(iconButton(g.fullscreen || state.fullscreen ? 'exitFullscreen' : 'fullscreen', 'Full Screen', async () => {
+			applyWindow({ fullscreen: await native.window.toggleFullscreen() });
 		}));
 		return;
 	}
@@ -493,6 +492,18 @@ function drawTitlebar() {
 	const bell = iconButton('bell', 'Updates', () => app.navigate({ screen: 'updates' }));
 	if (state.hasNewUpdates) bell.appendChild(h('span', { class: 'dot' }));
 	trail.appendChild(bell);
+}
+
+function applyWindow(w) {
+	if (!w) return;
+	const root = $('app');
+	if ('fullscreen' in w) {
+		state.fullscreen = !!w.fullscreen;
+		root.classList.toggle('fullscreen', state.fullscreen);
+		if (!state.fullscreen) root.classList.remove('bar-revealed');
+		drawTitlebar();
+	}
+	if ('barRevealed' in w) root.classList.toggle('bar-revealed', !!w.barRevealed && state.fullscreen);
 }
 
 function applySession(session) {
@@ -564,6 +575,7 @@ async function start() {
 		drawTitlebar();
 		app.emit('game', g);
 	});
+	native.on('window', (w) => applyWindow(w));
 	native.on('background', (status) => app.emit('background', status));
 	native.on('theme', (t) => app.emit('theme', t));
 
@@ -581,8 +593,9 @@ async function start() {
 		}
 	});
 
-	const [session, gameState, games] = await Promise.all([native.session.get(), native.games.state(), native.games.status()]);
+	const [session, gameState, games, windowState] = await Promise.all([native.session.get(), native.games.state(), native.games.status(), native.window.state()]);
 	state.game = gameState;
+	applyWindow(windowState);
 	state.games = games;
 	const kept = session.signedIn ? await native.data.cached('dashboard') : null;
 	if (kept && kept.data) {
