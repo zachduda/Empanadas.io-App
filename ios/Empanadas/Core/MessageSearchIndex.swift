@@ -84,13 +84,36 @@ enum MessageSearchIndex {
         }
         db = opened
         openFor = owner
+        // Counted from zero each launch, so a launch with few adds never reached the trim in add.
+        trim()
         return opened
     }
 
     private static func close() {
+        commit()
         if let db { sqlite3_close(db) }
         db = nil
         openFor = nil
+    }
+
+    /// Lets go of the file (its folder is about to be removed) without ending a walk, as clear() does.
+    static func release() {
+        close()
+    }
+
+    private static var inTransaction = false
+
+    /// Writes made together (a page of messages, each opened one by one) share one transaction, committed once the main actor is free again: one sync to disk rather than two per message.
+    private static func beginBatch() {
+        guard !inTransaction, let db = handle(), sqlite3_exec(db, "BEGIN", nil, nil, nil) == SQLITE_OK else { return }
+        inTransaction = true
+        Task { @MainActor in commit() }
+    }
+
+    private static func commit() {
+        guard inTransaction else { return }
+        inTransaction = false
+        if let db { sqlite3_exec(db, "COMMIT", nil, nil, nil) }
     }
 
     @discardableResult
@@ -119,6 +142,7 @@ enum MessageSearchIndex {
 
     static func add(player: String, message: DirectMessage) {
         guard let player = PlayerID.raw(player), message.id > 0 else { return }
+        beginBatch()
         run("INSERT OR REPLACE INTO found (id, player, text, folded, sent, from_me) VALUES (?, ?, ?, ?, ?, ?)", bind: { s in
             sqlite3_bind_int64(s, 1, Int64(message.id))
             bind(s, 2, player)
@@ -135,6 +159,7 @@ enum MessageSearchIndex {
     /// Sent before it had a key: counted, never searched.
     static func unreadable(player: String, id: Int) {
         guard let player = PlayerID.raw(player), id > 0 else { return }
+        beginBatch()
         run("INSERT OR IGNORE INTO unreadable (id, player) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM found WHERE id = ?)", bind: { s in
             sqlite3_bind_int64(s, 1, Int64(id))
             bind(s, 2, player)
@@ -144,6 +169,7 @@ enum MessageSearchIndex {
 
     static func remove(id: Int) {
         guard id > 0, MessageStore.owner != nil else { return }
+        beginBatch()
         run("DELETE FROM found WHERE id = ?", bind: { sqlite3_bind_int64($0, 1, Int64(id)) })
         run("DELETE FROM unreadable WHERE id = ?", bind: { sqlite3_bind_int64($0, 1, Int64(id)) })
     }
@@ -156,6 +182,7 @@ enum MessageSearchIndex {
 
     static func person(player: String, _ who: MessagePerson) {
         guard let player = PlayerID.raw(player), !who.username.isEmpty else { return }
+        beginBatch()
         run("INSERT OR REPLACE INTO people (player, username, pfp) VALUES (?, ?, ?)", bind: { s in
             bind(s, 1, player)
             bind(s, 2, who.username)
@@ -182,6 +209,7 @@ enum MessageSearchIndex {
 
     static func setProgress(player: String, before: Int?, done: Bool) {
         guard let player = PlayerID.raw(player) else { return }
+        beginBatch()
         run("INSERT OR REPLACE INTO walked (player, before, done) VALUES (?, ?, ?)", bind: { s in
             bind(s, 1, player)
             if let before, before > 0 { sqlite3_bind_int64(s, 2, Int64(before)) } else { sqlite3_bind_null(s, 2) }

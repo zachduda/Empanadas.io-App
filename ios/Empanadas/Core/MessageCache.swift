@@ -71,7 +71,8 @@ enum MessageCache {
     static func forget(_ playerID: String) {
         guard let url = file(conversation(playerID)) else { return }
         memory[url] = nil
-        try? FileManager.default.removeItem(at: url)
+        decoded[url] = nil
+        io.async { try? FileManager.default.removeItem(at: url) }
     }
 
     static func inbox() -> InboxCopy? {
@@ -84,32 +85,46 @@ enum MessageCache {
 
     /// SwiftUI makes the screens' models again each time it rebuilds them.
     private static var memory: [URL: Data] = [:]
+    /// What `memory` decoded to, so a screen made again doesn't decode up to 500 messages again. Dropped whenever the copy changes.
+    private static var decoded: [URL: Any] = [:]
+    /// Writes and removals in order, off the main thread. Reads that must see the disk wait behind them.
+    private static let io = DispatchQueue(label: "MessageCache.io", qos: .utility)
 
     private static func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let url = file(name) else { return nil }
-        if memory[url] == nil { memory[url] = try? Data(contentsOf: url) }
-        guard let data = memory[url] else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        if let known = decoded[url] as? T { return known }
+        if memory[url] == nil { memory[url] = io.sync { try? Data(contentsOf: url) } }
+        guard let data = memory[url], let value = try? JSONDecoder().decode(T.self, from: data) else { return nil }
+        decoded[url] = value
+        return value
     }
 
     private static func write<T: Encodable>(_ value: T, _ name: String, generation: Int) {
         guard generation == OfflineStore.generation, let folder, let url = file(name),
               let data = try? JSONEncoder().encode(value) else { return }
         memory[url] = data
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        decoded[url] = nil
+        io.async {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        }
     }
 
     /// This device can read more now (its history arrived).
     static func forgetAccount() {
         guard let folder else { return }
+        // The index lives in this folder: let go of its file before it goes.
+        MessageSearchIndex.release()
         memory = memory.filter { !$0.key.path.hasPrefix(folder.path) }
-        try? FileManager.default.removeItem(at: folder)
+        decoded = decoded.filter { !$0.key.path.hasPrefix(folder.path) }
+        // Waited for: the index may make its file again at once.
+        io.sync { try? FileManager.default.removeItem(at: folder) }
     }
 
     static func clear() {
         memory = [:]
-        try? FileManager.default.removeItem(at: root)
+        decoded = [:]
+        io.sync { try? FileManager.default.removeItem(at: root) }
     }
 }
 

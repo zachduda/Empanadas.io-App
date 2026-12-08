@@ -11,13 +11,17 @@ enum MessagesRoute: Hashable {
 @MainActor
 @Observable
 final class InboxModel {
-    private(set) var inbox: Inbox?
+    private(set) var inbox: Inbox? {
+        didSet { rebuildShown() }
+    }
     private(set) var isLoading = false
     private(set) var error: Error?
     private(set) var working: String?
     var actionError: String?
     /// Pages after the first (Show Older Conversations), kept across refreshes of the first page.
-    private(set) var older: [Conversation] = []
+    private(set) var older: [Conversation] = [] {
+        didSet { rebuildShown() }
+    }
     private(set) var olderNext: Int?
     private(set) var olderMore = false
     private(set) var isLoadingOlder = false
@@ -28,10 +32,13 @@ final class InboxModel {
     @ObservationIgnored private var answered: Set<String> = []
 
     /// A conversation with a new message moves up into the first page.
-    var shown: [Conversation] {
+    /// Worked out when either list changes, not on each read (the view and loadOlder both read it).
+    private(set) var shown: [Conversation] = []
+
+    private func rebuildShown() {
         let first = inbox?.conversations ?? []
         let ids = Set(first.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
-        return first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+        shown = first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
     }
 
     var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
@@ -62,6 +69,7 @@ final class InboxModel {
         saved.hasMore = copy.hasMore
         saved.next = copy.next
         inbox = saved
+        rebuildShown()
     }
 
     func load(app: AppModel) async {
@@ -300,7 +308,7 @@ enum MessageKeptFile {
 
     static func data(_ key: String) -> Data? {
         var all = load()
-        if all[key] == nil, let old = legacy(key) {
+        if all[key] == nil, memory != nil, let old = legacy(key) {
             all[key] = old
             write(all)
         }
@@ -430,6 +438,8 @@ final class ConversationModel {
     /// The site's `now` when the copy kept on this device was its answer.
     @ObservationIgnored private var cachedSince: Date?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    @ObservationIgnored private var savingDraft: Task<Void, Never>?
+    @ObservationIgnored private var sealing: Task<Void, Never>?
     static let pageSize = 50
     private(set) var seenUpTo = 0
     private(set) var canMessage = false
@@ -553,9 +563,10 @@ final class ConversationModel {
             offline = false
             error = nil
             if kept, let catchUp = cachedSince {
-                cachedSince = nil
+                // Kept until the site answers: a failed ask is made again by the next poll, from the same time.
                 if let changes = try? await app.account.thread(with: playerID, after: messages.last?.id, since: catchUp) {
-                    for message in changes.changed { replace(message) }
+                    cachedSince = nil
+                    replaceAll(changes.changed)
                     let known = Set(messages.map(\.id))
                     let newer = changes.messages.filter { !known.contains($0.id) }
                     if !newer.isEmpty { messages = (messages + newer).sorted { $0.id < $1.id } }
@@ -566,7 +577,7 @@ final class ConversationModel {
                 unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
             }
             resendUnsent(app: app)
-            if e2ee.on && plainLeft != 0 { Task { await sealHistory(app: app) } }
+            if e2ee.on && plainLeft != 0 { startSealing(app: app) }
             await markRead(app: app)
         } catch {
             guard !Task.isCancelled else { return }
@@ -579,15 +590,17 @@ final class ConversationModel {
     func poll(app: AppModel) async {
         guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
-            let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: since)
+            let asked = cachedSince ?? since
+            let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: asked)
+            cachedSince = nil
             let fillingIn = hasNewer
             offline = false
             apply(thread)
-            for message in thread.changed { replace(message) }
+            replaceAll(thread.changed)
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
-            if e2ee.on && plainLeft != 0 && !sealingHistory { Task { await sealHistory(app: app) } }
+            if e2ee.on && plainLeft != 0 && !sealingHistory { startSealing(app: app) }
             if !fresh.isEmpty {
                 quietAppend = fillingIn
                 messages.append(contentsOf: fresh)
@@ -724,8 +737,29 @@ final class ConversationModel {
         let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
                                            reason: reason, e2ee: e2ee, muted: muted,
                                            sealed: all.filter(\.sealed).map(\.id),
-                                           untraced: all.filter(\.untraced).map(\.id), since: since ?? cachedSince)
+                                           untraced: all.filter(\.untraced).map(\.id), since: cachedSince ?? since)
         MessageCache.save(copy, for: playerID, generation: generation)
+    }
+
+    /// Several at once (a poll's changes): the shown ones are changed in a copy and put back once.
+    private func replaceAll(_ changed: [DirectMessage]) {
+        guard !changed.isEmpty else { return }
+        var copy = messages
+        var touched = false
+        for message in changed {
+            if let index = stored.firstIndex(where: { $0.id == message.id }) {
+                stored[index] = message
+                scheduleSave()
+            } else if let index = copy.firstIndex(where: { $0.id == message.id }) {
+                var message = message
+                // As replace(): the same envelope keeps its mark.
+                if message.cipher != nil, message.cipher == copy[index].cipher { message.untraced = message.untraced || copy[index].untraced }
+                copy[index] = message
+                touched = true
+                if message.deleted, editing?.id == message.id { stopEditing() }
+            }
+        }
+        if touched { messages = copy }
     }
 
     private func replace(_ message: DirectMessage) {
@@ -745,9 +779,12 @@ final class ConversationModel {
     private func markRead(app: AppModel) async {
         guard isVisible, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
         guard let unread = try? await app.account.markMessagesRead(from: playerID, upTo: newest.id) else { return }
-        for index in messages.indices where !messages[index].fromMe && messages[index].id <= newest.id {
-            messages[index].read = true
+        // One assignment: each change to the array saves and notifies.
+        var updated = messages
+        for index in updated.indices where !updated[index].fromMe && updated[index].id <= newest.id {
+            updated[index].read = true
         }
+        messages = updated
         app.setUnreadMessages(unread)
     }
 
@@ -759,6 +796,9 @@ final class ConversationModel {
     /// Not read while hidden, and their three dots go now rather than 6 seconds later.
     func disappeared(app: AppModel) {
         isVisible = false
+        if savingDraft != nil { saveDraftNow() }
+        sealing?.cancel()
+        sealing = nil
         guard typingSentAt != nil else { return }
         typingSentAt = nil
         let id = playerID
@@ -789,17 +829,13 @@ final class ConversationModel {
         replying = nil
         typingSentAt = nil
         unreadFrom = 0
+        savingDraft?.cancel()
+        savingDraft = nil
         MessageDrafts.save("", for: playerID)
         pending.append(message)
         UnsentMessages.keep(message, for: playerID)
-        if hasNewer {
-            Task {
-                await showLatest(app: app)
-                enqueue(message, app: app)
-            }
-        } else {
-            enqueue(message, app: app)
-        }
+        // Joined to the queue before the jump to the latest, so two quick sends still go in order.
+        enqueue(message, app: app, showLatestFirst: hasNewer)
     }
 
     func retry(_ message: PendingMessage, app: AppModel) {
@@ -815,10 +851,11 @@ final class ConversationModel {
         newDevices = nil
     }
 
-    private func enqueue(_ message: PendingMessage, app: AppModel) {
+    private func enqueue(_ message: PendingMessage, app: AppModel, showLatestFirst: Bool = false) {
         let previous = sending
         sending = Task { [weak self] in
             await previous?.value
+            if showLatestFirst, self?.hasNewer == true { await self?.showLatest(app: app) }
             await self?.deliver(message, app: app)
         }
     }
@@ -927,10 +964,27 @@ final class ConversationModel {
         }
     }
 
+    /// Kept a moment after the last keystroke rather than on each: the kept file is rewritten whole.
+    private func scheduleDraftSave() {
+        savingDraft?.cancel()
+        savingDraft = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled else { return }
+            self.saveDraftNow()
+        }
+    }
+
+    private func saveDraftNow() {
+        savingDraft?.cancel()
+        savingDraft = nil
+        guard editing == nil else { return }
+        MessageDrafts.save(draft, for: playerID)
+    }
+
     /// Kept as a draft; the other player is told the viewer is typing (at most every few seconds), or that they stopped once it's empty.
     func draftChanged(app: AppModel) {
         guard editing == nil else { return }
-        MessageDrafts.save(draft, for: playerID)
+        scheduleDraftSave()
         if let quiet = quietDraft {
             quietDraft = nil
             if quiet == draft { return }
@@ -962,7 +1016,7 @@ final class ConversationModel {
             await poll(app: app)
             if on {
                 plainLeft = -1
-                Task { await sealHistory(app: app) }
+                startSealing(app: app)
             }
         } catch {
             Haptics.play("error")
@@ -970,6 +1024,11 @@ final class ConversationModel {
             actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                 ?? error.localizedDescription
         }
+    }
+
+    /// Stopped when the conversation goes off screen (disappeared): the next open or poll carries on.
+    private func startSealing(app: AppModel) {
+        sealing = Task { await sealHistory(app: app) }
     }
 
     /// By whichever device of either opens it next, a batch at a time (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
@@ -981,7 +1040,7 @@ final class ConversationModel {
         for _ in 0..<200 {
             guard e2ee.on, !Task.isCancelled else { return }
             guard let step = try? await app.account.sealHistory(with: playerID, after: after) else {
-                plainLeft = max(plainLeft, 0)
+                // Not "none left": the next poll tries again. Only the unknown count (-1) is shown as nothing to wait for.
                 return
             }
             plainLeft = step.plainLeft
