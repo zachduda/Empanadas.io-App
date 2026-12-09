@@ -372,9 +372,12 @@ struct Inbox: Decodable, Equatable {
     var settings: MessageSettings?
     /// Other devices of the viewer's asking for their messages.
     var pairingWaiting = 0
+    /// Players (raw uuids) asking for this player's copy of their conversation.
+    var restoreAsks: Set<String> = []
 
     enum CodingKeys: String, CodingKey {
         case conversations, unread, blocked, csrf, me, next, settings
+        case restoreAsks = "restore_asks"
         case pairingWaiting = "pairing_waiting"
         case maxLength = "max_length"
         case deviceKnown = "device_known"
@@ -396,6 +399,7 @@ struct Inbox: Decodable, Equatable {
         next = (try? c.decodeIfPresent(Int.self, forKey: .next)) ?? nil
         settings = (try? c.decodeIfPresent(MessageSettings.self, forKey: .settings)) ?? nil
         pairingWaiting = max(0, c.lenient(.pairingWaiting, 0))
+        restoreAsks = Set(c.lenient(.restoreAsks, [String]()).compactMap(PlayerID.raw))
     }
 
     /// The site can list a conversation twice, and SwiftUI shows rows with the same id twice. The first (newest) wins.
@@ -459,6 +463,71 @@ struct NewDevices: Equatable, Sendable {
     var mineRecovery = false
 }
 
+/// Asks for a player's copy of a conversation (restore on the site): `mine` from this device, `theirs` from the other player's device for this player to answer.
+struct MessageRestore: Decodable, Equatable {
+    struct Mine: Decodable, Equatable {
+        var state = "waiting"
+        var device = ""
+        var done = 0
+        var total = 0
+        var code: String { MessageCrypto.formatPairCode(MessageCrypto.deviceCode(device)) }
+
+        enum CodingKeys: String, CodingKey { case state, device, progress }
+        enum Progress: String, CodingKey { case done, total }
+
+        init(state: String = "waiting", device: String = "") {
+            self.state = state
+            self.device = device
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            state = c.lenient(.state, "waiting")
+            device = try c.decode(String.self, forKey: .device)
+            if let p = try? c.nestedContainer(keyedBy: Progress.self, forKey: .progress) {
+                done = max(0, p.lenient(.done, 0))
+                total = max(0, p.lenient(.total, 0))
+            }
+        }
+    }
+
+    struct Theirs: Decodable, Equatable {
+        var device: String
+        var key: String
+        var label = ""
+        var created: Date?
+        var started = false
+        var code: String { MessageCrypto.formatPairCode(MessageCrypto.deviceCode(device)) }
+
+        enum CodingKeys: String, CodingKey { case device, key, label, created, started }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            device = try c.decode(String.self, forKey: .device)
+            key = try c.decode(String.self, forKey: .key)
+            label = c.lenient(.label, "")
+            created = ((try? c.decodeIfPresent(Double.self, forKey: .created)) ?? nil).map { Date(timeIntervalSince1970: $0) }
+            started = c.lenient(.started, false)
+        }
+    }
+
+    var mine: Mine?
+    var theirs: Theirs?
+
+    enum CodingKeys: String, CodingKey { case mine, theirs }
+
+    init(mine: Mine? = nil, theirs: Theirs? = nil) {
+        self.mine = mine
+        self.theirs = theirs
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mine = (try? c.decodeIfPresent(Mine.self, forKey: .mine)) ?? nil
+        theirs = (try? c.decodeIfPresent(Theirs.self, forKey: .theirs)) ?? nil
+    }
+}
+
 struct MessageThread: Decodable, Equatable {
     var with: MessagePerson
     var canMessage = false
@@ -491,9 +560,11 @@ struct MessageThread: Decodable, Equatable {
     /// Encrypted: earlier messages the site still has in plain text, for a device to seal (AccountAPI.sealHistory). Not on a poll.
     var plainLeft: Int?
     var muted: ConversationMute?
+    /// Nil from a site from before, or a poll.
+    var restore: MessageRestore?
 
     enum CodingKeys: String, CodingKey {
-        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted
+        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore
         case plainLeft = "plain_left"
         case canMessage = "can_message"
         case hasMore = "has_more"
@@ -530,6 +601,7 @@ struct MessageThread: Decodable, Equatable {
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil
         muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
+        restore = c.contains(.restore) ? c.lenient(.restore, MessageRestore()) : nil
     }
 }
 
@@ -621,7 +693,7 @@ struct MessageRefusal: LocalizedError, Equatable {
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
-        "wrong_pin", "locked", "recovery_unavailable",
+        "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
@@ -662,6 +734,9 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "wrong_pin": return "That's not your Backup PIN."
         case "locked": return "That was the last try, so your message backup was deleted."
         case "recovery_unavailable": return "Message Backup isn't available right now."
+        case "nothing": return "This \(AccountAPI.deviceLabel) can already read everything here."
+        case "declined": return "They said no to sending their copy. You can ask again tomorrow."
+        case "answered": return "That was already answered."
         case "invalid": return "That message couldn't be sent. Try again."
         default: return "You can't message \(who)."
         }

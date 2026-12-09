@@ -181,6 +181,8 @@ final class AccountAPI {
     /// Set up this launch: no note about them in conversations.
     private var ownRecovery = Set<String>()
     private var historyJob: HistoryJob?
+    /// The ask each conversation's other player made of this one, as the site last said: what restoreStart() sends to.
+    private var conversationAsks: [String: MessageRestore.Theirs] = [:]
 
     /// `protocolClasses` answer instead of the site (the screenshot tests' made-up account).
     init(protocolClasses: [AnyClass] = []) {
@@ -326,6 +328,7 @@ final class AccountAPI {
         noteMe(thread.me)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
+        if let restore = thread.restore { conversationAsks[raw] = restore.theirs }
         // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
         if let own = messageKey, thread.deviceKnown == false
             || (!thread.keys.mine.contains(where: { $0.device == own.key.device }) && Date().timeIntervalSince(lastUnlistedRegister) > 600) {
@@ -377,8 +380,9 @@ final class AccountAPI {
         } else {
             out.untraced = true
         }
-        // Only one of this player's own devices (or recovery key) gives a grant.
-        if let own = messageKey?.key.device, let granter = MessageCrypto.granter(cipher, device: own), !known.mine.contains(granter) {
+        // A grant comes from one of this player's own devices (or recovery key), or one of the other player's sending their copy.
+        if let own = messageKey?.key.device, let granter = MessageCrypto.granter(cipher, device: own),
+           !known.mine.contains(granter), !known.theirs.contains(granter) {
             out.untraced = true
         }
         return out
@@ -545,6 +549,8 @@ final class AccountAPI {
         var granter: MessageCrypto.DeviceKey
         var target: MessageKeys.Device
         var pair: String?
+        /// The other player whose device asked for this player's copy of their conversation (restore_grants).
+        var restore: String?
         var before = 0
         var walked = 0
         var total = 0
@@ -719,10 +725,39 @@ final class AccountAPI {
         throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
     }
 
+    /// Asks the player for their copy of the conversation: a device of theirs grants this one what it opens.
+    func restoreAsk(_ playerID: String) async throws -> MessageRestore.Mine? {
+        let raw = try Self.uuidField(playerID)
+        let key = try await ownMessageKey()
+        let reply = Self.object(try await messagesPost([("action", "restore_request"), ("with", raw), ("device", key.device)]))
+        guard let mine = reply["restore"] as? [String: Any], let data = try? JSONSerialization.data(withJSONObject: mine) else { return nil }
+        return try? JSONDecoder().decode(MessageRestore.Mine.self, from: data)
+    }
+
+    func restoreCancel(_ playerID: String) async throws {
+        _ = try await messagesPost([("action", "restore_cancel"), ("with", try Self.uuidField(playerID))])
+    }
+
+    func restoreDecline(_ playerID: String, device: String) async throws {
+        let raw = try Self.uuidField(playerID)
+        _ = try await messagesPost([("action", "restore_decline"), ("with", raw), ("device", device)])
+        conversationAsks[raw] = nil
+    }
+
+    /// Sends this device's copy to the device of the player's that asked, as the site last listed it: historyStep() then walks it.
+    func restoreStart(_ playerID: String, device: String) async throws {
+        let raw = try Self.uuidField(playerID)
+        guard let ask = conversationAsks[raw], ask.device == device else { throw MessageRefusal(reason: "not_found") }
+        let key = try await ownMessageKey()
+        _ = try await messagesPost([("action", "restore_approve"), ("with", raw), ("device", device)])
+        historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), restore: raw)
+    }
+
     /// Asked again until done. Newest first, so recent conversations open first on the other end; a device that asked (pair) is told how far it has got.
     func historyStep() async throws -> HistoryProgress {
         guard var job = historyJob else { return HistoryProgress(done: true) }
-        var query = [("grants", "1"), ("newest", "1"), ("for", job.target.device), ("from", job.granter.device)]
+        var query: [(String, String)] = job.restore.map { [("restore_grants", "1"), ("with", $0)] } ?? [("grants", "1"), ("newest", "1")]
+        query += [("for", job.target.device), ("from", job.granter.device)]
         if job.before > 0 { query.append(("before", String(job.before))) }
         let todo = try await messagesGet(query)
         if let total = Self.intValue(todo["total"]) { job.total = total }
@@ -734,7 +769,12 @@ final class AccountAPI {
                   let grant = try? MessageCrypto.grant(cipher, from: job.granter, to: job.target) else { job.unopenable += 1; continue }
             items.append(["id": id, "grant": grant])
         }
-        if !items.isEmpty || (job.pair != nil && job.walked > 0) {
+        if let other = job.restore {
+            let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
+            let reply = Self.object(try await messagesPost([("action", "restore_grant"), ("with", other), ("for", job.target.device), ("items", json),
+                                                            ("progress", String(max(1, job.walked))), ("total", String(job.total))]))
+            job.granted += (reply["granted"] as? [Any])?.count ?? 0
+        } else if !items.isEmpty || (job.pair != nil && job.walked > 0) {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
             var fields = [("action", "grant"), ("for", job.target.device), ("items", json)]
             if job.pair != nil { fields += [("progress", String(job.walked)), ("total", String(job.total))] }
@@ -750,6 +790,10 @@ final class AccountAPI {
         }
         historyJob = nil
         if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair)]) }
+        if let other = job.restore {
+            _ = try await messagesPost([("action", "restore_done"), ("with", other), ("device", job.target.device)])
+            conversationAsks[other] = nil
+        }
         let received = job.target.device == messageKey?.key.device
         if received { historyReceived() }
         return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total, done: true, received: received)
@@ -758,6 +802,10 @@ final class AccountAPI {
     func cancelHistory() {
         historyJob = nil
     }
+
+    var historyBusy: Bool { historyJob != nil }
+    /// Whose conversation the job sending this player's copy is for.
+    var historyRestoring: String? { historyJob?.restore }
 
     func historyReceived() {
         opened = [:]
@@ -768,6 +816,7 @@ final class AccountAPI {
         messageKey = nil
         conversationKeys = [:]
         conversationE2ee = [:]
+        conversationAsks = [:]
         opened = [:]
         frankedBySlot = [:]
         franked = [:]
