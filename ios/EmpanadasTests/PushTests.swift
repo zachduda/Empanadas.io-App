@@ -48,6 +48,28 @@ final class PushTests: XCTestCase {
         XCTAssertNil(DailyNotification(userInfo: userInfo(#"{"daily":{"streak":1}}"#)))
     }
 
+    func testReadsAFriendsAskForACopyAndItBeingSent() {
+        let ask = userInfo(#"""
+        {"aps":{"alert":{"title":"SpinQueen Asked for Your Copy","body":"..."},"thread-id":"restore","category":"restore"},
+         "restore":{"from":"AB12CD34000011112222333344445555","name":"SpinQueen"}}
+        """#)
+        let asked = RestoreNotification(from: "ab12cd34000011112222333344445555", name: "SpinQueen")
+        XCTAssertEqual(PushNotice(userInfo: ask), .restore(asked))
+        XCTAssertEqual(PushNotice.restore(asked).route, .messages("ab12cd34000011112222333344445555"))
+        let sent = userInfo(#"""
+        {"aps":{"alert":{"title":"Messages Restored From SpinQueen","body":"..."},"thread-id":"restore"},
+         "restored":{"from":"ab12cd34000011112222333344445555","name":"SpinQueen","device":"0123456789abcdef0123456789abcdef","label":"iPhone"}}
+        """#)
+        let restored = RestoreNotification(from: "ab12cd34000011112222333344445555", name: "SpinQueen",
+                                           device: "0123456789abcdef0123456789abcdef", label: "iPhone")
+        XCTAssertEqual(PushNotice(userInfo: sent), .restore(restored))
+        XCTAssertEqual(PushNotice.restore(restored).route, .messages(nil))
+        XCTAssertEqual(RestoreNotification(userInfo: restored.userInfo), restored)
+        XCTAssertEqual(RestoreNotification(userInfo: asked.userInfo), asked)
+        XCTAssertNil(RestoreNotification(userInfo: userInfo(#"{"restored":{"from":"ab12cd34000011112222333344445555","device":"x"}}"#)))
+        XCTAssertNil(RestoreNotification(userInfo: userInfo(#"{"restore":{"from":"nobody"}}"#)))
+    }
+
     func testReadsAPairingAsksNotification() {
         let info = userInfo(#"""
         {"aps":{"alert":{"title":"New Device Wants Your Messages","body":"Chrome on Mac is asking to read your encrypted messages. Tap to approve it."},"thread-id":"pair","category":"pair"},

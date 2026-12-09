@@ -472,6 +472,17 @@ final class ConversationModel {
     /// A line goes above it.
     private(set) var unreadFrom: Int?
     private(set) var newDevices: NewDevices?
+    /// Asks for a copy of this conversation, either way (MessageRestore).
+    private(set) var restore: MessageRestore?
+    /// Asks put off with Later, or a decline seen, by device: not shown again while this is open.
+    private(set) var laterCopies: Set<String> = []
+    /// While this device sends its copy to theirs.
+    private(set) var copyProgress: String?
+    /// Their copy brought more here: opened again from the start (ConversationView).
+    private(set) var copyArrived = 0
+    var copyNote: String?
+    @ObservationIgnored private var copySeen: Int?
+    @ObservationIgnored private var copyOpenedAt = Date.distantPast
     /// One after another, so the site stores them in the order they were written.
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var skew: TimeInterval = 0
@@ -597,6 +608,7 @@ final class ConversationModel {
             offline = false
             apply(thread)
             replaceAll(thread.changed)
+            await watchCopy(app: app)
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
@@ -692,6 +704,7 @@ final class ConversationModel {
         if let left = thread.plainLeft { update(\.plainLeft, left) }
         if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
         if let fresh = thread.newDevices { update(\.newDevices, fresh) }
+        if let asks = thread.restore { update(\.restore, asks) }
         if let now = thread.now {
             since = now
             skew = now.timeIntervalSinceNow
@@ -851,6 +864,108 @@ final class ConversationModel {
 
     func dismissNewDevices() {
         newDevices = nil
+    }
+
+    func copyLater(_ device: String) {
+        laterCopies.insert(device)
+    }
+
+    /// Opened again from the start: what was put off and the note to show stay.
+    func carry(from old: ConversationModel) {
+        laterCopies = old.laterCopies
+        copyNote = old.copyNote
+    }
+
+    /// Asks the other player for their copy of this conversation.
+    func askForCopy(app: AppModel) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        do {
+            let mine = try await app.account.restoreAsk(playerID)
+            restore = MessageRestore(mine: mine ?? MessageRestore.Mine(), theirs: restore?.theirs)
+            copySeen = nil
+            Haptics.play("success")
+            copyNote = "Asked \(title). Their copy shows up here once they send it."
+        } catch {
+            Haptics.play("error")
+            actionError = error.localizedDescription
+        }
+    }
+
+    func cancelAsk(app: AppModel) async {
+        do {
+            try await app.account.restoreCancel(playerID)
+            restore?.mine = nil
+        } catch { actionError = error.localizedDescription }
+    }
+
+    /// While their copy arrives, opened again at most every 30 seconds so what can be read now shows; once it has all come, the ask goes.
+    private func watchCopy(app: AppModel) async {
+        guard let asked = restore?.mine else { return }
+        let finished = asked.state == "done"
+        let moved = copySeen.map { $0 != asked.done } ?? false
+        copySeen = asked.done
+        guard finished || (moved && Date().timeIntervalSince(copyOpenedAt) > 30 && messages.contains(where: { $0.sealed && !$0.deleted })) else { return }
+        restore?.mine = nil
+        copyOpenedAt = Date()
+        if finished {
+            try? await app.account.restoreCancel(playerID)
+            copyNote = "\(title) sent their copy. Messages they could read are here now."
+        }
+        app.account.historyReceived()
+        MessageCache.forget(playerID)
+        copyArrived += 1
+    }
+
+    func declineCopy(_ ask: MessageRestore.Theirs, app: AppModel) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        do {
+            try await app.account.restoreDecline(playerID, device: ask.device)
+            restore?.theirs = nil
+            Haptics.play("success")
+            copyNote = "Declined. \(title) can ask again tomorrow."
+        } catch {
+            Haptics.play("error")
+            actionError = error.localizedDescription
+        }
+    }
+
+    /// Seals what this device opens here for the device of theirs that asked, newest first.
+    func sendCopy(_ ask: MessageRestore.Theirs, app: AppModel) async {
+        guard copyProgress == nil, !app.account.historyBusy else {
+            actionError = "This \(AccountAPI.deviceLabel) is already sending messages to a device. Try again once it's done."
+            return
+        }
+        copyProgress = "Starting…"
+        defer { copyProgress = nil }
+        do {
+            try await app.account.restoreStart(playerID, device: ask.device)
+            let raw = PlayerID.raw(playerID)
+            while !Task.isCancelled, app.account.historyRestoring == raw {
+                do {
+                    let step = try await app.account.historyStep()
+                    copyProgress = MessageHistoryModel.progress("Sent", walked: step.walked, total: step.total)
+                    guard step.done else { continue }
+                    restore?.theirs = nil
+                    Haptics.play("success")
+                    copyNote = MessageHistoryModel.count(step.granted) + " can be read on \(title)'s new device now."
+                        + (step.unopenable > 0 ? " " + MessageHistoryModel.count(step.unopenable) + " couldn't be sent: this \(AccountAPI.deviceLabel) can't read them either." : "")
+                    return
+                } catch AccountError.rateLimited {
+                    try? await Task.sleep(for: .seconds(20))
+                } catch let refusal as MessageRefusal where refusal.reason == "rate_limited" {
+                    try? await Task.sleep(for: .seconds(20))
+                }
+            }
+            if app.account.historyRestoring == raw { app.account.cancelHistory() }
+        } catch {
+            if app.account.historyRestoring == PlayerID.raw(playerID) { app.account.cancelHistory() }
+            Haptics.play("error")
+            actionError = error.localizedDescription
+        }
     }
 
     private func enqueue(_ message: PendingMessage, app: AppModel, showLatestFirst: Bool = false) {

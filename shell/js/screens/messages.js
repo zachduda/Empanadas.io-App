@@ -596,7 +596,7 @@ export function mount(container, { app, params, onClose }) {
 			noteOwner(result.data);
 			inbox = result.data;
 			inboxError = result.ok ? null : result;
-			inboxSig = JSON.stringify([inbox.conversations, inbox.blocked]);
+			inboxSig = JSON.stringify([inbox.conversations, inbox.blocked, inbox.restore_asks]);
 			if (Number.isInteger(inbox.unread)) app.setUnreadMessages(inbox.unread);
 			if (inbox.pairing_waiting > 0) checkApprovals(inbox.pairing_waiting);
 		} else if (!inbox) {
@@ -639,7 +639,9 @@ export function mount(container, { app, params, onClose }) {
 					mutedIcon(c.muted),
 					p.label ? h('span', { class: 'sr-only' }, ', ' + p.label + '.') : null,
 					h('span', { class: 'when', title: stamp(sent), 'data-sent': sent || null }, shortStamp(sent))),
-				draft
+				Array.isArray(inbox.restore_asks) && inbox.restore_asks.some((a) => key(a) === key(p.id))
+					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Asked for your copy of your messages'))
+					: draft
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draft))
 					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
 			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
@@ -934,6 +936,82 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	// One screen: the QR code and code for another device, and the Backup PIN beside it when there's a backup.
+	// The other player's copy (site docs/MESSAGES.md): this computer asks them; a device of theirs grants it what it opens of this conversation only. Each side sees the asking device's code to compare if they want to.
+	const copyLater = new Set();
+	async function askForCopy(convo) {
+		if (historyBusy || !convo) return;
+		const name = (convo.with && convo.with.username) || 'them';
+		if (!(await app.confirm({ title: 'Ask ' + name + ' for their copy?', confirm: 'Ask',
+			message: name + ' will be asked to send the messages here that their device can read to this computer. Only the messages between the two of you, and only if they agree.' }))) return;
+		const result = await window.native.data.act('restoreAsk', { id: convo.raw });
+		if (!result.ok) { app.toast(errorText(result, "Couldn't ask. Try again."), 'error'); return; }
+		convo.restore = Object.assign({ theirs: null }, convo.restore || {}, { mine: result.data.restore || null });
+		if (current === convo) drawMessages(false);
+		app.toast('Asked ' + name + '. Their copy shows up here once they send it.', 'success');
+	}
+	async function cancelAsk(convo) {
+		const result = await window.native.data.act('restoreCancel', { id: convo.raw });
+		if (!result.ok) { app.toast(errorText(result, "Couldn't cancel. Try again."), 'error'); return; }
+		if (convo.restore) convo.restore.mine = null;
+		if (current === convo) drawMessages(false);
+	}
+	// While their copy arrives the conversation is fetched again (at most every 30 seconds) so what can be read now shows. True when it was.
+	function watchCopy(convo) {
+		const asked = convo.restore && convo.restore.mine;
+		if (!asked) return false;
+		const done = asked.progress ? asked.progress.done || 0 : 0;
+		const finished = asked.state === 'done';
+		const moved = convo.copySeen !== undefined && done !== convo.copySeen;
+		convo.copySeen = done;
+		if (!finished && !(moved && Date.now() - (convo.copyOpened || 0) > 30000)) return false;
+		if (!finished && !convo.messages.some((m) => m.sealed && !m.deleted)) return false;
+		convo.restore.mine = null;
+		convo.copyOpened = Date.now();
+		const cleared = finished ? window.native.data.act('restoreCancel', { id: convo.raw }) : Promise.resolve();
+		if (finished) app.toast(((convo.with && convo.with.username) || 'They') + ' sent their copy. Messages they could read are here now.', 'success');
+		cleared.then(() => { if (!destroyed && current === convo) fetchThread(convo, null); });
+		return true;
+	}
+	const agoText = (seconds) => {
+		if (!seconds) return '';
+		const s = Math.max(0, serverNow() - seconds);
+		return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' minutes ago' : s < 129600 ? Math.round(s / 3600) + ' hours ago' : Math.round(s / 86400) + ' days ago';
+	};
+	async function sendCopy(convo, ask) {
+		if (historyBusy) return;
+		const name = (convo.with && convo.with.username) || 'They';
+		const choice = await app.confirm({ title: 'Send your copy to ' + name + '?', confirm: 'Send My Copy', cancel: 'Later', other: 'Decline', otherDanger: true,
+			message: name + ' asked ' + (agoText(ask.created) ? agoText(ask.created) + ' ' : '') + 'from “' + (ask.label || 'a new device') + '”. It will be able to read every message between you that this computer can. Your other conversations aren\'t included.',
+			body: h('div', null,
+				h('p', null, h('strong', null, 'Only send it if you know ' + name + " got a new device. Anyone signed in to their account can ask, so if you're not sure, check with them another way first, like a call.")),
+				ask.code ? h('p', null, "Their device's code: ", h('strong', { style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', letterSpacing: '.06em' } }, ask.code), '. ' + name + ' sees the same code where they asked.') : null) });
+		if (choice === 'other') {
+			const result = await window.native.data.act('restoreDecline', { id: convo.raw, device: ask.device });
+			if (!result.ok) { app.toast(errorText(result, "Couldn't decline. Try again."), 'error'); return; }
+			if (convo.restore) convo.restore.theirs = null;
+			if (current === convo) drawMessages(false);
+			app.toast('Declined. ' + name + ' can ask again tomorrow.', 'success');
+			loadInbox();
+			return;
+		}
+		if (choice !== true) { copyLater.add(convo.id + ':' + (ask.code || ask.device)); if (current === convo) drawMessages(false); return; }
+		historyBusy = true;
+		try {
+			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device });
+			if (!started.ok) { app.toast(errorText(started, "Couldn't send your copy. Try again."), 'error'); return; }
+			const done = await runHistory('Sending your copy…', 'Sent');
+			if (done) {
+				if (convo.restore) convo.restore.theirs = null;
+				app.toast(countText(done.granted) + ' can be read on ' + name + "'s new device now."
+					+ (done.unopenable ? ' ' + countText(done.unopenable) + " couldn't be sent: this computer can't read them either." : ''), 'success');
+				loadInbox();
+			}
+		} finally {
+			historyBusy = false;
+		}
+		if (!destroyed && current === convo) drawMessages(false);
+	}
+
 	async function restoreMessages() {
 		if (historyBusy) return;
 		const state = await window.native.data.act('recoveryState', {});
@@ -1430,6 +1508,7 @@ export function mount(container, { app, params, onClose }) {
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
 		if ('muted' in data) current.muted = data.muted || null;
+		if ('restore' in data) current.restore = data.restore || null;
 		if (typeof data.plain_left === 'number') current.plainLeft = data.plain_left;
 		if (data.new_devices) {
 			if (!current.newDevices) say('A device that can read this conversation changed. Check the note at the top.');
@@ -1525,13 +1604,38 @@ export function mount(container, { app, params, onClose }) {
 			const name = (current.with && current.with.username) || 'they';
 			if (current.e2ee.on) rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'Encrypted. Only you and ' + name + ' can read new messages.'
 				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
-			// One notice at a time: messages to restore first, then devices that changed (a new device is said, not taken without a word).
-			if (!historyHintSeen && all.some((m) => m.sealed && !m.deleted)) {
+			// One notice at a time: an ask for this player's copy, their own ask, messages to restore, then devices that changed (a new device is said, not taken without a word).
+			const convo = current;
+			const ask = convo.restore && convo.restore.theirs;
+			const asked = convo.restore && convo.restore.mine;
+			const link = (text, fk, fn) => {
+				const b = h('button', { type: 'button', class: 'link', 'data-fk': fk }, text);
+				b.addEventListener('click', fn);
+				return b;
+			};
+			if (ask && !copyLater.has(convo.id + ':' + (ask.code || ask.device))) {
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
+					name + (ask.started ? ' is still waiting for the rest of your copy of these messages. ' : ' is on a new device and asked for your copy of these messages. '),
+					link('Review', 'copy-review', () => sendCopy(convo, ask)), ' ',
+					link('Later', 'copy-later', () => { copyLater.add(convo.id + ':' + (ask.code || ask.device)); drawMessages(false); })));
+			} else if (asked && asked.state !== 'done' && !(asked.state === 'declined' && copyLater.has(convo.id + ':declined:' + (asked.code || asked.device)))) {
+				const p = asked.progress || {};
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
+					asked.state === 'sending' ? progressText(name + ' is sending their copy: received', { walked: p.done || 0, total: p.total || 0 }) + ' '
+						: asked.state === 'declined' ? name + " didn't send their copy. "
+						: 'Asked ' + name + ' for their copy. ' + (asked.code ? "This computer's code is " + asked.code + ', if they ask. ' : ''),
+					asked.state === 'sending' ? null : link(asked.state === 'declined' ? 'OK' : 'Cancel', 'copy-cancel', () => {
+						if (asked.state !== 'declined') return cancelAsk(convo);
+						copyLater.add(convo.id + ':declined:' + (asked.code || asked.device));
+						drawMessages(false);
+					})));
+			} else if (!historyHintSeen && all.some((m) => m.sealed && !m.deleted)) {
 				const get = h('button', { type: 'button', class: 'link', 'data-fk': 'history-get' }, 'Restore');
 				get.addEventListener('click', () => restoreMessages());
 				const later = h('button', { type: 'button', class: 'link', 'data-fk': 'history-later' }, 'Not Now');
 				later.addEventListener('click', () => { historyHintSeen = true; drawMessages(false); });
-				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), "Some messages here can't be read on this computer yet. ", get, ' ', later));
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), "Some messages here can't be read on this computer yet. ", get, ' ',
+					link('Ask ' + name, 'history-ask', () => askForCopy(convo)), ' ', later));
 			} else if (current.e2ee.on && current.newDevices) {
 				const n = current.newDevices;
 				const details = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-details' }, 'Details');
@@ -1673,8 +1777,8 @@ export function mount(container, { app, params, onClose }) {
 	// Sealed on a device that isn't one of the sender's (lib/api.js knownDevices()) could have been made by the site. No sealer (older main process): not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
-		// Only one of this player's own devices (or recovery key) gives a grant.
-		if (m.granter && !current.known.mine.includes(m.granter)) return true;
+		// One of this player's own devices (or recovery key) gives a grant, or one of the other player's sending their copy.
+		if (m.granter && !current.known.mine.includes(m.granter) && !current.known.theirs.includes(m.granter)) return true;
 		// Sealed later (sent before encryption was on): by a device of either, and the site checked it holds the words it had.
 		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
@@ -2219,7 +2323,7 @@ export function mount(container, { app, params, onClose }) {
 		setOffline(convo, false);
 		sendWaiting(convo);
 		const state = () => [convo.messages.length, convo.hasNewer, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
-			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices, JSON.stringify(convo.muted || null)];
+			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices, JSON.stringify(convo.muted || null), JSON.stringify(convo.restore || null)];
 		const before = state();
 		const changed = (Array.isArray(result.data.changed) ? result.data.changed : []).some((m) => {
 			const had = convo.messages.find((x) => x.id === m.id);
@@ -2231,6 +2335,7 @@ export function mount(container, { app, params, onClose }) {
 		const catchingUp = !!convo.hasNewer;
 		apply(result.data, true);
 		if (!wasOn && convo.e2ee.on) sealHistory(convo);
+		if (watchCopy(convo)) return;
 		const after = state();
 		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
 		if (catchingUp) {

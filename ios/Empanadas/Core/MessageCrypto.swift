@@ -348,6 +348,15 @@ enum MessageCrypto {
         String(code.prefix(5)) + "-" + String(code.dropFirst(5))
     }
 
+    /// A device id (32 lowercase hex) as a code both players can compare: its first 50 bits in pairAlphabet.
+    static func deviceCode(_ device: String) -> String {
+        guard device.count == 32, device.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else { return "" }
+        var value: UInt64 = 0
+        for character in device.prefix(13) { value = value << 4 | UInt64(character.hexDigitValue ?? 0) }
+        value >>= 2
+        return String((0..<pairLength).map { pairAlphabet[Int(value >> UInt64(5 * (pairLength - 1 - $0)) & 31)] })
+    }
+
     /// The site's Messages with the code after the #, so opening it never sends the code.
     static func pairLink(_ code: String) -> String? {
         guard let typed = pairCode(code) else { return nil }

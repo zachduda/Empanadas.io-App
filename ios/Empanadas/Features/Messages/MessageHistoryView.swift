@@ -130,7 +130,7 @@ final class MessageHistoryModel {
         step = .menu
     }
 
-    private static func count(_ n: Int) -> String { n == 1 ? "1 message" : "\(n.formatted()) messages" }
+    static func count(_ n: Int) -> String { n == 1 ? "1 message" : "\(n.formatted()) messages" }
 
     /// Newest first, as a share of every message walked (a site from before says only how many were sealed).
     static func progress(_ verb: String, walked: Int, total: Int) -> String {

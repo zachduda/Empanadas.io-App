@@ -471,6 +471,36 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageHistoryModel.progress("Sent", walked: 1, total: 0), "Sent 1 message…", "a site from before says no total")
     }
 
+    func testADeviceCodeMatchesTheWebsites() {
+        XCTAssertEqual(MessageCrypto.deviceCode("0123456789abcdef0123456789abcdef"), "04HMASW9NF")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "f", count: 32)), "ZZZZZZZZZZ")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "0", count: 32)), "0000000000")
+        XCTAssertEqual(MessageCrypto.deviceCode("nope"), "")
+        XCTAssertEqual(MessageCrypto.deviceCode("0123456789ABCDEF0123456789ABCDEF"), "", "ids are lowercase")
+    }
+
+    func testReadsAsksForACopyOfAConversation() throws {
+        let thread = try JSONDecoder().decode(MessageThread.self, from: json(#"""
+        {"with":{"id":"ab12cd34000011112222333344445555","username":"jeff"},
+         "restore":{"mine":{"state":"sending","device":"0123456789abcdef0123456789abcdef","progress":{"done":40,"total":120}},
+                    "theirs":{"device":"ffffffffffffffffffffffffffffffff","key":"BOEY","label":"iPhone","created":1700000000,"started":true}}}
+        """#))
+        XCTAssertEqual(thread.restore?.mine?.state, "sending")
+        XCTAssertEqual(thread.restore?.mine?.done, 40)
+        XCTAssertEqual(thread.restore?.mine?.total, 120)
+        XCTAssertEqual(thread.restore?.mine?.code, "04HMA-SW9NF")
+        XCTAssertEqual(thread.restore?.theirs?.label, "iPhone")
+        XCTAssertEqual(thread.restore?.theirs?.created, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertEqual(thread.restore?.theirs?.started, true)
+        XCTAssertEqual(thread.restore?.theirs?.code, "ZZZZZ-ZZZZZ")
+        let none = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"restore":{"mine":null,"theirs":null}}"#))
+        XCTAssertEqual(none.restore, MessageRestore())
+        let before = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#))
+        XCTAssertNil(before.restore, "a site from before says nothing, which leaves what was known")
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"restore_asks":["AB12CD34000011112222333344445555","nope"]}"#))
+        XCTAssertEqual(inbox.restoreAsks, ["ab12cd34000011112222333344445555"])
+    }
+
     func testAPairingCodeAndItsTagMatchTheWebsites() {
         XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE"), "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI")
         XCTAssertTrue(MessageCrypto.pairMatches("ABCDE 12345", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))

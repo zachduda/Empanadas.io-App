@@ -204,6 +204,27 @@ check('a typed code finds the device showing it, and no other', async () => {
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ ...ask, device: other.device }]), null);
 });
 
+check('the other player\'s device can send its copy, which opens as sealed and names that device', async () => {
+	const { old, theirs, fresh, cipher } = await setup();
+	const g = await dme2ee.grant(cipher, theirs, listed(fresh));
+	const granted = withGrant(cipher, fresh.device, Object.assign({ o: 'p' }, g));
+	const o = await dme2ee.opening(granted, fresh, ctx);
+	assert.strictEqual(o.text, 'from before');
+	assert.strictEqual(o.granter, theirs.device, 'traced to their device, which the reader checks is listed for them');
+	assert.strictEqual(await dme2ee.sealedBy(granted), old.device, 'still sealed by the sender');
+	await assert.rejects(dme2ee.open(granted, fresh, { ...ctx, sender: THEM, recipient: ME }), (e) => e.message === 'bad_payload');
+});
+
+check('a device code is the first 50 bits of its id, the same on every app', async () => {
+	assert.strictEqual(dme2ee.deviceCode('0123456789abcdef0123456789abcdef'), '04HMASW9NF');
+	assert.strictEqual(dme2ee.deviceCode('ffffffffffffffffffffffffffffffff'), 'ZZZZZZZZZZ');
+	assert.strictEqual(dme2ee.deviceCode('00000000000000000000000000000000'), '0000000000');
+	assert.strictEqual(dme2ee.deviceCode('nope'), '');
+	assert.strictEqual(dme2ee.deviceCode('0123456789ABCDEF0123456789ABCDEF'), '', 'ids are lowercase');
+	const key = await dme2ee.newDeviceKey(true);
+	assert.strictEqual(dme2ee.pairCode(dme2ee.formatPairCode(dme2ee.deviceCode(key.device))), dme2ee.deviceCode(key.device), 'reads back as typed');
+});
+
 Promise.all(pending).then(() => {
 	if (failures.length) {
 		console.log('\n' + failures.length + ' failed');
