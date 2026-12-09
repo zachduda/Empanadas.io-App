@@ -111,7 +111,7 @@ async function encryptedSite() {
 		}
 		return reply({ with: { id: THEM, username: 'jeff', pfp: '/j.png' }, messages: [
 			{ id: 7, from_me: false, text: 'locked', cipher, nonce: 'nonce-search1', sent: 70 },
-			{ id: 8, from_me: false, text: 'locked', cipher: cipher.replace(/"c":"./, '"c":"A'), nonce: 'nonce-search1', sent: 80 },
+			{ id: 8, from_me: false, text: 'locked', cipher: cipher.replace(/"c":"(.)/, (m, c) => '"c":"' + (c === 'A' ? 'B' : 'A')), nonce: 'nonce-search1', sent: 80 },
 			{ id: 9, from_me: true, deleted: true, text: '', cipher: null, sent: 90 }
 		], has_more: false, keys: { mine: [devices[0]], theirs: [devices[1]] }, e2ee: { on: true }, now: 100, me: ME });
 	};
