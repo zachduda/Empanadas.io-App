@@ -734,7 +734,7 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "wrong_pin": return "That's not your Backup PIN."
         case "locked": return "That was the last try, so your message backup was deleted."
         case "recovery_unavailable": return "Message Backup isn't available right now."
-        case "nothing": return "This \(AccountAPI.deviceLabel) can already read everything here."
+        case "nothing": return "This device can already read everything here."
         case "declined": return "They said no to sending their copy. You can ask again tomorrow."
         case "answered": return "That was already answered."
         case "invalid": return "That message couldn't be sent. Try again."
