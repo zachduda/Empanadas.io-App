@@ -313,7 +313,8 @@ struct MessagesView: View {
                         NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
                                                                          name: conversation.with.username)) {
                             ConversationRow(conversation: conversation,
-                                            draft: drafts[MessageDrafts.conversation(conversation.with.playerID)])
+                                            draft: drafts[MessageDrafts.conversation(conversation.with.playerID)],
+                                            asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
                         }
                         .disabled(conversation.with.playerID.isEmpty)
                         .contextMenu {
@@ -442,6 +443,7 @@ struct MessagesView: View {
 private struct ConversationRow: View {
     let conversation: Conversation
     var draft: String?
+    var asked = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -467,7 +469,12 @@ private struct ConversationRow: View {
                     }
                 }
                 HStack(alignment: .top) {
-                    if let draft, !draft.isEmpty {
+                    if asked {
+                        Text("Asked for your copy of your messages")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .lineLimit(2)
+                    } else if let draft, !draft.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text("Draft: ")
                                 .fontWeight(.semibold)
@@ -839,6 +846,8 @@ struct ConversationView: View {
     @State private var gettingHistory = false
     @State private var historyStart = MessageHistoryModel.Start.restore
     @State private var historyHintSeen = false
+    @State private var askingCopy = false
+    @State private var reviewingCopy: MessageRestore.Theirs?
     @State private var offeringBackup = false
     @State private var backupOffered = false
     @State private var devicesDetails: String?
@@ -871,6 +880,7 @@ struct ConversationView: View {
         case encrypted
         case devices(NewDevices)
         case history
+        case copy
         case day(Date)
         case gap(Date)
         case unread
@@ -886,6 +896,7 @@ struct ConversationView: View {
             case .encrypted: "encrypted"
             case .devices: "devices"
             case .history: "history"
+            case .copy: "copy"
             case .day(let date): "day-\(date.timeIntervalSince1970)"
             case .gap(let date): "gap-\(date.timeIntervalSince1970)"
             case .unread: "unread"
@@ -899,6 +910,39 @@ struct ConversationView: View {
         }
     }
 
+    /// The other player's ask for this player's copy, unless put off.
+    private var pendingAsk: MessageRestore.Theirs? {
+        guard let ask = conversation.restore?.theirs, !conversation.laterCopies.contains(ask.device) else { return nil }
+        return ask
+    }
+
+    private var ownAsk: MessageRestore.Mine? {
+        guard let mine = conversation.restore?.mine, mine.state != "done",
+              !(mine.state == "declined" && conversation.laterCopies.contains("declined:" + mine.device)) else { return nil }
+        return mine
+    }
+
+    private func copyHeadline() -> String {
+        if let progress = conversation.copyProgress { return "Sending your copy to \(name): " + progress }
+        if let ask = pendingAsk {
+            return name + (ask.started ? " is still waiting for the rest of your copy of these messages."
+                : " is on a new device and asked for your copy of these messages.")
+        }
+        guard let mine = ownAsk else { return "" }
+        switch mine.state {
+        case "sending": return MessageHistoryModel.progress("\(name) is sending their copy: received", walked: mine.done, total: mine.total)
+        case "declined": return "\(name) didn't send their copy."
+        default: return "Asked \(name) for their copy. This \(AccountAPI.deviceLabel)'s code is \(mine.code), if they ask."
+        }
+    }
+
+    private func copyWarning(_ ask: MessageRestore.Theirs) -> String {
+        let when = ask.created.map { " " + $0.formatted(.relative(presentation: .named)) } ?? ""
+        return "\(name) asked\(when) from \u{201C}\(ask.label.isEmpty ? "a new device" : ask.label)\u{201D}. It will be able to read every message between you that this \(AccountAPI.deviceLabel) can. Your other conversations aren't included.\n\n"
+            + "Only send it if you know \(name) got a new device. Anyone signed in to their account can ask, so if you're not sure, check with them another way first, like a call.\n\n"
+            + "Their device's code: \(ask.code). \(name) sees the same code where they asked."
+    }
+
     private func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
         guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, let first = a.sent, let second = b.sent,
               second.timeIntervalSince(first) < 120, Calendar.current.isDate(first, inSameDayAs: second),
@@ -909,13 +953,14 @@ struct ConversationView: View {
 
     private var rows: [Row] {
         var out: [Row] = []
-        // One notice at a time: what can't be read here comes first.
-        let restore = conversation.loaded && !historyHintSeen && conversation.messages.contains(where: { $0.sealed && !$0.deleted })
+        // One notice at a time: an ask for this player's copy, their own ask, what can't be read here, then devices that changed.
+        let copy = conversation.loaded && (pendingAsk != nil || ownAsk != nil || conversation.copyProgress != nil)
+        let restore = !copy && conversation.loaded && !historyHintSeen && conversation.messages.contains(where: { $0.sealed && !$0.deleted })
         if conversation.loaded && conversation.e2ee.on {
             out.append(.encrypted)
-            if !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
+            if !copy && !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
         }
-        if restore { out.append(.history) }
+        if copy { out.append(.copy) } else if restore { out.append(.history) }
         let calendar = Calendar.current
         let all = conversation.messages
         var previous: Date?
@@ -1185,8 +1230,41 @@ struct ConversationView: View {
         }
     }
 
-    private var alerts: some View {
+    /// A friend's copy of this conversation (MessageRestore).
+    private var copyAlerts: some View {
         dialogs
+        .alert("Ask \(name) for Their Copy?", isPresented: $askingCopy) {
+            Button("Ask") { Task { await conversation.askForCopy(app: model) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(name) will be asked to send the messages here that their device can read to this \(AccountAPI.deviceLabel). Only the messages between the two of you, and only if they agree.")
+        }
+        .alert("Send Your Copy to \(name)?", isPresented: Binding(
+            get: { reviewingCopy != nil },
+            set: { if !$0 { reviewingCopy = nil } }
+        ), presenting: reviewingCopy) { ask in
+            Button("Send My Copy") { Task { await conversation.sendCopy(ask, app: model) } }
+            Button("Decline", role: .destructive) { Task { await conversation.declineCopy(ask, app: model) } }
+            Button("Later", role: .cancel) { conversation.copyLater(ask.device) }
+        } message: { ask in
+            Text(copyWarning(ask))
+        }
+        .alert(conversation.copyNote ?? "", isPresented: Binding(
+            get: { conversation.copyNote != nil },
+            set: { if !$0 { conversation.copyNote = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        }
+        .onChange(of: conversation.copyArrived) { _, _ in
+            let old = conversation
+            conversation = ConversationModel(playerID: old.playerID, name: old.with?.username)
+            conversation.carry(from: old)
+            Task { await conversation.load(app: model) }
+        }
+    }
+
+    private var alerts: some View {
+        copyAlerts
         .alert("Report This Message?", isPresented: Binding(
             get: { reporting != nil },
             set: { if !$0 { reporting = nil } }
@@ -1347,6 +1425,9 @@ struct ConversationView: View {
                         historyStart = .restore
                         gettingHistory = true
                     }
+                    if conversation.canMessage {
+                        Button("Ask \(name)") { askingCopy = true }
+                    }
                     Button("Not Now") { historyHintSeen = true }
                 }
                 .font(.caption.weight(.semibold))
@@ -1357,6 +1438,33 @@ struct ConversationView: View {
             .padding(14)
             .frame(maxWidth: .infinity)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
+        case .copy:
+            VStack(spacing: 12) {
+                Label(copyHeadline(), systemImage: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    if conversation.copyProgress != nil {
+                        ProgressView().controlSize(.small)
+                    } else if let ask = pendingAsk {
+                        Button("Review") { reviewingCopy = ask }
+                        Button("Later") { conversation.copyLater(ask.device) }
+                    } else if let mine = ownAsk, mine.state == "declined" {
+                        Button("OK") { conversation.copyLater("declined:" + mine.device) }
+                    } else if let mine = ownAsk, mine.state != "sending" {
+                        Button("Cancel") { Task { await conversation.cancelAsk(app: model) } }
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .disabled(conversation.working)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background((pendingAsk != nil ? Color.orange : Color.secondary).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.bottom, 6)
         case .event(let message):
             Label(eventText(message), systemImage: message.kind == "e2ee_on" ? "lock.fill" : "lock.open.fill")

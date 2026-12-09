@@ -131,6 +131,43 @@ struct PairNotification: Equatable, Sendable {
     static let threadID = "pair"
 }
 
+struct RestoreNotification: Equatable, Sendable {
+    let from: String
+    let name: String
+    /// Restored only.
+    let device: String?
+    let label: String
+
+    init(from: String, name: String, device: String? = nil, label: String = "") {
+        self.from = from
+        self.name = name
+        self.device = device
+        self.label = label
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        let restored = userInfo["restored"] as? [String: Any]
+        guard let body = restored ?? userInfo["restore"] as? [String: Any],
+              let from = body["from"] as? String, PlayerID.isValid(from) else { return nil }
+        self.from = from.lowercased()
+        name = body["name"] as? String ?? ""
+        label = body["label"] as? String ?? ""
+        if restored != nil {
+            guard let device = body["device"] as? String, device.count == 32, device.allSatisfy(\.isHexDigit) else { return nil }
+            self.device = device.lowercased()
+        } else {
+            device = nil
+        }
+    }
+
+    var userInfo: [String: Any] {
+        if let device { return ["restored": ["from": from, "name": name, "device": device, "label": label]] }
+        return ["restore": ["from": from, "name": name]]
+    }
+
+    static let threadID = "restore"
+}
+
 struct DailyNotification: Equatable, Sendable {
     let day: String
     let streak: Int
@@ -160,6 +197,7 @@ enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
     case pair(PairNotification)
+    case restore(RestoreNotification)
     case daily(DailyNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
@@ -169,6 +207,8 @@ enum PushNotice: Equatable, Sendable {
             self = .friend(friend)
         } else if let pair = PairNotification(userInfo: userInfo) {
             self = .pair(pair)
+        } else if let restore = RestoreNotification(userInfo: userInfo) {
+            self = .restore(restore)
         } else if let daily = DailyNotification(userInfo: userInfo) {
             self = .daily(daily)
         } else {
@@ -181,6 +221,7 @@ enum PushNotice: Equatable, Sendable {
         case .message(let message): .messages(message.from)
         case .friend(let friend): .profile(friend.from)
         case .pair: .messages(nil)
+        case .restore(let restore): restore.device == nil ? .messages(restore.from) : .messages(nil)
         case .daily: .home
         }
     }
@@ -426,6 +467,13 @@ final class PushNotifications: NSObject {
             // Not on the device that asked; elsewhere Messages, if open, asks for the code.
             if pair.device == app?.account.ownMessageDevice { return [] }
             app?.pairAsked += 1
+        case .restore(let restore):
+            // Not on the device being restored, which says so in the conversation.
+            if let device = restore.device, device == app?.account.ownMessageDevice { return [] }
+            if restore.device == nil, let open = app?.openConversation, PlayerID.same(open, restore.from) {
+                app?.openConversationNudges += 1
+                return []
+            }
         case .daily:
             break
         case nil:
@@ -580,6 +628,9 @@ final class PushNotifications: NSObject {
         case .pair(let pair):
             content.threadIdentifier = PairNotification.threadID
             content.userInfo = pair.userInfo
+        case .restore(let restore):
+            content.threadIdentifier = RestoreNotification.threadID
+            content.userInfo = restore.userInfo
         case .daily(let daily):
             content.threadIdentifier = DailyNotification.threadID
             content.userInfo = daily.userInfo

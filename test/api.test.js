@@ -373,6 +373,7 @@ check('the inbox and a conversation are read from messages.php, and hand over th
 const ME = '0123456789abcdef0123456789abcdef';
 const THEM = 'ab12cd34000011112222333344445555';
 const toThem = (nonce) => ({ sender: ME, recipient: THEM, nonce });
+const listedKey = (k) => ({ device: k.device, key: k.publicKey });
 
 async function messagesSite({ stale = false, e2ee = true, turnedOnMeanwhile = false } = {}) {
 	const state = { on: e2ee && !turnedOnMeanwhile };
@@ -421,6 +422,65 @@ async function messagesSite({ stale = false, e2ee = true, turnedOnMeanwhile = fa
 	const dmKeys = { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) };
 	return { site, posted, theirs, later, store, client: api.createApi({ fetch: site.fetch, dmKeys }) };
 }
+
+check('a friend\'s new device asking for this computer\'s copy: shown with its code, sent only for that conversation, then finished', async () => {
+	const theirs = await dme2ee.newDeviceKey(true);
+	const asking = await dme2ee.newDeviceKey(true);
+	const posted = [];
+	const gets = [];
+	let mine = null;
+	const ctx = { sender: THEM, recipient: ME, nonce: 'nonce-copy01' };
+	let cipher = null;
+	const ask = { device: asking.device, key: asking.publicKey, label: 'New phone', created: 990, started: false };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) {
+				const q = Object.fromEntries(new URL(url).searchParams);
+				gets.push(q);
+				if (q.restore_grants) {
+					cipher = cipher || await dme2ee.seal('hello from before', [{ device: mine.device, key: mine.key }, listedKey(theirs)], { from: theirs, ...ctx });
+					return json({ ok: true, api: 1, items: [{ id: 5, cipher }], next: 5, done: true, read: 1, unopenable: 0, total: 1, me: ME, csrf: 'token1' });
+				}
+				return json({ ok: true, api: 1, messages: [], keys: { mine: [], theirs: [listedKey(theirs)] }, e2ee: { on: true, by: null }, now: 1000, me: ME,
+					restore: { mine: null, theirs: ask }, csrf: 'token1' });
+			}
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') {
+				mine = { key: form.public_key, device: await dme2ee.deviceId(form.public_key) };
+				return json({ ok: true, api: 1, device: mine.device });
+			}
+			if (form.action === 'restore_request') return json({ ok: true, api: 1, restore: { state: 'waiting', device: form.device, progress: { done: 0, total: 0 } } });
+			if (form.action === 'restore_grant') return json({ ok: true, api: 1, granted: JSON.parse(form.items).map((i) => i.id), refused: {} });
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	const store = new Map();
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
+	const body = await client.thread(THEM);
+	assert.deepStrictEqual(body.restore, { mine: null, theirs: { device: asking.device, label: 'New phone', created: 990, started: false,
+		code: dme2ee.formatPairCode(dme2ee.deviceCode(asking.device)) } }, 'with the code both players see, and not the key');
+	await assert.rejects(client.restoreStart(THEM, theirs.device), (e) => e.code === 'not_found', 'only the device that asked');
+	await client.restoreStart(THEM, asking.device);
+	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_approve').map((p) => [p.with, p.device]), [[THEM, asking.device]]);
+	const step = await client.historyStep();
+	assert.deepStrictEqual([step.done, step.granted, step.received], [true, 1, false]);
+	const walk = gets.find((q) => q.restore_grants);
+	assert.deepStrictEqual([walk.with, walk.for, walk.from, walk.grants], [THEM, asking.device, mine.device, undefined], 'only this conversation');
+	const sent = posted.find((p) => p.action === 'restore_grant');
+	assert.deepStrictEqual([sent.with, sent.for, sent.progress, sent.total], [THEM, asking.device, '1', '1']);
+	const grant = JSON.parse(sent.items)[0].grant;
+	const data = JSON.parse(cipher);
+	data.g = { [asking.device]: grant };
+	const o = await dme2ee.opening(JSON.stringify(data), asking, ctx);
+	assert.deepStrictEqual([o.text, o.granter], ['hello from before', mine.device], 'their new device opens it, traced to this computer');
+	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_done').map((p) => [p.with, p.device]), [[THEM, asking.device]]);
+	assert.strictEqual(posted.some((p) => p.action === 'grant' || p.action === 'pair_done'), false, 'never as the player\'s own devices');
+	const asked = await client.restoreAsk(THEM);
+	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_request').map((p) => [p.with, p.device]), [[THEM, mine.device]]);
+	assert.deepStrictEqual(asked.restore, { state: 'waiting', code: dme2ee.formatPairCode(dme2ee.deviceCode(mine.device)), progress: { done: 0, total: 0 } });
+});
 
 check('a message is sealed for both players\' devices, posted with its nonce and the token, and once more with a fresh token if stale', async () => {
 	const { posted, theirs, store, client } = await messagesSite();
