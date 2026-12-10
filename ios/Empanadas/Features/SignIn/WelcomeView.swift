@@ -54,7 +54,7 @@ struct WelcomeView: View {
             Button {
                 model.signIn(.login)
             } label: {
-                Label("Yup! Log In", systemImage: "lock.open.fill")
+                Label("Yup! Sign In", systemImage: "lock.open.fill")
             }
             .buttonStyle(WelcomeButtonStyle(prominent: true))
 

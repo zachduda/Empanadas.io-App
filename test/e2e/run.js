@@ -138,7 +138,7 @@ async function main() {
 
 	let opened = null;
 	await step('Log In opens the sign-in in the browser with a PKCE challenge', async () => {
-		await win.click('text=Yup! Log In');
+		await win.click('text=Yup! Sign In');
 		opened = await until('the browser to open', async () => (await electronApp.evaluate(() => global.__e2eOpened))[0]);
 		const url = new URL(opened);
 		assert.strictEqual(url.origin + url.pathname, 'https://empanadas.io/v2/auth/app.php');
@@ -156,7 +156,7 @@ async function main() {
 	});
 
 	await step('the browser\'s empanadas-io://signin link signs the app in', async () => {
-		await win.click('text=Yup! Log In');
+		await win.click('text=Yup! Sign In');
 		const all = await until('the browser to open again', async () => {
 			const list = await electronApp.evaluate(() => global.__e2eOpened);
 			return list.length >= 2 ? list : null;
