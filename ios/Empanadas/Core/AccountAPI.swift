@@ -299,8 +299,8 @@ final class AccountAPI {
             let last = inbox.conversations[index].last
             guard !last.deleted, let cipher = last.cipher else { continue }
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
-            if let text = openMessage(cipher, key: key, context: context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)) {
-                inbox.conversations[index].last.preview = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if let opened = openMessage(cipher, key: key, context: context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)) {
+                inbox.conversations[index].last.preview = opened.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
                 inbox.conversations[index].last.preview = "\u{1F512} Encrypted message"
             }
