@@ -291,6 +291,11 @@ struct SettingsView: View {
         Section {
             Toggle("Haptics", isOn: $haptics)
                 .onChange(of: haptics) { _, on in if on { Haptics.play("medium") } }
+            Toggle("Low Power Mode", isOn: Binding(
+                get: { model.lowPowerChosen || model.isSystemLowPowerMode },
+                set: { model.lowPowerChosen = $0 }
+            ))
+            .disabled(model.isSystemLowPowerMode)
             Picker("Game Frame Rate", selection: Binding(
                 get: { FrameRate.supportedChoices.contains(frameRate) ? frameRate : 0 },
                 set: { frameRate = $0 }
@@ -329,7 +334,7 @@ struct SettingsView: View {
         } header: {
             Text("App")
         } footer: {
-            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Game Frame Rate applies from the next game you open." + (model.isLowPowerMode ? " Low Power Mode is on, so games run at 30 FPS at most." : ""))
+            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Low Power Mode runs games at up to 30 FPS with fewer effects and refreshes screens less often. Game Frame Rate applies from the next game you open." + (model.isSystemLowPowerMode ? " The device's Low Power Mode is on, so this stays on." : ""))
         }
     }
 

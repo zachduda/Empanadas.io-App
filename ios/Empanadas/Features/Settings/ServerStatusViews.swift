@@ -63,7 +63,7 @@ struct StatusDot: View {
                     PulseRing(color: color, size: size, reach: reach)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            .onReceive(PowerMode.changes) {
                 lowPower = PowerMode.isLow
             }
             .animation(.easeOut(duration: 0.2), value: color)

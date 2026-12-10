@@ -1099,9 +1099,18 @@ function withTimeout(promise, ms) {
 // 0 is Auto (the display's own rate).
 const FRAME_RATES = [0, 30, 60, 120];
 
+const LOW_POWER_FPS = 30;
+
+function gameLowPower() {
+	return !!prefs && prefs.get().lowPower === true;
+}
+
+// Low Power Mode caps games at 30 FPS, as on iOS.
 function gameFrameRate() {
 	const value = prefs ? prefs.get().frameRate : 0;
-	return FRAME_RATES.includes(value) ? value : 0;
+	const chosen = FRAME_RATES.includes(value) ? value : 0;
+	if (!gameLowPower()) return chosen;
+	return chosen === 0 ? LOW_POWER_FPS : Math.min(chosen, LOW_POWER_FPS);
 }
 
 function displayRefreshRate() {
@@ -1198,7 +1207,7 @@ async function playGame(name) {
 		webPreferences: {
 			partition: PLAY_PARTITION,
 			preload: GAME_PRELOAD,
-			additionalArguments: ['--empanadas-fps=' + gameFrameRate()],
+			additionalArguments: ['--empanadas-fps=' + gameFrameRate(), '--empanadas-lowpower=' + (gameLowPower() ? 1 : 0)],
 			sandbox: true,
 			contextIsolation: true,
 			nodeIntegration: false,
@@ -2671,6 +2680,7 @@ function registerIpcHandlers() {
 		if (patch && FRAME_RATES.includes(patch.frameRate)) clean.frameRate = patch.frameRate;
 		if (patch && typeof patch.notifications === 'boolean') clean.notifications = patch.notifications;
 		if (patch && typeof patch.messagePreviews === 'boolean') clean.messagePreviews = patch.messagePreviews;
+		if (patch && typeof patch.lowPower === 'boolean') clean.lowPower = patch.lowPower;
 		return Object.assign(prefs.set(clean), { refreshRate: displayRefreshRate() });
 	});
 	handle('theme:set', (value) => {
@@ -2851,7 +2861,7 @@ app.on('ready', () => {
 	}
 	const userData = app.getPath('userData');
 	accountState = jsonfile.createStore(path.join(userData, 'account.json'), { signedIn: false, username: '' });
-	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true, frameRate: 0 });
+	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true, frameRate: 0, lowPower: false });
 	playHistory = jsonfile.createStore(path.join(userData, 'play-history.json'), {});
 	pendingSignIn = signin.createPendingStore(path.join(userData, 'signin.json'));
 	backgroundSettings = background.createSettings(path.join(userData, 'background.json'));

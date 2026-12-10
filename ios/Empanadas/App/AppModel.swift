@@ -1,3 +1,4 @@
+import Combine
 import Network
 import SwiftUI
 
@@ -94,11 +95,19 @@ final class AppModel {
     @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     /// The screens stop refreshing by themselves (pulling down still asks).
     @ObservationIgnored private(set) var isLowDataMode = false
-    /// PowerMode: slower refreshes, games at 30 FPS, and Home's notice.
+    /// PowerMode: slower refreshes, games at 30 FPS with fewer effects. The system's or the app's own setting.
     private(set) var isLowPowerMode = PowerMode.isLow
+    /// The system's: Home's notice, and the app's setting held on.
+    private(set) var isSystemLowPowerMode = PowerMode.isSystemLow
+    /// The app's setting (PowerMode.isChosen).
+    var lowPowerChosen = PowerMode.isChosen {
+        didSet {
+            PowerMode.isChosen = lowPowerChosen
+        }
+    }
     /// Home's notice, until Low Power Mode next turns on.
     var lowPowerNoticeDismissed = false
-    @ObservationIgnored private var powerObserver: NSObjectProtocol?
+    @ObservationIgnored private var powerObserver: AnyCancellable?
 
     /// The screenshot tests give it one that answers for the site.
     init(account: AccountAPI? = nil) {
@@ -688,17 +697,17 @@ final class AppModel {
     static let offlineGrace: Duration = .seconds(3)
 
     private func monitorPowerMode() {
-        powerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange,
-                                                               object: nil, queue: .main) { [weak self] _ in
-            let low = PowerMode.isLow
-            Task { @MainActor in self?.powerModeChanged(low: low) }
+        powerObserver = PowerMode.changes.sink { [weak self] in
+            Task { @MainActor in self?.powerModeChanged() }
         }
     }
 
-    private func powerModeChanged(low: Bool) {
-        guard low != isLowPowerMode else { return }
-        isLowPowerMode = low
-        if low { lowPowerNoticeDismissed = false }
+    private func powerModeChanged() {
+        let system = PowerMode.isSystemLow
+        if system && !isSystemLowPowerMode { lowPowerNoticeDismissed = false }
+        if system != isSystemLowPowerMode { isSystemLowPowerMode = system }
+        let low = PowerMode.isLow
+        if low != isLowPowerMode { isLowPowerMode = low }
     }
 
     private func monitorConnection() {

@@ -48,3 +48,19 @@ const fps = fpsArg ? Number(fpsArg.split('=')[1]) : 0;
 if ([30, 60, 120].includes(fps) && contextBridge.executeInMainWorld) {
 	contextBridge.executeInMainWorld({ func: capFrames, args: [fps] });
 }
+
+// Settings' Low Power Mode: <html data-app-low-power> for the games, which hide their own effects switch while it is there. Same as PowerMode.markScript in the iOS app.
+const lowPower = process.argv.includes('--empanadas-lowpower=1');
+function markLowPower(root) {
+	root.setAttribute('data-app-low-power', lowPower ? 'on' : 'off');
+	window.dispatchEvent(new Event('empanadas:lowpower'));
+}
+if (document.documentElement) {
+	markLowPower(document.documentElement);
+} else {
+	new MutationObserver((_records, observer) => {
+		if (!document.documentElement) return;
+		observer.disconnect();
+		markLowPower(document.documentElement);
+	}).observe(document, { childList: true });
+}
