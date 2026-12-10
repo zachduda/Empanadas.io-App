@@ -475,6 +475,8 @@ final class ConversationModel {
     private(set) var error: Error?
     private(set) var working = false
     var draft = ""
+    /// Bumped after a send so the field is rebuilt: iOS can keep the old text on screen when it is cleared during autocorrect or dictation.
+    private(set) var composerEpoch = 0
     var actionError: String?
     /// Refused "encryption_off": the site says encryption is off here, but this device saw it on. Sent as plain text only once confirmed.
     var plainAsk: PlainAsk?
@@ -867,6 +869,7 @@ final class ConversationModel {
         }
         let message = PendingMessage(nonce: MessageText.nonce(), text: MessageText.cleaned(draft), at: Date(), replyTo: replying?.id)
         draft = ""
+        composerEpoch += 1
         replying = nil
         typingSentAt = nil
         unreadFrom = 0
