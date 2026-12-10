@@ -106,8 +106,8 @@ private final class CaptureSession: @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "io.empanadas.app.qr-scanner")
 
-    func start() { queue.async { [session] in if !session.isRunning { session.startRunning() } } }
-    func stop() { queue.async { [session] in if session.isRunning { session.stopRunning() } } }
+    func start() { queue.async { if !self.session.isRunning { self.session.startRunning() } } }
+    func stop() { queue.async { if self.session.isRunning { self.session.stopRunning() } } }
 }
 
 private final class QRScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
