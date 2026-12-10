@@ -102,7 +102,7 @@
     },
     "win": {
       "target": "nsis",
-      "verifyUpdateCodeSignature": true,
+      "verifyUpdateCodeSignature": false,
       "signtoolOptions": {
         "publisherName": "Empanadas.io"
       }
