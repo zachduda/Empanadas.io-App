@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
