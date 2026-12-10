@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const updater = require('./updater');
+const pgp = require('./lib/pgp');
 
 const {
 	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl,
@@ -446,6 +447,11 @@ function setUpSessions() {
 		appVersion: app.getVersion(),
 		// A set published from older screens under this version doesn't replace this build's.
 		bundledRevision: revisionOfDir(path.join(__dirname, 'shell')),
+		verify: (statement, signature) => {
+			const keys = updater.loadReleaseKeys();
+			if (!keys) throw new Error('no release-keys.json');
+			pgp.verifyDetached(statement, signature, keys);
+		},
 		userAgent: () => userAgent,
 		enabled: resourcesSetting === 'off' ? false : (app.isPackaged || resourcesSetting === 'on'),
 		log
