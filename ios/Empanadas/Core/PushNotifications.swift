@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import UserNotifications
 
-// Push notifications from the site through APNs (the site's v2/_push.php): direct messages, friend requests, accepted requests. The app asks the player first (the inbox's card, or Settings), then registers with APNs at every launch while signed in and hands the site its token (/v2/app/push.php). A message has Reply and Mark as Read, a friend request Accept and Decline, all without opening the app; a tap opens the conversation or profile. One for the conversation already on screen isn't shown. At sign-out the token is handed back so the next account doesn't get the last one's.
+// Push notifications from the site through APNs (the site's v2/_push.php): direct messages, friend requests, accepted requests, and the broadcast channel (announcements to every device, which the player can turn off). The app asks the player first (the inbox's card, or Settings), then registers with APNs at every launch while signed in and hands the site its token (/v2/app/push.php). A message has Reply and Mark as Read, a friend request Accept and Decline, all without opening the app; a tap opens the conversation or profile. One for the conversation already on screen isn't shown. At sign-out the token is handed back so the next account doesn't get the last one's.
 
 /// "dm" beside "aps" (pushMessagePayload() in v2/_push.php). A deleted message's silent notification: retract, badge, unread.
 struct MessageRetraction: Equatable, Sendable {
@@ -201,12 +201,34 @@ struct DailyNotification: Equatable, Sendable {
     static let threadID = "daily"
 }
 
+/// "broadcast": the site's broadcast channel, one notification to every device that hasn't turned it off (a new announcement, an event). `post` is the announcement it is about, if any; a tap opens it, or Updates.
+struct BroadcastNotification: Equatable, Sendable {
+    let post: String?
+
+    init(post: String? = nil) {
+        self.post = post
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let broadcast = userInfo["broadcast"] as? [String: Any] else { return nil }
+        post = (broadcast["post"] as? String).flatMap { Announcement.isID($0) ? $0 : nil }
+            ?? (broadcast["post"] as? NSNumber).map(\.stringValue)
+    }
+
+    var userInfo: [String: Any] {
+        ["broadcast": post.map { ["post": $0] } ?? [:]]
+    }
+
+    static let threadID = "broadcast"
+}
+
 enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
     case pair(PairNotification)
     case restore(RestoreNotification)
     case daily(DailyNotification)
+    case broadcast(BroadcastNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
         if let message = MessageNotification(userInfo: userInfo) {
@@ -219,6 +241,8 @@ enum PushNotice: Equatable, Sendable {
             self = .restore(restore)
         } else if let daily = DailyNotification(userInfo: userInfo) {
             self = .daily(daily)
+        } else if let broadcast = BroadcastNotification(userInfo: userInfo) {
+            self = .broadcast(broadcast)
         } else {
             return nil
         }
@@ -231,6 +255,7 @@ enum PushNotice: Equatable, Sendable {
         case .pair: .messages(nil)
         case .restore(let restore): restore.device == nil ? .messages(restore.from) : .messages(nil)
         case .daily: .home
+        case .broadcast(let broadcast): .updates(broadcast.post)
         }
     }
 }
@@ -314,6 +339,9 @@ final class PushNotifications: NSObject {
     private static let sentAtKey = "push.sentAt"
     /// The zone the site was given with it: a trip somewhere else sends it again, so the daily reminder comes at 8PM there.
     private static let sentZoneKey = "push.sentZone"
+    /// Whether the site sends this device its broadcasts; on unless turned off.
+    private static let broadcastKey = "push.broadcast"
+    private static let sentBroadcastKey = "push.sentBroadcast"
     /// The sign-out couldn't reach the site.
     private static let unregisterKey = "push.unregisterPending"
     /// So the site's copy is kept up to date (and back if it was lost).
@@ -322,6 +350,13 @@ final class PushNotifications: NSObject {
     /// Before any arrives (AppDelegate, at launch).
     nonisolated static func registerCategories() {
         UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories)
+    }
+
+    var broadcasts = UserDefaults.standard.object(forKey: PushNotifications.broadcastKey) as? Bool ?? true {
+        didSet {
+            defaults.set(broadcasts, forKey: Self.broadcastKey)
+            Task { await refresh() }
+        }
     }
 
     // MARK: - Permission
@@ -361,21 +396,25 @@ final class PushNotifications: NSObject {
         defaults.set(token, forKey: Self.tokenKey)
         guard let app, app.session == .signedIn else { return }
         let zone = TimeZone.current.identifier
+        let broadcast = broadcasts
         if defaults.string(forKey: Self.sentTokenKey) == token,
            defaults.string(forKey: Self.sentZoneKey) == zone,
+           (defaults.object(forKey: Self.sentBroadcastKey) as? Bool ?? true) == broadcast,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
            Date().timeIntervalSince(at) < Self.resendAfter {
             return
         }
         Task {
             do {
-                try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone)
+                try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone,
+                                                 broadcast: broadcast)
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
                     defaults.removeObject(forKey: Self.unregisterKey)
                 }
                 defaults.set(token, forKey: Self.sentTokenKey)
                 defaults.set(zone, forKey: Self.sentZoneKey)
+                defaults.set(broadcast, forKey: Self.sentBroadcastKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
             } catch {
                 // Tried again at the next launch or return to the front.
@@ -486,6 +525,8 @@ final class PushNotifications: NSObject {
             }
         case .daily:
             break
+        case .broadcast:
+            if let app { Task { await app.updates.check(app: app) } }
         case nil:
             break
         }
@@ -645,6 +686,9 @@ final class PushNotifications: NSObject {
         case .daily(let daily):
             content.threadIdentifier = DailyNotification.threadID
             content.userInfo = daily.userInfo
+        case .broadcast(let broadcast):
+            content.threadIdentifier = BroadcastNotification.threadID
+            content.userInfo = broadcast.userInfo
         }
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
