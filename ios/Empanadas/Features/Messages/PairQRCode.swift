@@ -103,11 +103,19 @@ private struct QRScannerView: UIViewControllerRepresentable {
 }
 
 private final class CaptureSession: @unchecked Sendable {
-    let session = AVCaptureSession()
+    // Only started/stopped on `queue`; the session itself is configured on the main thread before starting.
+    nonisolated(unsafe) let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "io.empanadas.app.qr-scanner")
 
-    func start() { queue.async { if !self.session.isRunning { self.session.startRunning() } } }
-    func stop() { queue.async { if self.session.isRunning { self.session.stopRunning() } } }
+    func start() {
+        nonisolated(unsafe) let session = session
+        queue.async { if !session.isRunning { session.startRunning() } }
+    }
+
+    func stop() {
+        nonisolated(unsafe) let session = session
+        queue.async { if session.isRunning { session.stopRunning() } }
+    }
 }
 
 private final class QRScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
