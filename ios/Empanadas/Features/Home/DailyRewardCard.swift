@@ -39,8 +39,10 @@ struct DailyRewardCard: View {
                     }
                 }
             }
-            .onReceive(PowerMode.changes) {
-                lowPower = PowerMode.isLow
+            .task {
+                for await _ in PowerMode.changes {
+                    lowPower = PowerMode.isLow
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("This week of your streak")

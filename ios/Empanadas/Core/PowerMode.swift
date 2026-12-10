@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 
 /// Low Power Mode: games capped at 30 FPS with fewer effects, screens refresh less often, looping animations held still.
@@ -19,12 +18,21 @@ enum PowerMode {
     static let settingChanged = Notification.Name("PowerMode.settingChanged")
 
     /// Either the system's or the app's changed.
-    static var changes: AnyPublisher<Void, Never> {
-        NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
-            .merge(with: NotificationCenter.default.publisher(for: settingChanged))
-            .map { _ in }
-            .receive(on: DispatchQueue.main)
-            .eraseToAnyPublisher()
+    static var changes: AsyncStream<Void> {
+        AsyncStream { continuation in
+            let task = Task {
+                await withTaskGroup(of: Void.self) { group in
+                    for name in [Notification.Name.NSProcessInfoPowerStateDidChange, settingChanged] {
+                        group.addTask {
+                            for await _ in NotificationCenter.default.notifications(named: name) {
+                                continuation.yield()
+                            }
+                        }
+                    }
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     static let gameFrameRate = 30
