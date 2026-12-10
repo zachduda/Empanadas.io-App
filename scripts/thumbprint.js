@@ -21,7 +21,8 @@ if (!fs.existsSync(target)) {
 
 function run(cmd, args) {
 	return new Promise((resolve, reject) => {
-		execFile(cmd, args, { timeout: 60000, windowsHide: true }, (err, stdout, stderr) => {
+		const env = { ...process.env, TARGET: target };
+		execFile(cmd, args, { timeout: 60000, windowsHide: true, env }, (err, stdout, stderr) => {
 			if (err && !stderr) reject(err);
 			else resolve({ stdout: String(stdout), stderr: String(stderr) });
 		});
@@ -40,8 +41,9 @@ $sig = Get-AuthenticodeSignature -LiteralPath $env:TARGET
 `;
 
 async function windows() {
-	const { stdout } = await run('powershell.exe',
+	const { stdout, stderr } = await run('powershell.exe',
 		['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PS]);
+	if (!stdout.trim()) throw new Error(stderr.trim() || 'PowerShell returned no output');
 	const info = JSON.parse(stdout);
 
 	console.log('status:      ' + info.status);
