@@ -76,6 +76,18 @@ private final class SidewaysDragMarkerView: UIView {
 
 // MARK: - The swipe
 
+extension UITabBarController {
+    /// The tabs' view controllers in order. SwiftUI's TabView builds its controller from `tabs` on iOS 18 and later and leaves `viewControllers` nil there, so asking only that left the slide and the swipe off.
+    var pages: [UIViewController]? {
+        if let viewControllers { return viewControllers }
+        if #available(iOS 18.0, *) {
+            let pages = tabs.compactMap(\.viewController)
+            return pages.isEmpty ? nil : pages
+        }
+        return nil
+    }
+}
+
 /// One per tab bar controller.
 @MainActor
 final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
@@ -99,6 +111,10 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
     private var slide: Slide?
     private var isSwiping = false
     private var interaction: SwipeInteraction?
+    /// The tab a swipe started from, to go back to if it is let go short of the middle or taken by the system.
+    private var origin: Int?
+    /// While the controller is put back on `origin`: that is not a slide, the one that went back was already seen.
+    private var isRestoring = false
 
     private init(_ controller: UITabBarController) {
         self.controller = controller
@@ -126,19 +142,29 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
     // MARK: Transitions
 
     fileprivate func animator(from: UIViewController, to: UIViewController) -> Slide? {
-        guard let controller, let tabs = controller.viewControllers,
+        guard !isRestoring, let controller, let tabs = controller.pages,
               let start = tabs.firstIndex(of: from), let end = tabs.firstIndex(of: to), start != end
         else { return nil }
         let slide = Slide(entersFromRight: (end > start) != isRightToLeft,
                           fades: UIAccessibility.isReduceMotionEnabled)
-        slide.ended = { [weak self, weak slide] in
+        slide.ended = { [weak self, weak slide] completed in
             guard let self, let slide, self.slide === slide else { return }
             self.slide = nil
             self.interaction = nil
+            self.restoreOrigin(ifCompleted: completed)
             if let controller = self.controller { self.select?(controller.selectedIndex) }
         }
         self.slide = slide
         return slide
+    }
+
+    /// A tab bar controller built from `tabs` (iOS 18 and later) keeps the tab a cancelled slide was going to, though the slide went back: the tab it left is put back.
+    private func restoreOrigin(ifCompleted completed: Bool) {
+        defer { origin = nil }
+        guard !completed, let controller, let origin, controller.selectedIndex != origin else { return }
+        isRestoring = true
+        controller.selectedIndex = origin
+        isRestoring = false
     }
 
     fileprivate func interaction(for animator: any UIViewControllerAnimatedTransitioning)
@@ -179,6 +205,7 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
         guard let controller else { return }
         isSwiping = true
         interaction = nil
+        origin = controller.selectedIndex
         controller.selectedIndex = target
         // At once, not when the slide ends: SwiftUI doesn't hear of a change made from UIKit's side, and until its selection agrees any TabView update would put the old tab back mid-slide.
         select?(controller.selectedIndex)
@@ -213,7 +240,7 @@ final class TabSwipe: NSObject, UIGestureRecognizerDelegate {
 
     /// A swipe to the left brings in the one on the right. Nil past the first and last.
     private func neighbour(towards x: CGFloat) -> Int? {
-        guard let controller, let count = controller.viewControllers?.count, x != 0 else { return nil }
+        guard let controller, let count = controller.pages?.count, x != 0 else { return nil }
         let current = controller.selectedIndex
         guard current < count else { return nil }
         let target = current + ((x < 0) != isRightToLeft ? 1 : -1)
@@ -305,7 +332,8 @@ private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
 
     let entersFromRight: Bool
     let fades: Bool
-    var ended: (@MainActor () -> Void)?
+    /// `completed`: false when it was cancelled and went back.
+    var ended: (@MainActor (Bool) -> Void)?
     private var animator: UIViewPropertyAnimator?
     private var context: (any UIViewControllerContextTransitioning)?
 
@@ -328,7 +356,7 @@ private final class Slide: NSObject, UIViewControllerAnimatedTransitioning {
     }
 
     func animationEnded(_ transitionCompleted: Bool) {
-        ended?()
+        ended?(transitionCompleted)
     }
 
     func propertyAnimator(using context: any UIViewControllerContextTransitioning) -> UIViewPropertyAnimator {

@@ -123,4 +123,34 @@ final class LocalCacheTests: XCTestCase {
         XCTAssertEqual(ImageStore.side(for: 2400), ImageStore.maxPixels, "never past the most kept")
         XCTAssertEqual(ImageStore.side(for: nil), ImageStore.maxPixels, "a post's picture, at any size")
     }
+
+    // MARK: - Power mode
+
+    func testPowerModeChangesAreHeardFromEitherSource() async {
+        for name in [PowerMode.settingChanged, Notification.Name.NSProcessInfoPowerStateDidChange] {
+            let stream = PowerMode.changes
+            // Posted until heard: the stream starts listening a moment after it is made.
+            let poster = Task.detached {
+                while !Task.isCancelled {
+                    NotificationCenter.default.post(name: name, object: nil)
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            let heard = await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    var iterator = stream.makeAsyncIterator()
+                    return await iterator.next() != nil
+                }
+                group.addTask {
+                    try? await Task.sleep(for: .seconds(5))
+                    return false
+                }
+                let first = await group.next() ?? false
+                group.cancelAll()
+                return first
+            }
+            poster.cancel()
+            XCTAssertTrue(heard, name.rawValue)
+        }
+    }
 }

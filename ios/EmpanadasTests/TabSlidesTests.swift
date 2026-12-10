@@ -26,7 +26,7 @@ final class TabSlidesTests: XCTestCase {
         for selector in answered {
             XCTAssertTrue(delegate.responds(to: selector), "\(selector)")
         }
-        let tabs = try XCTUnwrap(controller.viewControllers)
+        let tabs = try XCTUnwrap(controller.pages)
         XCTAssertEqual(tabs.count, 4)
         XCTAssertNotNil(delegate.tabBarController?(controller, animationControllerForTransitionFrom: tabs[0], to: tabs[1]))
     }
