@@ -73,8 +73,12 @@ final class WebPage: NSObject, Identifiable {
         let configuration = WebEnvironment.makeConfiguration()
         let bridge = NativeBridge()
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: NativeBridge.name)
-        if case .game? = options.ownRoute, let cap = FrameRate.userScript() {
-            configuration.userContentController.addUserScript(cap)
+        if case .game? = options.ownRoute {
+            if let cap = FrameRate.userScript() {
+                configuration.userContentController.addUserScript(cap)
+            }
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: PowerMode.markSource, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         webView = WKWebView(frame: .zero, configuration: configuration)
         self.bridge = bridge
@@ -106,9 +110,10 @@ final class WebPage: NSObject, Identifiable {
 
     var ownRoute: NativeRoute? { options?.ownRoute }
 
-    func updateFrameRateCap() {
+    func updatePowerMode() {
         guard case .game? = ownRoute else { return }
         webView.evaluateJavaScript(FrameRate.updateScript())
+        webView.evaluateJavaScript(PowerMode.markSource)
     }
 
     private func setUp(pullToRefresh: Bool) {
