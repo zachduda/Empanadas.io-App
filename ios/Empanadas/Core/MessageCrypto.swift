@@ -103,7 +103,7 @@ enum MessageCrypto {
         var resealed = false
     }
 
-    struct DeviceKey {
+    struct DeviceKey: @unchecked Sendable {
         let privateKey: P256.KeyAgreement.PrivateKey
 
         var rawPublicKey: Data { privateKey.publicKey.x963Representation }

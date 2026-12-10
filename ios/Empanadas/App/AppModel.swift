@@ -1,4 +1,3 @@
-import Combine
 import Network
 import SwiftUI
 
@@ -88,6 +87,7 @@ final class AppModel {
     @ObservationIgnored private var cookieCleanup: Task<Void, Never>?
     @ObservationIgnored private var backgroundPages: [WebPage] = []
     @ObservationIgnored private var checkingSession = false
+    private(set) var forgettingMessageKey = false
     @ObservationIgnored private var sessionCheckDeferred = false
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// Until then isOnline is a guess.
@@ -107,7 +107,7 @@ final class AppModel {
     }
     /// Home's notice, until Low Power Mode next turns on.
     var lowPowerNoticeDismissed = false
-    @ObservationIgnored private var powerObserver: AnyCancellable?
+    @ObservationIgnored private var powerObserver: Task<Void, Never>?
 
     /// The screenshot tests give it one that answers for the site.
     init(account: AccountAPI? = nil) {
@@ -251,8 +251,12 @@ final class AppModel {
 
     /// The site forgets this iPhone's message key and it is deleted first, so encrypted messages sent after can't be read here (a new key can't read what came before).
     func signOutForgettingMessageKey() {
+        // A second tap while the first is still asking the site would send the request twice.
+        guard !forgettingMessageKey else { return }
+        forgettingMessageKey = true
         Task {
             await account.forgetMessageKey()
+            forgettingMessageKey = false
             signOut()
         }
     }
@@ -301,10 +305,15 @@ final class AppModel {
     func pictureMayHaveChanged() {
         guard session == .signedIn else { return }
         let own = [dashboard.data?.pictureURL, settings.snapshot?.pictureURL,
-                   SiteURLs.resolve(settings.snapshot?.account.pfpSmall),
-                   OfflineStore.load(PlayerProfile.self, .profile)?.value.player.pictureURL]
+                   SiteURLs.resolve(settings.snapshot?.account.pfpSmall)]
         ImageStore.shared.forget(own.compactMap { $0 })
+        // Decoded off the main actor: only the picture's address is wanted from the whole saved profile.
+        let savedProfile = OfflineStore.load(.profile)?.data
         Task {
+            if let savedProfile {
+                let url = await Task.detached { try? JSONDecoder().decode(PlayerProfile.self, from: savedProfile).player.pictureURL }.value
+                if let url { ImageStore.shared.forget([url]) }
+            }
             guard session == .signedIn, isOnline else { return }
             await dashboard.reload(app: self)
             await refreshTheme()
@@ -697,8 +706,10 @@ final class AppModel {
     static let offlineGrace: Duration = .seconds(3)
 
     private func monitorPowerMode() {
-        powerObserver = PowerMode.changes.sink { [weak self] in
-            Task { @MainActor in self?.powerModeChanged() }
+        powerObserver = Task { [weak self] in
+            for await _ in PowerMode.changes {
+                self?.powerModeChanged()
+            }
         }
     }
 

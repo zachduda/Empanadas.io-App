@@ -268,6 +268,8 @@ enum MessageStore {
 @MainActor
 enum MessageKeptFile {
     private static var memory: [String: Data]?
+    /// Writes made while the file was unreadable (before the first unlock after a restart): laid over it once it can be read, rather than lost.
+    private static var deferred: [String: Data?] = [:]
 
     private static var url: URL {
         OfflineStore.directory.appending(path: "messages-kept.json", directoryHint: .notDirectory)
@@ -276,13 +278,22 @@ enum MessageKeptFile {
     private static func load() -> [String: Data] {
         if let memory { return memory }
         guard FileManager.default.fileExists(atPath: url.path()) else {
-            memory = [:]
-            return [:]
+            return adopt([:])
         }
-        // There but unreadable now (before the first unlock after a restart): asked again next time, and nothing written over it meanwhile.
+        // There but unreadable now (before the first unlock after a restart): asked again next time, and nothing written over it meanwhile (set() holds on to what it is given).
         guard let raw = try? Data(contentsOf: url), let all = try? JSONDecoder().decode([String: Data].self, from: raw) else { return [:] }
+        return adopt(all)
+    }
+
+    /// The file's contents, with what was set while it couldn't be read on top.
+    private static func adopt(_ all: [String: Data]) -> [String: Data] {
         memory = all
-        return all
+        guard !deferred.isEmpty else { return all }
+        var merged = all
+        for (key, value) in deferred { merged[key] = value }
+        deferred = [:]
+        write(merged)
+        return merged
     }
 
     private static func write(_ all: [String: Data]) {
@@ -308,7 +319,8 @@ enum MessageKeptFile {
 
     static func data(_ key: String) -> Data? {
         var all = load()
-        if all[key] == nil, memory != nil, let old = legacy(key) {
+        if memory == nil { return deferred[key] ?? nil }
+        if all[key] == nil, let old = legacy(key) {
             all[key] = old
             write(all)
         }
@@ -317,6 +329,10 @@ enum MessageKeptFile {
 
     static func set(_ data: Data?, for key: String) {
         var all = load()
+        if memory == nil {
+            deferred.updateValue(data, forKey: key)
+            return
+        }
         if all[key] == data { return }
         all[key] = data
         write(all)
@@ -333,6 +349,7 @@ enum MessageKeptFile {
             // Unreadable now: gone all the same, at a sign-out.
             try? FileManager.default.removeItem(at: url)
             memory = [:]
+            deferred = [:]
             return
         }
         write(kept.filter { !MessageStore.isKept($0.key) })
@@ -647,6 +664,8 @@ final class ConversationModel {
         defer { isLoadingOlder = false }
         do {
             let thread = try await app.account.thread(with: playerID, before: oldest.id)
+            // The window was replaced meanwhile (showAround, showLatest): this page no longer sits above it.
+            guard messages.first?.id == oldest.id else { return }
             let known = Set(messages.map(\.id))
             messages = thread.messages.filter { !known.contains($0.id) } + messages
             siteHasMore = thread.hasMore

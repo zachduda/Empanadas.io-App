@@ -63,8 +63,10 @@ struct StatusDot: View {
                     PulseRing(color: color, size: size, reach: reach)
                 }
             }
-            .onReceive(PowerMode.changes) {
-                lowPower = PowerMode.isLow
+            .task {
+                for await _ in PowerMode.changes {
+                    lowPower = PowerMode.isLow
+                }
             }
             .animation(.easeOut(duration: 0.2), value: color)
             .accessibilityHidden(true)

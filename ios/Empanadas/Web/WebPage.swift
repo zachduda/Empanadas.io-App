@@ -31,6 +31,7 @@ final class WebPage: NSObject, Identifiable {
     @ObservationIgnored private var bridge: NativeBridge?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var lastRequestedURL: URL?
+    @ObservationIgnored private var refreshTimeout: Task<Void, Never>?
 
     private(set) var title = ""
     /// pushState included.
@@ -234,8 +235,11 @@ final class WebPage: NSObject, Identifiable {
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
         reload()
         // The spinner stays until the page has answered (endRefreshing): ended here it snapped away before the reload began. And no longer than a page may take, should nothing answer.
-        Task { [weak self] in
+        // One timer: an earlier pull's must not end a later one's spinner.
+        refreshTimeout?.cancel()
+        refreshTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(WebPage.timeout))
+            guard !Task.isCancelled else { return }
             self?.endRefreshing()
         }
     }

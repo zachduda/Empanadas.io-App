@@ -469,6 +469,8 @@ final class ImageStore {
     private var freshness: PictureFreshness
     private let freshnessFile: URL
     private var savingFreshness = false
+    /// Bumped by clear(): a picture asked for before it is the last account's and is not kept.
+    private var generation = 0
 
     private init() {
         let configuration = URLSessionConfiguration.default
@@ -492,6 +494,8 @@ final class ImageStore {
 
     /// The pictures were the last account's friends and rivals.
     func clear() {
+        generation += 1
+        inFlight = [:]
         memory.removeAllObjects()
         disk.removeAllCachedResponses()
         freshness = PictureFreshness()
@@ -528,11 +532,14 @@ final class ImageStore {
         let key = Self.key(url, side)
         if let pending = inFlight[key] { return await pending.value }
 
+        let started = generation
         let task = Task { await self.fetch(url, side: side) }
         inFlight[key] = task
         let image = await task.value
-        inFlight[key] = nil
-        if let image {
+        if started == generation {
+            inFlight[key] = nil
+        }
+        if let image, started == generation {
             // Four bytes a pixel.
             let pixels = image.size.width * image.scale * image.size.height * image.scale
             memory.setObject(image, forKey: key as NSString, cost: Int(pixels) * 4)
@@ -542,12 +549,18 @@ final class ImageStore {
 
     /// The copy on disk without a word to the site while it was checked lately; otherwise the network first so a new picture shows up, and the copy on disk when that fails.
     private func fetch(_ url: URL, side: Int) async -> UIImage? {
+        let started = generation
         if freshness.isFresh(url), let image = await load(url, side: side, policy: .returnCacheDataDontLoad) {
             return image
         }
         if let image = await load(url, side: side, policy: .useProtocolCachePolicy) {
-            freshness.mark(url)
-            saveFreshness()
+            if started == generation {
+                freshness.mark(url)
+                saveFreshness()
+            } else {
+                // Answered after a sign-out: neither the copy on disk nor the record of it belongs to the next account.
+                disk.removeCachedResponse(for: URLRequest(url: url))
+            }
             return image
         }
         return await load(url, side: side, policy: .returnCacheDataDontLoad)

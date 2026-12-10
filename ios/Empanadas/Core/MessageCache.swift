@@ -72,6 +72,7 @@ enum MessageCache {
         guard let url = file(conversation(playerID)) else { return }
         memory[url] = nil
         decoded[url] = nil
+        missing.insert(url)
         io.async { try? FileManager.default.removeItem(at: url) }
     }
 
@@ -87,24 +88,35 @@ enum MessageCache {
     private static var memory: [URL: Data] = [:]
     /// What `memory` decoded to, so a screen made again doesn't decode up to 500 messages again. Dropped whenever the copy changes.
     private static var decoded: [URL: Any] = [:]
+    /// Files known not to exist, so a conversation with no copy doesn't go to the disk (and wait behind its writes) on every read. Only this type writes them.
+    private static var missing: Set<URL> = []
     /// Writes and removals in order, off the main thread. Reads that must see the disk wait behind them.
     private static let io = DispatchQueue(label: "MessageCache.io", qos: .utility)
 
     private static func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let url = file(name) else { return nil }
         if let known = decoded[url] as? T { return known }
-        if memory[url] == nil { memory[url] = io.sync { try? Data(contentsOf: url) } }
+        if missing.contains(url) { return nil }
+        if memory[url] == nil {
+            memory[url] = io.sync { try? Data(contentsOf: url) }
+            if memory[url] == nil {
+                missing.insert(url)
+                return nil
+            }
+        }
         guard let data = memory[url], let value = try? JSONDecoder().decode(T.self, from: data) else { return nil }
         decoded[url] = value
         return value
     }
 
-    private static func write<T: Encodable>(_ value: T, _ name: String, generation: Int) {
-        guard generation == OfflineStore.generation, let folder, let url = file(name),
-              let data = try? JSONEncoder().encode(value) else { return }
-        memory[url] = data
-        decoded[url] = nil
+    private static func write<T: Encodable & Sendable>(_ value: T, _ name: String, generation: Int) {
+        guard generation == OfflineStore.generation, let folder, let url = file(name) else { return }
+        // Read back from what was just given, not its encoding: the encoding (up to 500 messages) is made on the queue, off the main thread, and a read that must see the disk waits behind it.
+        memory[url] = nil
+        decoded[url] = value
+        missing.remove(url)
         io.async {
+            guard let data = try? JSONEncoder().encode(value) else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
@@ -117,6 +129,7 @@ enum MessageCache {
         MessageSearchIndex.release()
         memory = memory.filter { !$0.key.path.hasPrefix(folder.path) }
         decoded = decoded.filter { !$0.key.path.hasPrefix(folder.path) }
+        missing = missing.filter { !$0.path.hasPrefix(folder.path) }
         // Waited for: the index may make its file again at once.
         io.sync { try? FileManager.default.removeItem(at: folder) }
     }
@@ -124,6 +137,7 @@ enum MessageCache {
     static func clear() {
         memory = [:]
         decoded = [:]
+        missing = []
         io.sync { try? FileManager.default.removeItem(at: root) }
     }
 }

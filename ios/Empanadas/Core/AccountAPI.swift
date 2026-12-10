@@ -166,6 +166,8 @@ final class AccountAPI {
     private let session: URLSession
     private let cookieStore: WKHTTPCookieStore
     private var messageKey: (account: Int, key: MessageCrypto.DeviceKey)?
+    private var keyTask: Task<MessageCrypto.DeviceKey, Error>?
+    private var keyEpoch = 0
     /// This device's message key, once loaded.
     var ownMessageDevice: String? { messageKey?.key.device }
     private var lastUnlistedRegister = Date.distantPast
@@ -315,7 +317,8 @@ final class AccountAPI {
         let url = SiteURLs.appMessages(with: playerID, before: before, after: after, since: since, around: around, peek: peek,
                                        device: messageKey?.key.device)
         let (data, response) = try await sendNative(URLRequest(url: url))
-        var thread = try Self.decode(MessageThread.self, Self.messagesBody(data, status: response.statusCode))
+        let body = try Self.messagesBody(data, status: response.statusCode)
+        var thread = try await Self.decodeOffMain(MessageThread.self, body)
         var pages = 0
         while thread.changedMore, let lowest = thread.changed.map(\.id).filter({ $0 > 0 }).min(), pages < 20 {
             pages += 1
@@ -345,6 +348,7 @@ final class AccountAPI {
         var key: MessageCrypto.DeviceKey?
         if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
         let known = knownDevices(player: raw, keys: thread.keys)
+        await preopen(thread.messages + thread.changed, key: key, partner: raw)
         thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known) }
         thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known) }
         if thread.e2ee.on || thread.messages.contains(where: \.encrypted) { MessageSearchIndex.person(player: raw, thread.with) }
@@ -398,7 +402,7 @@ final class AccountAPI {
     }
 
     private func registerAgain() async {
-        messageKey = nil
+        dropMessageKey()
         _ = try? await ownMessageKey()
     }
 
@@ -529,18 +533,35 @@ final class AccountAPI {
             _ = try? await messagesPost([("action", "forget_key"), ("device", device)])
         }
         if let account { MessageKeychain.forget(account) }
-        messageKey = nil
+        dropMessageKey()
     }
 
     /// Handed to the site once a launch so messages are sealed for it; called at sign-in and before anything is opened.
     @discardableResult
     func ownMessageKey() async throws -> MessageCrypto.DeviceKey {
         if let messageKey { return messageKey.key }
-        let account = try await snapshot().account.id
-        guard let key = MessageKeychain.key(for: account) else { throw AccountError.unavailable("no message key") }
-        _ = try await messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
-        messageKey = (account, key)
-        return key
+        // One registration at a time: launch, the inbox and each conversation all ask, and each would otherwise fetch the account and register again.
+        if let keyTask { return try await keyTask.value }
+        let epoch = keyEpoch
+        let task = Task { () throws -> MessageCrypto.DeviceKey in
+            let account = try await self.snapshot().account.id
+            guard let key = MessageKeychain.key(for: account) else { throw AccountError.unavailable("no message key") }
+            _ = try await self.messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
+            // A sign-out (or a re-registration) while it was under way: this key is not the current session's to keep.
+            guard epoch == self.keyEpoch else { throw CancellationError() }
+            self.messageKey = (account, key)
+            return key
+        }
+        keyTask = task
+        defer { if epoch == keyEpoch { keyTask = nil } }
+        return try await task.value
+    }
+
+    /// Forgets the key and abandons any registration under way (it must not land in the next session).
+    private func dropMessageKey() {
+        messageKey = nil
+        keyEpoch += 1
+        keyTask = nil
     }
 
     static var deviceLabel: String {
@@ -821,7 +842,7 @@ final class AccountAPI {
     }
 
     func forgetMessages() {
-        messageKey = nil
+        dropMessageKey()
         conversationKeys = [:]
         conversationE2ee = [:]
         conversationAsks = [:]
@@ -842,10 +863,36 @@ final class AccountAPI {
         let slot = context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
         if let known = opened[slot] { return (known, lateSlots.contains(slot)) }
         guard let key, let got = try? MessageCrypto.opening(cipher, with: key, context: context) else { return nil }
+        keep(got, in: slot)
+        return (got.text, got.resealed)
+    }
+
+    private func keep(_ got: MessageCrypto.Opened, in slot: String) {
         opened[slot] = got.text
         if got.resealed { lateSlots.insert(slot) }
         if let franking = got.franking { frankedBySlot[slot] = (got.words, franking) }
-        return (got.text, got.resealed)
+    }
+
+    /// A page of encrypted messages is opened off the main thread, so a first load doesn't hold up scrolling and taps; what `reveal` then asks for is already in `opened`. A few are not worth the hop.
+    private func preopen(_ messages: [DirectMessage], key: MessageCrypto.DeviceKey?, partner: String) async {
+        guard let key else { return }
+        var seen = Set<String>()
+        var work: [(slot: String, cipher: String, context: MessageCrypto.Context)] = []
+        for message in messages where !message.deleted {
+            guard let cipher = message.cipher,
+                  let ctx = context(fromMe: message.fromMe, partner: partner, nonce: message.nonce) else { continue }
+            let slot = Self.openedKey(cipher, ctx)
+            if opened[slot] == nil, seen.insert(slot).inserted { work.append((slot, cipher, ctx)) }
+        }
+        guard work.count > 3 else { return }
+        let batch = work
+        let results = await Task.detached(priority: .userInitiated) {
+            batch.compactMap { item -> (String, MessageCrypto.Opened)? in
+                guard let got = try? MessageCrypto.opening(item.cipher, with: key, context: item.context) else { return nil }
+                return (item.slot, got)
+            }
+        }.value
+        for (slot, got) in results { keep(got, in: slot) }
     }
 
     private func reveal(_ message: DirectMessage, key: MessageCrypto.DeviceKey?, partner: String) -> DirectMessage {
@@ -1263,6 +1310,11 @@ final class AccountAPI {
 
     nonisolated static func serverErrorMessage(_ status: Int) -> String {
         "Empanadas.io is having trouble right now (error \(status)). Try again in a bit."
+    }
+
+    /// A long conversation is a large reply: decoded off the main thread.
+    private nonisolated static func decodeOffMain<T: Decodable & Sendable>(_ type: T.Type, _ data: Data) async throws -> T {
+        try await Task.detached(priority: .userInitiated) { try decode(T.self, data) }.value
     }
 
     private nonisolated static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
