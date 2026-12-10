@@ -1118,6 +1118,11 @@ struct ConversationView: View {
         .onChange(of: conversation.messages.count) { _, _ in
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
         }
+        .onChange(of: conversation.composerEpoch) { _, _ in
+            guard typing else { return }
+            typing = false
+            Task { @MainActor in typing = true }
+        }
         .onChange(of: conversation.draft) { _, _ in
             conversation.noteActivity()
             conversation.draftChanged(app: model)
@@ -1964,6 +1969,7 @@ struct ConversationView: View {
                     TextField("Message \(name)", text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
+                        .id(conversation.composerEpoch)
                         .onKeyPress(.return, phases: .down) { press in
                             guard !press.modifiers.contains(.shift), !press.modifiers.contains(.option) else { return .ignored }
                             if conversation.canSend && (model.isOnline || conversation.editing == nil) {
