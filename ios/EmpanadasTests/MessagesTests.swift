@@ -826,6 +826,46 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "gone at sign-out")
     }
 
+    func testAConversationWithNoCopyIsFoundOnceItIsKept() {
+        OfflineStore.clear()
+        MessageStore.forget()
+        defer {
+            OfflineStore.clear()
+            MessageStore.forget()
+        }
+        MessageStore.noteOwner(MessagesSite.me)
+        XCTAssertNil(MessageCache.thread(player))
+        XCTAssertNil(MessageCache.thread(player), "a miss is remembered, not read from the disk again")
+
+        let copy = MessageCache.ThreadCopy(with: MessagePerson(playerID: player, username: "SpinQueen"),
+                                           messages: [DirectMessage(id: 1, fromMe: true, text: "hi", sent: nil)],
+                                           hasMore: false, canMessage: true, reason: nil, e2ee: nil,
+                                           sealed: [], untraced: [], since: nil)
+        MessageCache.save(copy, for: player, generation: OfflineStore.generation)
+        XCTAssertEqual(MessageCache.thread(player)?.messages.map(\.id), [1], "kept, so no longer a miss")
+
+        MessageCache.forget(player)
+        XCTAssertNil(MessageCache.thread(player), "forgotten")
+    }
+
+    func testACopyAskedForBeforeSignOutIsNotKeptForTheNextAccount() {
+        OfflineStore.clear()
+        MessageStore.forget()
+        defer {
+            OfflineStore.clear()
+            MessageStore.forget()
+        }
+        MessageStore.noteOwner(MessagesSite.me)
+        let before = OfflineStore.generation
+        OfflineStore.clear()
+        MessageStore.noteOwner(MessagesSite.me)
+        let copy = MessageCache.ThreadCopy(with: MessagePerson(playerID: player, username: "SpinQueen"), messages: [],
+                                           hasMore: false, canMessage: true, reason: nil, e2ee: nil,
+                                           sealed: [], untraced: [], since: nil)
+        MessageCache.save(copy, for: player, generation: before)
+        XCTAssertNil(MessageCache.thread(player))
+    }
+
     func testMarksEveryMatchInAResult() {
         let marked = MessageSearchModel.marked("Meet  at the Café,\ncafe!", terms: ["cafe"])
         XCTAssertEqual(String(marked.characters), "Meet at the Café, cafe!")
