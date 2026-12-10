@@ -163,12 +163,13 @@ export function mountAppPart(inner, { app }) {
 				looks = r.resources || looks;
 				games = r.games || games;
 				const res = r.result || {};
-				if (res.status === 'failed' || (games && games.lastError)) app.toast('Couldn’t finish checking. Try again later.', 'error');
+				const why = res.error || (games && games.lastError);
+				if (res.status === 'failed' || (games && games.lastError)) app.toast('Couldn’t finish checking' + (why ? ' (' + why + ')' : '') + '. Try again later.', 'error');
 				else if (res.changed) app.toast('Downloaded new app components. Restart the app to use them.', 'success');
 				else app.toast('Everything is up to date.', 'success');
 			}
 		} catch (err) {
-			app.toast('Couldn’t check right now.', 'error');
+			app.toast('Couldn’t check right now' + (err && err.message ? ' (' + err.message + ')' : '') + '.', 'error');
 		}
 		checkingAll = false;
 		draw();
