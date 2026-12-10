@@ -248,6 +248,15 @@ export function mountAppPart(inner, { app }) {
 				}, label))));
 	}
 
+	function lowPowerRow() {
+		if (!('lowPower' in prefs)) return null;
+		return setting('Low Power Mode', 'Games run at up to 30 FPS with fewer effects. Applies from the next game you open.',
+			toggle(prefs.lowPower === true, async (on) => {
+				prefs = await window.native.prefs.set({ lowPower: on });
+				return prefs.lowPower === on;
+			}, { label: 'Low Power Mode' }));
+	}
+
 	function draw() {
 		replace(inner,
 			group('Updates', updateRows()),
@@ -267,6 +276,7 @@ export function mountAppPart(inner, { app }) {
 					prefs = await window.native.prefs.set({ messagePreviews: on });
 					return prefs.messagePreviews === on;
 				}, { label: 'Message Previews' })),
+				lowPowerRow(),
 				frameRateRow()
 			]),
 			group('Storage', storageRows()),

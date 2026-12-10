@@ -18,7 +18,7 @@ struct HomeView: View {
                         Task { await dashboard.load(app: model) }
                     }
 
-                    if model.isLowPowerMode && !model.lowPowerNoticeDismissed {
+                    if model.isSystemLowPowerMode && !model.lowPowerNoticeDismissed {
                         LowPowerNotice { model.lowPowerNoticeDismissed = true }
                     }
 
@@ -36,7 +36,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
                 .readableWidth(ReadableWidth.wide)
                 .animation(.smooth, value: model.isOnline)
-                .animation(.smooth, value: model.isLowPowerMode && !model.lowPowerNoticeDismissed)
+                .animation(.smooth, value: model.isSystemLowPowerMode && !model.lowPowerNoticeDismissed)
                 .animation(.smooth, value: dashboard.data == nil)
             }
             .background(Color(uiColor: .systemGroupedBackground))

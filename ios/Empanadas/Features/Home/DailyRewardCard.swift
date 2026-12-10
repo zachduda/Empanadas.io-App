@@ -13,7 +13,7 @@ struct DailyRewardCard: View {
     @ScaledMetric(relativeTo: .headline) private var badgeSize: CGFloat = 36
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var lowPower = PowerMode.isLow
 
     private var flamesStill: Bool {
         reduceMotion || lowPower || scenePhase != .active || !daily.week.contains(where: \.done)
@@ -39,8 +39,8 @@ struct DailyRewardCard: View {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            .onReceive(PowerMode.changes) {
+                lowPower = PowerMode.isLow
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("This week of your streak")

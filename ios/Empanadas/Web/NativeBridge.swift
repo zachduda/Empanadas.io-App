@@ -122,6 +122,8 @@ enum Preferences {
     static let hapticsKey = "haptics"
     /// 0 for Auto, else a cap (FrameRate).
     static let frameRateKey = "games.frameRate"
+    /// The app's own Low Power Mode (PowerMode).
+    static let lowPowerKey = "lowPowerMode"
     static let signedInKey = "signedIn"
     /// Signed out in the app, but the site has not been told yet.
     static let signOutPendingKey = "signOutPending"
