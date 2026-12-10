@@ -41,7 +41,7 @@ export function mount(container, { session, signin }) {
 			error ? h('div', { class: 'error', role: 'alert' }, error) : null,
 			h('div', { class: 'question' }, 'Got an account?'),
 			h('div', { class: 'choices' },
-				button('Yup! Log In', () => start('login'), { kind: 'primary large' }),
+				button('Yup! Sign In', () => start('login'), { kind: 'primary large' }),
 				button('Nope. Create One', () => start('create'), { kind: 'ghost large' })),
 			h('p', { class: 'note' }, 'You’ll sign in on empanadas.io in your browser. ',
 				h('a', { href: '#', onclick: (e) => { e.preventDefault(); openStatusSheet('privacy'); } }, 'Privacy Policy')));

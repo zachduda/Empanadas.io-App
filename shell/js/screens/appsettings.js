@@ -272,7 +272,7 @@ export function mountAppPart(inner, { app }) {
 					prefs = await window.native.prefs.set({ notifications: on });
 					return true;
 				}, { label: 'Notifications' })),
-				setting('Message Previews', "What a message says, in its notification. Encrypted conversations' never show.", toggle(prefs.messagePreviews !== false, async (on) => {
+				setting('Message Previews', "What a message says, in its notification. Encrypted conversations never show one.", toggle(prefs.messagePreviews !== false, async (on) => {
 					prefs = await window.native.prefs.set({ messagePreviews: on });
 					return prefs.messagePreviews === on;
 				}, { label: 'Message Previews' })),

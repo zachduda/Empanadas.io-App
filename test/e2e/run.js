@@ -136,7 +136,7 @@ async function main() {
 
 	let opened = null;
 	await step('Log In opens the sign-in in the browser with a PKCE challenge', async () => {
-		await win.click('text=Yup! Log In');
+		await win.click('text=Yup! Sign In');
 		opened = await until('the browser to open', async () => (await electronApp.evaluate(() => global.__e2eOpened))[0]);
 		const url = new URL(opened);
 		assert.strictEqual(url.origin + url.pathname, 'https://empanadas.io/v2/auth/app.php');
@@ -154,7 +154,7 @@ async function main() {
 	});
 
 	await step('the browser\'s empanadas-io://signin link signs the app in', async () => {
-		await win.click('text=Yup! Log In');
+		await win.click('text=Yup! Sign In');
 		const all = await until('the browser to open again', async () => {
 			const list = await electronApp.evaluate(() => global.__e2eOpened);
 			return list.length >= 2 ? list : null;
@@ -285,9 +285,9 @@ async function main() {
 
 	await step('Settings, and a setting saved to the account', async () => {
 		await win.click('.nav-account');
-		await win.waitForSelector('.setting:has-text("Weekly Recap")');
+		await win.waitForSelector('.setting:has-text("Game Recaps")');
 		const before = site.state.settings.promoemails;
-		await win.click('.setting:has-text("News and Promotions") .switch');
+		await win.click('.setting:has-text("News and Offers") .switch');
 		await until('the setting to reach the site', () => site.state.settings.promoemails !== before);
 		await shot('08-settings');
 	});
@@ -359,7 +359,7 @@ async function main() {
 		await win.waitForSelector('.nav-account[aria-current="page"]');
 		await win.waitForSelector('.setting:has-text("Keep Spinning When Closed")');
 		await win.waitForSelector('.setting:has-text("Check for Updates")');
-		await win.waitForSelector('.setting:has-text("Weekly Recap")');
+		await win.waitForSelector('.setting:has-text("Game Recaps")');
 		const atApp = await win.evaluate(() => {
 			const part = document.querySelector('.settings-app').getBoundingClientRect();
 			const content = document.querySelector('#content').getBoundingClientRect();
