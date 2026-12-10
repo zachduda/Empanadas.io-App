@@ -89,23 +89,23 @@ export function mount(container, { app, params = {} }) {
 			header,
 			group('Account', [
 				!a.email_verified ? setting('Verify Your Email', 'Unlocks your status, friend requests and more.', button('Verify', () => window.native.site.open('verifyEmail'), { kind: 'small primary' }), 'mail') : null,
-				setting('Email, Username and Password', 'Change them on your account page.', button('Open', () => window.native.site.open('account'), { kind: 'small', icon: 'external' }), 'user'),
+				setting('Email, Username and Password', 'Change them on your account page.', button('Manage', () => window.native.site.open('account'), { kind: 'small', icon: 'external' }), 'user'),
 				setting('Connected Accounts', connections.length ? connections.map((c) => c.charAt(0).toUpperCase() + c.slice(1)).join(', ') : 'Sign in with Google, GitHub or Discord.', button('Manage', () => window.native.site.open('account'), { kind: 'small', icon: 'external' }), 'link'),
 				setting('Passkeys', a.passkeys ? num(a.passkeys) + ' saved' : 'Sign in without a password.', button('Manage', () => window.native.site.open('account'), { kind: 'small', icon: 'external' }), 'shield'),
 				setting('Two-Factor Authentication', a.two_factor ? 'On' : 'Off', button(a.two_factor ? 'Manage' : 'Turn On', () => window.native.site.open('twoFactor'), { kind: 'small', icon: 'external' }), 'shield')
 			]),
 			group('Appearance', [setting('Theme', 'Follows your account everywhere you play.', themeControl(s), 'sun')]),
 			group('Privacy', [
-				setting('Public Profile', 'Anyone can see your stats. Off: only your friends.', accountToggle('publicaccount', s)),
+				setting('Public Profile', 'On: anyone can see your stats. Off: only your friends.', accountToggle('publicaccount', s)),
 				d.has_birthday ? setting('Show Star Sign', 'On your profile, for your friends.', accountToggle('starsign', s)) : null,
-				setting('Allow Friend Requests', null, accountToggle('allownf', s)),
-				setting('Help Improve Empanadas.io', 'Anonymous usage analytics.', accountToggle('analytics', s))
+				setting('Allow Friend Requests', 'Off: nobody can send you one.', accountToggle('allownf', s)),
+				setting('Help Improve Empanadas.io', 'Anonymous usage analytics. Turning it off deletes what we’ve collected.', accountToggle('analytics', s))
 			]),
 			group('Email', [
 				setting('New Sign-In Alerts', 'An email when your account signs in somewhere new.', accountToggle('newsignins', s)),
-				setting('Weekly Recap', null, accountToggle('recapemails', s)),
-				setting('News and Promotions', null, accountToggle('promoemails', s)),
-				setting('Everything Else', null, accountToggle('otheremails', s))
+				setting('Game Recaps', 'Occasional summaries of how your games are going.', accountToggle('recapemails', s)),
+				setting('News and Offers', 'Announcements, events and the odd promotion.', accountToggle('promoemails', s)),
+				setting('Everything Else', 'Other non-essential mail. Account and security emails are always sent.', accountToggle('otheremails', s))
 			]),
 			group('Game Data', [
 				setting('Manage Game Data', 'Missing or overwrote your progress? Put an earlier save back.',
