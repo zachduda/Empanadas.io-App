@@ -125,5 +125,8 @@
   "bugs": {
     "url": "https://github.com/zachduda/Empanadas.io-App/issues"
   },
-  "homepage": "https://empanadas.io/download"
+  "homepage": "https://empanadas.io/download",
+  "overrides": {
+    "tar": "^8.1.7"
+  }
 }
