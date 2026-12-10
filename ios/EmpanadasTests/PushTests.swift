@@ -48,6 +48,21 @@ final class PushTests: XCTestCase {
         XCTAssertNil(DailyNotification(userInfo: userInfo(#"{"daily":{"streak":1}}"#)))
     }
 
+    func testReadsABroadcastsNotification() {
+        let info = userInfo(#"""
+        {"aps":{"alert":{"title":"New game: Tower","body":"Stack it as high as you can."},"sound":"default","thread-id":"broadcast"},
+         "broadcast":{"post":"tower-launch"}}
+        """#)
+        XCTAssertEqual(PushNotice(userInfo: info), .broadcast(BroadcastNotification(post: "tower-launch")))
+        XCTAssertEqual(PushNotice.broadcast(BroadcastNotification(post: "tower-launch")).route, .updates("tower-launch"))
+        XCTAssertEqual(BroadcastNotification(userInfo: userInfo(#"{"broadcast":{"post":12}}"#))?.post, "12")
+        let bare = BroadcastNotification(userInfo: userInfo(#"{"aps":{},"broadcast":{}}"#))
+        XCTAssertEqual(bare, BroadcastNotification())
+        XCTAssertEqual(PushNotice.broadcast(BroadcastNotification()).route, .updates(nil))
+        XCTAssertNil(BroadcastNotification(userInfo: userInfo(#"{"broadcast":{"post":"<script>"}}"#))?.post)
+        XCTAssertEqual(BroadcastNotification(userInfo: BroadcastNotification(post: "a1").userInfo), BroadcastNotification(post: "a1"))
+    }
+
     func testReadsAFriendsAskForACopyAndItBeingSent() {
         let ask = userInfo(#"""
         {"aps":{"alert":{"title":"SpinQueen Asked for Your Copy","body":"..."},"thread-id":"restore","category":"restore"},
@@ -143,10 +158,19 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushSite.posted[0]["token"], token)
         XCTAssertEqual(PushSite.posted[0]["environment"], "sandbox")
         XCTAssertEqual(PushSite.posted[0]["timezone"], "America/Chicago", "the zone the daily reminder is sent at 8PM in")
+        XCTAssertEqual(PushSite.posted[0]["broadcast"], "1", "broadcasts are on unless turned off")
         XCTAssertEqual(PushSite.posted[0]["csrf"], "account-token", "registering carries the session's token")
         XCTAssertEqual(PushSite.posted[1]["action"], "unregister")
         XCTAssertEqual(PushSite.posted[1]["token"], token)
         XCTAssertNil(PushSite.posted[1]["csrf"], "handing back needs no session, so no token")
+    }
+
+    func testRegisteringWithBroadcastsOff() async throws {
+        PushSite.posted = []
+        let api = AccountAPI(protocolClasses: [PushSite.self])
+        _ = try await api.conversations()
+        try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", broadcast: false)
+        XCTAssertEqual(PushSite.posted.last?["broadcast"], "0")
     }
 
     func testARefusedRegistrationIsAnError() async {

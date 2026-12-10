@@ -275,6 +275,7 @@ struct SettingsView: View {
                 }
             case .on:
                 LabeledContent("Notifications", value: "On")
+                Toggle("Announcements", isOn: Bindable(push).broadcasts)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
                 LabeledContent("Notifications", value: "Off")
@@ -283,7 +284,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("A notification when a friend messages you, with Reply on it, and when someone asks to be your friend or accepts your request. Whether a message's words show on the lock screen is up to Show Previews in the Settings app.")
+            Text("A notification when a friend messages you, with Reply on it, and when someone asks to be your friend or accepts your request. Announcements are news and events sent to everyone. Whether a message's words show on the lock screen is up to Show Previews in the Settings app.")
         }
     }
 
