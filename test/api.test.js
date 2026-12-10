@@ -459,10 +459,15 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	const store = new Map();
 	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
 	const body = await client.thread(THEM);
-	assert.deepStrictEqual(body.restore, { mine: null, theirs: { device: asking.device, label: 'New phone', created: 990, started: false,
-		code: dme2ee.formatPairCode(dme2ee.deviceCode(asking.device)) } }, 'with the code both players see, and not the key');
-	await assert.rejects(client.restoreStart(THEM, theirs.device), (e) => e.code === 'not_found', 'only the device that asked');
-	await client.restoreStart(THEM, asking.device);
+	assert.deepStrictEqual(body.restore, { mine: null, theirs: { device: asking.device, label: 'New phone', created: 990, started: false } },
+		'not the key, nor the code: that is typed as the other player reads it out');
+	const said = dme2ee.formatDeviceCode(dme2ee.deviceCode(asking.device));
+	await assert.rejects(client.restoreStart(THEM, theirs.device, said), (e) => e.code === 'not_found', 'only the device that asked');
+	await assert.rejects(client.restoreStart(THEM, asking.device, ''), (e) => e.code === 'wrong_code', 'not without the code');
+	await assert.rejects(client.restoreStart(THEM, asking.device, dme2ee.formatDeviceCode(dme2ee.deviceCode(theirs.device))),
+		(e) => e.code === 'wrong_code', 'not another device\'s');
+	assert.strictEqual(posted.filter((p) => p.action === 'restore_approve').length, 0, 'nothing approved on a wrong code');
+	await client.restoreStart(THEM, asking.device, said.toLowerCase());
 	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_approve').map((p) => [p.with, p.device]), [[THEM, asking.device]]);
 	const step = await client.historyStep();
 	assert.deepStrictEqual([step.done, step.granted, step.received], [true, 1, false]);
@@ -479,7 +484,7 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	assert.strictEqual(posted.some((p) => p.action === 'grant' || p.action === 'pair_done'), false, 'never as the player\'s own devices');
 	const asked = await client.restoreAsk(THEM);
 	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_request').map((p) => [p.with, p.device]), [[THEM, mine.device]]);
-	assert.deepStrictEqual(asked.restore, { state: 'waiting', code: dme2ee.formatPairCode(dme2ee.deviceCode(mine.device)), progress: { done: 0, total: 0 } });
+	assert.deepStrictEqual(asked.restore, { state: 'waiting', code: dme2ee.formatDeviceCode(dme2ee.deviceCode(mine.device)), progress: { done: 0, total: 0 } });
 });
 
 check('a message is sealed for both players\' devices, posted with its nonce and the token, and once more with a fresh token if stale', async () => {

@@ -311,7 +311,7 @@ final class MessagesTests: XCTestCase {
         for reason in ["not_friends", "blocked", "unavailable", "unverified"] {
             XCTAssertTrue(MessageRefusal(reason: reason).closesConversation, reason)
         }
-        for reason in ["rate_limited", "too_long", "empty", "keys_changed", "too_late", "no_keys"] {
+        for reason in ["rate_limited", "too_long", "empty", "keys_changed", "too_late", "no_keys", "encryption_off"] {
             XCTAssertFalse(MessageRefusal(reason: reason).closesConversation, reason)
         }
         // A site from before server_error says unavailable for its own trouble too.
@@ -378,6 +378,45 @@ final class MessagesTests: XCTestCase {
         let opened = try MessageCrypto.opening(sealed, with: key, context: context)
         XCTAssertEqual(opened, MessageCrypto.Opened(text: "vector v3 ✓", words: "vector v3 ✓", franking: "ySxVBsBvHAGUhgseNDxHVw_L0Ulmx1YALdKf7X_xCsI", version: 3))
         XCTAssertThrowsError(try MessageCrypto.open(sealed, with: key, context: MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "another-one")))
+    }
+
+    /// A reseal (r: 1) the website made: its own labels, so it opens as resealed and never as a message sealed when sent.
+    func testOpensAResealTheWebsiteMadeAsResealed() throws {
+        let raw = try XCTUnwrap(Data(base64Encoded: "xbIhL8CDVyBKnqPJQSQ3olt5uxLFezRoNqGa/6JSECA="))
+        let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
+        let sealed = #"{"v":3,"epk":"BOoDZKAIDQQINd1AbWNunzm2xZnGjPAAuk9sGBHTy1k3L8udUhV9rKNSXmkF9rABnMKFKoi3_OkSmbPHoDJ5gsg","spk":"BD6WQsg1zdOlnOKCCdjo1U8jaBzIUJ1hXgMU4_3NtzXDBE2c83nPszP3rMtpscONv_aVQ1QAEe2FLXc3BxfH6uw","c":"KjzLx0xuOwOBp48XRwMzyq89Xg4pTm3NPqQeoG0rWUoSvQnncwyYJjjgT_fdkF250-CLUWHaFo4qi27SMpS66PFr-5GXcaZo66zm0pAE9rUjgdAs2q7wMQaY-ISErTVUMesD-0m7bLfxCbrxsp2tecG8bflB_86QpMG43BYMP9iHXDLqdKIjxCtsojYqaw4Y4KWYTBnhxs6bVHPnkOG_E14tk1Xm4tAQlo46vXAos77K5xPiu2qTiTiWoglnQZHyMh-khA2Nyvim9JmsMCy-vs0uuTNV-3UU4t3ufL3DZSuxKct-huiiLPvvacVkcdFhaZdWCkjDEVJUDNnp9jTvzX2LK4yWxC434PNHYaRWG5hsfu3F-MqSeIoQTiY","k":{"c08f623b8645a994283c89ca3e418eb0":"hxCs316cCzTE19ZMON2O1Wpe3y4Xz8SldMDEVJl1WQQ4SHhDtqh_NN7uqBA1OPeHg6Zb3Mp5GmTTe6di"},"m":"aEt-PAz2JyU2_QW4G7iD8qo23I6KyeszQ5Gs8t0hLgg","r":1}"#
+        let context = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "nonce-reseal1")
+        let opened = try MessageCrypto.opening(sealed, with: key, context: context)
+        XCTAssertEqual(opened, MessageCrypto.Opened(text: "vector reseal ✓", words: "vector reseal ✓",
+                                                    franking: "fw4iZejCEW98VWNkglKMMFrAMgOpky2QeeQPzbdc_sY", version: 3, resealed: true))
+        XCTAssertThrowsError(try MessageCrypto.open(sealed.replacingOccurrences(of: #","r":1"#, with: ""), with: key, context: context),
+                             "without r it is not a message sealed when sent")
+        for r in [#""r":2"#, #""r":true"#, #""r":"1""#] {
+            XCTAssertThrowsError(try MessageCrypto.open(sealed.replacingOccurrences(of: #""r":1"#, with: r), with: key, context: context), r)
+        }
+    }
+
+    func testAResealHasItsOwnLabelsAndItsKey() throws {
+        let mine = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let theirs = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let devices = [MessageKeys.Device(device: mine.device, key: mine.publicKey), MessageKeys.Device(device: theirs.device, key: theirs.publicKey)]
+        let context = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "n-r")
+        let made = try MessageCrypto.reseal("earlier", for: devices, from: mine, context: context)
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(made.cipher.utf8)) as? [String: Any])
+        XCTAssertEqual(object["r"] as? Int, 1)
+        let opened = try MessageCrypto.opening(made.cipher, with: theirs, context: context)
+        XCTAssertTrue(opened.resealed)
+        XCTAssertEqual(opened.words, "earlier")
+        let c = try XCTUnwrap(MessageCrypto.data(base64URL: object["c"] as? String))
+        let m = try XCTUnwrap(MessageCrypto.data(base64URL: object["m"] as? String))
+        let key = try XCTUnwrap(MessageCrypto.data(base64URL: made.key))
+        XCTAssertNoThrow(try AES.GCM.open(AES.GCM.SealedBox(combined: c), using: SymmetricKey(data: key),
+                                          authenticating: context.dataV3(m, reseal: true)), "the key the site checks c with")
+        let franking = try XCTUnwrap(MessageCrypto.data(base64URL: opened.franking))
+        XCTAssertTrue(HMAC<SHA256>.isValidAuthenticationCode(m, authenticating: context.committed(Data("earlier".utf8), reseal: true),
+                                                              using: SymmetricKey(data: franking)))
+        XCTAssertFalse(try MessageCrypto.opening(try MessageCrypto.seal("now", for: devices, from: mine, context: context),
+                                                 with: theirs, context: context).resealed)
     }
 
     // MARK: - History on a new device
@@ -472,11 +511,23 @@ final class MessagesTests: XCTestCase {
     }
 
     func testADeviceCodeMatchesTheWebsites() {
-        XCTAssertEqual(MessageCrypto.deviceCode("0123456789abcdef0123456789abcdef"), "04HMASW9NF")
-        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "f", count: 32)), "ZZZZZZZZZZ")
-        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "0", count: 32)), "0000000000")
+        XCTAssertEqual(MessageCrypto.deviceCode("0123456789abcdef0123456789abcdef"), "04HMASW9NF6YY093")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "f", count: 32)), "ZZZZZZZZZZZZZZZZ")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "0", count: 32)), "0000000000000000")
         XCTAssertEqual(MessageCrypto.deviceCode("nope"), "")
         XCTAssertEqual(MessageCrypto.deviceCode("0123456789ABCDEF0123456789ABCDEF"), "", "ids are lowercase")
+        XCTAssertEqual(MessageCrypto.formatDeviceCode("04HMASW9NF6YY093"), "04HM-ASW9-NF6Y-Y093")
+    }
+
+    /// The code the other player read out, as typed, and nothing shorter or different.
+    func testADeviceCodeIsTypedToSendACopy() {
+        let device = "0123456789abcdef0123456789abcdef"
+        XCTAssertTrue(MessageCrypto.deviceCodeMatches("04hm-asw9-nf6y-y093", device: device))
+        XCTAssertTrue(MessageCrypto.deviceCodeMatches("O4HM ASW9 NF6Y YO93", device: device), "O reads as 0")
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("04HMASW9NF", device: device), "all of it")
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("04HMASW9NF6YY094", device: device))
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("", device: "nope"))
+        XCTAssertEqual(MessageRefusal.text("wrong_code"), "That isn't the code on the device that asked. Don't send your copy unless it matches.")
     }
 
     func testReadsAsksForACopyOfAConversation() throws {
@@ -488,11 +539,10 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(thread.restore?.mine?.state, "sending")
         XCTAssertEqual(thread.restore?.mine?.done, 40)
         XCTAssertEqual(thread.restore?.mine?.total, 120)
-        XCTAssertEqual(thread.restore?.mine?.code, "04HMA-SW9NF")
+        XCTAssertEqual(thread.restore?.mine?.code, "04HM-ASW9-NF6Y-Y093")
         XCTAssertEqual(thread.restore?.theirs?.label, "iPhone")
         XCTAssertEqual(thread.restore?.theirs?.created, Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertEqual(thread.restore?.theirs?.started, true)
-        XCTAssertEqual(thread.restore?.theirs?.code, "ZZZZZ-ZZZZZ")
         let none = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"restore":{"mine":null,"theirs":null}}"#))
         XCTAssertEqual(none.restore, MessageRestore())
         let before = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#))

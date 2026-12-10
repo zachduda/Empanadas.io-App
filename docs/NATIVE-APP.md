@@ -100,6 +100,12 @@ The site's copy is used only when:
 - it was published from this app's version or a later one (`_release.json`,
   written by `scripts/publish-resources.js`). After an app update, the
   bundled screens are at least as new as an older set, so they win.
+- it is signed: `resources.php` sends `_signature.sig`, a detached OpenPGP
+  signature by a key pinned in `release-keys.json` over `statementOf()` (the
+  `SHELL_API`, app version, `from` and revision, which covers every file's
+  hash). Unsigned, signed by another key, or edited after signing, and the app
+  keeps what it has (`unsigned`), so whoever controls the site can't change
+  the screens. Sets kept before this check are dropped once.
 - it starts: the screens call `native.ready()` once drawn. A set from the
   site that doesn't within 15 seconds (a bad deploy, a file missing), or
   whose page crashes first, is replaced by the app's own at once and never
@@ -111,10 +117,12 @@ loading screen, and the content security policy, which `main.js` sets on
 every page whatever the page says. The files only ever come from
 `https://empanadas.io`. Settings → About This App → App Components shows which copy is showing.
 
-To publish: `node scripts/publish-resources.js ../Empanadas-io` copies
+To publish: `node scripts/publish-resources.js ../Empanadas-io --sign` copies
 `shell/` into the site's folder (`--with-content` adds the pictures and
-fonts), then commit and deploy the site. After that, editing the files on
-the site is enough: the list is worked out from the folder on each request.
+fonts), writes `_statement.txt` and signs it with gpg into `_signature.sig`
+(`--sign=<key id>` picks the key; without `--sign` it prints the command), then
+commit and deploy the site. Any edit to the files on the site needs signing
+again, or the apps keep their own screens.
 Run it again after every app release. `npm test` fails when the site's copy
 for this `SHELL_API`, published for this same version, isn't `shell/`
 (`scripts/check-site-screens.js`: against a site checkout beside this one, or

@@ -1053,6 +1053,7 @@ function checkFromRenderer() {
 
 module.exports = {
 	CONFIG,
+	loadReleaseKeys,
 	start,
 	stop,
 	setWindowProvider,

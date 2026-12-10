@@ -88,13 +88,18 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var nonce: String?
     /// Opened, but sealed on a device that isn't one of the sender's that this device has seen listed (AccountAPI.thread): the site could have made it.
     var untraced = false
-    /// Sent as plain text and sealed later, once encryption was on, by a device of either player (the site checked it holds the words it had).
+    /// Sent as plain text and sealed later, once encryption was on (the site checked it holds the words it had).
     var resealed = false
+    /// Its envelope says so too (r: 1): sealed by its sender. Without, a reseal from an older client, by a device of either player.
+    var late = false
+
+    /// Shown as sent before encryption: the words were the site's to see.
+    var beforeEncryption: Bool { (resealed || late) && !deleted && !sealed }
 
     var encrypted: Bool { cipher != nil }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed
+        case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed, late
         case fromMe = "from_me"
         case editableUntil = "editable_until"
         case replyTo = "reply_to"
@@ -125,6 +130,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
         reactions = c.lenient(.reactions, MessageReactions())
         nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
         resealed = c.lenient(.resealed, false)
+        late = c.lenient(.late, false)
     }
 
     private static func date(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {
@@ -470,7 +476,7 @@ struct MessageRestore: Decodable, Equatable {
         var device = ""
         var done = 0
         var total = 0
-        var code: String { MessageCrypto.formatPairCode(MessageCrypto.deviceCode(device)) }
+        var code: String { MessageCrypto.formatDeviceCode(MessageCrypto.deviceCode(device)) }
 
         enum CodingKeys: String, CodingKey { case state, device, progress }
         enum Progress: String, CodingKey { case done, total }
@@ -497,7 +503,6 @@ struct MessageRestore: Decodable, Equatable {
         var label = ""
         var created: Date?
         var started = false
-        var code: String { MessageCrypto.formatPairCode(MessageCrypto.deviceCode(device)) }
 
         enum CodingKeys: String, CodingKey { case device, key, label, created, started }
 
@@ -693,7 +698,7 @@ struct MessageRefusal: LocalizedError, Equatable {
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
-        "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered",
+        "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
@@ -731,6 +736,8 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "too_late": return "Messages can only be edited for a minute after they're sent."
         case "deleted": return "That message was deleted."
         case "encryption_required": return "This conversation is end-to-end encrypted now. Try again."
+        case "encryption_off": return "Not sent: encryption was turned off."
+        case "wrong_code": return "That isn't the code on the device that asked. Don't send your copy unless it matches."
         case "wrong_pin": return "That's not your Backup PIN."
         case "locked": return "That was the last try, so your message backup was deleted."
         case "recovery_unavailable": return "Message Backup isn't available right now."

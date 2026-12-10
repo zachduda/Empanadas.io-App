@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const updater = require('./updater');
+const pgp = require('./lib/pgp');
 
 const {
 	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl,
@@ -446,6 +447,11 @@ function setUpSessions() {
 		appVersion: app.getVersion(),
 		// A set published from older screens under this version doesn't replace this build's.
 		bundledRevision: revisionOfDir(path.join(__dirname, 'shell')),
+		verify: (statement, signature) => {
+			const keys = updater.loadReleaseKeys();
+			if (!keys) throw new Error('no release-keys.json');
+			pgp.verifyDetached(statement, signature, keys);
+		},
 		userAgent: () => userAgent,
 		enabled: resourcesSetting === 'off' ? false : (app.isPackaged || resourcesSetting === 'on'),
 		log
@@ -845,7 +851,7 @@ const ACTIONS = {
 	sendFeedback: (p) => api.sendFeedback(p),
 	restoreSavePoint: (p) => api.restoreSavePoint(p.id),
 	claimDaily: () => api.claimDailyReward(),
-	sendMessage: (p) => api.sendMessage(p.id, p.text, p.nonce, p.replyTo),
+	sendMessage: (p) => api.sendMessage(p.id, p.text, p.nonce, p.replyTo, p.plainOk === true),
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
@@ -861,7 +867,7 @@ const ACTIONS = {
 	restoreAsk: (p) => api.restoreAsk(p.id),
 	restoreCancel: (p) => api.restoreCancel(p.id),
 	restoreDecline: (p) => api.restoreDecline(p.id, String(p.device || '')),
-	restoreStart: (p) => api.restoreStart(p.id, String(p.device || '')),
+	restoreStart: (p) => api.restoreStart(p.id, String(p.device || ''), String(p.code || '')),
 	historyStep: async () => {
 		const step = await api.historyStep();
 		const account = keptAccountId();
@@ -893,7 +899,7 @@ const ACTIONS = {
 	forgetDevice: (p) => api.forgetDevice(String(p.device || '')),
 	pairAsks: () => api.pairAsks(),
 	forgetMessageKey: () => api.forgetMessageKey(),
-	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : ''),
+	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : '', p.plainOk === true),
 	deleteMessage: (p) => api.deleteMessage(p.message, p.id),
 	prepareMessages: () => api.prepareMessages(),
 	setEncrypted: (p) => api.setEncrypted(p.id, p.on === true),

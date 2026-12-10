@@ -848,6 +848,7 @@ struct ConversationView: View {
     @State private var historyHintSeen = false
     @State private var askingCopy = false
     @State private var reviewingCopy: MessageRestore.Theirs?
+    @State private var copyCodeTyped = ""
     @State private var offeringBackup = false
     @State private var backupOffered = false
     @State private var devicesDetails: String?
@@ -932,15 +933,15 @@ struct ConversationView: View {
         switch mine.state {
         case "sending": return MessageHistoryModel.progress("\(name) is sending their copy: received", walked: mine.done, total: mine.total)
         case "declined": return "\(name) didn't send their copy."
-        default: return "Asked \(name) for their copy. This \(AccountAPI.deviceLabel)'s code is \(mine.code), if they ask."
+        default: return "Asked \(name) for their copy. Read them this code by call or in person, so they know it is this \(AccountAPI.deviceLabel): \(mine.code)"
         }
     }
 
     private func copyWarning(_ ask: MessageRestore.Theirs) -> String {
         let when = ask.created.map { " " + $0.formatted(.relative(presentation: .named)) } ?? ""
         return "\(name) asked\(when) from \u{201C}\(ask.label.isEmpty ? "a new device" : ask.label)\u{201D}. It will be able to read every message between you that this \(AccountAPI.deviceLabel) can. Your other conversations aren't included.\n\n"
-            + "Only send it if you know \(name) got a new device. Anyone signed in to their account can ask, so if you're not sure, check with them another way first, like a call.\n\n"
-            + "Their device's code: \(ask.code). \(name) sees the same code where they asked."
+            + "Only send it if you know \(name) got a new device. Anyone signed in to their account can ask.\n\n"
+            + "Call or meet \(name) and have them read you the 16-character code shown where they asked, then type it here."
     }
 
     private func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
@@ -1199,6 +1200,16 @@ struct ConversationView: View {
                  ? "New messages between you and \(name) will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted."
                  : "Messages between you and \(name) can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can't read them. It's turned on for \(name) too, and either of you can turn it off.")
         }
+        .confirmationDialog("Send Without Encryption?", isPresented: Binding(
+            get: { conversation.plainAsk != nil },
+            set: { if !$0 { conversation.plainAsk = nil } }
+        ), titleVisibility: .visible) {
+            Button("Send as Plain Text", role: .destructive) {
+                Task { await conversation.sendPlain(app: model) }
+            }
+        } message: {
+            Text("This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with \(name). Plain text can be read by Empanadas.io.")
+        }
         .confirmationDialog("Delete This Message?", isPresented: Binding(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } }
@@ -1243,9 +1254,19 @@ struct ConversationView: View {
             get: { reviewingCopy != nil },
             set: { if !$0 { reviewingCopy = nil } }
         ), presenting: reviewingCopy) { ask in
-            Button("Send My Copy") { Task { await conversation.sendCopy(ask, app: model) } }
+            TextField("XXXX-XXXX-XXXX-XXXX", text: $copyCodeTyped)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+            Button("Send My Copy") {
+                let code = copyCodeTyped
+                copyCodeTyped = ""
+                Task { await conversation.sendCopy(ask, code: code, app: model) }
+            }
             Button("Decline", role: .destructive) { Task { await conversation.declineCopy(ask, app: model) } }
-            Button("Later", role: .cancel) { conversation.copyLater(ask.device) }
+            Button("Later", role: .cancel) {
+                copyCodeTyped = ""
+                conversation.copyLater(ask.device)
+            }
         } message: { ask in
             Text(copyWarning(ask))
         }
@@ -1544,6 +1565,13 @@ struct ConversationView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
+                }
+                if message.beforeEncryption {
+                    Text("Sent before encryption")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .accessibilityHint("Encrypted later. Empanadas.io had these words before then.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)

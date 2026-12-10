@@ -983,8 +983,9 @@ export function mount(container, { app, params, onClose }) {
 		const choice = await app.confirm({ title: 'Send your copy to ' + name + '?', confirm: 'Send My Copy', cancel: 'Later', other: 'Decline', otherDanger: true,
 			message: name + ' asked ' + (agoText(ask.created) ? agoText(ask.created) + ' ' : '') + 'from “' + (ask.label || 'a new device') + '”. It will be able to read every message between you that this computer can. Your other conversations aren\'t included.',
 			body: h('div', null,
-				h('p', null, h('strong', null, 'Only send it if you know ' + name + " got a new device. Anyone signed in to their account can ask, so if you're not sure, check with them another way first, like a call.")),
-				ask.code ? h('p', null, "Their device's code: ", h('strong', { style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', letterSpacing: '.06em' } }, ask.code), '. ' + name + ' sees the same code where they asked.') : null) });
+				h('p', null, h('strong', null, 'Only send it if you know ' + name + " got a new device. Anyone signed in to their account can ask.")),
+				h('p', null, 'Call or meet ' + name + ' and have them read you the 16-character code shown where they asked, then type it here.')),
+			input: { placeholder: 'XXXX-XXXX-XXXX-XXXX' } });
 		if (choice === 'other') {
 			const result = await window.native.data.act('restoreDecline', { id: convo.raw, device: ask.device });
 			if (!result.ok) { app.toast(errorText(result, "Couldn't decline. Try again."), 'error'); return; }
@@ -994,10 +995,10 @@ export function mount(container, { app, params, onClose }) {
 			loadInbox();
 			return;
 		}
-		if (choice !== true) { copyLater.add(convo.id + ':' + (ask.code || ask.device)); if (current === convo) drawMessages(false); return; }
+		if (typeof choice !== 'string') { copyLater.add(convo.id + ':' + ask.device); if (current === convo) drawMessages(false); return; }
 		historyBusy = true;
 		try {
-			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device });
+			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device, code: choice });
 			if (!started.ok) { app.toast(errorText(started, "Couldn't send your copy. Try again."), 'error'); return; }
 			const done = await runHistory('Sending your copy…', 'Sent');
 			if (done) {
@@ -1613,17 +1614,18 @@ export function mount(container, { app, params, onClose }) {
 				b.addEventListener('click', fn);
 				return b;
 			};
-			if (ask && !copyLater.has(convo.id + ':' + (ask.code || ask.device))) {
+			if (ask && !copyLater.has(convo.id + ':' + ask.device)) {
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					name + (ask.started ? ' is still waiting for the rest of your copy of these messages. ' : ' is on a new device and asked for your copy of these messages. '),
 					link('Review', 'copy-review', () => sendCopy(convo, ask)), ' ',
-					link('Later', 'copy-later', () => { copyLater.add(convo.id + ':' + (ask.code || ask.device)); drawMessages(false); })));
+					link('Later', 'copy-later', () => { copyLater.add(convo.id + ':' + ask.device); drawMessages(false); })));
 			} else if (asked && asked.state !== 'done' && !(asked.state === 'declined' && copyLater.has(convo.id + ':declined:' + (asked.code || asked.device)))) {
 				const p = asked.progress || {};
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					asked.state === 'sending' ? progressText(name + ' is sending their copy: received', { walked: p.done || 0, total: p.total || 0 }) + ' '
 						: asked.state === 'declined' ? name + " didn't send their copy. "
-						: 'Asked ' + name + ' for their copy. ' + (asked.code ? "This computer's code is " + asked.code + ', if they ask. ' : ''),
+						: ['Asked ' + name + ' for their copy. ' + (asked.code ? 'Read them this code by call or in person, so they know it is this computer: ' : ''),
+							asked.code ? h('strong', { style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', letterSpacing: '.06em' } }, asked.code) : null, ' '],
 					asked.state === 'sending' ? null : link(asked.state === 'declined' ? 'OK' : 'Cancel', 'copy-cancel', () => {
 						if (asked.state !== 'declined') return cancelAsk(convo);
 						copyLater.add(convo.id + ':declined:' + (asked.code || asked.device));
@@ -1719,6 +1721,8 @@ export function mount(container, { app, params, onClose }) {
 				rows.push(h('div', { class: 'dm-untraced' + (m.from_me ? ' me' : '') }, icon('alert'),
 					m.from_me ? "Can't be traced to one of your devices." : "Can't be traced to one of " + who + "'s devices. If that's unexpected, check with " + who + '.'));
 			}
+			if ((m.late || m.resealed) && !m.deleted && !m.sealed) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''),
+				title: 'Sent as plain text before encryption was on, and encrypted later. The words are the ones Empanadas.io had.' }, 'Sent before encryption'));
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
 			if (m.state === 'failed') {
 				const retryButton = h('button', { type: 'button', class: 'link', 'data-fk': 'retry-' + mkey(m) }, m.stale ? 'Send' : 'Try Again');
@@ -1779,8 +1783,8 @@ export function mount(container, { app, params, onClose }) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
 		// One of this player's own devices (or recovery key) gives a grant, or one of the other player's sending their copy.
 		if (m.granter && !current.known.mine.includes(m.granter) && !current.known.theirs.includes(m.granter)) return true;
-		// Sealed later (sent before encryption was on): by a device of either, and the site checked it holds the words it had.
-		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
+		// Sealed later (sent before encryption was on). A reseal (late) is its sender's own, as any message; one from before reseals were marked could be either player's.
+		if (m.resealed && !m.late) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
@@ -2037,7 +2041,7 @@ export function mount(container, { app, params, onClose }) {
 		const before = m.text;
 		m.text = text;
 		drawMessages(false);
-		const result = await window.native.data.act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '' });
+		const result = await plainAsked(convo, (plainOk) => window.native.data.act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
 		if (destroyed || current !== convo) return;
 		if (result.ok && result.data && result.data.message) {
 			replaceMessage(result.data.message);
@@ -2172,6 +2176,16 @@ export function mount(container, { app, params, onClose }) {
 		else deliver(pending, convo);
 	}
 
+	// This computer saw the conversation encrypted and the site now says it is off: plain text goes only once the player says so.
+	async function plainAsked(convo, post) {
+		const result = await post(false);
+		if (result.ok || !result.error || result.error.code !== 'encryption_off' || destroyed) return result;
+		const name = (convo.with && convo.with.username) || 'them';
+		const sure = await app.confirm({ title: 'Send without encryption?', confirm: 'Send as Plain Text', danger: true,
+			message: 'End-to-end encryption was turned off in your conversation with ' + name + '. This message would be sent as plain text that Empanadas.io can read. If you didn\'t expect that, check with ' + name + ' first.' });
+		return sure ? post(true) : { ok: false, error: { code: 'encryption_off', message: 'Not sent: encryption was turned off.' } };
+	}
+
 	// One conversation's messages go in order, so the site stores them as written (each waits for the one before).
 	function deliver(pending, convo = current) {
 		convo.sending = convo.sending.then(() => deliverNow(convo, pending)).catch(() => {});
@@ -2180,7 +2194,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function deliverNow(convo, pending) {
 		if (pending.state !== 'pending') return;
-		const result = await window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined });
+		const result = await plainAsked(convo, (plainOk) => window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
 		else {

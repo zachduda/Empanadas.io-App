@@ -173,6 +173,7 @@ final class AccountAPI {
     private var conversationE2ee: [String: Bool] = [:]
     /// By envelope and what it was opened as.
     private var opened: [String: String] = [:]
+    private var lateSlots = Set<String>()
     /// v3: the words as sealed and the franking key, by envelope then message id, for a report the site can check.
     private var frankedBySlot: [String: (words: String, franking: String)] = [:]
     private var franked: [Int: (words: String, franking: String)] = [:]
@@ -328,6 +329,7 @@ final class AccountAPI {
         noteMe(thread.me)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
+        if thread.e2ee.on, let account = messageKey?.account { MessageDeviceBook.setEncrypted(true, account: account, player: raw) }
         if let restore = thread.restore { conversationAsks[raw] = restore.theirs }
         // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
         if let own = messageKey, thread.deviceKnown == false
@@ -374,7 +376,7 @@ final class AccountAPI {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
         if let sealer = MessageCrypto.sealedBy(cipher) {
-            out.untraced = out.resealed
+            out.untraced = out.resealed && !out.late
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
                 : !(out.fromMe ? known.mine : known.theirs).contains(sealer)
         } else {
@@ -407,7 +409,8 @@ final class AccountAPI {
     }
 
     /// POST action=send, sealed for both players' devices so the site never has the words. `nonce` is the message's id on this device, the same for every retry, so the site stores it once. `replyTo`: the message it answers.
-    func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil) async throws -> SentMessage {
+    /// `plainOk`: sent as plain text even though this conversation was encrypted here before (refused "encryption_off" otherwise).
+    func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil, plainOk: Bool = false) async throws -> SentMessage {
         let to = try Self.uuidField(playerID)
         let body = MessageText.cleaned(text)
         guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
@@ -415,7 +418,7 @@ final class AccountAPI {
         guard MessageText.length(body) <= MessageText.maxLength else { throw MessageRefusal(reason: "too_long") }
         var fields = [("action", "send"), ("to", to), ("nonce", nonce)]
         if let replyTo, replyTo > 0 { fields.append(("reply_to", String(replyTo))) }
-        let reply = try await wordsPost(to, text: body, fields: fields, nonce: nonce)
+        let reply = try await wordsPost(to, text: body, fields: fields, nonce: nonce, plainOk: plainOk)
         var sent = try Self.decode(SentMessage.self, reply)
         if let cipher = sent.message.cipher {
             if let ctx = context(fromMe: sent.message.fromMe, partner: to, nonce: sent.message.nonce) { opened[Self.openedKey(cipher, ctx)] = body }
@@ -426,13 +429,13 @@ final class AccountAPI {
 
     /// POST action=edit, within a minute of sending. `encrypted`: the message was, so the edit is too. `nonce`: the message's own, which the edit is bound to.
     func editMessage(_ messageID: Int, with playerID: String, text: String, encrypted: Bool = false,
-                     nonce: String? = nil) async throws -> DirectMessage {
+                     nonce: String? = nil, plainOk: Bool = false) async throws -> DirectMessage {
         let with = try Self.uuidField(playerID)
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
         let body = MessageText.cleaned(text)
         guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
         let reply = try await wordsPost(with, text: body, fields: [("action", "edit"), ("message", String(messageID))],
-                                        seal: encrypted, nonce: nonce ?? "")
+                                        seal: encrypted, nonce: nonce ?? "", plainOk: plainOk)
         let message = try Self.decode(ChangedMessage.self, reply).message
         guard let cipher = message.cipher else { return message }
         if let ctx = context(fromMe: message.fromMe, partner: with, nonce: message.nonce) { opened[Self.openedKey(cipher, ctx)] = body }
@@ -447,10 +450,11 @@ final class AccountAPI {
         let e2ee = try Self.decode(EncryptionChange.self, reply).e2ee
         conversationE2ee[with] = e2ee.on
         conversationKeys[with] = nil
+        if let account = messageKey?.account { MessageDeviceBook.setEncrypted(e2ee.on, account: account, player: with) }
         return e2ee
     }
 
-    /// One batch of what was sent as plain text before encryption, sealed here as it was sent (by whom, to whom, under its nonce) for every device of both; the site takes each only if it commits to the words it has. `after`: past the ones it wouldn't take. The caller asks again until `done`.
+    /// One batch of what this player sent as plain text before encryption, sealed here as a reseal (r: 1) for every device of both; the site takes each only if the message key it is sent with opens it to the words it has. `after`: past the ones it wouldn't take. The caller asks again until `done`.
     func sealHistory(with playerID: String, after: Int = 0) async throws -> HistorySealing {
         let raw = try Self.uuidField(playerID)
         let key = try await ownMessageKey()
@@ -467,14 +471,15 @@ final class AccountAPI {
         }
         let own = MessageKeys.Device(device: key.device, key: key.publicKey)
         var items: [[String: Any]] = []
-        for message in batch.plain {
-            guard let ctx = context(fromMe: message.fromMe, partner: raw, nonce: message.nonce),
-                  let cipher = try? MessageCrypto.seal(message.text, for: batch.keys.all + [own], from: key, context: ctx),
-                  let got = try? MessageCrypto.opening(cipher, with: key, context: ctx), let franking = got.franking else { continue }
-            let slot = Self.openedKey(cipher, ctx)
+        for message in batch.plain where message.fromMe {
+            guard let ctx = context(fromMe: true, partner: raw, nonce: message.nonce),
+                  let made = try? MessageCrypto.reseal(message.text, for: batch.keys.all + [own], from: key, context: ctx),
+                  let got = try? MessageCrypto.opening(made.cipher, with: key, context: ctx), let franking = got.franking else { continue }
+            let slot = Self.openedKey(made.cipher, ctx)
             opened[slot] = got.text
             frankedBySlot[slot] = (got.words, franking)
-            items.append(["id": message.id, "cipher": cipher, "franking": franking])
+            lateSlots.insert(slot)
+            items.append(["id": message.id, "cipher": made.cipher, "key": made.key])
         }
         guard !items.isEmpty else { return HistorySealing(plainLeft: batch.plainLeft, after: last, done: false) }
         let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
@@ -745,9 +750,11 @@ final class AccountAPI {
     }
 
     /// Sends this device's copy to the device of the player's that asked, as the site last listed it: historyStep() then walks it.
-    func restoreStart(_ playerID: String, device: String) async throws {
+    /// `code`: what the other player read out from the asking device, so the key is that device's, not one the site made.
+    func restoreStart(_ playerID: String, device: String, code: String) async throws {
         let raw = try Self.uuidField(playerID)
         guard let ask = conversationAsks[raw], ask.device == device else { throw MessageRefusal(reason: "not_found") }
+        guard MessageCrypto.deviceCodeMatches(code, device: ask.device) else { throw MessageRefusal(reason: "wrong_code") }
         let key = try await ownMessageKey()
         _ = try await messagesPost([("action", "restore_approve"), ("with", raw), ("device", device)])
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), restore: raw)
@@ -809,6 +816,7 @@ final class AccountAPI {
 
     func historyReceived() {
         opened = [:]
+        lateSlots = []
         frankedBySlot = [:]
     }
 
@@ -818,6 +826,7 @@ final class AccountAPI {
         conversationE2ee = [:]
         conversationAsks = [:]
         opened = [:]
+        lateSlots = []
         frankedBySlot = [:]
         franked = [:]
         me = nil
@@ -828,13 +837,15 @@ final class AccountAPI {
     }
 
     /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again. Without a context (no `me` yet) only a v1 envelope opens.
-    private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> String? {
+    /// `late`: a reseal (r: 1).
+    private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> (text: String, late: Bool)? {
         let slot = context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
-        if let known = opened[slot] { return known }
+        if let known = opened[slot] { return (known, lateSlots.contains(slot)) }
         guard let key, let got = try? MessageCrypto.opening(cipher, with: key, context: context) else { return nil }
         opened[slot] = got.text
+        if got.resealed { lateSlots.insert(slot) }
         if let franking = got.franking { frankedBySlot[slot] = (got.words, franking) }
-        return got.text
+        return (got.text, got.resealed)
     }
 
     private func reveal(_ message: DirectMessage, key: MessageCrypto.DeviceKey?, partner: String) -> DirectMessage {
@@ -842,8 +853,9 @@ final class AccountAPI {
         if out.deleted { MessageSearchIndex.remove(id: out.id) }
         guard !out.deleted, let cipher = out.cipher else { return out }
         let ctx = context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)
-        if let text = openMessage(cipher, key: key, context: ctx) {
-            out.text = text
+        if let got = openMessage(cipher, key: key, context: ctx) {
+            out.text = got.text
+            out.late = got.late
             out.sealed = false
             if let ctx, out.id > 0, let sealed = frankedBySlot[Self.openedKey(cipher, ctx)] { franked[out.id] = sealed }
             if out.kind == nil { MessageSearchIndex.add(player: partner, message: out) }
@@ -857,7 +869,7 @@ final class AccountAPI {
 
     /// Sealed for both players' devices and this one once encrypted; again if the site says it was turned on meanwhile or a device is new. `seal`: an edit of an encrypted message stays sealed. `nonce`: the message's own, which its envelope is bound to (an edit keeps the original's).
     private func wordsPost(_ playerID: String, text: String, fields: [(String, String)], seal: Bool = false,
-                           nonce: String = "") async throws -> Data {
+                           nonce: String = "", plainOk: Bool = false) async throws -> Data {
         var seal = seal
         if me == nil || conversationE2ee[playerID] == nil
             || ((seal || conversationE2ee[playerID] == true) && conversationKeys[playerID] == nil) {
@@ -878,8 +890,15 @@ final class AccountAPI {
                 }
                 form = fields + [("cipher", cipher)]
             }
+            let plain = !(seal || conversationE2ee[playerID] == true)
+            let account = messageKey?.account
+            if plain, !plainOk, let account, MessageDeviceBook.wasEncrypted(account: account, player: playerID) {
+                throw MessageRefusal(reason: "encryption_off")
+            }
             do {
-                return try await messagesPost(form)
+                let reply = try await messagesPost(form)
+                if plain, let account { MessageDeviceBook.setEncrypted(false, account: account, player: playerID) }
+                return reply
             } catch let refusal as MessageRefusal
                 where (refusal.reason == "keys_changed" || refusal.reason == "encryption_required") && refusal.keys != nil {
                 conversationKeys[playerID] = refusal.keys
@@ -1503,6 +1522,22 @@ final class AccountAPI {
 /// Remembered by account and player between launches, so a new device is said in the conversation (MessageThread.newDevices).
 enum MessageDeviceBook {
     static let key = "messageDevices"
+    static let encryptedKey = "messageEncrypted"
+
+    /// Seen encrypted here, so a plain-text send asks first (the site saying it is off isn't taken alone).
+    @MainActor
+    static func wasEncrypted(account: Int, player: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: encryptedKey) ?? []).contains(String(account) + ":" + player)
+    }
+
+    @MainActor
+    static func setEncrypted(_ on: Bool, account: Int, player: String) {
+        let slot = String(account) + ":" + player
+        var all = UserDefaults.standard.stringArray(forKey: encryptedKey) ?? []
+        guard all.contains(slot) != on else { return }
+        if on { all.append(slot) } else { all.removeAll { $0 == slot } }
+        UserDefaults.standard.set(all, forKey: encryptedKey)
+    }
 
     private struct Entry: Codable {
         var theirs: [String]
