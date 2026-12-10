@@ -983,8 +983,9 @@ export function mount(container, { app, params, onClose }) {
 		const choice = await app.confirm({ title: 'Send your copy to ' + name + '?', confirm: 'Send My Copy', cancel: 'Later', other: 'Decline', otherDanger: true,
 			message: name + ' asked ' + (agoText(ask.created) ? agoText(ask.created) + ' ' : '') + 'from “' + (ask.label || 'a new device') + '”. It will be able to read every message between you that this computer can. Your other conversations aren\'t included.',
 			body: h('div', null,
-				h('p', null, h('strong', null, 'Only send it if you know ' + name + " got a new device. Anyone signed in to their account can ask, so if you're not sure, check with them another way first, like a call.")),
-				ask.code ? h('p', null, "Their device's code: ", h('strong', { style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', letterSpacing: '.06em' } }, ask.code), '. ' + name + ' sees the same code where they asked.') : null) });
+				h('p', null, h('strong', null, 'Only send it if you know ' + name + " got a new device. Anyone signed in to their account can ask.")),
+				h('p', null, 'Call or meet ' + name + ' and have them read you the 16-character code shown where they asked, then type it here.')),
+			input: { placeholder: 'XXXX-XXXX-XXXX-XXXX' } });
 		if (choice === 'other') {
 			const result = await window.native.data.act('restoreDecline', { id: convo.raw, device: ask.device });
 			if (!result.ok) { app.toast(errorText(result, "Couldn't decline. Try again."), 'error'); return; }
@@ -994,10 +995,10 @@ export function mount(container, { app, params, onClose }) {
 			loadInbox();
 			return;
 		}
-		if (choice !== true) { copyLater.add(convo.id + ':' + (ask.code || ask.device)); if (current === convo) drawMessages(false); return; }
+		if (typeof choice !== 'string') { copyLater.add(convo.id + ':' + ask.device); if (current === convo) drawMessages(false); return; }
 		historyBusy = true;
 		try {
-			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device });
+			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device, code: choice });
 			if (!started.ok) { app.toast(errorText(started, "Couldn't send your copy. Try again."), 'error'); return; }
 			const done = await runHistory('Sending your copy…', 'Sent');
 			if (done) {
@@ -1613,17 +1614,18 @@ export function mount(container, { app, params, onClose }) {
 				b.addEventListener('click', fn);
 				return b;
 			};
-			if (ask && !copyLater.has(convo.id + ':' + (ask.code || ask.device))) {
+			if (ask && !copyLater.has(convo.id + ':' + ask.device)) {
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					name + (ask.started ? ' is still waiting for the rest of your copy of these messages. ' : ' is on a new device and asked for your copy of these messages. '),
 					link('Review', 'copy-review', () => sendCopy(convo, ask)), ' ',
-					link('Later', 'copy-later', () => { copyLater.add(convo.id + ':' + (ask.code || ask.device)); drawMessages(false); })));
+					link('Later', 'copy-later', () => { copyLater.add(convo.id + ':' + ask.device); drawMessages(false); })));
 			} else if (asked && asked.state !== 'done' && !(asked.state === 'declined' && copyLater.has(convo.id + ':declined:' + (asked.code || asked.device)))) {
 				const p = asked.progress || {};
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					asked.state === 'sending' ? progressText(name + ' is sending their copy: received', { walked: p.done || 0, total: p.total || 0 }) + ' '
 						: asked.state === 'declined' ? name + " didn't send their copy. "
-						: 'Asked ' + name + ' for their copy. ' + (asked.code ? "This computer's code is " + asked.code + ', if they ask. ' : ''),
+						: ['Asked ' + name + ' for their copy. ' + (asked.code ? 'Read them this code by call or in person, so they know it is this computer: ' : ''),
+							asked.code ? h('strong', { style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', letterSpacing: '.06em' } }, asked.code) : null, ' '],
 					asked.state === 'sending' ? null : link(asked.state === 'declined' ? 'OK' : 'Cancel', 'copy-cancel', () => {
 						if (asked.state !== 'declined') return cancelAsk(convo);
 						copyLater.add(convo.id + ':declined:' + (asked.code || asked.device));

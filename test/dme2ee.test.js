@@ -231,13 +231,19 @@ check('the other player\'s device can send its copy, which opens as sealed and n
 });
 
 check('a device code is the first 50 bits of its id, the same on every app', async () => {
-	assert.strictEqual(dme2ee.deviceCode('0123456789abcdef0123456789abcdef'), '04HMASW9NF');
-	assert.strictEqual(dme2ee.deviceCode('ffffffffffffffffffffffffffffffff'), 'ZZZZZZZZZZ');
-	assert.strictEqual(dme2ee.deviceCode('00000000000000000000000000000000'), '0000000000');
+	assert.strictEqual(dme2ee.deviceCode('0123456789abcdef0123456789abcdef'), '04HMASW9NF6YY093');
+	assert.strictEqual(dme2ee.deviceCode('ffffffffffffffffffffffffffffffff'), 'ZZZZZZZZZZZZZZZZ');
+	assert.strictEqual(dme2ee.deviceCode('00000000000000000000000000000000'), '0000000000000000');
 	assert.strictEqual(dme2ee.deviceCode('nope'), '');
 	assert.strictEqual(dme2ee.deviceCode('0123456789ABCDEF0123456789ABCDEF'), '', 'ids are lowercase');
+	assert.strictEqual(dme2ee.formatDeviceCode('04HMASW9NF6YY093'), '04HM-ASW9-NF6Y-Y093');
 	const key = await dme2ee.newDeviceKey(true);
-	assert.strictEqual(dme2ee.pairCode(dme2ee.formatPairCode(dme2ee.deviceCode(key.device))), dme2ee.deviceCode(key.device), 'reads back as typed');
+	assert.ok(dme2ee.deviceCodeMatches(dme2ee.formatDeviceCode(dme2ee.deviceCode(key.device)).toLowerCase(), key.device), 'reads back as typed');
+	assert.ok(dme2ee.deviceCodeMatches('04hm asw9 nf6y y093', '0123456789abcdef0123456789abcdef'));
+	assert.ok(dme2ee.deviceCodeMatches('O4HMASW9NF6YYO93', '0123456789abcdef0123456789abcdef'), 'O reads as 0');
+	assert.ok(!dme2ee.deviceCodeMatches('04HMASW9NF', '0123456789abcdef0123456789abcdef'), 'all of it');
+	assert.ok(!dme2ee.deviceCodeMatches('04HMASW9NF6YY094', '0123456789abcdef0123456789abcdef'));
+	assert.ok(!dme2ee.deviceCodeMatches('', 'nope'));
 });
 
 Promise.all(pending).then(() => {

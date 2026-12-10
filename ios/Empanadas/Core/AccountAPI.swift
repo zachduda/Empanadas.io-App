@@ -750,9 +750,11 @@ final class AccountAPI {
     }
 
     /// Sends this device's copy to the device of the player's that asked, as the site last listed it: historyStep() then walks it.
-    func restoreStart(_ playerID: String, device: String) async throws {
+    /// `code`: what the other player read out from the asking device, so the key is that device's, not one the site made.
+    func restoreStart(_ playerID: String, device: String, code: String) async throws {
         let raw = try Self.uuidField(playerID)
         guard let ask = conversationAsks[raw], ask.device == device else { throw MessageRefusal(reason: "not_found") }
+        guard MessageCrypto.deviceCodeMatches(code, device: ask.device) else { throw MessageRefusal(reason: "wrong_code") }
         let key = try await ownMessageKey()
         _ = try await messagesPost([("action", "restore_approve"), ("with", raw), ("device", device)])
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), restore: raw)

@@ -511,11 +511,23 @@ final class MessagesTests: XCTestCase {
     }
 
     func testADeviceCodeMatchesTheWebsites() {
-        XCTAssertEqual(MessageCrypto.deviceCode("0123456789abcdef0123456789abcdef"), "04HMASW9NF")
-        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "f", count: 32)), "ZZZZZZZZZZ")
-        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "0", count: 32)), "0000000000")
+        XCTAssertEqual(MessageCrypto.deviceCode("0123456789abcdef0123456789abcdef"), "04HMASW9NF6YY093")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "f", count: 32)), "ZZZZZZZZZZZZZZZZ")
+        XCTAssertEqual(MessageCrypto.deviceCode(String(repeating: "0", count: 32)), "0000000000000000")
         XCTAssertEqual(MessageCrypto.deviceCode("nope"), "")
         XCTAssertEqual(MessageCrypto.deviceCode("0123456789ABCDEF0123456789ABCDEF"), "", "ids are lowercase")
+        XCTAssertEqual(MessageCrypto.formatDeviceCode("04HMASW9NF6YY093"), "04HM-ASW9-NF6Y-Y093")
+    }
+
+    /// The code the other player read out, as typed, and nothing shorter or different.
+    func testADeviceCodeIsTypedToSendACopy() {
+        let device = "0123456789abcdef0123456789abcdef"
+        XCTAssertTrue(MessageCrypto.deviceCodeMatches("04hm-asw9-nf6y-y093", device: device))
+        XCTAssertTrue(MessageCrypto.deviceCodeMatches("O4HM ASW9 NF6Y YO93", device: device), "O reads as 0")
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("04HMASW9NF", device: device), "all of it")
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("04HMASW9NF6YY094", device: device))
+        XCTAssertFalse(MessageCrypto.deviceCodeMatches("", device: "nope"))
+        XCTAssertEqual(MessageRefusal.text("wrong_code"), "That isn't the code on the device that asked. Don't send your copy unless it matches.")
     }
 
     func testReadsAsksForACopyOfAConversation() throws {
@@ -527,11 +539,10 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(thread.restore?.mine?.state, "sending")
         XCTAssertEqual(thread.restore?.mine?.done, 40)
         XCTAssertEqual(thread.restore?.mine?.total, 120)
-        XCTAssertEqual(thread.restore?.mine?.code, "04HMA-SW9NF")
+        XCTAssertEqual(thread.restore?.mine?.code, "04HM-ASW9-NF6Y-Y093")
         XCTAssertEqual(thread.restore?.theirs?.label, "iPhone")
         XCTAssertEqual(thread.restore?.theirs?.created, Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertEqual(thread.restore?.theirs?.started, true)
-        XCTAssertEqual(thread.restore?.theirs?.code, "ZZZZZ-ZZZZZ")
         let none = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"restore":{"mine":null,"theirs":null}}"#))
         XCTAssertEqual(none.restore, MessageRestore())
         let before = try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#))

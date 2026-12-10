@@ -55,6 +55,8 @@ enum MessageCrypto {
     static let newPinMin = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
+    /// A device's code (80 bits): too long to find another key that shows the same.
+    static let deviceCodeLength = 16
     /// DM_PAD on the site.
     static let pad = 256
 
@@ -370,13 +372,26 @@ enum MessageCrypto {
         String(code.prefix(5)) + "-" + String(code.dropFirst(5))
     }
 
-    /// A device id (32 lowercase hex) as a code both players can compare: its first 50 bits in pairAlphabet.
+    /// A device id (32 lowercase hex) as a code both players can compare: its first 80 bits in pairAlphabet.
     static func deviceCode(_ device: String) -> String {
         guard device.count == 32, device.allSatisfy({ $0.isHexDigit && !$0.isUppercase }) else { return "" }
-        var value: UInt64 = 0
-        for character in device.prefix(13) { value = value << 4 | UInt64(character.hexDigitValue ?? 0) }
-        value >>= 2
-        return String((0..<pairLength).map { pairAlphabet[Int(value >> UInt64(5 * (pairLength - 1 - $0)) & 31)] })
+        let bits = device.prefix(20).flatMap { character -> [Int] in
+            let v = character.hexDigitValue ?? 0
+            return [v >> 3 & 1, v >> 2 & 1, v >> 1 & 1, v & 1]
+        }
+        return String((0..<deviceCodeLength).map { i in pairAlphabet[bits[i * 5..<i * 5 + 5].reduce(0) { $0 << 1 | $1 }] })
+    }
+
+    /// Four groups of four.
+    static func formatDeviceCode(_ code: String) -> String {
+        stride(from: 0, to: code.count, by: 4).map { String(code.dropFirst($0).prefix(4)) }.joined(separator: "-")
+    }
+
+    /// What the other player read out is the code of `device`; typed as pairCode reads it.
+    static func deviceCodeMatches(_ text: String, device: String) -> Bool {
+        let typed = String(text.uppercased().filter { !$0.isWhitespace && $0 != "-" }.map { $0 == "O" ? "0" : ($0 == "I" || $0 == "L") ? "1" : $0 })
+        let code = deviceCode(device)
+        return !code.isEmpty && typed == code
     }
 
     /// The site's Messages with the code after the #, so opening it never sends the code.

@@ -941,7 +941,7 @@ final class ConversationModel {
     }
 
     /// Seals what this device opens here for the device of theirs that asked, newest first.
-    func sendCopy(_ ask: MessageRestore.Theirs, app: AppModel) async {
+    func sendCopy(_ ask: MessageRestore.Theirs, code: String, app: AppModel) async {
         guard copyProgress == nil, !app.account.historyBusy else {
             actionError = "This \(AccountAPI.deviceLabel) is already sending messages to a device. Try again once it's done."
             return
@@ -949,7 +949,7 @@ final class ConversationModel {
         copyProgress = "Starting…"
         defer { copyProgress = nil }
         do {
-            try await app.account.restoreStart(playerID, device: ask.device)
+            try await app.account.restoreStart(playerID, device: ask.device, code: code)
             let raw = PlayerID.raw(playerID)
             while !Task.isCancelled, app.account.historyRestoring == raw {
                 do {
