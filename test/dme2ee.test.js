@@ -34,6 +34,21 @@ async function setup() {
 	return { old, theirs, fresh, cipher };
 }
 
+check('a reseal opens as one, with its key, and never as a message sealed when sent', async () => {
+	const { old, theirs } = await setup();
+	const made = await dme2ee.reseal('earlier', [listed(old), listed(theirs)], { from: old, ...ctx });
+	assert.strictEqual(typeof made.key, 'string');
+	const got = await dme2ee.opening(made.cipher, theirs, ctx);
+	assert.strictEqual(got.resealed, true);
+	assert.strictEqual(got.words, 'earlier');
+	const plain = JSON.parse(made.cipher);
+	delete plain.r;
+	await assert.rejects(dme2ee.open(JSON.stringify(plain), theirs, ctx), (e) => e.message === 'bad_payload');
+	await assert.rejects(dme2ee.open(JSON.stringify({ ...plain, r: true }), theirs, ctx), (e) => e.message === 'bad_payload');
+	const sent = await dme2ee.opening(await dme2ee.seal('now', [listed(old), listed(theirs)], { from: old, ...ctx }), theirs, ctx);
+	assert.strictEqual(sent.resealed, false);
+});
+
 check('a device added later can\'t open what was sent before it', async () => {
 	const { fresh, cipher } = await setup();
 	assert.strictEqual(dme2ee.reaches(cipher, fresh.device), false);

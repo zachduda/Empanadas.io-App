@@ -1719,6 +1719,8 @@ export function mount(container, { app, params, onClose }) {
 				rows.push(h('div', { class: 'dm-untraced' + (m.from_me ? ' me' : '') }, icon('alert'),
 					m.from_me ? "Can't be traced to one of your devices." : "Can't be traced to one of " + who + "'s devices. If that's unexpected, check with " + who + '.'));
 			}
+			if ((m.late || m.resealed) && !m.deleted && !m.sealed) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''),
+				title: 'Sent as plain text before encryption was on, and encrypted later. The words are the ones Empanadas.io had.' }, 'Sent before encryption'));
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
 			if (m.state === 'failed') {
 				const retryButton = h('button', { type: 'button', class: 'link', 'data-fk': 'retry-' + mkey(m) }, m.stale ? 'Send' : 'Try Again');
@@ -1779,8 +1781,8 @@ export function mount(container, { app, params, onClose }) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
 		// One of this player's own devices (or recovery key) gives a grant, or one of the other player's sending their copy.
 		if (m.granter && !current.known.mine.includes(m.granter) && !current.known.theirs.includes(m.granter)) return true;
-		// Sealed later (sent before encryption was on): by a device of either, and the site checked it holds the words it had.
-		if (m.resealed) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
+		// Sealed later (sent before encryption was on). A reseal (late) is its sender's own, as any message; one from before reseals were marked could be either player's.
+		if (m.resealed && !m.late) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
@@ -2037,7 +2039,7 @@ export function mount(container, { app, params, onClose }) {
 		const before = m.text;
 		m.text = text;
 		drawMessages(false);
-		const result = await window.native.data.act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '' });
+		const result = await plainAsked(convo, (plainOk) => window.native.data.act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
 		if (destroyed || current !== convo) return;
 		if (result.ok && result.data && result.data.message) {
 			replaceMessage(result.data.message);
@@ -2172,6 +2174,16 @@ export function mount(container, { app, params, onClose }) {
 		else deliver(pending, convo);
 	}
 
+	// This computer saw the conversation encrypted and the site now says it is off: plain text goes only once the player says so.
+	async function plainAsked(convo, post) {
+		const result = await post(false);
+		if (result.ok || !result.error || result.error.code !== 'encryption_off' || destroyed) return result;
+		const name = (convo.with && convo.with.username) || 'them';
+		const sure = await app.confirm({ title: 'Send without encryption?', confirm: 'Send as Plain Text', danger: true,
+			message: 'End-to-end encryption was turned off in your conversation with ' + name + '. This message would be sent as plain text that Empanadas.io can read. If you didn\'t expect that, check with ' + name + ' first.' });
+		return sure ? post(true) : { ok: false, error: { code: 'encryption_off', message: 'Not sent: encryption was turned off.' } };
+	}
+
 	// One conversation's messages go in order, so the site stores them as written (each waits for the one before).
 	function deliver(pending, convo = current) {
 		convo.sending = convo.sending.then(() => deliverNow(convo, pending)).catch(() => {});
@@ -2180,7 +2192,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function deliverNow(convo, pending) {
 		if (pending.state !== 'pending') return;
-		const result = await window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined });
+		const result = await plainAsked(convo, (plainOk) => window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
 		else {

@@ -34,6 +34,10 @@ import Security
 // half is sealed under a PIN (PBKDF2-SHA256, then HKDF into an auth key the site
 // checks and a wrap key it never sees).
 //
+// A reseal (r: 1) is an earlier plain-text message sealed once the conversation is encrypted, by
+// its sender: "empanadas-dm/v3/reseal" and "empanadas-dm/v3/reseal/commit" in place of the v3
+// labels, so a reseal never passes for a message sealed when sent.
+//
 // Still opened, from clients before them: v2 (no m, no padding, bound to
 // Context.data, info keyInfoV2) and v1 (no spk; ECDH(one-time, device) alone,
 // salt epk | device key, info keyInfo, nothing bound).
@@ -78,13 +82,13 @@ enum MessageCrypto {
             Data(("empanadas-dm/v2\n" + sender + "\n" + recipient + "\n" + nonce).utf8)
         }
 
-        func dataV3(_ commitment: Data) -> Data {
-            Data(("empanadas-dm/v3\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + commitment
+        func dataV3(_ commitment: Data, reseal: Bool = false) -> Data {
+            Data(((reseal ? "empanadas-dm/v3/reseal" : "empanadas-dm/v3") + "\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + commitment
         }
 
         /// dmCommitment() on the site.
-        func committed(_ words: Data) -> Data {
-            Data(("empanadas-dm/v3/commit\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + words
+        func committed(_ words: Data, reseal: Bool = false) -> Data {
+            Data(((reseal ? "empanadas-dm/v3/reseal/commit" : "empanadas-dm/v3/commit") + "\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + words
         }
     }
 
@@ -94,6 +98,7 @@ enum MessageCrypto {
         let words: String
         let franking: String?
         let version: Int
+        var resealed = false
     }
 
     struct DeviceKey {
@@ -120,6 +125,18 @@ enum MessageCrypto {
     /// A key whose id doesn't match is left out. With `sender` (this device's key) and `context`, a v3 envelope, which the app always makes; without, v1 (tests only).
     static func seal(_ text: String, for recipients: [MessageKeys.Device],
                      from sender: DeviceKey? = nil, context: Context? = nil) throws -> String {
+        try sealing(text, for: recipients, from: sender, context: context, reseal: false).cipher
+    }
+
+    /// An earlier plain-text message of this player's, sealed now (r: 1), and its message key, which the site checks it against.
+    static func reseal(_ text: String, for recipients: [MessageKeys.Device], from sender: DeviceKey,
+                       context: Context) throws -> (cipher: String, key: String) {
+        let made = try sealing(text, for: recipients, from: sender, context: context, reseal: true)
+        return (made.cipher, base64URL(made.key))
+    }
+
+    private static func sealing(_ text: String, for recipients: [MessageKeys.Device], from sender: DeviceKey?,
+                                context: Context?, reseal: Bool) throws -> (cipher: String, key: Data) {
         var targets: [(id: String, raw: Data, key: P256.KeyAgreement.PublicKey)] = []
         var seen = Set<String>()
         for recipient in recipients {
@@ -142,10 +159,10 @@ enum MessageCrypto {
             let bytes = Data(words.utf8)
             guard bytes.count <= 0xFFFF else { throw Failure.badPayload }
             let franking = SymmetricKey(size: .bits256)
-            let m = Data(HMAC<SHA256>.authenticationCode(for: context.committed(bytes), using: franking))
+            let m = Data(HMAC<SHA256>.authenticationCode(for: context.committed(bytes, reseal: reseal), using: franking))
             var plain = franking.withUnsafeBytes { Data($0) } + Data([UInt8(bytes.count >> 8), UInt8(bytes.count & 0xFF)]) + bytes
             plain.append(Data(count: (plain.count + pad - 1) / pad * pad - plain.count))
-            box = try AES.GCM.seal(plain, using: messageKey, authenticating: context.dataV3(m))
+            box = try AES.GCM.seal(plain, using: messageKey, authenticating: context.dataV3(m, reseal: reseal))
             commitment = m
         } else {
             box = try AES.GCM.seal(Data(words.utf8), using: messageKey)
@@ -171,8 +188,9 @@ enum MessageCrypto {
         var envelope: [String: Any] = ["v": sender == nil ? 1 : 3, "epk": base64URL(epk), "c": base64URL(body), "k": sealedKeys]
         if let sender { envelope["spk"] = sender.publicKey }
         if let commitment { envelope["m"] = base64URL(commitment) }
+        if reseal, commitment != nil { envelope["r"] = 1 }
         let json = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
-        return String(decoding: json, as: UTF8.self)
+        return (String(decoding: json, as: UTF8.self), keyBytes)
     }
 
     static func open(_ cipher: String, with key: DeviceKey, context: Context? = nil) throws -> String {
@@ -189,17 +207,18 @@ enum MessageCrypto {
             if version >= 2 {
                 guard let context, context.isValid else { throw Failure.badPayload }
                 let m = version == 3 ? data(base64URL: object["m"] as? String) : nil
+                let reseal = object["r"] as? Int == 1
                 if version == 3 { guard m?.count == 32 else { throw Failure.badPayload } }
                 let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes),
-                                             authenticating: m.map { context.dataV3($0) } ?? context.data)
+                                             authenticating: m.map { context.dataV3($0, reseal: reseal) } ?? context.data)
                 guard let m else {
                     guard let words = String(data: plain, encoding: .utf8) else { throw Failure.badPayload }
                     return Opened(text: MessageText.shown(words), words: words, franking: nil, version: 2)
                 }
                 let (franking, bytes) = try unpadded(plain)
-                guard HMAC<SHA256>.isValidAuthenticationCode(m, authenticating: context.committed(bytes), using: SymmetricKey(data: franking)),
+                guard HMAC<SHA256>.isValidAuthenticationCode(m, authenticating: context.committed(bytes, reseal: reseal), using: SymmetricKey(data: franking)),
                       let words = String(data: bytes, encoding: .utf8) else { throw Failure.badPayload }
-                return Opened(text: MessageText.shown(words), words: words, franking: base64URL(franking), version: 3)
+                return Opened(text: MessageText.shown(words), words: words, franking: base64URL(franking), version: 3, resealed: reseal)
             }
             let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes))
             guard let words = String(data: plain, encoding: .utf8) else { throw Failure.badPayload }
@@ -213,6 +232,9 @@ enum MessageCrypto {
         guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
               let version = object["v"] as? Int, (1...3).contains(version),
               object["k"] is [String: Any] else { throw Failure.badPayload }
+        if let r = object["r"] {
+            guard version == 3, let n = r as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == 1 else { throw Failure.badPayload }
+        }
         return (object, version)
     }
 

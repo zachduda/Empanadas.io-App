@@ -1199,6 +1199,16 @@ struct ConversationView: View {
                  ? "New messages between you and \(name) will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted."
                  : "Messages between you and \(name) can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can't read them. It's turned on for \(name) too, and either of you can turn it off.")
         }
+        .confirmationDialog("Send Without Encryption?", isPresented: Binding(
+            get: { conversation.plainAsk != nil },
+            set: { if !$0 { conversation.plainAsk = nil } }
+        ), titleVisibility: .visible) {
+            Button("Send as Plain Text", role: .destructive) {
+                Task { await conversation.sendPlain(app: model) }
+            }
+        } message: {
+            Text("This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with \(name). Plain text can be read by Empanadas.io.")
+        }
         .confirmationDialog("Delete This Message?", isPresented: Binding(
             get: { deleting != nil },
             set: { if !$0 { deleting = nil } }
@@ -1544,6 +1554,13 @@ struct ConversationView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
+                }
+                if message.beforeEncryption {
+                    Text("Sent before encryption")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .accessibilityHint("Encrypted later. Empanadas.io had these words before then.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
