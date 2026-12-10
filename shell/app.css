@@ -187,7 +187,7 @@ html.platform-darwin .titlebar-lead { margin-left: calc(var(--sidebar-w) - 88px)
 .app.playing .titlebar-lead, .app.signed-out .titlebar-lead { margin-left: 0; }
 
 .titlebar-brand { display: flex; align-items: center; gap: 8px; font: 800 13px var(--font-brand); letter-spacing: -.01em; }
-.titlebar-brand img { width: 20px; height: 20px; }
+.titlebar-brand img { height: 20px; width: auto; aspect-ratio: 607 / 407; object-fit: contain; }
 
 .sidebar {
 	grid-row: 2;
@@ -248,8 +248,8 @@ html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
 
 /* --- Sidebar ----------------------------------------------------------- */
 
-.side-brand { position: absolute; left: 18px; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; font: 800 14.5px var(--font-brand); letter-spacing: -.02em; color: var(--text); pointer-events: none; }
-.side-brand img { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(20, 20, 60, .2)); }
+.side-brand { position: absolute; left: 18px; top: 0; bottom: 0; display: flex; align-items: center; gap: 9px; font: 800 14.5px var(--font-brand); letter-spacing: -.02em; color: var(--text); pointer-events: none; }
+.side-brand img { height: 22px; width: auto; aspect-ratio: 607 / 407; object-fit: contain; flex: 0 0 auto; filter: drop-shadow(0 1px 2px rgba(20, 20, 60, .2)); }
 .side-brand b { font-weight: 800; color: var(--accent); }
 html.platform-darwin .side-brand { left: 86px; }
 .app.playing .side-brand, .app.signed-out .side-brand, .app.booting .side-brand { display: none; }
