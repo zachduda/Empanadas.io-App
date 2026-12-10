@@ -23,6 +23,8 @@ const CONFIG = {
 
 	// --- Windows code signing ----------------------------------------
 	requireSignature: true,
+	// Off while Windows builds are unsigned; the OpenPGP release signature still gates every install.
+	requireWindowsSignature: false,
 	expectedPublisher: 'Empanadas.io',
 	pinnedThumbprints: [],
 
@@ -516,13 +518,13 @@ async function verifyAuthenticode(file) {
 	try {
 		info = await authenticodeInfo(file);
 	} catch (err) {
-		if (CONFIG.requireSignature) throw err;
+		if (CONFIG.requireWindowsSignature) throw err;
 		log('WARNING: signature check failed to run:', err.message);
 		return;
 	}
 
 	const problem = (why) => {
-		if (CONFIG.requireSignature) throw new Error(why);
+		if (CONFIG.requireWindowsSignature) throw new Error(why);
 		log('WARNING:', why);
 	};
 
