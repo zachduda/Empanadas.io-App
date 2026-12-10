@@ -172,6 +172,7 @@ extension DirectMessage: Encodable {
         try c.encode(reactions, forKey: .reactions)
         try c.encodeIfPresent(nonce, forKey: .nonce)
         if resealed { try c.encode(resealed, forKey: .resealed) }
+        if late { try c.encode(late, forKey: .late) }
     }
 }
 

@@ -458,6 +458,13 @@ final class ConversationModel {
     private(set) var working = false
     var draft = ""
     var actionError: String?
+    /// Refused "encryption_off": the site says encryption is off here, but this device saw it on. Sent as plain text only once confirmed.
+    var plainAsk: PlainAsk?
+
+    enum PlainAsk {
+        case send(PendingMessage)
+        case edit(DirectMessage, String)
+    }
     /// While it still can be.
     private(set) var editing: DirectMessage?
     private(set) var replying: DirectMessage?
@@ -933,7 +940,7 @@ final class ConversationModel {
     }
 
     /// Seals what this device opens here for the device of theirs that asked, newest first.
-    func sendCopy(_ ask: MessageRestore.Theirs, app: AppModel) async {
+    func sendCopy(_ ask: MessageRestore.Theirs, code: String, app: AppModel) async {
         guard copyProgress == nil, !app.account.historyBusy else {
             actionError = "This \(AccountAPI.deviceLabel) is already sending messages to a device. Try again once it's done."
             return
@@ -941,7 +948,7 @@ final class ConversationModel {
         copyProgress = "Starting…"
         defer { copyProgress = nil }
         do {
-            try await app.account.restoreStart(playerID, device: ask.device)
+            try await app.account.restoreStart(playerID, device: ask.device, code: code)
             let raw = PlayerID.raw(playerID)
             while !Task.isCancelled, app.account.historyRestoring == raw {
                 do {
@@ -976,6 +983,22 @@ final class ConversationModel {
         }
     }
 
+    func sendPlain(app: AppModel) async {
+        guard let ask = plainAsk else { return }
+        plainAsk = nil
+        switch ask {
+        case .send(let message):
+            await sending?.value
+            await deliver(message, app: app, plainOk: true)
+        case .edit(let message, let text):
+            if editing?.id == message.id {
+                stopEditing()
+                draft = ""
+            }
+            await saveEdit(message, text: text, app: app, plainOk: true)
+        }
+    }
+
     func discard(_ message: PendingMessage) {
         pending.removeAll { $0.id == message.id }
         UnsentMessages.drop(message, for: playerID)
@@ -1002,13 +1025,14 @@ final class ConversationModel {
         }
     }
 
-    private func deliver(_ message: PendingMessage, app: AppModel) async {
+    private func deliver(_ message: PendingMessage, app: AppModel, plainOk: Bool = false) async {
         guard app.isOnline else {
             markWaiting(message)
             return
         }
         do {
-            let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo)
+            let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo,
+                                                         plainOk: plainOk)
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
             if !messages.contains(where: { $0.id == sent.message.id }) {
@@ -1023,6 +1047,7 @@ final class ConversationModel {
             }
             Haptics.play("error")
             let refusal = error as? MessageRefusal
+            if refusal?.reason == "encryption_off" { plainAsk = .send(message) }
             if let refusal, refusal.closesConversation {
                 canMessage = false
                 reason = refusal.reason
@@ -1194,20 +1219,24 @@ final class ConversationModel {
         draftBeforeEdit = ""
     }
 
-    private func saveEdit(_ message: DirectMessage, text: String, app: AppModel) async {
+    private func saveEdit(_ message: DirectMessage, text: String, app: AppModel, plainOk: Bool = false) async {
         guard text != message.text, let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[index].text = text
         do {
             let updated = try await app.account.editMessage(message.id, with: playerID, text: text, encrypted: message.encrypted,
-                                                            nonce: message.nonce)
+                                                            nonce: message.nonce, plainOk: plainOk)
             replace(updated)
             Haptics.play("light")
         } catch {
             Haptics.play("error")
             if let index = messages.firstIndex(where: { $0.id == message.id }) { messages[index].text = message.text }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
-                ?? error.localizedDescription
+            if (error as? MessageRefusal)?.reason == "encryption_off" {
+                plainAsk = .edit(message, text)
+            } else {
+                actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
+                    ?? error.localizedDescription
+            }
             if editing == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if let fresh = messages.first(where: { $0.id == message.id }), canEdit(fresh) { startEditing(fresh) }
                 restoreDraft(text)

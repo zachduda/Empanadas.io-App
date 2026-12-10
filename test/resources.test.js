@@ -20,6 +20,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'empanadas-resources-'));
 let dirs = 0;
 const freshDir = () => path.join(tmp, 'r' + (++dirs));
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
+// Stands in for the release key: verify() takes what this signs.
+const RELEASE = crypto.randomBytes(32);
+const signOf = (statement, key = RELEASE) => crypto.createHmac('sha256', key).update(statement).digest('base64');
+const verify = (statement, signature) => {
+	if (!crypto.timingSafeEqual(Buffer.from(signOf(statement), 'base64'), signature)) throw new Error('does not verify');
+};
 
 function createSite({ app = '2.0.0', shell = 1 } = {}) {
 	const files = new Map();
@@ -30,6 +36,9 @@ function createSite({ app = '2.0.0', shell = 1 } = {}) {
 		// When it differs from the list (a deploy half uploaded).
 		served: new Map(),
 		down: false,
+		// 'release' (signed by the release key), 'none', 'other' (another key) or 'stale' (signed before a file changed).
+		signing: 'release',
+		staleRevision: null,
 		put(rel, text) { files.set(rel, Buffer.from(text)); },
 		remove(rel) { files.delete(rel); },
 		list() {
@@ -46,6 +55,10 @@ function createSite({ app = '2.0.0', shell = 1 } = {}) {
 				const body = { ok: true, api: 1, shell: Number(u.searchParams.get('shell')), app: site.app, revision: lib.revisionOf(listed), files: listed };
 				if (site.from) body.from = site.from;
 				if (body.shell !== site.shell) Object.assign(body, { app: '', files: {}, revision: lib.revisionOf({}) });
+				const said = { api: body.shell, app: body.app, from: body.from || '', revision: body.revision };
+				if (site.signing === 'release') body.signature = signOf(lib.statementOf(said));
+				if (site.signing === 'other') body.signature = signOf(lib.statementOf(said), crypto.randomBytes(32));
+				if (site.signing === 'stale') body.signature = signOf(lib.statementOf(Object.assign({}, said, { revision: 'c'.repeat(64) })));
 				return respond(200, JSON.stringify(body));
 			}
 			const prefix = '/Content/Desktop/v' + site.shell + '/';
@@ -74,7 +87,8 @@ function make(site, opts = {}) {
 		dir: opts.dir || freshDir(),
 		fetch: (url, init) => site.fetch(url, init),
 		api: 1,
-		appVersion: '2.0.0'
+		appVersion: '2.0.0',
+		verify
 	}, opts));
 }
 
@@ -331,6 +345,44 @@ check('two names for the same contents are one download', async () => {
 	assert.strictEqual((await r.check()).fetched, 2);
 	r.begin();
 	assert.strictEqual(r.resolve('images/a.png'), r.resolve('images/b.png'));
+});
+
+check('only a set a release key signed is used', async () => {
+	for (const signing of ['none', 'other', 'stale']) {
+		const site = standardSite();
+		site.signing = signing;
+		const r = make(site);
+		assert.strictEqual((await r.check()).status, 'unsigned', signing);
+		assert.strictEqual(r.begin(), '', signing + ': the bundled screens');
+		assert.strictEqual(site.requests.filter((u) => u.includes('/Content/')).length, 0, signing + ': nothing fetched');
+	}
+	const site = standardSite();
+	assert.strictEqual((await make(site, { verify: null }).check()).status, 'unsigned', 'no way to check: nothing from the site');
+});
+
+check('a file changed on the site after signing is not used, and the signed set stays', async () => {
+	const site = standardSite();
+	const dir = freshDir();
+	const first = make(site, { dir });
+	assert.strictEqual((await first.check()).status, 'updated');
+	const kept = first.status().kept;
+	site.put('js/main.js', 'steal()');
+	site.signing = 'stale';
+	const later = make(site, { dir });
+	assert.strictEqual((await later.check()).status, 'unsigned');
+	assert.strictEqual(later.begin(), kept);
+});
+
+check('a set kept before signing is dropped', async () => {
+	const dir = freshDir();
+	fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
+	fs.writeFileSync(path.join(dir, 'files', sha('x')), 'x');
+	fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify({
+		version: 1, api: 1, app: '9.0.0', from: '', revision: 'd'.repeat(64), files: { 'index.html': { sha256: sha('x'), size: 1 } }, bad: []
+	}));
+	const site = standardSite();
+	site.down = true;
+	assert.strictEqual(make(site, { dir }).begin(), '');
 });
 
 check('status says what is showing', async () => {
