@@ -47,6 +47,7 @@ function copyTree(from, to, prefix, copied) {
 	}
 }
 
+require('./check-eol').assertLf(path.join(root, 'shell'));
 const from = revisionOfDir(path.join(root, 'shell'));
 fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });

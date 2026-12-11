@@ -31,7 +31,7 @@ const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/back
 	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js', 'lib/dmsearch.js',
 	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js',
 	'Content/Loading/loading.js',
-	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js'];
+	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js', 'scripts/check-eol.js'];
 
 for (const file of sources) {
 	check(file, () => {
@@ -542,6 +542,10 @@ try {
 } catch (err) {
 	failures.push('updater.js test suite failed');
 }
+
+console.log('line endings');
+
+check('shell/ uses LF (its hash must match the published set)', () => require('./check-eol').assertLf(path.join(root, 'shell')));
 
 console.log('');
 
