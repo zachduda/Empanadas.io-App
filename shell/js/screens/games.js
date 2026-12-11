@@ -55,20 +55,18 @@ export function mount(container, { app }) {
 		const rank = rankIn(name);
 		const playing = status && status.playing === name;
 		const [statLabel, statValue] = headline(name);
-		const el = h('div', { class: 'card game-card' + (recent ? ' recent' : '') },
+		const el = h('div', { class: 'card game-card ' + name + (recent ? ' recent' : '') },
 			gameArt(name, { badge: rank ? h('span', { class: 'badge' }, '#' + num(rank)) : null }),
 			h('div', null,
 				recent ? h('div', { class: 'eyebrow' }, 'Jump back in') : null,
-				h('h3', { class: 'game-title' }, GAMES[name].full, offlineMark(name)),
+				h('div', { class: 'game-title-row' }, h('h3', { class: 'game-title' }, GAMES[name].full, offlineMark(name)), h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))),
 				history[name] ? null : h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
 			h('div', { class: 'meta' },
 				statValue ? h('span', { class: 'headline', title: num(statValue) + ' ' + statLabel.toLowerCase() }, h('b', null, num(statValue)), ' ' + statLabel.toLowerCase()) : null,
 				statValue && history[name] ? h('span', null, '·') : null,
 				history[name] ? h('span', null, 'Played ' + ago(history[name])) : null),
 			h('div', { class: 'foot' },
-				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'primary', icon: 'play' }),
-				h('div', { class: 'spacer' }),
-				h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))));
+				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'play-btn', icon: 'play', ariaLabel: (playing ? 'Playing ' : 'Play ') + GAMES[name].full })));
 		el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(name); });
 		return el;
 	}
