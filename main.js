@@ -68,8 +68,12 @@ const LOADING_ROOT = path.join(__dirname, 'Content', 'Loading');
 const SHELL_PRELOAD = path.join(__dirname, 'Content/JS/shell-preload.js');
 const GAME_PRELOAD = path.join(__dirname, 'Content/JS/game-preload.js');
 const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
-const BAR_PRELOAD = path.join(__dirname, 'Content/JS/bar-preload.js');
+const OVERLAY_PRELOAD = path.join(__dirname, 'Content/JS/overlay-preload.js');
 const BAR_URL = SHELL_ORIGIN + '/bar.html';
+const TOASTS_URL = SHELL_ORIGIN + '/toasts.html';
+// shell/app.css .toast max-width and .toasts right, and room for the shadow.
+const TOASTS_WIDTH = 380 + 18 + 24;
+const TOASTS_SHADOW = 52;
 
 // shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
@@ -129,11 +133,15 @@ const log = (...args) => console.log(...args);
 let win = null;
 let game = null;
 let gameFullscreen = false;
+// The window went full screen because the game asked (requestFullscreen), so it leaves with the game.
+let gameMadeFullscreen = false;
 let barRevealed = false;
 let barWatch = null;
 let barHideAt = 0;
 let barView = null;
 let barViewTimer = null;
+let toastView = null;
+let toastsHeight = 0;
 let quitting = false;
 let closingForReal = false;
 let handingOff = false;
@@ -1124,16 +1132,42 @@ function displayRefreshRate() {
 	return Math.round(display.displayFrequency) || 60;
 }
 
+// View > Zoom applies to the screens and the views over a game (same origin), so the title bar is this tall.
+function shellZoom() {
+	return win && !win.isDestroyed() ? win.webContents.getZoomFactor() || 1 : 1;
+}
+
+function barHeight() {
+	return Math.round(TITLEBAR_HEIGHT * shellZoom());
+}
+
 function layoutGame() {
 	if (!game || !win || win.isDestroyed()) return;
 	const [width, height] = win.getContentSize();
-	if (barView) barView.setBounds({ x: 0, y: 0, width, height: TITLEBAR_HEIGHT });
-	if (gameFullscreen || win.isFullScreen()) {
+	const bar = barHeight();
+	const full = gameFullscreen || win.isFullScreen();
+	if (barView) barView.setBounds({ x: 0, y: 0, width, height: bar });
+	if (toastView) {
+		const top = full && !barRevealed ? 0 : bar;
+		const toastsWidth = Math.min(width, Math.round(TOASTS_WIDTH * shellZoom()));
+		const toastsTall = toastsHeight ? Math.min(Math.max(0, height - top), Math.round(toastsHeight * shellZoom()) + TOASTS_SHADOW) : 0;
+		toastView.setBounds({ x: width - toastsWidth, y: top, width: toastsWidth, height: toastsTall });
+		toastView.setVisible(toastsTall > 0 && !game.hidden && !game.closing);
+	}
+	if (full) {
 		// The bar slides in over the game (barView), so the game never moves or resizes for it.
 		game.view.setBounds({ x: 0, y: 0, width, height });
 		return;
 	}
-	game.view.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width, height: Math.max(0, height - TITLEBAR_HEIGHT) });
+	game.view.setBounds({ x: 0, y: bar, width, height: Math.max(0, height - bar) });
+}
+
+function zoomShell(delta) {
+	if (!win || win.isDestroyed()) return;
+	const contents = win.webContents;
+	contents.setZoomLevel(delta === 0 ? 0 : Math.max(-3, Math.min(3, contents.getZoomLevel() + delta)));
+	if (isWindows) win.setTitleBarOverlay(titleBarOverlay());
+	layoutGame();
 }
 
 function setBarRevealed(value) {
@@ -1141,6 +1175,7 @@ function setBarRevealed(value) {
 	barRevealed = value;
 	sendToShell('window', { barRevealed: value });
 	syncBarView();
+	layoutGame();
 }
 
 function syncBarView() {
@@ -1156,29 +1191,7 @@ function barState() {
 function showBarView() {
 	if (!win || win.isDestroyed()) return;
 	clearTimeout(barViewTimer);
-	if (!barView) {
-		barView = new WebContentsView({
-			webPreferences: {
-				preload: BAR_PRELOAD,
-				sandbox: true,
-				contextIsolation: true,
-				nodeIntegration: false,
-				nodeIntegrationInSubFrames: false,
-				webviewTag: false,
-				webSecurity: true,
-				allowRunningInsecureContent: false,
-				experimentalFeatures: false,
-				spellcheck: false,
-				devTools: !app.isPackaged
-			}
-		});
-		barView.setBackgroundColor('#00000000');
-		const contents = barView.webContents;
-		contents.on('will-navigate', (event) => event.preventDefault());
-		contents.on('will-attach-webview', (event) => event.preventDefault());
-		contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-		contents.loadURL(BAR_URL).catch(() => {});
-	}
+	if (!barView) barView = overlayView(BAR_URL);
 	win.contentView.addChildView(barView);
 	layoutGame();
 	barView.setVisible(true);
@@ -1196,17 +1209,57 @@ function hideBarView() {
 	}, BAR_SLIDE);
 }
 
-function destroyBarView() {
-	clearTimeout(barViewTimer);
-	if (!barView) return;
-	const view = barView;
-	barView = null;
+function overlayView(url) {
+	const view = new WebContentsView({
+		webPreferences: {
+			preload: OVERLAY_PRELOAD,
+			sandbox: true,
+			contextIsolation: true,
+			nodeIntegration: false,
+			nodeIntegrationInSubFrames: false,
+			webviewTag: false,
+			webSecurity: true,
+			allowRunningInsecureContent: false,
+			experimentalFeatures: false,
+			spellcheck: false,
+			devTools: !app.isPackaged
+		}
+	});
+	view.setBackgroundColor('#00000000');
+	const contents = view.webContents;
+	contents.on('will-navigate', (event) => event.preventDefault());
+	contents.on('will-attach-webview', (event) => event.preventDefault());
+	contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+	contents.loadURL(url).catch(() => {});
+	return view;
+}
+
+function removeOverlay(view) {
+	if (!view) return;
 	if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
 	if (!view.webContents.isDestroyed()) view.webContents.close();
 }
 
+function destroyOverlays() {
+	clearTimeout(barViewTimer);
+	removeOverlay(barView);
+	removeOverlay(toastView);
+	barView = null;
+	toastView = null;
+	toastsHeight = 0;
+}
+
+// The screens' toasts are under a game's view, so while one is up they show in a view of their own over it (shell/toasts.html).
+function toast(message, kind) {
+	if (game && !game.hidden && !game.closing && toastView && !toastView.webContents.isDestroyed()) {
+		toastView.webContents.send('overlay:toast', { message, kind });
+	} else {
+		sendToShell('toast', { message, kind });
+	}
+}
+
 function sendBarState() {
-	if (barView && !barView.webContents.isDestroyed()) barView.webContents.send('bar:state', barState());
+	if (barView && !barView.webContents.isDestroyed()) barView.webContents.send('overlay:bar', barState());
 }
 
 function watchBar() {
@@ -1230,7 +1283,7 @@ function checkBar() {
 		if (inside && y <= BAR_REVEAL_EDGE) setBarRevealed(true);
 		return;
 	}
-	if (inside && y < TITLEBAR_HEIGHT + BAR_REVEAL_KEEP) {
+	if (inside && y < barHeight() + BAR_REVEAL_KEEP) {
 		barHideAt = 0;
 	} else if (!barHideAt) {
 		barHideAt = Date.now() + BAR_HIDE_DELAY;
@@ -1298,6 +1351,9 @@ async function playGame(name) {
 	game = { name, view, closing: false, hidden: false };
 	guardGame(view.webContents);
 	win.contentView.addChildView(view);
+	toastView = overlayView(TOASTS_URL);
+	toastView.setVisible(false);
+	win.contentView.addChildView(toastView);
 	layoutGame();
 	view.webContents.loadURL(SITE + gamebundle.GAMES[name]).catch(() => {});
 	view.webContents.focus();
@@ -1314,6 +1370,7 @@ function hideGame() {
 	if (!game || game.hidden) return;
 	game.hidden = true;
 	game.view.setVisible(false);
+	layoutGame();
 	if (win && !win.isDestroyed()) win.webContents.focus();
 	sendGameState();
 }
@@ -1331,7 +1388,9 @@ async function closeGame() {
 	if (!game || game.closing) return;
 	const g = game;
 	g.closing = true;
-	destroyBarView();
+	destroyOverlays();
+	if (gameMadeFullscreen && win && !win.isDestroyed() && win.isFullScreen()) win.setFullScreen(false);
+	gameMadeFullscreen = false;
 	const contents = g.view.webContents;
 	// Lets it save on the way out (pagehide and unload handlers run), as closing a tab would.
 	if (!contents.isDestroyed()) {
@@ -1383,15 +1442,12 @@ function guardGame(contents) {
 		if (!isMainFrame || code === -3 || !game || game.view.webContents !== contents) return;
 		if (!routes.gameOfUrl(url)) return;
 		const title = GAME_TITLES[game.name];
-		closeGame().then(() => sendToShell('toast', {
-			kind: 'error',
-			message: net.isOnline() ? title + " couldn't be loaded (" + description + ').' : title + " isn't downloaded yet. Connect to the internet to play it."
-		}));
+		closeGame().then(() => toast(net.isOnline() ? title + " couldn't be loaded (" + description + ').' : title + " isn't downloaded yet. Connect to the internet to play it.", 'error'));
 	});
 	contents.on('render-process-gone', (_event, details) => {
 		if (!details || details.reason === 'clean-exit') return;
 		console.warn('[game] the game went away: ' + details.reason);
-		closeGame().then(() => sendToShell('toast', { kind: 'error', message: 'The game stopped unexpectedly. Your progress up to the last save is safe.' }));
+		closeGame().then(() => toast('The game stopped unexpectedly. Your progress up to the last save is safe.', 'error'));
 	});
 	contents.on('unresponsive', async () => {
 		if (!win || win.isDestroyed()) return;
@@ -1405,12 +1461,17 @@ function guardGame(contents) {
 	});
 	contents.on('enter-html-full-screen', () => {
 		gameFullscreen = true;
-		if (win && !win.isDestroyed() && !win.isFullScreen()) win.setFullScreen(true);
+		if (win && !win.isDestroyed() && !win.isFullScreen()) {
+			gameMadeFullscreen = true;
+			win.setFullScreen(true);
+		}
 		layoutGame();
 		sendGameState();
 	});
 	contents.on('leave-html-full-screen', () => {
 		gameFullscreen = false;
+		if (gameMadeFullscreen && win && !win.isDestroyed() && win.isFullScreen()) win.setFullScreen(false);
+		gameMadeFullscreen = false;
 		layoutGame();
 		sendGameState();
 	});
@@ -2073,7 +2134,7 @@ const WINDOW_STATE_FILE = () => path.join(app.getPath('userData'), 'window-state
 
 function titleBarOverlay() {
 	const dark = nativeTheme.shouldUseDarkColors;
-	return { color: dark ? '#17172b' : '#eeeef6', symbolColor: dark ? '#f2f2ff' : '#1b1b3a', height: TITLEBAR_HEIGHT };
+	return { color: dark ? '#17172b' : '#eeeef6', symbolColor: dark ? '#f2f2ff' : '#1b1b3a', height: barHeight() };
 }
 
 function windowBackground() {
@@ -2252,6 +2313,7 @@ function createShellWindow({ playOnLoad } = {}) {
 		if (win === self) {
 			win = null;
 			barView = null;
+			toastView = null;
 			statusPage = null;
 		}
 		closingForReal = false;
@@ -2261,7 +2323,12 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.on('resize', relayout);
 	win.on('enter-full-screen', () => { watchBar(); relayout(); sendToShell('window', { fullscreen: true }); });
 	win.on('leave-full-screen', () => {
+		// Leaving with Escape or the window's button takes the game out of its own full screen too.
+		if (gameFullscreen && game && !game.view.webContents.isDestroyed()) {
+			game.view.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()', true).catch(() => {});
+		}
 		gameFullscreen = false;
+		gameMadeFullscreen = false;
 		unwatchBar();
 		relayout();
 		sendToShell('window', { fullscreen: false });
@@ -2793,6 +2860,18 @@ function registerIpcHandlers() {
 	handle('bar:state', () => barState(), isBarSender);
 	handle('bar:close', () => closeGame(), isBarSender);
 	handle('bar:fullscreen', () => { if (win) win.setFullScreen(false); }, isBarSender);
+	const isToastsSender = (event) => {
+		try {
+			const url = (event.senderFrame && event.senderFrame.url) || '';
+			return !!toastView && event.sender === toastView.webContents && url.startsWith(TOASTS_URL);
+		} catch (err) {
+			return false;
+		}
+	};
+	handle('toasts:size', (height) => {
+		toastsHeight = Number.isFinite(height) ? Math.max(0, Math.min(2000, height)) : 0;
+		layoutGame();
+	}, isToastsSender);
 
 	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()), barRevealed }));
 	handle('window:zoom', () => {
@@ -2889,7 +2968,11 @@ function buildAppMenu() {
 			{ label: 'Refresh', accelerator: mod + '+R', click: () => sendToShell('refresh', { reason: 'menu' }) },
 			...(isMac ? [] : [{ label: 'Full Screen', accelerator: 'F11', click: () => { if (win) win.setFullScreen(!win.isFullScreen()); } }]),
 			sep,
-			{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+			// The screens only: a game's page keeps its own size, and the title bar over it follows the screens.
+			{ label: 'Actual Size', accelerator: 'CommandOrControl+0', click: () => zoomShell(0) },
+			{ label: 'Zoom In', accelerator: 'CommandOrControl+Plus', click: () => zoomShell(0.5) },
+			{ label: 'Zoom In', accelerator: 'CommandOrControl+=', visible: false, acceleratorWorksWhenHidden: true, click: () => zoomShell(0.5) },
+			{ label: 'Zoom Out', accelerator: 'CommandOrControl+-', click: () => zoomShell(-0.5) },
 			...(app.isPackaged ? [] : [sep, { role: 'toggleDevTools' }])
 		]
 	});

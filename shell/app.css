@@ -247,7 +247,8 @@ html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
 .app.fullscreen ~ .toasts { top: 12px; }
 
 /* shell/bar.html: the same bar in a view of its own over a full screen game, which can't be drawn over from this page. */
-html.bar-page, html.bar-page body, html.platform-darwin.bar-page { background: transparent; }
+html.overlay-page, html.overlay-page body, html.platform-darwin.overlay-page { background: transparent; }
+.toasts.overlay-toasts { top: 12px; }
 .app.bar-view { display: block; height: 100vh; }
 .app.fullscreen.playing.bar-view .titlebar { -webkit-app-region: no-drag; transition: transform .18s ease; }
 

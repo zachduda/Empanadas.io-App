@@ -2,10 +2,11 @@ import { button, iconButton, replace, clear } from './dom.js';
 import { GAMES } from './format.js';
 
 const $ = (id) => document.getElementById(id);
-const bar = window.bar;
+const overlay = window.overlay;
+const bar = overlay.bar;
 const root = $('app');
-document.documentElement.classList.add('platform-' + bar.platform);
-const shortcut = bar.platform === 'darwin' ? '⌘W' : 'Ctrl+W';
+document.documentElement.classList.add('platform-' + overlay.platform);
+const shortcut = overlay.platform === 'darwin' ? '⌘W' : 'Ctrl+W';
 
 function draw(s) {
 	const lead = $('titlebar-lead');
@@ -25,5 +26,5 @@ function apply(s) {
 	requestAnimationFrame(() => requestAnimationFrame(() => root.classList.toggle('bar-revealed', !!(s && s.revealed))));
 }
 
-bar.on(apply);
+overlay.on('bar', apply);
 bar.state().then(apply);
