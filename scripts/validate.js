@@ -29,7 +29,7 @@ const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/back
 	'lib/api.js', 'lib/answers.js', 'lib/signin.js', 'lib/jsonfile.js', 'lib/gamebundle.js', 'lib/gameprotocol.js',
 	'lib/cookiebridge.js', 'lib/imagecache.js', 'lib/routes.js', 'lib/windowstate.js', 'lib/resources.js',
 	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js', 'lib/dmsearch.js',
-	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js',
+	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js', 'Content/JS/overlay-preload.js',
 	'Content/Loading/loading.js',
 	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js', 'scripts/check-eol.js'];
 

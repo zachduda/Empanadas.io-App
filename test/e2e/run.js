@@ -9,7 +9,8 @@
 //
 // Needs a checkout of the site (github.com/zachduda/Empanadas-io) for the
 // games' real files: EMPANADAS_SITE_DIR, default ../Empanadas-io/html. And
-// Playwright (npm install --no-save playwright), for its Electron driver.
+// Playwright (npm install --no-save playwright), for its Electron driver,
+// and xdotool to move the pointer in full screen.
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -222,7 +223,7 @@ async function main() {
 	await step('Games', async () => {
 		await nav('Games');
 		await win.waitForSelector('.game-card');
-		await win.waitForSelector('text=Offline ready');
+		await win.waitForSelector('.game-card .offline-mark.ready');
 		assert.strictEqual(await win.locator('.game-card .game-art svg.game-glyph').count() >= 3, true, 'the games have no symbols');
 		assert.strictEqual(await win.locator('.game-art img').count(), 0, 'a game still shows a picture');
 		await shot('04-games');
@@ -328,6 +329,75 @@ async function main() {
 		const title = await game.title();
 		console.log('        game title: ' + title);
 		await shot('10-playing-spin');
+	});
+
+	await step('in full screen the bar slides in over the game without moving it', async () => {
+		const bounds = () => electronApp.evaluate(({ BrowserWindow }) => {
+			const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell'));
+			const views = w.contentView.children.map((v) => ({ url: v.webContents.getURL(), bounds: v.getBounds(), visible: v.getVisible() }));
+			return { fullscreen: w.isFullScreen(), content: w.getContentBounds(), views };
+		});
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).setFullScreen(true));
+		const full = await until('full screen', () => bounds().then((b) => b.fullscreen && b));
+		await wait(500);
+		const before = (await bounds()).views.find((v) => v.url.startsWith('https://empanadas.io/spin')).bounds;
+		assert.strictEqual(before.y, 0, 'the game is not at the top in full screen');
+		const c = full.content;
+		execFileSync('xdotool', ['mousemove', String(c.x + 200), String(c.y + 1)]);
+		const shown = await until('the bar over the game', () => bounds().then((b) => b.views.find((v) => v.url === 'app://shell/bar.html' && v.visible)));
+		const bar = await until('the bar page', () => electronApp.context().pages().find((p) => p.url() === 'app://shell/bar.html'));
+		await bar.waitForSelector('.app.bar-revealed .titlebar button:has-text("Home")');
+		const during = (await bounds()).views.find((v) => v.url.startsWith('https://empanadas.io/spin')).bounds;
+		assert.deepStrictEqual(during, before, 'the game moved when the bar showed');
+		assert.strictEqual(shown.bounds.y, 0);
+		await shot('11-full-screen-bar');
+		execFileSync('xdotool', ['mousemove', String(c.x + 200), String(c.y + 400)]);
+		await until('the bar to hide', () => bounds().then((b) => !b.views.some((v) => v.url === 'app://shell/bar.html' && v.visible)));
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).setFullScreen(false));
+		await until('a window again', () => bounds().then((b) => !b.fullscreen));
+	});
+
+	const mainWin = (fn, arg) => electronApp.evaluate(({ BrowserWindow }, [src, a]) => {
+		const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell'));
+		return new Function('w', 'a', src)(w, a);
+	}, [fn, arg]);
+	const gameView = 'return w.contentView.children.find((v) => v.webContents.getURL().startsWith("https://empanadas.io/spin"))';
+
+	await step('a toast while playing shows over the game', async () => {
+		const page = await until('the toasts page', () => electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html'));
+		await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+		const view = await until('the toasts over the game', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && v.getVisible() && v.getBounds();'));
+		assert.ok(view.height > 40, 'the toasts view is ' + view.height + ' tall');
+		await page.waitForSelector('.toast:has-text("offline")');
+		await shot('12-toast-over-game');
+		await page.click('.toast');
+		await until('the toasts to go', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && !v.getVisible();'));
+	});
+
+	await step('the game\'s own full screen takes the window with it, and back', async () => {
+		const request = (js) => mainWin(gameView + '.webContents.executeJavaScript(a, true)', js);
+		await request('document.documentElement.requestFullscreen()');
+		await until('full screen', () => mainWin('return w.isFullScreen()'));
+		await request('document.exitFullscreen()');
+		await until('a window again', () => mainWin('return !w.isFullScreen()'));
+		await request('document.documentElement.requestFullscreen()');
+		await until('full screen', () => mainWin('return w.isFullScreen()'));
+		await mainWin('w.setFullScreen(false)');
+		await until('a window again', () => mainWin('return !w.isFullScreen()'));
+		await until('the game out of its full screen', () => request('!document.fullscreenElement'));
+	});
+
+	await step('View > Zoom zooms the screens and moves the game below the taller bar, not the game', async () => {
+		const zoom = (label) => electronApp.evaluate(({ Menu }, l) => Menu.getApplicationMenu().items.find((i) => i.label === 'View').submenu.items.find((i) => i.label === l && i.visible).click(), label);
+		await zoom('Zoom In');
+		await wait(300);
+		const factor = await mainWin('return w.webContents.getZoomFactor()');
+		assert.ok(factor > 1, 'the screens were not zoomed');
+		assert.strictEqual(await mainWin(gameView + '.webContents.getZoomFactor()'), 1, 'the game was zoomed');
+		assert.strictEqual((await mainWin(gameView + '.getBounds()')).y, Math.round(44 * factor));
+		await zoom('Actual Size');
+		await wait(300);
+		assert.strictEqual((await mainWin(gameView + '.getBounds()')).y, 44);
 	});
 
 	await step('Home closes the game', async () => {

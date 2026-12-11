@@ -21,23 +21,20 @@ export function mount(container, { app }) {
 		return me ? me.rank : null;
 	}
 
-	function statsOf(name) {
+	// One number per game; the rest are on the leaderboards and the profile.
+	function headline(name) {
 		const d = dashboard || {};
-		if (name === 'spin') {
-			const s = d.spin || {};
-			return [['Spins', s.lifetime], ['Prestige', s.prestige], ['Ascensions', s.ascends]];
-		}
-		const g = d[name] || {};
-		return [['Best', g.high], ['Last', g.recent], ['Rounds', g.played]];
+		return name === 'spin' ? ['Spins', (d.spin || {}).lifetime] : ['Best', (d[name] || {}).high];
 	}
 
-	function offlineBadge(name) {
+	function offlineMark(name) {
 		if (!status) return null;
+		const mark = (cls, label, child) => h('span', { class: 'offline-mark ' + cls, role: 'img', title: label, 'aria-label': label }, child);
 		if (status.games && status.games[name] && status.games[name].ready) {
-			return h('span', { class: 'badge success', title: 'Downloaded to this computer: plays without a connection' }, icon('cloud'), 'Offline ready');
+			return mark('ready', 'Offline ready: plays without a connection', icon('cloud'));
 		}
-		if (status.syncing) return h('span', { class: 'badge' }, 'Downloading…');
-		return h('span', { class: 'badge', title: 'Downloaded the first time you play it, or from Settings' }, 'Online only');
+		if (status.syncing) return mark('', 'Downloading…', h('span', { class: 'spinner' }));
+		return mark('', 'Online only: downloaded the first time you play it', icon('download'));
 	}
 
 	function menu(name) {
@@ -57,21 +54,19 @@ export function mount(container, { app }) {
 		const history = (status && status.history) || {};
 		const rank = rankIn(name);
 		const playing = status && status.playing === name;
-		const el = h('div', { class: 'card game-card' + (recent ? ' recent' : '') },
+		const [statLabel, statValue] = headline(name);
+		const el = h('div', { class: 'card game-card ' + name + (recent ? ' recent' : '') },
 			gameArt(name, { badge: rank ? h('span', { class: 'badge' }, '#' + num(rank)) : null }),
 			h('div', null,
 				recent ? h('div', { class: 'eyebrow' }, 'Jump back in') : null,
-				h('h3', { style: { fontSize: '16px' } }, GAMES[name].full),
-				h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
-			h('div', { class: 'stats' }, statsOf(name).map(([k, v]) =>
-				h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', title: num(v) }, num(v))))),
+				h('div', { class: 'game-title-row' }, h('h3', { class: 'game-title' }, GAMES[name].full, offlineMark(name)), h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))),
+				history[name] ? null : h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
 			h('div', { class: 'meta' },
-				offlineBadge(name),
-				h('span', null, history[name] ? 'Played ' + ago(history[name]) : 'Not played on this computer yet')),
+				statValue ? h('span', { class: 'headline', title: num(statValue) + ' ' + statLabel.toLowerCase() }, h('b', null, num(statValue)), ' ' + statLabel.toLowerCase()) : null,
+				statValue && history[name] ? h('span', null, '·') : null,
+				history[name] ? h('span', null, 'Played ' + ago(history[name])) : null),
 			h('div', { class: 'foot' },
-				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'primary', icon: 'play' }),
-				h('div', { class: 'spacer' }),
-				h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))));
+				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'play-btn', icon: 'play', ariaLabel: (playing ? 'Playing ' : 'Play ') + GAMES[name].full })));
 		el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(name); });
 		return el;
 	}
@@ -83,19 +78,19 @@ export function mount(container, { app }) {
 
 		const foot = status ? h('div', { class: 'muted small games-foot' },
 			icon('download'),
-			h('span', null, status.files ? num(status.files) + ' game files kept on this computer (' + bytes(status.bytes) + ')' : 'The games download the first time you open the app.'),
-			status.syncedAt ? h('span', null, '· checked for updates ' + ago(status.syncedAt)) : null,
-			status.syncing ? h('span', { class: 'row-flex' }, h('span', { class: 'spinner' }), 'Updating ' + num(status.progress.done) + ' of ' + num(status.progress.total)) : null,
-			h('div', { class: 'spacer' }),
-			button('Check for Game Updates', async (e) => {
+			h('span', { title: status.files ? num(status.files) + ' game files kept on this computer' : null }, status.files ? bytes(status.bytes) : 'Downloads the first time you play'),
+			status.syncing
+				? h('span', { class: 'row-flex' }, '·', h('span', { class: 'spinner' }), 'Updating ' + num(status.progress.done) + ' of ' + num(status.progress.total))
+				: status.syncedAt ? h('span', null, '· Checked ' + ago(status.syncedAt)) : null,
+			button('Check for Updates', async (e) => {
 				const btn = e.currentTarget;
 				btn.disabled = true;
 				status = await window.native.games.update();
 				draw();
-			}, { kind: 'small', disabled: status.syncing || !navigator.onLine })) : null;
+			}, { kind: 'quiet small', disabled: status.syncing || !navigator.onLine })) : null;
 
 		replace(inner,
-			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'), h('div', { class: 'sub' }, 'Kept on this computer, so they start fast and work offline.'))),
+			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
 			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
