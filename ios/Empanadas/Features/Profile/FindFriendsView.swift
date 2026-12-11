@@ -30,6 +30,7 @@ struct FindFriendsView: View {
             }
             await finder.search(app: model)
         }
+        .task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await finder.search(app: model) } }
         }
@@ -48,7 +49,9 @@ struct FindFriendsView: View {
 
     @ViewBuilder
     private var content: some View {
-        if finder.term == nil {
+        if finder.term == nil, let friends = model.dashboard.data?.friends, !friends.list.isEmpty {
+            TopFriends(friends: friends)
+        } else if finder.term == nil {
             ContentUnavailableView {
                 Label("Find Your Friends", systemImage: "person.2.fill")
             } description: {
@@ -102,6 +105,85 @@ struct FindFriendsView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .disabled(!model.isOnline)
+    }
+}
+
+private struct TopFriends: View {
+    let friends: Dashboard.Friends
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Your Friends")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                Spacer()
+                Text("\(friends.online.formatted()) online")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            LazyVStack(spacing: 0) {
+                ForEach(friends.list) { friend in
+                    NavigationLink(value: ProfileRoute.player(id: friend.uuid, name: friend.username)) {
+                        TopFriendRow(friend: friend)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(friend.uuid.isEmpty)
+                    if friend.id != friends.list.last?.id {
+                        Divider().padding(.leading, 66)
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            if friends.total > friends.list.count {
+                NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) {
+                    Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .padding(.top, 4)
+            }
+        }
+    }
+}
+
+private struct TopFriendRow: View {
+    let friend: Dashboard.Friend
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(PresenceDot.color(friend.state))
+                        .scaledSquare(12, relativeTo: .caption)
+                        .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(friend.username)
+                    .font(.body.weight(.semibold))
+                    .oneLineUntilLargeText()
+                if !friend.label.isEmpty {
+                    Text(friend.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
