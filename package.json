@@ -22,6 +22,7 @@
   },
   "build": {
     "appId": "io.empanadas.app",
+    "beforePack": "scripts/check-eol.js",
     "directories": {
       "output": "dist"
     },

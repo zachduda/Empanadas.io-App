@@ -163,7 +163,10 @@ export function mountAppPart(inner, { app }) {
 				looks = r.resources || looks;
 				games = r.games || games;
 				const res = r.result || {};
-				if (res.status === 'failed' || (games && games.lastError)) app.toast('Couldn’t finish checking. Try again later.', 'error');
+				if (res.status === 'failed' || (games && games.lastError)) {
+					const why = res.status === 'failed' ? res.error : games.lastError;
+					app.toast('Couldn’t finish checking' + (why ? ': ' + String(why).slice(0, 120) : '') + '. Try again later.', 'error');
+				}
 				else if (res.changed) app.toast('Downloaded new app components. Restart the app to use them.', 'success');
 				else app.toast('Everything is up to date.', 'success');
 			}
