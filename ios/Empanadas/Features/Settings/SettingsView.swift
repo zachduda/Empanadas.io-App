@@ -75,18 +75,29 @@ struct SettingsView: View {
             serverStatusSection
 
             Section {
-                Button("Sign Out", role: .destructive) {
+                Button(role: .destructive) {
                     Haptics.play("warning")
                     confirmingSignOut = true
+                } label: {
+                    // Forgetting the key asks the site first, which can take a while on a poor connection: the dialog has gone by then, so the button says what is happening.
+                    HStack {
+                        Text(model.forgettingMessageKey ? "Signing Out…" : "Sign Out")
+                        if model.forgettingMessageKey {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
                 }
+                .disabled(model.forgettingMessageKey)
                     // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
                     .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
                                         titleVisibility: .visible) {
                         Button("Sign Out", role: .destructive) { model.signOut() }
-                        Button("Sign Out and Forget This iPhone", role: .destructive) { model.signOutForgettingMessageKey() }
-                            .disabled(model.forgettingMessageKey)
+                        Button("Sign Out and Forget This \(AccountAPI.deviceLabel)", role: .destructive) {
+                            model.signOutForgettingMessageKey()
+                        }
                     } message: {
-                        Text("On an iPhone others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                        Text("On an \(AccountAPI.deviceLabel) others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
                     }
             }
 

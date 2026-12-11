@@ -170,7 +170,7 @@ struct DailyRewardCard: View {
             out = "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go."
         }
         if daily.best > daily.streak {
-            out += " Your best streak: \(daily.best.formatted()) days."
+            out += " Your best streak: \(daily.best.formatted()) \(daily.best == 1 ? "day" : "days")."
         }
         // It is midnight in New York for everyone: said in the player's own time.
         if let at = daily.resetsAt(asOf: asOf) {

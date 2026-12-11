@@ -42,6 +42,8 @@ enum AboutMessages {
 
 struct AboutMessagesView: View {
     let done: () -> Void
+    /// The badge grows with the text around it.
+    @ScaledMetric(relativeTo: .largeTitle) private var badge: CGFloat = 88
 
     var body: some View {
         ScrollView {
@@ -81,17 +83,17 @@ struct AboutMessagesView: View {
     private var header: some View {
         VStack(spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: badge * 0.27, style: .continuous)
                     .fill(LinearGradient(colors: [Palette.bannerTop, Palette.bannerBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 88, height: 88)
+                    .frame(width: badge, height: badge)
                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .font(.system(size: 38, weight: .semibold))
+                    .font(.system(size: badge * 0.43, weight: .semibold))
                     .foregroundStyle(.white)
                 Image(systemName: "lock.circle.fill")
-                    .font(.system(size: 30))
+                    .font(.system(size: badge * 0.34))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, .green)
-                    .offset(x: 38, y: 38)
+                    .offset(x: badge * 0.43, y: badge * 0.43)
             }
             .accessibilityHidden(true)
             Text("About Messages")
@@ -107,14 +109,15 @@ struct AboutMessagesView: View {
 
 private struct PointRow: View {
     let point: AboutMessages.Point
+    @ScaledMetric(relativeTo: .headline) private var iconSize: CGFloat = 44
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Image(systemName: point.symbol)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: iconSize * 0.45, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(point.color.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .frame(width: iconSize, height: iconSize)
+                .background(point.color.gradient, in: RoundedRectangle(cornerRadius: iconSize * 0.27, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(point.title)
