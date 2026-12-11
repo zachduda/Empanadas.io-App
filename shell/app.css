@@ -697,6 +697,11 @@ select.field { cursor: pointer; }
 .game-card.recent { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
 .game-card .eyebrow { font-size: 12px; font-weight: 650; color: var(--accent); margin-bottom: 2px; }
 .games-foot { margin-top: 18px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.game-card .game-title { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.offline-mark { display: inline-flex; color: var(--muted); }
+.offline-mark.ready { color: var(--success); }
+.offline-mark svg.icon { width: 15px; height: 15px; }
+.offline-mark .spinner { width: 12px; height: 12px; }
 
 .hero {
 	display: grid;

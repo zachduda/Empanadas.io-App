@@ -223,7 +223,7 @@ async function main() {
 	await step('Games', async () => {
 		await nav('Games');
 		await win.waitForSelector('.game-card');
-		await win.waitForSelector('text=Offline ready');
+		await win.waitForSelector('.game-card .offline-mark.ready');
 		assert.strictEqual(await win.locator('.game-card .game-art svg.game-glyph').count() >= 3, true, 'the games have no symbols');
 		assert.strictEqual(await win.locator('.game-art img').count(), 0, 'a game still shows a picture');
 		await shot('04-games');
