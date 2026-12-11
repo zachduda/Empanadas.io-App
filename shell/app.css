@@ -255,7 +255,7 @@ html.platform-darwin .side-brand { left: 86px; }
 .app.playing .side-brand, .app.signed-out .side-brand, .app.booting .side-brand { display: none; }
 
 .nav-section { display: flex; align-items: center; gap: 6px; margin: 12px 12px 4px; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .07em; text-transform: uppercase; }
-.nav-section:first-of-type { margin-top: 4px; }
+.nav-block .nav-section { margin-top: 18px; }
 .nav-section .aside { margin-left: auto; letter-spacing: 0; text-transform: none; font-size: 12px; }
 .nav-section .live { display: inline-flex; align-items: center; gap: 5px; color: var(--success); font-weight: 700; }
 .nav-item {
@@ -319,8 +319,10 @@ html.platform-darwin .side-brand { left: 86px; }
 
 .nav-block { display: flex; flex-direction: column; gap: 2px; }
 .nav-friend, .nav-daily, .nav-game, .nav-account { border: 0; background: transparent; text-align: left; width: 100%; color: var(--text); }
-.nav-friend { display: flex; align-items: center; gap: 10px; padding: 3px 9px; border-radius: 10px; transition: background-color .15s ease; }
+.nav-friend { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 4px 9px; border-radius: 11px; transition: background-color .15s ease, color .2s ease; }
 .nav-friend:hover { background: var(--nav-hover); }
+.nav-friend[aria-current="page"], .nav-friend[aria-current="page"]:hover { background: transparent; }
+.nav-friend[aria-current="page"] .name { color: var(--accent); font-weight: 700; }
 .nav-friend .avatar.sm { width: 26px; height: 26px; }
 .nav-friend .presence { width: 10px; height: 10px; border-color: var(--sidebar-bg); }
 .nav-friend .who, .nav-daily .who, .nav-account .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -347,9 +349,9 @@ html.platform-darwin .nav-daily { background: color-mix(in srgb, var(--surface) 
 .nav-daily.ready .sub { color: var(--gold-ink); font-weight: 600; }
 @keyframes daily-glow { 50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 65%, transparent), 0 6px 22px color-mix(in srgb, var(--gold) 38%, transparent); } }
 
-.nav-wallet { display: flex; gap: 6px; padding: 0 2px 8px; }
-.nav-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--nav-hover); color: var(--text); }
-.nav-chip svg { width: 14px; height: 14px; }
+.nav-account .sub { display: flex; align-items: center; gap: 8px; }
+.nav-chip { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.nav-chip svg { width: 12px; height: 12px; }
 .nav-chip.pepper svg { color: var(--danger); }
 .nav-chip.xp svg { color: var(--gold); }
 
@@ -379,7 +381,7 @@ html.platform-darwin .nav-account { background: color-mix(in srgb, var(--surface
 
 /* Short windows give up the extras, least useful first. */
 @media (max-height: 769px) { .nav-recent { display: none; } }
-@media (max-height: 674px) { .nav-wallet { display: none; } .nav-friend:nth-of-type(n+3) { display: none; } }
+@media (max-height: 674px) { .nav-friend:nth-of-type(n+3) { display: none; } }
 @media (max-height: 600px) { .nav-friends { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {

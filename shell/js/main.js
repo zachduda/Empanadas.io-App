@@ -20,12 +20,12 @@ const SCREENS = { home, games, leaderboard, friends, messages, profile, settings
 
 // In the Go menu's order (⌘1 to ⌘6); Your account, at the bottom, is Settings.
 const SECTIONS = [
-	{ screen: 'home', label: 'Home', icon: 'home', group: 'Play' },
-	{ screen: 'games', label: 'Games', icon: 'games', group: 'Play' },
-	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophy', group: 'Play' },
-	{ screen: 'friends', label: 'Friends', icon: 'users', group: 'Social' },
-	{ screen: 'messages', label: 'Messages', icon: 'message', group: 'Social' },
-	{ screen: 'profile', label: 'My Profile', icon: 'user', group: 'Social' }
+	{ screen: 'home', label: 'Home', icon: 'home' },
+	{ screen: 'games', label: 'Games', icon: 'games' },
+	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophy' },
+	{ screen: 'friends', label: 'Friends', icon: 'users' },
+	{ screen: 'messages', label: 'Messages', icon: 'message' },
+	{ screen: 'profile', label: 'My Profile', icon: 'user' }
 ];
 
 // App Settings is the app's part of Settings now (empanadas-io://appsettings and older apps' menu item).
@@ -266,8 +266,18 @@ function finishClose(panel) {
 	}
 }
 
+function ownId() {
+	const account = state.dashboard && state.dashboard.account;
+	return account && account.uuid ? String(account.uuid).toLowerCase() : null;
+}
+
+// Someone else's profile belongs to wherever it was opened from; a friend in the sidebar is selected itself (drawSidebar).
 function sectionOf(route) {
-	if (route.screen === 'profile' && !route.id) return 'profile';
+	if (route.screen === 'profile' && (!route.id || String(route.id).toLowerCase() === ownId())) return 'profile';
+	if (route.screen === 'profile') {
+		const below = state.stack.length ? state.stack[0] : null;
+		return below && below.screen !== 'profile' ? sectionOf(below) : 'friends';
+	}
 	if (route.screen === 'messages') return 'messages';
 	if (SECTIONS.some((s) => s.screen === route.screen)) return route.screen;
 	if (route.screen === 'settings' || route.screen === 'savepoints') return 'settings';
@@ -278,22 +288,12 @@ function sectionOf(route) {
 // Kept between redraws so it slides rather than jumps.
 const navIndicator = h('span', { class: 'nav-indicator', 'aria-hidden': 'true' });
 
-let dashSeen = null;
-let dashSeenAt = 0;
-let dailyTimer = 0;
-
-function countdown(seconds) {
-	const s = Math.max(0, Math.round(seconds));
-	const hours = Math.floor(s / 3600);
-	const minutes = Math.floor((s % 3600) / 60);
-	return hours ? hours + 'h ' + minutes + 'm' : minutes ? minutes + 'm' : 'under a minute';
-}
 
 function navLabel(text, aside) {
 	return h('div', { class: 'nav-section' }, h('span', null, text), aside ? h('span', { class: 'aside' }, aside) : null);
 }
 
-function navFriends(friends) {
+function navFriends(friends, selected) {
 	const list = (Array.isArray(friends.list) ? friends.list : []).slice(0, 3);
 	const online = Number(friends.online) || 0;
 	if (!list.length) {
@@ -304,7 +304,8 @@ function navFriends(friends) {
 	return h('div', { class: 'nav-block nav-friends' },
 		navLabel(online ? 'Online Now' : 'Recently Active', online ? h('span', { class: 'live' }, h('span', { class: 'live-dot' }), num(online)) : null),
 		list.map((f) => {
-			const row = h('button', { type: 'button', class: 'nav-friend', title: 'View ' + f.username + "'s profile" },
+			const on = selected && String(f.uuid).toLowerCase() === selected;
+			const row = h('button', { type: 'button', class: 'nav-friend', title: 'View ' + f.username + "'s profile", 'aria-current': on ? 'page' : null },
 				avatar(f.pfp, 'sm', presenceOf(f.state)),
 				h('span', { class: 'who' }, h('span', { class: 'name' }, f.username), h('span', { class: 'state' }, f.label || f.state)));
 			row.addEventListener('click', () => app.navigate({ screen: 'profile', id: f.uuid }));
@@ -315,9 +316,9 @@ function navFriends(friends) {
 function navRecent() {
 	const history = (state.games && state.games.history) || {};
 	const order = GAME_ORDER.slice().sort((a, b) => (history[b] || 0) - (history[a] || 0));
-	const played = order.some((n) => history[n]);
+	if (!order.some((n) => history[n])) return null;
 	return h('div', { class: 'nav-block nav-recent' },
-		navLabel(played ? 'Jump Back In' : 'Start Playing'),
+		navLabel('Jump Back In'),
 		h('div', { class: 'nav-games' }, order.map((name) => {
 			const b = h('button', { type: 'button', class: 'nav-game', title: 'Play ' + GAMES[name].full + (history[name] ? ' (played ' + ago(history[name]) + ')' : '') },
 				gameArt(name, { compact: true }), h('span', null, GAMES[name].name));
@@ -326,38 +327,34 @@ function navRecent() {
 		})));
 }
 
+// Only while there is something to claim; the streak and countdown are on Home.
 function navDaily(daily) {
-	if (!daily) return null;
-	const ready = !daily.claimed;
-	const line = h('span', { class: 'sub' });
-	const paint = () => {
-		if (ready) line.textContent = 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers';
-		else if (Number.isFinite(daily.next_in)) line.textContent = 'Next in ' + countdown(daily.next_in - (Date.now() - dashSeenAt) / 1000);
-		else line.textContent = 'Come back tomorrow';
-	};
-	paint();
-	clearInterval(dailyTimer);
-	if (!ready) dailyTimer = setInterval(paint, 30000);
-	const streak = Number(daily.streak) || 0;
-	const b = h('button', { type: 'button', class: 'nav-daily' + (ready ? ' ready' : ''), title: ready ? 'Claim it on Home' : 'Daily reward' },
-		h('span', { class: 'nav-ic' }, icon(ready ? 'gift' : 'flame')),
-		h('span', { class: 'who' }, h('span', { class: 'name' }, ready ? 'Daily reward ready' : streak ? num(streak) + '-day streak' : 'Daily reward'), line));
+	if (!daily || daily.claimed) return null;
+	const b = h('button', { type: 'button', class: 'nav-daily ready', title: 'Claim it on Home' },
+		h('span', { class: 'nav-ic' }, icon('gift')),
+		h('span', { class: 'who' }, h('span', { class: 'name' }, 'Daily reward ready'),
+			h('span', { class: 'sub' }, 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers')));
 	b.addEventListener('click', () => app.navigate({ screen: 'home' }));
 	return b;
 }
 
 function navWallet(d) {
-	const chip = (iconName, value, title, cls) => h('span', { class: 'nav-chip' + (cls ? ' ' + cls : ''), title }, iconName ? icon(iconName) : h('span', { 'aria-hidden': 'true' }, '🎃'), short(value));
-	const xp = d.xp || {};
-	return h('div', { class: 'nav-wallet' },
+	const chip = (iconName, value, title, cls) => h('span', { class: 'nav-chip ' + cls, title }, iconName ? icon(iconName) : h('span', { 'aria-hidden': 'true' }, '🎃'), short(value));
+	return [
 		chip('pepper', d.peppers, num(d.peppers) + ' peppers', 'pepper'),
-		pumpkinSeason() ? chip(null, d.pumpkins, num(d.pumpkins) + ' pumpkins', 'pumpkin') : null,
-		chip('star', xp.total, num(xp.total) + ' XP', 'xp'));
+		pumpkinSeason() ? chip(null, d.pumpkins, num(d.pumpkins) + ' pumpkins', 'pumpkin') : null
+	];
 }
 
 function drawSidebar() {
 	const nav = $('sidebar');
-	const current = state.panel && !state.panel.closing ? 'messages' : sectionOf(state.route);
+	const d = state.dashboard;
+	const route = state.route;
+	const open = state.panel && !state.panel.closing;
+	const viewing = !open && route.screen === 'profile' && route.id ? String(route.id).toLowerCase() : null;
+	const friendList = (d && d.friends && Array.isArray(d.friends.list)) ? d.friends.list.slice(0, 3) : [];
+	const friendSelected = viewing && friendList.some((f) => String(f.uuid).toLowerCase() === viewing);
+	const current = open ? 'messages' : friendSelected ? 'friend:' + viewing : sectionOf(route);
 	let active = null;
 	const item = (section) => {
 		const b = h('button', {
@@ -373,11 +370,6 @@ function drawSidebar() {
 		return b;
 	};
 
-	const d = state.dashboard;
-	if (d !== dashSeen) {
-		dashSeen = d;
-		dashSeenAt = Date.now();
-	}
 	const account = d && d.account;
 	const xp = (d && d.xp) || {};
 	const name = (account && account.username) || state.session.username || 'You';
@@ -386,34 +378,26 @@ function drawSidebar() {
 		avatar(account && account.pfp, 'md'),
 		h('span', { class: 'who' },
 			h('div', { class: 'name' }, name),
-			h('div', { class: 'sub' }, navigator.onLine ? rank : 'Offline'),
-			xp.rank ? h('div', { class: 'meter gold', title: xp.next_rank ? num(Math.max(0, (xp.next || 0) - (xp.total || 0))) + ' XP to ' + xp.next_rank : 'Top rank' },
+			h('div', { class: 'sub' }, !navigator.onLine ? 'Offline' : d ? navWallet(d) : rank),
+			xp.rank ? h('div', { class: 'meter gold', title: rank + ' · ' + num(xp.total) + ' XP' + (xp.next_rank ? ', ' + num(Math.max(0, (xp.next || 0) - (xp.total || 0))) + ' to ' + xp.next_rank : '') },
 				h('span', { style: { width: Math.max(0, Math.min(100, Number(xp.progress) || 0)) + '%' } })) : null),
 		h('span', { class: 'gear' }, icon('settings')));
 	who.addEventListener('click', () => app.navigate({ screen: 'settings' }));
 
-	const parts = [];
-	let group = null;
-	for (const section of SECTIONS) {
-		if (section.group !== group) {
-			group = section.group;
-			parts.push(navLabel(group));
-		}
-		parts.push(item(section));
-	}
-	if (d) parts.push(navFriends(d.friends || {}));
+	const parts = SECTIONS.map(item);
+	if (d) parts.push(navFriends(d.friends || {}, friendSelected ? viewing : null));
 	parts.push(navRecent(), h('div', { class: 'nav-spacer' }));
-	if (d) parts.push(navDaily(d.daily), navWallet(d));
-	else clearInterval(dailyTimer);
+	if (d) parts.push(navDaily(d.daily));
 	parts.push(who);
 
 	for (const child of [...nav.childNodes]) if (child !== navIndicator) nav.removeChild(child);
 	if (!navIndicator.parentNode) nav.appendChild(navIndicator);
 	for (const el of parts) if (el) nav.appendChild(el);
+	if (friendSelected) active = nav.querySelector('.nav-friend[aria-current]');
 
 	const previous = nav.dataset.current || '';
 	nav.dataset.current = current || '';
-	if (!active) {
+	if (!active || !active.offsetParent) {
 		navIndicator.classList.remove('shown');
 		return;
 	}
@@ -430,7 +414,7 @@ function drawSidebar() {
 	} else {
 		place();
 	}
-	if (previous !== current) {
+	if (previous !== nav.dataset.current && !friendSelected) {
 		active.classList.add('just-selected');
 		setTimeout(() => active.classList.remove('just-selected'), 500);
 	}
