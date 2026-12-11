@@ -693,6 +693,11 @@ select.field { cursor: pointer; }
 .game-card .stat .v { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-card .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
 .game-card .icon-btn.more { color: var(--text-2); border: 1px solid var(--border-strong); border-radius: 8px; }
+.game-card .icon-btn.more { opacity: 0; transition: opacity .12s ease; }
+.game-card:hover .icon-btn.more, .game-card:focus-within .icon-btn.more { opacity: 1; }
+.game-card .meta:empty { display: none; }
+.game-card .meta .headline { color: var(--text-2); }
+.game-card .meta .headline b { color: var(--text); font-variant-numeric: tabular-nums; }
 .game-card .icon-btn.more svg { width: 18px; height: 18px; stroke-width: 2.4; }
 .game-card.recent { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
 .game-card .eyebrow { font-size: 12px; font-weight: 650; color: var(--accent); margin-bottom: 2px; }

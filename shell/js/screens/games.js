@@ -21,14 +21,10 @@ export function mount(container, { app }) {
 		return me ? me.rank : null;
 	}
 
-	function statsOf(name) {
+	// One number per game; the rest are on the leaderboards and the profile.
+	function headline(name) {
 		const d = dashboard || {};
-		if (name === 'spin') {
-			const s = d.spin || {};
-			return [['Spins', s.lifetime], ['Prestige', s.prestige], ['Ascensions', s.ascends]];
-		}
-		const g = d[name] || {};
-		return [['Best', g.high], ['Last', g.recent], ['Rounds', g.played]];
+		return name === 'spin' ? ['Spins', (d.spin || {}).lifetime] : ['Best', (d[name] || {}).high];
 	}
 
 	function offlineMark(name) {
@@ -58,16 +54,17 @@ export function mount(container, { app }) {
 		const history = (status && status.history) || {};
 		const rank = rankIn(name);
 		const playing = status && status.playing === name;
+		const [statLabel, statValue] = headline(name);
 		const el = h('div', { class: 'card game-card' + (recent ? ' recent' : '') },
 			gameArt(name, { badge: rank ? h('span', { class: 'badge' }, '#' + num(rank)) : null }),
 			h('div', null,
 				recent ? h('div', { class: 'eyebrow' }, 'Jump back in') : null,
 				h('h3', { class: 'game-title' }, GAMES[name].full, offlineMark(name)),
-				h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
-			h('div', { class: 'stats' }, statsOf(name).map(([k, v]) =>
-				h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', title: num(v) }, num(v))))),
+				history[name] ? null : h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
 			h('div', { class: 'meta' },
-				h('span', null, history[name] ? 'Played ' + ago(history[name]) : 'Not played on this computer yet')),
+				statValue ? h('span', { class: 'headline', title: num(statValue) + ' ' + statLabel.toLowerCase() }, h('b', null, num(statValue)), ' ' + statLabel.toLowerCase()) : null,
+				statValue && history[name] ? h('span', null, '·') : null,
+				history[name] ? h('span', null, 'Played ' + ago(history[name])) : null),
 			h('div', { class: 'foot' },
 				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'primary', icon: 'play' }),
 				h('div', { class: 'spacer' }),
@@ -95,7 +92,7 @@ export function mount(container, { app }) {
 			}, { kind: 'quiet small', disabled: status.syncing || !navigator.onLine })) : null;
 
 		replace(inner,
-			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'), h('div', { class: 'sub' }, 'Kept on this computer, so they start fast and work offline.'))),
+			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
 			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
