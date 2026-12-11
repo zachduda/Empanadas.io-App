@@ -6,3 +6,4 @@
 *.sig binary
 *.exe binary
 *.blockmap binary
+test/fixtures/** binary
