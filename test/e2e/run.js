@@ -285,6 +285,14 @@ async function main() {
 		await shot('07-profile');
 	});
 
+	await step('a friend in the sidebar is selected while their profile is open', async () => {
+		await win.click('.sidebar .nav-friend:not(.empty)');
+		await win.waitForSelector('.profile-head');
+		await win.waitForSelector('.sidebar .nav-friend[aria-current="page"]');
+		assert.ok(!(await win.$('.sidebar .nav-item[aria-current="page"]')), 'a section is selected too');
+		await shot('07b-friend-profile');
+	});
+
 	await step('Settings, and a setting saved to the account', async () => {
 		await win.click('.nav-account');
 		await win.waitForSelector('.setting:has-text("Game Recaps")');
@@ -345,7 +353,7 @@ async function main() {
 	});
 
 	await step('one of each in the window: the sidebar has the sections, your account opens Settings', async () => {
-		const labels = await win.$$eval('.sidebar .nav-item', (els) => els.map((e) => e.querySelector('span').textContent.trim()));
+		const labels = await win.$$eval('.sidebar .nav-item', (els) => els.map((e) => e.querySelector('span:not(.nav-ic)').textContent.trim()));
 		assert.deepStrictEqual(labels, ['Home', 'Games', 'Leaderboards', 'Friends', 'Messages', 'My Profile']);
 		assert.ok(!(await win.$('.titlebar-avatar')), 'a second account button in the title bar');
 		await win.click('.nav-account');
