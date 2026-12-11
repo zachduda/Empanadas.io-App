@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var launch: LaunchPhase
+    @State private var showingAboutMessages = false
 
     init() {
         _launch = State(initialValue: LaunchAnimation.hasPlayed ? .done : .playing)
@@ -18,6 +19,15 @@ struct RootView: View {
             case .signedIn: MainTabView()
             case .signedOut: WelcomeView()
             }
+        }
+        .fullScreenCover(isPresented: $showingAboutMessages) {
+            AboutMessagesView {
+                AboutMessages.seen = true
+                showingAboutMessages = false
+            }
+        }
+        .onChange(of: launch == .done && model.session == .signedIn, initial: true) { _, ready in
+            if ready, !AboutMessages.seen { showingAboutMessages = true }
         }
         .overlay {
             ServerStatusAlert(level: serverStatusAlert) {

@@ -6,6 +6,7 @@ import { load, errorState, skeleton } from '../data.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
+import { openAboutMessages } from '../aboutmessages.js';
 
 // Slower the longer a conversation is quiet.
 const THREAD_POLL = 4000;
@@ -720,12 +721,15 @@ export function mount(container, { app, params, onClose }) {
 		const typing = now.typing !== false;
 		const encrypt = now.encrypt !== false;
 		app.contextMenu([
+			{ id: 'about', label: 'About Messages' },
+			{ type: 'separator' },
 			{ id: 'receipts', label: 'Read Receipts: ' + (receipts ? 'On' : 'Off') },
 			{ id: 'typing', label: 'Typing Indicator: ' + (typing ? 'On' : 'Off') },
 			{ type: 'separator' },
 			{ id: 'encrypt', label: 'Encrypt New Conversations: ' + (encrypt ? 'On' : 'Off') },
 			{ id: 'encrypted', label: 'Encrypted Messages…' }
 		], async (choice) => {
+			if (choice === 'about') return openAboutMessages();
 			if (choice === 'encrypted') return encryptedMessages();
 			const fields = choice === 'receipts' ? { readReceipts: !receipts } : choice === 'typing' ? { typing: !typing } : choice === 'encrypt' ? { encrypt: !encrypt } : null;
 			if (!fields) return;
