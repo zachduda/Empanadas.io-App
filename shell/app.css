@@ -246,6 +246,12 @@ html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
 .app.fullscreen .dm-layer { top: 0; }
 .app.fullscreen ~ .toasts { top: 12px; }
 
+/* shell/bar.html: the same bar in a view of its own over a full screen game, which can't be drawn over from this page. */
+html.overlay-page, html.overlay-page body, html.platform-darwin.overlay-page { background: transparent; }
+.toasts.overlay-toasts { top: 12px; }
+.app.bar-view { display: block; height: 100vh; }
+.app.fullscreen.playing.bar-view .titlebar { -webkit-app-region: no-drag; transition: transform .18s ease; }
+
 /* --- Sidebar ----------------------------------------------------------- */
 
 .side-brand { position: absolute; left: 18px; top: 0; bottom: 0; display: flex; align-items: center; gap: 9px; font: 800 14.5px var(--font-brand); letter-spacing: -.02em; color: var(--text); pointer-events: none; }
@@ -686,11 +692,62 @@ select.field { cursor: pointer; }
 .game-card .stat .k { font-size: 11.5px; color: var(--muted); }
 .game-card .stat .v { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-card .foot { display: flex; align-items: center; gap: 8px; margin-top: auto; }
-.game-card .icon-btn.more { color: var(--text-2); border: 1px solid var(--border-strong); border-radius: 8px; }
+.game-card .icon-btn.more { color: var(--text-2); width: 28px; height: 28px; margin: -4px -4px -4px auto; border-radius: 8px; }
+.game-card .game-title-row { display: flex; align-items: center; gap: 8px; }
+.game-card .icon-btn.more { opacity: 0; transition: opacity .12s ease; }
+.game-card:hover .icon-btn.more, .game-card:focus-within .icon-btn.more { opacity: 1; }
+.game-card .meta:empty { display: none; }
+.game-card .meta .headline { color: var(--text-2); }
+.game-card .meta .headline b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Play: the game's own colors, drifting, and a shine across on hover. */
+.game-card { --play-a: #2563d9; --play-b: #5b5bff; }
+.game-card.flappy { --play-a: #0b7f56; --play-b: #1aa56c; }
+.game-card.tower { --play-a: #b5560a; --play-b: #dd7f12; }
+.btn.play-btn {
+	position: relative;
+	overflow: hidden;
+	flex: 1 1 auto;
+	height: 42px;
+	border: 0;
+	border-radius: 11px;
+	color: #fff;
+	font: 800 15px var(--font-brand);
+	letter-spacing: .01em;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+	background: linear-gradient(110deg, var(--play-a), var(--play-b), var(--play-a), var(--play-b));
+	background-size: 300% 100%;
+	box-shadow: 0 6px 16px -6px var(--play-a), inset 0 1px 0 rgba(255, 255, 255, .22);
+	animation: play-drift 6s ease-in-out infinite alternate;
+	transition: transform .15s var(--spring), box-shadow .15s ease, filter .15s ease;
+}
+.btn.play-btn svg.icon { width: 17px; height: 17px; fill: currentColor; }
+.btn.play-btn::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+	transform: translateX(-100%);
+	pointer-events: none;
+}
+.btn.play-btn:hover { background: linear-gradient(110deg, var(--play-a), var(--play-b), var(--play-a), var(--play-b)); background-size: 300% 100%; filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 10px 22px -8px var(--play-a), inset 0 1px 0 rgba(255, 255, 255, .22); }
+.btn.play-btn:hover::after { transform: translateX(100%); transition: transform .7s ease; }
+.btn.play-btn:active { transform: translateY(1px) scale(.99); filter: brightness(.96); }
+.btn.play-btn:focus-visible { outline: 2px solid var(--play-b); outline-offset: 2px; }
+@keyframes play-drift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) {
+	.btn.play-btn { animation: none; }
+	.btn.play-btn:hover::after { transition: none; }
+}
 .game-card .icon-btn.more svg { width: 18px; height: 18px; stroke-width: 2.4; }
 .game-card.recent { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
 .game-card .eyebrow { font-size: 12px; font-weight: 650; color: var(--accent); margin-bottom: 2px; }
 .games-foot { margin-top: 18px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.game-card .game-title { font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.offline-mark { display: inline-flex; color: var(--muted); }
+.offline-mark.ready { color: var(--success); }
+.offline-mark svg.icon { width: 15px; height: 15px; }
+.offline-mark .spinner { width: 12px; height: 12px; }
 
 .hero {
 	display: grid;

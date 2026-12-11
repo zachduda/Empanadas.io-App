@@ -454,9 +454,8 @@ function drawTitlebar() {
 		root.classList.add('playing');
 		lead.appendChild(button('Home', () => native.games.close(), { kind: 'quiet small', icon: 'back', title: 'Close the game and go back (' + (state.info && state.info.isMac ? '⌘' : 'Ctrl+') + 'W)' }));
 		replace(title, g.loading ? h('span', { class: 'row-flex', style: { justifyContent: 'center' } }, h('span', { class: 'spinner' }), 'Loading ' + g.title + '…') : (GAMES[g.name] ? GAMES[g.name].full : g.title));
-		trail.appendChild(iconButton(g.fullscreen || state.fullscreen ? 'exitFullscreen' : 'fullscreen', 'Full Screen', async () => {
-			applyWindow({ fullscreen: await native.window.toggleFullscreen() });
-		}));
+		// The window's enter and leave events redraw this; on a Mac the change isn't done when the call returns.
+		trail.appendChild(iconButton(g.fullscreen || state.fullscreen ? 'exitFullscreen' : 'fullscreen', 'Full Screen', () => native.window.toggleFullscreen()));
 		return;
 	}
 
