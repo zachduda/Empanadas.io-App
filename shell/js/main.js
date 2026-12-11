@@ -13,6 +13,7 @@ import * as updates from './screens/updates.js';
 import * as feedback from './screens/feedback.js';
 import * as savepoints from './screens/savepoints.js';
 import * as messages from './screens/messages.js';
+import { markExistingInstall, needsAboutMessages, openAboutMessages } from './aboutmessages.js';
 
 const native = window.native;
 
@@ -511,6 +512,7 @@ function applySession(session) {
 		drawSidebar();
 		drawTitlebar();
 	}
+	if (needsAboutMessages()) openAboutMessages({ mandatory: true });
 }
 
 async function start() {
@@ -585,6 +587,9 @@ async function start() {
 		state.dashboard = kept.data;
 		if (kept.data.messages) state.unreadMessages = Math.max(0, Number(kept.data.messages.unread) || 0);
 	}
+	let usedBefore = !!kept;
+	try { usedBefore = usedBefore || Object.keys(localStorage).length > 0; } catch (err) { /* no storage: shown once a launch */ }
+	markExistingInstall(usedBefore);
 	applySession(session);
 	root.classList.remove('booting');
 	root.removeAttribute('aria-busy');

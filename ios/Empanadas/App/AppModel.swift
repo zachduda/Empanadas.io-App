@@ -113,6 +113,7 @@ final class AppModel {
     init(account: AccountAPI? = nil) {
         self.account = account ?? AccountAPI()
         let defaults = UserDefaults.standard
+        AboutMessages.markExistingInstall()
         let signedIn = defaults.bool(forKey: Preferences.signedInKey)
         session = signedIn ? .signedIn : .signedOut
         lastPlayed = signedIn ? PlayHistory.load(from: defaults) : [:]
