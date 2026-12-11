@@ -165,6 +165,14 @@ async function main() {
 		const code = site.mint(new URL(all[all.length - 1]).searchParams.get('challenge'));
 		await electronApp.evaluate(({ app }, link) => app.emit('second-instance', {}, ['electron', link], '/'), 'empanadas-io://signin?code=' + code);
 		await win.waitForSelector('.greeting', { timeout: 20000 });
+		if (await win.locator('.about-messages').count()) {
+			await wait(400);
+			await shot('02-about-messages');
+			await win.keyboard.press('Escape');
+			assert.strictEqual(await win.locator('.about-messages').count(), 1, 'Escape closed About Messages on a new install');
+			await win.click('.about-messages .about-done');
+			assert.strictEqual(await win.locator('.about-messages').count(), 0, 'Got It did not close About Messages');
+		}
 		assert.strictEqual(site.state.sessions.size, 1);
 		const dash = requests('/v2/app/dashboard.php').pop();
 		assert.ok(dash, 'the dashboard was not asked for at /v2/app/');

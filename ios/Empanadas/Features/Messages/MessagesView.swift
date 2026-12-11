@@ -92,6 +92,7 @@ struct MessagesView: View {
     @State private var inboxHistoryStart = MessageHistoryModel.Start.menu
     @State private var approvalCode = ""
     @State private var confirmingNotMe: AccountAPI.PairAsk?
+    @State private var showingAbout = false
 
     private var listContent: some View {
         List {
@@ -213,6 +214,9 @@ struct MessagesView: View {
         } message: {
             Text(inbox.removedNote ?? "")
         }
+        .fullScreenCover(isPresented: $showingAbout) {
+            AboutMessagesView { showingAbout = false }
+        }
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
                 composing = false
@@ -235,35 +239,42 @@ struct MessagesView: View {
     /// Turned off, nobody sees that from them and they don't see it from others.
     private var settingsMenu: some View {
         Menu {
-            Section("Shared Both Ways") {
-                Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
-                                     set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
-                    Label("Read Receipts", systemImage: "checkmark.message")
-                }
-                Toggle(isOn: Binding(get: { inbox.settings.typing },
-                                     set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
-                    Label("Typing Indicator", systemImage: "ellipsis.message")
+            Section {
+                Button { showingAbout = true } label: {
+                    Label("About Messages", systemImage: "info.circle")
                 }
             }
-            Section("Encryption") {
-                if let encrypt = inbox.settings.encrypt {
-                    Toggle(isOn: Binding(get: { encrypt },
-                                         set: { on in Task { await inbox.setSettings(encrypt: on, app: model) } })) {
-                        Label("Encrypt New Conversations", systemImage: "lock")
+            Group {
+                Section("Shared Both Ways") {
+                    Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
+                                         set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
+                        Label("Read Receipts", systemImage: "checkmark.message")
+                    }
+                    Toggle(isOn: Binding(get: { inbox.settings.typing },
+                                         set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
+                        Label("Typing Indicator", systemImage: "ellipsis.message")
                     }
                 }
-                Button {
-                    inboxHistoryStart = .menu
-                    showingHistory = true
-                } label: {
-                    Label("Encrypted Messages…", systemImage: "key.horizontal")
+                Section("Encryption") {
+                    if let encrypt = inbox.settings.encrypt {
+                        Toggle(isOn: Binding(get: { encrypt },
+                                             set: { on in Task { await inbox.setSettings(encrypt: on, app: model) } })) {
+                            Label("Encrypt New Conversations", systemImage: "lock")
+                        }
+                    }
+                    Button {
+                        inboxHistoryStart = .menu
+                        showingHistory = true
+                    } label: {
+                        Label("Encrypted Messages…", systemImage: "key.horizontal")
+                    }
                 }
             }
+            .disabled(!model.isOnline || inbox.inbox == nil)
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
         .accessibilityLabel("Message Settings")
-        .disabled(!model.isOnline || inbox.inbox == nil)
     }
 
     private var asksForNotifications: Bool {
