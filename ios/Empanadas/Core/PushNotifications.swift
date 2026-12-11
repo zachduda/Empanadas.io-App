@@ -496,7 +496,7 @@ final class PushNotifications: NSObject {
             if let draft = message.draft { app.unsentReply = (message.from, draft) }
             if let open = app.openConversation, PlayerID.same(open, message.from) { return }
         }
-        app.navigate(to: notice.route)
+        app.navigateFromOutside(to: notice.route)
     }
 
     /// Not for the conversation on screen, which shows the message itself. Home hears of a friend request at once.

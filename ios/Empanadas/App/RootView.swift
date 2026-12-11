@@ -20,14 +20,20 @@ struct RootView: View {
             case .signedOut: WelcomeView()
             }
         }
-        .fullScreenCover(isPresented: $showingAboutMessages) {
-            AboutMessagesView {
-                AboutMessages.seen = true
-                showingAboutMessages = false
+        // A layer rather than a full-screen cover: the game player is one, and a game opened while this was up (a quick action, a notification, a link) couldn't be presented beside it, though the app went on as if it had been. The player now comes over this, and this is still here when it closes.
+        .overlay {
+            if showingAboutMessages, model.session == .signedIn {
+                AboutMessagesView {
+                    AboutMessages.seen = true
+                    withAnimation(.smooth) { showingAboutMessages = false }
+                }
+                .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+                .accessibilityAddTraits(.isModal)
+                .transition(.move(edge: .bottom))
             }
         }
         .onChange(of: launch == .done && model.session == .signedIn, initial: true) { _, ready in
-            if ready, !AboutMessages.seen { showingAboutMessages = true }
+            if ready, !AboutMessages.seen { withAnimation(.smooth) { showingAboutMessages = true } }
         }
         .overlay {
             ServerStatusAlert(level: serverStatusAlert) {
@@ -93,7 +99,8 @@ struct RootView: View {
     /// Nothing is shown over the launch animation, a game, a browser sign-in or one of the app's sheets (it comes up as they go), and not offline, where the trouble is more likely the connection.
     private var serverStatusAlert: ServerStatus.Level? {
         guard launch == .done, model.isOnline, model.activeGame == nil, model.popup == nil,
-              model.webSheet == nil, !model.showingStatusPage, model.signInProgress == .idle else { return nil }
+              model.webSheet == nil, !model.showingStatusPage, model.signInProgress == .idle,
+              !showingAboutMessages else { return nil }
         return model.serverStatus.alertLevel
     }
 }

@@ -524,6 +524,7 @@ private struct RestoreSheet: View {
     @State private var now: SaveStats
     @State private var done = false
     @State private var failure: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var checkmarkSize: CGFloat = 60
 
     init(point: SavePoint, now: SaveStats, saves: SavePointsModel) {
         self.point = point
@@ -643,7 +644,7 @@ private struct RestoreSheet: View {
     private var restored: some View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 60))
+                .font(.system(size: checkmarkSize))
                 .foregroundStyle(Palette.flappy)
                 .symbolEffect(.bounce, value: done)
                 .accessibilityHidden(true)

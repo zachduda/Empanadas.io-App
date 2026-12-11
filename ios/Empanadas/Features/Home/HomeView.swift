@@ -60,9 +60,9 @@ struct HomeView: View {
             .gameDataDestinations()
             .settingsDestinations()
             .refreshable {
-            await dashboard.reload(app: model)
-            Haptics.play("light")
-        }
+                await dashboard.reload(app: model)
+                Haptics.play("light")
+            }
             .task(id: scenePhase) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
                 guard online else { return }
@@ -206,7 +206,7 @@ private struct DashboardContent: View {
                 } else {
                     // The web and desktop say it in a toast; VoiceOver was told nothing.
                     let streak: String = claim.daily.streak > 1 ? " That's a \(claim.daily.streak)-day streak." : ""
-                    let said: String = "Claimed \(claim.granted) peppers." + streak
+                    let said: String = "Claimed \(claim.granted.formatted()) \(claim.granted == 1 ? "pepper" : "peppers")." + streak
                     AccessibilityNotification.Announcement(said).post()
                 }
             } catch is CancellationError {
@@ -603,7 +603,7 @@ private struct PeppersCard: View {
                     .background(Palette.peppers.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("You have \(peppers.formatted()) peppers").fontWeight(.semibold)
+                    Text("You have \(peppers.formatted()) \(peppers == 1 ? "pepper" : "peppers")").fontWeight(.semibold)
                     Text("As you play games you'll earn peppers. Spend them in the games to unlock neat features.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

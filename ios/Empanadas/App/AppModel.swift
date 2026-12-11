@@ -373,6 +373,17 @@ final class AppModel {
         }
     }
 
+    /// From outside the app (a link, a notification's tap): Home starts over from its first screen, as Settings and Messages already do, so the same link opened twice doesn't stack two copies and Back doesn't wade through whatever was left open.
+    func navigateFromOutside(to route: NativeRoute) {
+        switch route {
+        case .profile, .findFriends, .updates:
+            homePath = NavigationPath()
+        default:
+            break
+        }
+        navigate(to: route)
+    }
+
     private func show(_ route: ProfileRoute) {
         guard session == .signedIn else { return }
         activeGame = nil
@@ -474,7 +485,7 @@ final class AppModel {
     func signIn(_ mode: SignInMode) {
         guard session == .signedOut, signInProgress == .idle else { return }
         guard isOnline else {
-            signInError = "You're offline. Signing in needs a connection."
+            signInError = Self.offlineSignInError
             return
         }
         let request = SignInRequest(mode: mode)
@@ -499,10 +510,25 @@ final class AppModel {
         }
     }
 
+    /// Cleared once the connection is back (setOnline), so the welcome screen doesn't go on saying so.
+    static let offlineSignInError = "You're offline. Signing in needs a connection."
+
     private func finishSignIn(_ link: URL) {
         guard session == .signedOut, signInProgress != .finishing else { return }
-        guard let request = pendingSignIn, request.isFresh(), let code = SiteURLs.signInCode(link) else {
+        // No sign-in under way: a link this app didn't ask for (anything on the device can open one).
+        guard let request = pendingSignIn else {
             if signInProgress == .inBrowser { signInProgress = .idle }
+            return
+        }
+        // One the player started but that can't finish: said so, rather than leaving them on the welcome screen wondering.
+        guard request.isFresh(), let code = SiteURLs.signInCode(link) else {
+            pendingSignIn = nil
+            signInBrowser.cancel()
+            signInProgress = .idle
+            signInError = request.isFresh()
+                ? "That sign-in didn't finish. Try again."
+                : "That sign-in took too long. Try again."
+            Haptics.play("error")
             return
         }
         pendingSignIn = nil
@@ -594,7 +620,7 @@ final class AppModel {
         } else if SiteURLs.isSignInDeepLink(url) {
             finishSignIn(url)
         } else if let route = NativeRoute.of(deepLink: url) {
-            navigate(to: route)
+            navigateFromOutside(to: route)
         }
     }
 
@@ -759,6 +785,7 @@ final class AppModel {
         isOnline = online
         if haptic { Haptics.play(online ? "light" : "warning") }
         guard online else { return }
+        if signInError == Self.offlineSignInError { signInError = nil }
         // The native screens refresh themselves when showing.
         if let page = signOutPage, page.loadError != nil { page.reload() }
         // What was asked offline failed, and the servers may have changed meanwhile.

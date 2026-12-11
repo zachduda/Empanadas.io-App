@@ -312,7 +312,7 @@ struct MessagesView: View {
         if let data = inbox.inbox {
             if inbox.error != nil {
                 Section {
-                    Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this iPhone.",
+                    Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this \(AccountAPI.deviceLabel).",
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -530,13 +530,13 @@ private struct SearchResults: View {
     private var notes: [String] {
         var out: [String] = []
         if search.offline {
-            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this iPhone."
-                                      : "You're offline. Showing encrypted messages found on this iPhone.")
+            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this \(AccountAPI.deviceLabel)."
+                                      : "You're offline. Showing encrypted messages found on this \(AccountAPI.deviceLabel).")
         }
         if search.tooShort { out.append("Type a longer word to search every conversation.") }
-        if search.indexing { out.append("Still looking through encrypted conversations on this iPhone\u{2026}") }
-        if search.unsearchable == 1 { out.append("1 encrypted message from before this iPhone had a key can't be searched here.") }
-        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this iPhone had a key can't be searched here.") }
+        if search.indexing { out.append("Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}") }
+        if search.unsearchable == 1 { out.append("1 encrypted message from before this \(AccountAPI.deviceLabel) had a key can't be searched here.") }
+        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.") }
         return out
     }
 
@@ -609,7 +609,7 @@ private struct SearchHitRow: View {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("Encrypted, found on this iPhone")
+                            .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
                     Text((hit.message.fromMe ? AttributedString("You: ") : AttributedString())
                          + MessageSearchModel.marked(hit.message.text, terms: terms))
@@ -1141,7 +1141,7 @@ struct ConversationView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .safeAreaInset(edge: .top, spacing: 0) {
             if conversation.offline && conversation.loaded {
-                Label("Couldn't reach Empanadas.io. Showing what's saved on this iPhone.", systemImage: "wifi.slash")
+                Label("Couldn't reach Empanadas.io. Showing what's saved on this \(AccountAPI.deviceLabel).", systemImage: "wifi.slash")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
