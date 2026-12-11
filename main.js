@@ -68,6 +68,8 @@ const LOADING_ROOT = path.join(__dirname, 'Content', 'Loading');
 const SHELL_PRELOAD = path.join(__dirname, 'Content/JS/shell-preload.js');
 const GAME_PRELOAD = path.join(__dirname, 'Content/JS/game-preload.js');
 const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
+const BAR_PRELOAD = path.join(__dirname, 'Content/JS/bar-preload.js');
+const BAR_URL = SHELL_ORIGIN + '/bar.html';
 
 // shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
@@ -76,6 +78,8 @@ const BAR_REVEAL_EDGE = 2;
 const BAR_REVEAL_KEEP = 24;
 const BAR_REVEAL_POLL = 50;
 const BAR_HIDE_DELAY = 400;
+// shell/app.css .bar-view transition.
+const BAR_SLIDE = 200;
 const GAME_BACKGROUND = '#1e1e91';
 const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
 
@@ -128,6 +132,8 @@ let gameFullscreen = false;
 let barRevealed = false;
 let barWatch = null;
 let barHideAt = 0;
+let barView = null;
+let barViewTimer = null;
 let quitting = false;
 let closingForReal = false;
 let handingOff = false;
@@ -1121,9 +1127,10 @@ function displayRefreshRate() {
 function layoutGame() {
 	if (!game || !win || win.isDestroyed()) return;
 	const [width, height] = win.getContentSize();
+	if (barView) barView.setBounds({ x: 0, y: 0, width, height: TITLEBAR_HEIGHT });
 	if (gameFullscreen || win.isFullScreen()) {
-		// Shifted rather than resized, so the game doesn't relayout each time the bar shows.
-		game.view.setBounds({ x: 0, y: barRevealed ? TITLEBAR_HEIGHT : 0, width, height });
+		// The bar slides in over the game (barView), so the game never moves or resizes for it.
+		game.view.setBounds({ x: 0, y: 0, width, height });
 		return;
 	}
 	game.view.setBounds({ x: 0, y: TITLEBAR_HEIGHT, width, height: Math.max(0, height - TITLEBAR_HEIGHT) });
@@ -1132,8 +1139,74 @@ function layoutGame() {
 function setBarRevealed(value) {
 	if (barRevealed === value) return;
 	barRevealed = value;
-	layoutGame();
 	sendToShell('window', { barRevealed: value });
+	syncBarView();
+}
+
+function syncBarView() {
+	if (barState().revealed) showBarView();
+	else hideBarView();
+}
+
+// The shell's own bar is under the game's view, so over a game in full screen the bar is a view of its own (shell/bar.html) above it.
+function barState() {
+	return { revealed: barRevealed && !!game && !game.hidden && !game.closing, game: gameState() };
+}
+
+function showBarView() {
+	if (!win || win.isDestroyed()) return;
+	clearTimeout(barViewTimer);
+	if (!barView) {
+		barView = new WebContentsView({
+			webPreferences: {
+				preload: BAR_PRELOAD,
+				sandbox: true,
+				contextIsolation: true,
+				nodeIntegration: false,
+				nodeIntegrationInSubFrames: false,
+				webviewTag: false,
+				webSecurity: true,
+				allowRunningInsecureContent: false,
+				experimentalFeatures: false,
+				spellcheck: false,
+				devTools: !app.isPackaged
+			}
+		});
+		barView.setBackgroundColor('#00000000');
+		const contents = barView.webContents;
+		contents.on('will-navigate', (event) => event.preventDefault());
+		contents.on('will-attach-webview', (event) => event.preventDefault());
+		contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+		contents.loadURL(BAR_URL).catch(() => {});
+	}
+	win.contentView.addChildView(barView);
+	layoutGame();
+	barView.setVisible(true);
+	sendBarState();
+}
+
+function hideBarView() {
+	if (!barView) return;
+	sendBarState();
+	clearTimeout(barViewTimer);
+	barViewTimer = setTimeout(() => {
+		if (!barView || barState().revealed) return;
+		barView.setVisible(false);
+		if (game && !game.hidden && win && !win.isDestroyed() && win.isFocused() && barView.webContents.isFocused()) game.view.webContents.focus();
+	}, BAR_SLIDE);
+}
+
+function destroyBarView() {
+	clearTimeout(barViewTimer);
+	if (!barView) return;
+	const view = barView;
+	barView = null;
+	if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+	if (!view.webContents.isDestroyed()) view.webContents.close();
+}
+
+function sendBarState() {
+	if (barView && !barView.webContents.isDestroyed()) barView.webContents.send('bar:state', barState());
 }
 
 function watchBar() {
@@ -1173,6 +1246,7 @@ function gameState() {
 
 function sendGameState() {
 	sendToShell('game', gameState());
+	syncBarView();
 }
 
 async function playGame(name) {
@@ -1257,6 +1331,7 @@ async function closeGame() {
 	if (!game || game.closing) return;
 	const g = game;
 	g.closing = true;
+	destroyBarView();
 	const contents = g.view.webContents;
 	// Lets it save on the way out (pagehide and unload handlers run), as closing a tab would.
 	if (!contents.isDestroyed()) {
@@ -2176,6 +2251,7 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.on('closed', () => {
 		if (win === self) {
 			win = null;
+			barView = null;
 			statusPage = null;
 		}
 		closingForReal = false;
@@ -2706,6 +2782,18 @@ function registerIpcHandlers() {
 		if (win) win.setFullScreen(!win.isFullScreen());
 		return win ? win.isFullScreen() : false;
 	});
+	const isBarSender = (event) => {
+		try {
+			const url = (event.senderFrame && event.senderFrame.url) || '';
+			return !!barView && event.sender === barView.webContents && url.startsWith(BAR_URL);
+		} catch (err) {
+			return false;
+		}
+	};
+	handle('bar:state', () => barState(), isBarSender);
+	handle('bar:close', () => closeGame(), isBarSender);
+	handle('bar:fullscreen', () => { if (win) win.setFullScreen(false); }, isBarSender);
+
 	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()), barRevealed }));
 	handle('window:zoom', () => {
 		if (!win) return;

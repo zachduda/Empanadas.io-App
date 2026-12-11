@@ -9,7 +9,8 @@
 //
 // Needs a checkout of the site (github.com/zachduda/Empanadas-io) for the
 // games' real files: EMPANADAS_SITE_DIR, default ../Empanadas-io/html. And
-// Playwright (npm install --no-save playwright), for its Electron driver.
+// Playwright (npm install --no-save playwright), for its Electron driver,
+// and xdotool to move the pointer in full screen.
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -328,6 +329,32 @@ async function main() {
 		const title = await game.title();
 		console.log('        game title: ' + title);
 		await shot('10-playing-spin');
+	});
+
+	await step('in full screen the bar slides in over the game without moving it', async () => {
+		const bounds = () => electronApp.evaluate(({ BrowserWindow }) => {
+			const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell'));
+			const views = w.contentView.children.map((v) => ({ url: v.webContents.getURL(), bounds: v.getBounds(), visible: v.getVisible() }));
+			return { fullscreen: w.isFullScreen(), content: w.getContentBounds(), views };
+		});
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).setFullScreen(true));
+		const full = await until('full screen', () => bounds().then((b) => b.fullscreen && b));
+		await wait(500);
+		const before = (await bounds()).views.find((v) => v.url.startsWith('https://empanadas.io/spin')).bounds;
+		assert.strictEqual(before.y, 0, 'the game is not at the top in full screen');
+		const c = full.content;
+		execFileSync('xdotool', ['mousemove', String(c.x + 200), String(c.y + 1)]);
+		const shown = await until('the bar over the game', () => bounds().then((b) => b.views.find((v) => v.url === 'app://shell/bar.html' && v.visible)));
+		const bar = await until('the bar page', () => electronApp.context().pages().find((p) => p.url() === 'app://shell/bar.html'));
+		await bar.waitForSelector('.app.bar-revealed .titlebar button:has-text("Home")');
+		const during = (await bounds()).views.find((v) => v.url.startsWith('https://empanadas.io/spin')).bounds;
+		assert.deepStrictEqual(during, before, 'the game moved when the bar showed');
+		assert.strictEqual(shown.bounds.y, 0);
+		await shot('11-full-screen-bar');
+		execFileSync('xdotool', ['mousemove', String(c.x + 200), String(c.y + 400)]);
+		await until('the bar to hide', () => bounds().then((b) => !b.views.some((v) => v.url === 'app://shell/bar.html' && v.visible)));
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).setFullScreen(false));
+		await until('a window again', () => bounds().then((b) => !b.fullscreen));
 	});
 
 	await step('Home closes the game', async () => {

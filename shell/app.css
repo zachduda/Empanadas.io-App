@@ -246,6 +246,11 @@ html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
 .app.fullscreen .dm-layer { top: 0; }
 .app.fullscreen ~ .toasts { top: 12px; }
 
+/* shell/bar.html: the same bar in a view of its own over a full screen game, which can't be drawn over from this page. */
+html.bar-page, html.bar-page body, html.platform-darwin.bar-page { background: transparent; }
+.app.bar-view { display: block; height: 100vh; }
+.app.fullscreen.playing.bar-view .titlebar { -webkit-app-region: no-drag; transition: transform .18s ease; }
+
 /* --- Sidebar ----------------------------------------------------------- */
 
 .side-brand { position: absolute; left: 18px; top: 0; bottom: 0; display: flex; align-items: center; gap: 9px; font: 800 14.5px var(--font-brand); letter-spacing: -.02em; color: var(--text); pointer-events: none; }
