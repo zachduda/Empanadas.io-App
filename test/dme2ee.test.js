@@ -246,6 +246,23 @@ check('a device code is the first 50 bits of its id, the same on every app', asy
 	assert.ok(!dme2ee.deviceCodeMatches('', 'nope'));
 });
 
+check('a new PIN seals the same recovery key, and only the new PIN opens it', async () => {
+	const made = await dme2ee.newRecovery('482913', ITER);
+	const first = await dme2ee.recoveryAuth('482913', made.request.salt, ITER);
+	const kept = await dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: made.request.sealed }, first.wrap, true);
+	const again = await dme2ee.rewrapRecovery(kept, '771204', ITER);
+	assert.strictEqual(again.public_key, made.request.public_key, 'the same key, so passkeys and history stay');
+	assert.notStrictEqual(again.salt, made.request.salt);
+	const fresh = await dme2ee.recoveryAuth('771204', again.salt, ITER);
+	assert.strictEqual(fresh.auth, again.auth);
+	const key = await dme2ee.openRecovery({ device: made.key.device, key: again.public_key, sealed: again.sealed }, fresh.wrap);
+	assert.strictEqual(key.device, made.key.device);
+	const old = await dme2ee.recoveryAuth('482913', again.salt, ITER);
+	await assert.rejects(dme2ee.openRecovery({ device: made.key.device, key: again.public_key, sealed: again.sealed }, old.wrap), (e) => e.message === 'bad_payload');
+	await assert.rejects(dme2ee.rewrapRecovery({ publicKey: made.request.public_key }, '771204', ITER), (e) => e.message === 'bad_key');
+	assert.deepStrictEqual(Array.from(dme2ee.PRF_SALT_BYTES), Array.from(await dme2ee.prfSalt()));
+});
+
 Promise.all(pending).then(() => {
 	if (failures.length) {
 		console.log('\n' + failures.length + ' failed');
