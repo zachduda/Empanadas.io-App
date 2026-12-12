@@ -32,7 +32,7 @@ enum AboutMessages {
         Point(symbol: "key.fill", color: .orange, title: "Your Keys Stay With You",
               text: "Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."),
         Point(symbol: "arrow.clockwise.icloud.fill", color: .blue, title: "Getting Your Messages Back",
-              text: "Turn on Message Backup with a PIN of 6 or more digits to restore your messages on a new device. You can also restore from another device of yours, or ask a friend to send their copy. Without one of these, older encrypted messages can't be opened on a new device."),
+              text: "Turn on Message Backup with a PIN of 6 or more digits to restore your messages on a new device. Save it to iCloud Keychain too, and your other Apple devices can restore without the PIN. You can also restore from another device of yours, or ask a friend to send their copy. Without one of these, older encrypted messages can't be opened on a new device."),
         Point(symbol: "slider.horizontal.3", color: .indigo, title: "You're in Control",
               text: "Read receipts, the typing indicator and encryption for new conversations are all on to start. Change them anytime in Message Settings. Turn encryption on or off for one conversation from its menu, and you'll both see a note."),
         Point(symbol: "hand.raised.fill", color: Palette.peppers, title: "Keep It Friendly",

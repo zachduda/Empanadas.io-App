@@ -965,6 +965,81 @@ check('kept conversations are per account, on disk, and go at sign-out', () => {
 	assert.strictEqual(dmcache.createMessageCache(dir).thread(KEPT_ME, KEPT_THEM), null, 'a save from before sign-out');
 });
 
+
+check('passkey links: only well-formed ones for the passkey host', () => {
+	const t = 'a'.repeat(43), e = 'B'.repeat(87), c = 'c'.repeat(60);
+	assert.ok(api.isPasskeyLink(`empanadas-io://passkey?t=${t}&e=${e}&c=${c}`));
+	assert.ok(!api.isPasskeyLink(`empanadas-io://signin?t=${t}&e=${e}&c=${c}`), 'another host');
+	assert.ok(!api.isPasskeyLink(`empanadas-io://passkey?t=${t.slice(1)}&e=${e}&c=${c}`), 'a short ticket');
+	assert.ok(!api.isPasskeyLink(`empanadas-io://passkey?t=${t}&e=${e}&c=${c}!`), 'not base64url');
+	assert.deepStrictEqual(api.recoveryShape({ set: true, passkeys: [{ credential: 'x'.repeat(20), name: 'Phone', created: 5 }, null, { name: 'no id' }] }).passkeys,
+		[{ credential: 'x'.repeat(20), name: 'Phone', created: 5 }]);
+});
+
+async function passkeySite() {
+	const pin = '123456';
+	const made = await dme2ee.newRecovery(pin, 1000);
+	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
+	const recovery = await dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: made.request.sealed }, asked.wrap, true);
+	const credential = 'cred-' + 'k'.repeat(20);
+	const prf = new Uint8Array(32).fill(7);
+	const kept = await dme2ee.passkeyRequest(recovery, prf);
+	const posted = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) return json({ ok: true, api: 1, csrf: 'token1', recovery: { available: true, set: true, device: made.key.device, passkeys: [{ credential, name: 'Phone' }] } });
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			if (form.action === 'passkey_handoff') return json({ ok: true, api: 1, ticket: 'T'.repeat(43), url: '/v2/messages_passkey?t=' + 'T'.repeat(43), seconds: 600 });
+			if (form.action === 'recovery_passkey_open') {
+				if (form.credential !== credential || form.auth !== kept.auth) return json({ ok: false, api: 1, reason: 'wrong_key' }, 403);
+				return json({ ok: true, api: 1, device: made.key.device, key: made.request.public_key, sealed: kept.sealed });
+			}
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	return { site, posted, credential, prf };
+}
+
+check('a passkey through the browser: the site page seals the answer to this process, and only the waited-for ticket opens it', async () => {
+	const { site, posted, credential, prf } = await passkeySite();
+	const store = new Map();
+	let client;
+	const opened = [];
+	client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) },
+		openExternal: async (url) => {
+			opened.push(url);
+			const appKey = posted.find((f) => f.action === 'passkey_handoff').app_key;
+			const other = await dme2ee.handoffSeal(appKey, 'U'.repeat(43), credential, prf);
+			assert.deepStrictEqual(await client.passkeyLink(`empanadas-io://passkey?t=${'U'.repeat(43)}&e=${other.e}&c=${other.c}`), { handled: false }, 'another ticket');
+			const sealed = await dme2ee.handoffSeal(appKey, 'T'.repeat(43), credential, prf);
+			setTimeout(() => client.passkeyLink(`empanadas-io://passkey?t=${'T'.repeat(43)}&e=${sealed.e}&c=${sealed.c}`), 5);
+		} });
+	assert.deepStrictEqual(await client.openPasskeyRecovery(), { ready: true });
+	assert.deepStrictEqual(opened, ['https://empanadas.io/v2/messages_passkey?t=' + 'T'.repeat(43)]);
+	assert.strictEqual(posted.find((f) => f.action === 'passkey_handoff').mode, 'open');
+	assert.strictEqual(posted.find((f) => f.action === 'recovery_passkey_open').credential, credential);
+});
+
+check('a passkey on the Mac itself: no browser; cancelling there is cancelled, and Cancel ends a browser wait', async () => {
+	const { site, credential, prf } = await passkeySite();
+	const store = new Map();
+	const dmKeys = { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) };
+	let asked = null;
+	const mac = { canAsk: () => true, ask: async (allow) => { asked = allow; return { credential, prf: new Uint8Array(prf) }; }, canReadCloud: () => false };
+	const native = api.createApi({ fetch: site.fetch, dmKeys, macPasskeys: mac, openExternal: () => { throw new Error('no browser'); } });
+	assert.deepStrictEqual(await native.openPasskeyRecovery(), { ready: true });
+	assert.deepStrictEqual(asked, [credential]);
+
+	const said = api.createApi({ fetch: site.fetch, dmKeys, macPasskeys: Object.assign({}, mac, { ask: async () => { throw Object.assign(new Error('x'), { code: 'cancelled' }); } }) });
+	await assert.rejects(said.openPasskeyRecovery(), (e) => e.code === 'cancelled');
+
+	const waiting = api.createApi({ fetch: site.fetch, dmKeys, openExternal: async () => { setTimeout(() => waiting.passkeyCancel(), 5); } });
+	await assert.rejects(waiting.openPasskeyRecovery(), (e) => e.code === 'cancelled');
+});
+
 Promise.all(pending).then(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	if (failures.length) {

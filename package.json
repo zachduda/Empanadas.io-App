@@ -10,6 +10,7 @@
     "pack": "electron-builder --dir",
     "build": "electron-builder",
     "build:mac": "electron-builder --mac",
+    "build:mac:passkeys": "node scripts/build-mac-passkeys.js",
     "build:win": "electron-builder --win",
     "test": "node scripts/validate.js",
     "e2e": "node test/e2e/run.js"
@@ -35,7 +36,10 @@
       "!dist",
       "!.github",
       "!README.md",
-      "!SECURITY.md"
+      "!SECURITY.md",
+      "!native/**/*",
+      "native/macpasskey/build/Release/macpasskey.node",
+      "!build/embedded.provisionprofile"
     ],
     "publish": [
       {

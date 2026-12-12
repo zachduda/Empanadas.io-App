@@ -102,6 +102,19 @@ Still missing before a macOS release:
   whose signature it would be looking at.
 - **One run on a real Mac.** See *Untested paths* in [SECURITY.md](../SECURITY.md).
 
+### Passkeys and iCloud Keychain (optional)
+
+`npm run build:mac:passkeys` builds `native/macpasskey` (a universal N-API
+addon) and signs with `build/entitlements.mac.passkeys.plist`, which adds
+`webcredentials:empanadas.io` and the `MWBT4TC7JN.io.empanadas.app` keychain
+group shared with the iOS app. Message Backup then opens with the Mac's own
+passkey sheet (macOS 15 or later) and from the iOS app's iCloud Keychain copy.
+Those entitlements need a Developer ID provisioning profile for
+`io.empanadas.app` with Associated Domains enabled, saved as
+`build/embedded.provisionprofile` (not committed); without it macOS refuses to
+launch the app, so the script stops first. Any other build has no entitlements
+for it, and the app uses the browser for passkeys instead.
+
 `icon.png` is 570×570, so the generated `.icns` is upscaled at 512 and 1024.
 Replacing it with a 1024×1024 source would sharpen the dock icon.
 

@@ -18,3 +18,7 @@ ios/.DS_Store
 
 # Screenshots from npm run e2e
 /test/e2e/out/
+
+# Built by npm run build:mac:passkeys; the profile is per-developer
+/native/macpasskey/build/
+/build/embedded.provisionprofile
