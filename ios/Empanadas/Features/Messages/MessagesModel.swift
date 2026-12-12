@@ -980,8 +980,7 @@ final class ConversationModel {
                     guard step.done else { continue }
                     restore?.theirs = nil
                     Haptics.play("success")
-                    copyNote = MessageHistoryModel.count(step.granted) + " can be read on \(title)'s new device now."
-                        + (step.unopenable > 0 ? " " + MessageHistoryModel.count(step.unopenable) + " couldn't be sent: this \(AccountAPI.deviceLabel) can't read them either." : "")
+                    copyNote = MessageHistoryModel.result(.copy(title), step)
                     return
                 } catch AccountError.rateLimited {
                     try? await Task.sleep(for: .seconds(20))

@@ -599,6 +599,9 @@ final class AccountAPI {
         var state = "none"
         var done = 0
         var total = 0
+        /// Once done: what the approving device sent, and how many it couldn't open itself (nil from one that doesn't say).
+        var sent: Int?
+        var unopenable: Int?
     }
 
     struct RecoveryState: Equatable {
@@ -900,7 +903,9 @@ final class AccountAPI {
         let key = try await ownMessageKey()
         let reply = try await messagesGet([("pairing", "1"), ("device", key.device), ("progress", "1")])
         let p = reply["progress"] as? [String: Any] ?? [:]
-        return PairProgress(state: reply["state"] as? String ?? "none", done: Self.intValue(p["done"]) ?? 0, total: Self.intValue(p["total"]) ?? 0)
+        let result = reply["result"] as? [String: Any]
+        return PairProgress(state: reply["state"] as? String ?? "none", done: Self.intValue(p["done"]) ?? 0, total: Self.intValue(p["total"]) ?? 0,
+                            sent: result.flatMap { Self.intValue($0["sent"]) }, unopenable: result.flatMap { Self.intValue($0["unopenable"]) })
     }
 
     func pairCancel() async {
@@ -999,7 +1004,7 @@ final class AccountAPI {
             return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total)
         }
         historyJob = nil
-        if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair)]) }
+        if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair), ("unopenable", String(job.unopenable))]) }
         if let other = job.restore {
             _ = try await messagesPost([("action", "restore_done"), ("with", other), ("device", job.target.device)])
             conversationAsks[other] = nil
