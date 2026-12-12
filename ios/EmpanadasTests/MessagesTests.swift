@@ -514,6 +514,32 @@ final class MessagesTests: XCTestCase {
         XCTAssertThrowsError(try MessageCrypto.cloudKeys(Data(count: 16), device: made.key.device))
     }
 
+    /// dm_e2ee.js passkeyRequest() on the website's recovery key (PIN 482913) with PRF output 01...20.
+    func testOpensARecoveryKeyTheWebsiteSealedForAPasskey() throws {
+        XCTAssertEqual(MessageCrypto.prfSalt.map { String(format: "%02x", $0) }.joined(), "867924498a8ca866f24e35def7401ec0e4969976f93dd5b3065abeff37cb2f89")
+        let prf = Data(1...32)
+        let device = "3af8b9933db5e94d1647d01c7444be5a"
+        let keys = try MessageCrypto.passkeyKeys(prf, device: device)
+        XCTAssertEqual(MessageCrypto.base64URL(keys.auth), "pTv2qfO6zxTTQmjs0-1op9SCqKaf4x5ZE0z5j92jC9U")
+        let key = try MessageCrypto.openRecovery(device: device, key: "BDEZbkdfsXx1WNZ4mhdEhguAyHsY3f7-OhUNyIsDZ9A38IFlN_XBpB6LbKfzc1mSzyXfz_VdEWC7VvmCDqqN8Yo",
+                                                 sealed: "b3Q7cN3HMUs-cyIaMk8j0AlJ16bY5hUvPSa0aY2-8P5La7gSVpZSLKeYZ32p1Gw0ILB-qMiPHSSxBMEj", wrap: keys.wrap)
+        XCTAssertEqual(key.privateKey.rawRepresentation.map { String(format: "%02x", $0) }.joined(), "642b6eafc5ef4ebbcb10b934f344becc8e83d0103c13963f3a535da7ee35b585")
+        XCTAssertNotEqual(try MessageCrypto.cloudKeys(prf, device: device).auth, keys.auth, "never the iCloud copy's")
+        let fields = Dictionary(uniqueKeysWithValues: try MessageCrypto.passkeyFields(key, prf: prf))
+        XCTAssertEqual(fields["device"], device)
+        XCTAssertEqual(fields["auth"], MessageCrypto.base64URL(keys.auth))
+        let back = try MessageCrypto.openRecovery(device: device, key: key.publicKey, sealed: try XCTUnwrap(fields["sealed"]), wrap: keys.wrap)
+        XCTAssertEqual(back.privateKey.rawRepresentation, key.privateKey.rawRepresentation)
+    }
+
+    func testARecoveryStateListsItsPasskeys() {
+        let state = AccountAPI.RecoveryState(["available": true, "set": true, "passkeys": [["credential": "abc", "name": "iPhone", "created": 1_700_000_000], ["name": "no id"]]])
+        XCTAssertEqual(state.passkeys.map(\.credential), ["abc"])
+        XCTAssertEqual(state.passkeys.first?.name, "iPhone")
+        XCTAssertEqual(state.passkeys.first?.created, Date(timeIntervalSince1970: 1_700_000_000))
+        XCTAssertTrue(AccountAPI.RecoveryState(["available": true, "set": true]).passkeys.isEmpty, "a site from before")
+    }
+
     func testTheICloudSecretIsKeptPerAccountAndMadeOnce() {
         MessageCloudKeychain.inMemory = [:]
         defer { MessageCloudKeychain.inMemory = nil }

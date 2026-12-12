@@ -34,7 +34,8 @@ import Security
 // half is sealed under a PIN (PBKDF2-SHA256, then HKDF into an auth key the site
 // checks and a wrap key it never sees). It can also be sealed under a random
 // secret kept in iCloud Keychain (HKDF, salt the recovery key's device id), the
-// same way, so the player's other Apple devices restore without the PIN.
+// same way, so the player's other Apple devices restore without the PIN, or
+// under a passkey's PRF output (evaluated at prfSalt), one copy per passkey.
 //
 // A reseal (r: 1) is an earlier plain-text message sealed once the conversation is encrypted, by
 // its sender: "empanadas-dm/v3/reseal" and "empanadas-dm/v3/reseal/commit" in place of the v3
@@ -357,12 +358,30 @@ enum MessageCrypto {
 
     /// The iCloud Keychain secret's auth key (the site checks it) and wrap key, for one recovery key.
     static func cloudKeys(_ secret: Data, device: String) throws -> (auth: Data, wrap: SymmetricKey) {
+        try secretKeys(secret, device: device, kind: "cloud")
+    }
+
+    /// A passkey's PRF output's auth key and wrap key, for one recovery key (dm_e2ee.js passkeyKeys).
+    static func passkeyKeys(_ prf: Data, device: String) throws -> (auth: Data, wrap: SymmetricKey) {
+        try secretKeys(prf, device: device, kind: "passkey")
+    }
+
+    private static func secretKeys(_ secret: Data, device: String, kind: String) throws -> (auth: Data, wrap: SymmetricKey) {
         guard secret.count == 32 else { throw Failure.badKey }
         let ikm = SymmetricKey(data: secret)
         let salt = Data(device.utf8)
-        let auth = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/cloud/auth".utf8), outputByteCount: 32)
-        let wrap = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/cloud/wrap".utf8), outputByteCount: 32)
+        let auth = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/\(kind)/auth".utf8), outputByteCount: 32)
+        let wrap = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/\(kind)/wrap".utf8), outputByteCount: 32)
         return (auth.withUnsafeBytes { Data($0) }, wrap)
+    }
+
+    /// The PRF input every passkey is asked for.
+    static let prfSalt = Data(SHA256.hash(data: Data("empanadas-dm/recovery/prf".utf8)))
+
+    /// recovery_passkey_set's device, auth and sealed (the credential goes beside them).
+    static func passkeyFields(_ key: DeviceKey, prf: Data) throws -> [(String, String)] {
+        let keys = try passkeyKeys(prf, device: key.device)
+        return [("device", key.device), ("auth", base64URL(keys.auth)), ("sealed", base64URL(try sealRecovery(key, wrap: keys.wrap)))]
     }
 
     /// The recovery key sealed again under the iCloud Keychain secret: recovery_set's or recovery_cloud_set's cloud_auth and cloud_sealed.

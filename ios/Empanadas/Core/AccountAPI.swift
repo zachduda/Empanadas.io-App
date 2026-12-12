@@ -609,9 +609,11 @@ final class AccountAPI {
         /// Also sealed under this account's iCloud Keychain secret.
         var cloud = false
         var device: String?
+        /// Passkeys it's also sealed for.
+        var passkeys: [BackupPasskey] = []
 
         init(available: Bool = false, set: Bool = false, attemptsLeft: Int? = nil, salt: String? = nil, iterations: Int? = nil,
-             cloud: Bool = false, device: String? = nil) {
+             cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = []) {
             self.available = available
             self.set = set
             self.attemptsLeft = attemptsLeft
@@ -619,13 +621,27 @@ final class AccountAPI {
             self.iterations = iterations
             self.cloud = cloud
             self.device = device
+            self.passkeys = passkeys
         }
 
         init(_ r: [String: Any]) {
+            let passkeys = (r["passkeys"] as? [[String: Any]] ?? []).compactMap { p -> BackupPasskey? in
+                guard let credential = p["credential"] as? String else { return nil }
+                return BackupPasskey(credential: credential, name: p["name"] as? String ?? "",
+                                     created: AccountAPI.intValue(p["created"]).map { Date(timeIntervalSince1970: TimeInterval($0)) })
+            }
             self.init(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
                       attemptsLeft: AccountAPI.intValue(r["attempts_left"]), salt: r["salt"] as? String,
-                      iterations: AccountAPI.intValue(r["iterations"]), cloud: r["cloud"] as? Bool ?? false, device: r["device"] as? String)
+                      iterations: AccountAPI.intValue(r["iterations"]), cloud: r["cloud"] as? Bool ?? false, device: r["device"] as? String,
+                      passkeys: passkeys)
         }
+    }
+
+    struct BackupPasskey: Equatable, Identifiable {
+        var credential: String
+        var name: String
+        var created: Date?
+        var id: String { credential }
     }
 
     struct HistoryFailure: LocalizedError {
@@ -743,6 +759,35 @@ final class AccountAPI {
         let keys = try MessageCrypto.cloudKeys(secret, device: device)
         let answer = Self.object(try await messagesPost([("action", "recovery_cloud_open"), ("auth", MessageCrypto.base64URL(keys.auth))]))
         guard let opened = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
+              let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
+        else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+    }
+
+    /// Seals the backup there is for one of the account's passkeys: one of the site's PIN tries opens it here first, then the player picks the passkey.
+    @available(iOS 18.0, *)
+    func addBackupPasskey(pin: String) async throws {
+        let recovery = try await unlockRecovery(pin: pin)
+        let answer = try await PasskeyPRF.evaluate(allowing: [])
+        let fields = try MessageCrypto.passkeyFields(recovery, prf: answer.prf)
+        _ = try await messagesPost([("action", "recovery_passkey_set"), ("credential", answer.credential)] + fields)
+    }
+
+    func removeBackupPasskey(_ credential: String) async throws {
+        _ = try await messagesPost([("action", "recovery_passkey_off"), ("credential", credential)])
+    }
+
+    /// The backup opened with one of its passkeys, no PIN try; then historyStep() unlocks this device's history with it.
+    @available(iOS 18.0, *)
+    func openPasskeyRecovery() async throws {
+        let key = try await ownMessageKey()
+        let state = try await recoveryState()
+        guard state.set, !state.passkeys.isEmpty, let device = state.device else { throw MessageRefusal(reason: "not_found") }
+        let answer = try await PasskeyPRF.evaluate(allowing: state.passkeys.map(\.credential))
+        let keys = try MessageCrypto.passkeyKeys(answer.prf, device: device)
+        let reply = Self.object(try await messagesPost([("action", "recovery_passkey_open"), ("credential", answer.credential),
+                                                        ("auth", MessageCrypto.base64URL(keys.auth))]))
+        guard let opened = reply["device"] as? String, let publicKey = reply["key"] as? String, let sealed = reply["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
         else { throw HistoryFailure("Your message backup couldn't be opened.") }
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
