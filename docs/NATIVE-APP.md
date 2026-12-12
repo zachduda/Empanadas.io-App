@@ -20,7 +20,7 @@ computer. The games themselves are still the site's.
 | **Settings** | One screen, from your account at the bottom of the sidebar (Settings… in the app menu, ⌘, / Ctrl+,). First the account: theme, privacy and email settings saved as they change, and Save Points. Last, Send Feedback and the site's pages, Sign Out (or Sign Out and Forget, which also has the site forget this computer's message key and deletes it, so encrypted messages sent after can't be read here), and Delete Account (type DELETE). App Settings used to be a screen of its own; `empanadas-io://appsettings`, and the App Settings… menu item of apps from before, open Settings at the app's part. |
 | **Save Points** | Native: each save point against your account now, and Restore (undoable, as on the site). |
 | **Updates** | The site's announcements, with New on the ones since you last looked and a dot on the bell. |
-| **Send Feedback** | Native form, sent through. Spin's Report a Problem opens it with the subject picked. |
+| **Send Feedback** | Native form. Spin's Report a Problem opens it with the subject picked. |
 | **Games** (playing) | The site's own pages, in a view over the window below the title bar, which keeps **Home** (closes the game; ⌘W / Ctrl+W too) and a full-screen button. A game's own close button closes it. A game's link to one of the app's screens (a profile, Report a Problem) shows that screen with **Return to Spin** in the title bar; any other page of the site opens in a site window, anything else in the browser. |
 | **Offline** | Home, Leaderboards, your profile and Settings open with their last answer and say when it was saved. The games start from the computer without a connection, from their own saves, and sync when it's back (the games already do this). |
 | **System** | Native menus with shortcuts (⌘1–6 / Ctrl+1–6 for the sections in the sidebar's order, Messages on 5 and My Profile on 6, ⌘F Find Friends, ⇧⌘1–3 to play), Play Spin / Flappy / Tower in the Dock menu and the Windows jump list (last played first), the Dock badge for friend requests and unread messages, a notification for a new one of either while the app is in the background, and native context menus. `empanadas-io://` links open screens: `://home`, `://games`, `://leaderboard`, `://friends`, `://messages[/<id>]`, `://profile[/<id>]`, `://settings`, `://appsettings` (Settings, at the app's part), `://feedback[?reason=]`, `://updates[/<id>]`, `://play/<game>`. |
@@ -31,7 +31,7 @@ computer. The games themselves are still the site's.
 
 ```
 main.js ─┬─ default session ──── app://shell (shell/: the screens)
-         │                   ├── lib/api.js ──────────── empanadas.io /v2/app/*, account_edit.php, gamehistory.php
+         │                   ├── lib/api.js ──────────── the site's API
          │                   └── site windows ────────── the site's account pages
          │
          └─ persist:play ─────── the game view ───────── https://empanadas.io/spin …
@@ -40,17 +40,9 @@ main.js ─┬─ default session ──── app://shell (shell/: the screens)
 ```
 
 **The API.** `lib/api.js` is the main process's client for the site's native
-API, `/v2/app/*`, the same endpoints the iOS app draws its screens from. Each
-answers JSON to any app that brings a signed-in session, checking only the
-session cookie and the user agent it signed in with. They were at `/v2/ios/`
-until the desktop app used them too; the site still answers there (each file
-is an alias), and the app falls back to that address, for an hour at a time,
-when the site answers a plain 404 for `/v2/app/`, so it works whichever of the
-app and the site is updated first. The desktop app
-sends the same user agent as its pages, so a session signed in by either is
-good for both. Changes go with the session's
-ask for data by name over IPC (`Content/JS/shell-preload.js`), and every IPC
-call checks it comes from the app's own page in the app's own window. The last
+API, the same one the iOS app draws its screens from. The screens ask for
+data by name over IPC (`Content/JS/shell-preload.js`), and every IPC call
+checks it comes from the app's own page in the app's own window. The last
 good answer of each screen is kept on disk for offline (`lib/answers.js`).
 
 **The games on disk.** `lib/gamebundle.js` keeps every file the games need in
@@ -76,56 +68,22 @@ replaces the site's service worker, which the 1.x app registered for offline
 play.
 
 **The screens over the air.** The screens (`shell/`) ship in the app, and
-that copy always works, but the site can have a newer one:
-the same paths (and `images/` or `fonts/` to replace the app's own). At
-launch, behind the loading screen, `lib/resources.js` asks
-for the SHA-256 of each file there,
-fetches only the ones whose hash it doesn't already have (from
-`/Content/Desktop/v1/<path>?v=<hash>`, so no cache hands back an old one),
-keeps a file only if it hashes to what the list said, and switches to the
-new set in one rename once all of it is on disk. They are kept in
-`<userData>/Resources`, by hash, like the games. The check gets six seconds;
-after that the app starts with what it has and the check finishes for the
-next launch. Offline, it starts with what it has at once.
+that copy always works. A newer copy can be fetched at launch, behind the
+loading screen, by `lib/resources.js`, with a six second budget: only files
+that changed are fetched, each is checked against the hash it was listed
+with, and the new set goes live in one rename once all of it is on disk. It is
+kept in `<userData>/Resources`, by hash, like the games.
 
-The site's copy is used only when:
+A fetched copy is used only when it is for this app's `SHELL_API` (in
+`main.js`), was published from this app's version or a later one, is signed by
+a key pinned in `release-keys.json`, and starts (the screens call
+`native.ready()` once drawn). Otherwise the app keeps its own.
 
-- it is for this app's `SHELL_API` (in `main.js`): the contract between the
-  screens and the native half. Bump it whenever the screens need a new IPC
-  channel or preload function; the new screens then go in a new folder, so
-  older apps never get screens they can't run.
-- it was published from this app's version or a later one (`_release.json`,
-  written by `scripts/publish-resources.js`). After an app update, the
-  bundled screens are at least as new as an older set, so they win.
-- it is signed: sends `_signature.sig`, a detached OpenPGP
-  signature by a key pinned in `release-keys.json` over `statementOf()` (the
-  `SHELL_API`, app version, `from` and revision, which covers every file's
-  hash). Unsigned, signed by another key, or edited after signing, and the app
-  keeps what it has (`unsigned`), so whoever controls the site can't change
-  the screens. Sets kept before this check are dropped once.
-- it starts: the screens call `native.ready()` once drawn. A set from the
-  site that doesn't within 15 seconds (a bad deploy, a file missing), or
-  whose page crashes first, is replaced by the app's own at once and never
-  tried again; the next revision on the site is.
-
-What never comes from the site: `main.js`, the preloads (the only code that
-can reach the main process, and every IPC call is still checked there), the
-loading screen, and the content security policy, which `main.js` sets on
-every page whatever the page says. The files only ever come from
-`https://empanadas.io`. Settings → About This App → App Components shows which copy is showing.
-
-`shell/` into the site's folder (`--with-content` adds the pictures and
-fonts), writes `_statement.txt` and signs it with gpg into `_signature.sig`
-(`--sign=<key id>` picks the key; without `--sign` it prints the command), then
-commit and deploy the site. Any edit to the files on the site needs signing
-again, or the apps keep their own screens.
-Run it again after every app release. `npm test` fails when the site's copy
-for this `SHELL_API`, published for this same version, isn't `shell/`
-(`scripts/check-site-screens.js`: against a site checkout beside this one, or
-the live site when there is none), so a change to the screens can't miss the
-apps already on that version. Running from source the site's copy
-is off unless `EMPANADAS_RESOURCES=on`; `EMPANADAS_RESOURCES=off` turns it off
-in an installed app.
+What never comes over the air: `main.js`, the preloads (the only code that can
+reach the main process, and every IPC call is still checked there), the
+loading screen, and the content security policy, which `main.js` sets on every
+page whatever the page says. Settings → About This App → App Components shows
+which copy is showing.
 
 **Two sessions.** The games play in a session of their own so that
 interception never touches the API, the app's screens or the site's account
@@ -137,7 +95,7 @@ signed in, and a sign-out reaches both.
 **From 1.x.** On the first launch of 2.0, before either session opens, the
 games' localStorage (their saves on this computer) is copied from the default
 session into `persist:play`, the old offline service workers are removed, and
-a player who was signed in stays signed in (the site says otherwise if the
+a player who was signed in stays signed in (the app finds out if the
 session has ended).
 
 ## Testing
@@ -147,17 +105,12 @@ session has ended).
   and serving the games, the cookie bridge), `test/routes.test.js`,
   `test/resources.test.js` (the screens over the air), `test/format.test.js` (the screens' numbers and dates, and pumpkin season), and the existing updater, signature, URL policy, window and background suites.
 - `npm run e2e` (`test/e2e/run.js`): the real app, driven by Playwright,
-  against a stand-in for empanadas.io (`test/e2e/fakesite.js`) that serves the
-  and answers the API
-  for a made-up account. It signs in through the browser hand-off (and checks
-  a code minted for someone else's challenge is refused), checks the loading screen
-  fetches a change deployed to the site's copy of the screens and shows it,
-  visits every screen,
-  plays Spin from the copy on disk (checking the page and its scripts were not
-  Flappy with the site unreachable, and signs out, then launches again with
-  a broken deploy of the screens and checks the app falls back to its own. Screenshots of each step go
-  to `test/e2e/out/`. Needs a display (`xvfb-run` on Linux) and
-  `npm install --no-save playwright`.
+  against a stand-in for empanadas.io (`test/e2e/fakesite.js`) with a
+  made-up account. It signs in through the browser hand-off, visits every
+  screen, plays Spin from the copy on disk and Flappy with the site
+  unreachable, signs out, and launches again to check the fallbacks.
+  Screenshots of each step go to `test/e2e/out/`. Needs a display (`xvfb-run`
+  on Linux) and `npm install --no-save playwright`.
 
 ## Not done yet
 
@@ -170,5 +123,5 @@ session has ended).
 - **Game Center's desktop equivalent.** Nothing yet: Steam or Xbox
   achievements would be a project of their own.
 - **The coffee interstitial.** The website's dashboard shows the "buy a
-  coffee" page now and then (`seenAd()`); the native Home doesn't, as the iOS
+  coffee" page now and then; the native Home doesn't, as the iOS
   app's doesn't. If it should, it would be a card on Home or Settings.
