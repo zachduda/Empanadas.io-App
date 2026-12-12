@@ -495,6 +495,46 @@ final class MessagesTests: XCTestCase {
         XCTAssertThrowsError(try MessageCrypto.newRecovery("12", iterations: 1000))
     }
 
+    func testARecoveryKeyComesBackWithItsICloudSecret() throws {
+        let made = try MessageCrypto.newRecovery("482913", iterations: 1000)
+        let secret = MessageCrypto.newCloudSecret()
+        XCTAssertEqual(secret.count, 32)
+        let fields = Dictionary(uniqueKeysWithValues: try MessageCrypto.cloudFields(made.key, secret: secret))
+        let keys = try MessageCrypto.cloudKeys(secret, device: made.key.device)
+        XCTAssertEqual(fields["cloud_auth"], MessageCrypto.base64URL(keys.auth))
+        XCTAssertEqual(MessageCrypto.data(base64URL: fields["cloud_sealed"])?.count, 60, "the size the site takes")
+        let back = try MessageCrypto.openRecovery(device: made.key.device, key: made.key.publicKey, sealed: try XCTUnwrap(fields["cloud_sealed"]), wrap: keys.wrap)
+        XCTAssertEqual(back.privateKey.rawRepresentation, made.key.privateKey.rawRepresentation)
+        let other = try MessageCrypto.cloudKeys(MessageCrypto.newCloudSecret(), device: made.key.device)
+        XCTAssertThrowsError(try MessageCrypto.openRecovery(device: made.key.device, key: made.key.publicKey, sealed: try XCTUnwrap(fields["cloud_sealed"]), wrap: other.wrap))
+        let elsewhere = try MessageCrypto.cloudKeys(secret, device: String(repeating: "0", count: 32))
+        XCTAssertNotEqual(elsewhere.auth, keys.auth, "bound to the recovery key")
+        let pinFields = Dictionary(uniqueKeysWithValues: made.request)
+        XCTAssertNotEqual(pinFields["auth"], fields["cloud_auth"])
+        XCTAssertThrowsError(try MessageCrypto.cloudKeys(Data(count: 16), device: made.key.device))
+    }
+
+    func testTheICloudSecretIsKeptPerAccountAndMadeOnce() {
+        MessageCloudKeychain.inMemory = [:]
+        defer { MessageCloudKeychain.inMemory = nil }
+        XCTAssertNil(MessageCloudKeychain.secret(for: 7))
+        let made = MessageCloudKeychain.makeSecret(for: 7)
+        XCTAssertNotNil(made)
+        XCTAssertEqual(MessageCloudKeychain.makeSecret(for: 7), made, "the one there, never a new one")
+        XCTAssertNil(MessageCloudKeychain.secret(for: 8))
+        XCTAssertNil(MessageCloudKeychain.makeSecret(for: 0))
+        MessageCloudKeychain.forget(7)
+        XCTAssertNil(MessageCloudKeychain.secret(for: 7))
+    }
+
+    func testARecoveryStateSaysWhetherItIsInICloud() {
+        let state = AccountAPI.RecoveryState(["available": true, "set": true, "device": "abc", "cloud": true, "attempts_left": 9])
+        XCTAssertTrue(state.cloud)
+        XCTAssertEqual(state.device, "abc")
+        XCTAssertEqual(state.attemptsLeft, 9)
+        XCTAssertFalse(AccountAPI.RecoveryState(["available": true, "set": true]).cloud, "a site from before")
+    }
+
     func testAPINIsFourOrMoreDigits() {
         XCTAssertEqual(MessageCrypto.pin("4829"), "4829")
         XCTAssertEqual(MessageCrypto.pin(" 482 913 "), "482913")

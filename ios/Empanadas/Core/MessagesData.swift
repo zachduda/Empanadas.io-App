@@ -698,7 +698,7 @@ struct MessageRefusal: LocalizedError, Equatable {
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
-        "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code",
+        "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code", "wrong_key",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.

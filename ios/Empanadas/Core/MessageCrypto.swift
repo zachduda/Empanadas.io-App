@@ -32,7 +32,9 @@ import Security
 // device, or the Message Recovery key), for one more of theirs. As k's, with a
 // one-time key e and the granting key s, info grantInfo. The recovery key's private
 // half is sealed under a PIN (PBKDF2-SHA256, then HKDF into an auth key the site
-// checks and a wrap key it never sees).
+// checks and a wrap key it never sees). It can also be sealed under a random
+// secret kept in iCloud Keychain (HKDF, salt the recovery key's device id), the
+// same way, so the player's other Apple devices restore without the PIN.
 //
 // A reseal (r: 1) is an earlier plain-text message sealed once the conversation is encrypted, by
 // its sender: "empanadas-dm/v3/reseal" and "empanadas-dm/v3/reseal/commit" in place of the v3
@@ -338,10 +340,35 @@ enum MessageCrypto {
         let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
         let keys = try pinKeys(code, salt: salt, iterations: iterations)
         let key = DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
-        guard let sealed = try AES.GCM.seal(key.privateKey.rawRepresentation, using: keys.wrap, authenticating: recoveryData(key.publicKey)).combined
-        else { throw Failure.badPayload }
+        let sealed = try sealRecovery(key, wrap: keys.wrap)
         return (key, [("public_key", key.publicKey), ("salt", base64URL(salt)), ("iterations", String(iterations)),
                       ("auth", base64URL(keys.auth)), ("sealed", base64URL(sealed))])
+    }
+
+    static func sealRecovery(_ key: DeviceKey, wrap: SymmetricKey) throws -> Data {
+        guard let sealed = try AES.GCM.seal(key.privateKey.rawRepresentation, using: wrap, authenticating: recoveryData(key.publicKey)).combined
+        else { throw Failure.badPayload }
+        return sealed
+    }
+
+    static func newCloudSecret() -> Data {
+        SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+    }
+
+    /// The iCloud Keychain secret's auth key (the site checks it) and wrap key, for one recovery key.
+    static func cloudKeys(_ secret: Data, device: String) throws -> (auth: Data, wrap: SymmetricKey) {
+        guard secret.count == 32 else { throw Failure.badKey }
+        let ikm = SymmetricKey(data: secret)
+        let salt = Data(device.utf8)
+        let auth = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/cloud/auth".utf8), outputByteCount: 32)
+        let wrap = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("empanadas-dm/recovery/cloud/wrap".utf8), outputByteCount: 32)
+        return (auth.withUnsafeBytes { Data($0) }, wrap)
+    }
+
+    /// The recovery key sealed again under the iCloud Keychain secret: recovery_set's or recovery_cloud_set's cloud_auth and cloud_sealed.
+    static func cloudFields(_ key: DeviceKey, secret: Data) throws -> [(String, String)] {
+        let keys = try cloudKeys(secret, device: key.device)
+        return [("cloud_auth", base64URL(keys.auth)), ("cloud_sealed", base64URL(try sealRecovery(key, wrap: keys.wrap)))]
     }
 
     /// Throws badPayload when it doesn't open or isn't the key it says.
@@ -550,5 +577,60 @@ enum MessageKeychain {
         q[kSecValueData as String] = raw
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(q as CFDictionary, nil)
+    }
+}
+
+/// The Message Backup's iCloud Keychain secret, one per account. Synced to the player's other Apple devices on the same Apple ID when iCloud Keychain is on, which can't be checked: the backup's PIN stays. Signing out keeps it (deleting it here deletes it everywhere); turning the backup or its iCloud copy off, or deleting the account, forgets it.
+enum MessageCloudKeychain {
+    private static let service = "io.empanadas.app.message-backup"
+
+    /// Tests only: an unsigned test host has no Keychain.
+    nonisolated(unsafe) static var inMemory: [Int: Data]?
+
+    static func secret(for account: Int) -> Data? {
+        guard account > 0 else { return nil }
+        if let inMemory { return inMemory[account] }
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data, data.count == 32 else { return nil }
+        return data
+    }
+
+    /// The one there, or a new one. Nil when the Keychain can't keep it now.
+    static func makeSecret(for account: Int) -> Data? {
+        guard account > 0 else { return nil }
+        if let found = secret(for: account) { return found }
+        let fresh = MessageCrypto.newCloudSecret()
+        if inMemory != nil {
+            inMemory?[account] = fresh
+            return fresh
+        }
+        var q = query(account)
+        q[kSecValueData as String] = fresh
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        q[kSecAttrLabel as String] = "Empanadas.io Message Backup"
+        switch SecItemAdd(q as CFDictionary, nil) {
+        case errSecSuccess: return fresh
+        case errSecDuplicateItem: return secret(for: account)
+        default: return nil
+        }
+    }
+
+    static func forget(_ account: Int) {
+        guard account > 0 else { return }
+        if inMemory != nil {
+            inMemory?[account] = nil
+            return
+        }
+        SecItemDelete(query(account) as CFDictionary)
+    }
+
+    private static func query(_ account: Int) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: String(account),
+         kSecAttrSynchronizable as String: kCFBooleanTrue as Any]
     }
 }
