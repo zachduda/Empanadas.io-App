@@ -877,7 +877,9 @@ export function mount(container, { app, params, onClose }) {
 			backupState = { available: true, set: true };
 			const done = await runHistory('Backing up…', 'Backed up');
 			if (done) await app.confirm({ title: 'Message Backup is on', cancel: 'Close', confirm: 'OK',
-				message: (done.granted ? countText(done.granted) + ' backed up. ' : '') + "New messages are backed up as they arrive. Keep your PIN somewhere safe: we can't reset it." });
+				message: (done.granted ? countText(done.granted) + ' backed up. ' : '')
+					+ (done.unopenable ? countText(done.unopenable) + " older ones couldn't be, because this computer can't read them. Set it up again on a device that can to include them. " : '')
+					+ "New messages are backed up as they arrive. Keep your PIN somewhere safe: we can't reset it." });
 		} finally {
 			historyBusy = false;
 		}
@@ -1081,12 +1083,47 @@ export function mount(container, { app, params, onClose }) {
 		return encryptedMessages();
 	}
 
-	// This computer can read more now: what it kept sealed goes and everything is fetched again.
-	async function afterReceived(done) {
+	// What a grant run did, and why when it sent nothing: { title, text, warn }. done: { granted, unopenable, walked }; unopenable:
+	// messages the granting key couldn't open itself. kind: 'sent' (to name), 'copy' (to name's new device), 'restored' (from the
+	// backup), 'received' (another device sent them here; unopenable null when it didn't say).
+	function grantResult(kind, done, name) {
+		const n = done.granted || 0, missing = done.unopenable || 0;
+		const older = missing === 1 ? '1 older message' : missing + ' older messages';
+		const ok = (title, text) => ({ title, text, warn: false });
+		const none = (title, text) => ({ title, text, warn: true });
+		if (kind === 'sent' || kind === 'copy') {
+			const where = kind === 'copy' ? name + "'s new device" : name;
+			const title = kind === 'copy' ? 'Copy sent' : 'Device approved';
+			if (n) return ok(title, countText(n) + ' can be read on ' + where + ' now.'
+				+ (missing ? ' ' + countText(missing) + " couldn't be sent, because this computer can't read them either." : ''));
+			if (missing) return none('Nothing could be sent', "This computer can't read the " + older + ' either: they were sent before it had its key.'
+				+ (kind === 'sent' ? ' Approve ' + name + " from a device you've had longer, or use your Backup PIN." : ''));
+			return ok(title, done.walked ? where.charAt(0).toUpperCase() + where.slice(1) + ' can already read everything this computer can.' : 'There were no encrypted messages to send.');
+		}
+		if (kind === 'restored') {
+			if (n) return ok('Messages restored', countText(n) + ' can be read here now.'
+				+ (missing ? ' ' + countText(missing) + " weren't in your backup: they were sent before it was set up, and the device that set it up couldn't read them." : ''));
+			if (missing) return none('Nothing to restore', "Your backup doesn't have your older messages: " + countText(missing)
+				+ " were sent before it was set up, and the device that set it up couldn't read them. Approve this computer from another device of yours instead.");
+			return ok('Messages restored', done.walked ? 'This computer can already read everything in your backup.' : "Your backup doesn't have any encrypted messages yet.");
+		}
+		if (done.unopenable === null || done.unopenable === undefined) {
+			if (done.granted === undefined) return ok('Messages restored', 'Your other device approved this computer, so it can read your encrypted messages now.');
+			if (!n) return none('Nothing was sent', "Your other device approved this computer but didn't send any messages. It may not be able to read your older messages either.");
+		}
+		if (n) return ok('Messages restored', countText(n) + ' can be read here now.'
+			+ (missing ? ' ' + countText(missing) + " couldn't be sent: your other device can't read them either." : ''));
+		if (missing) return none('Nothing was sent', "Your other device can't read your " + older
+			+ " either: they were sent before it had its key. Try a device you've had longer, or your Backup PIN.");
+		return ok('Messages restored', 'This computer can already read everything your other device can.');
+	}
+
+	// This computer can read more now: what it kept sealed goes and everything is fetched again. done: from the backup; else
+	// result: what the approving device said (pairState()).
+	async function afterReceived(done, result) {
 		if (!done) await window.native.data.act('historyReceived', {});
-		await app.confirm({ title: 'Messages restored', cancel: 'Close', confirm: 'OK',
-			message: done ? countText(done.granted) + ' can be read here now.' + (done.unopenable ? ' ' + countText(done.unopenable) + " were sent before your backup had them, and can't be." : '')
-				: 'Your other device approved this computer, so it can read your encrypted messages now.' });
+		const said = done ? grantResult('restored', done) : grantResult('received', result ? { granted: result.sent, unopenable: result.unopenable } : {});
+		await app.confirm({ title: said.title, cancel: 'Close', confirm: 'OK', message: said.text });
 		if (destroyed) return;
 		historyHintSeen = true;
 		loadInbox();
@@ -1161,8 +1198,8 @@ export function mount(container, { app, params, onClose }) {
 			const done = await runHistory('Sending your copy…', 'Sent');
 			if (done) {
 				if (convo.restore) convo.restore.theirs = null;
-				app.toast(countText(done.granted) + ' can be read on ' + name + "'s new device now."
-					+ (done.unopenable ? ' ' + countText(done.unopenable) + " couldn't be sent: this computer can't read them either." : ''), 'success');
+				const said = grantResult('copy', done, name);
+				app.toast(said.text, said.warn ? 'error' : 'success');
 				loadInbox();
 			}
 		} finally {
@@ -1240,7 +1277,7 @@ export function mount(container, { app, params, onClose }) {
 			"Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this computer. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a device with its code.",
 			{ cancel: 'Cancel', code: asked.data.code, qr, body: h('div', { class: 'dm-enc-actions' }, cloudButton, passkeyButton, pinButton, readButton) });
 		s.onCancel(() => { stopped = true; if (wake) wake(); });
-		let state = 'waiting';
+		let state = 'waiting', result = null;
 		while (!stopped && !destroyed && Date.now() < until) {
 			await new Promise((r) => { wake = r; setTimeout(r, 3000); });
 			wake = null;
@@ -1255,7 +1292,7 @@ export function mount(container, { app, params, onClose }) {
 				s.set(progressText('Received', now.data.progress || {}) + ' You can start reading now, and the rest keep arriving.');
 				continue;
 			}
-			if (now.data.state !== 'waiting') { state = now.data.state; break; }
+			if (now.data.state !== 'waiting') { state = now.data.state; result = now.data.result || null; break; }
 		}
 		s.close();
 		if (destroyed) return;
@@ -1268,7 +1305,7 @@ export function mount(container, { app, params, onClose }) {
 		}
 		window.native.data.act('pairCancel', {});
 		if (state === 'done') {
-			await afterReceived(null);
+			await afterReceived(null, result);
 			return;
 		}
 		if (usePin) return restoreWithPin(backup);
@@ -1296,7 +1333,8 @@ export function mount(container, { app, params, onClose }) {
 			seen = done;
 			if (!finished) { setTimeout(check, 5000); return; }
 			window.native.data.act('pairCancel', {});
-			if (now.data.state === 'done') app.toast('All your messages are restored.', 'success');
+			const said = now.data.state === 'done' && now.data.result ? grantResult('received', { granted: now.data.result.sent, unopenable: now.data.result.unopenable }) : null;
+			if (now.data.state === 'done') app.toast(said && said.warn ? said.text : 'All your messages are restored.', said && said.warn ? 'error' : 'success');
 			else app.toast('Your other device stopped sending messages. Restore again to get the rest.', 'error');
 		};
 		setTimeout(check, 5000);
@@ -1338,7 +1376,11 @@ export function mount(container, { app, params, onClose }) {
 		historyBusy = true;
 		try {
 			const done = await runHistory('Approving…', 'Sent');
-			if (done) app.toast(countText(done.granted) + ' can be read on ' + label + ' now.', 'success');
+			if (done) {
+				const said = grantResult('sent', done, label);
+				if (said.warn) await app.confirm({ title: said.title, cancel: 'Close', confirm: 'OK', message: said.text });
+				else app.toast(said.text, 'success');
+			}
 		} finally {
 			historyBusy = false;
 		}
