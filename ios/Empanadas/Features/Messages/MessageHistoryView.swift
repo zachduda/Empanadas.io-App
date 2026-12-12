@@ -173,6 +173,60 @@ final class MessageHistoryModel {
 
     static func count(_ n: Int) -> String { n == 1 ? "1 message" : "\(n.formatted()) messages" }
 
+    enum Result { case restored, sent(String), copy(String), received }
+
+    /// What a grant run did, and why when nothing went. unopenable: messages the granting key couldn't open itself.
+    static func result(_ kind: Result, _ done: AccountAPI.HistoryProgress) -> String {
+        let n = done.granted, missing = done.unopenable
+        let older = missing == 1 ? "1 older message" : "\(missing.formatted()) older messages"
+        func sent(_ name: String, copy: Bool) -> String {
+            let place = copy ? name + "'s new device" : name
+            if n > 0 {
+                return count(n) + " can be read on " + place + " now."
+                    + (missing > 0 ? " " + count(missing) + " couldn't be sent, because this \(AccountAPI.deviceLabel) can't read them either." : "")
+            }
+            if missing > 0 {
+                return "Nothing could be sent. This \(AccountAPI.deviceLabel) can't read the " + older + " either: they were sent before it had its key."
+                    + (copy ? "" : " Approve " + name + " from a device you've had longer, or use your Backup PIN.")
+            }
+            return done.walked > 0 ? String(place.prefix(1)).uppercased() + String(place.dropFirst()) + " can already read everything this \(AccountAPI.deviceLabel) can."
+                : "There were no encrypted messages to send."
+        }
+        switch kind {
+        case .sent(let name): return sent(name, copy: false)
+        case .copy(let name): return sent(name, copy: true)
+        case .restored:
+            if n > 0 {
+                return count(n) + " can be read here now."
+                    + (missing > 0 ? " " + count(missing) + " weren't in your backup: they were sent before it was set up, and the device that set it up couldn't read them." : "")
+            }
+            if missing > 0 {
+                return "Nothing to restore. Your backup doesn't have your older messages: " + count(missing)
+                    + " were sent before it was set up, and the device that set it up couldn't read them. Approve this \(AccountAPI.deviceLabel) from another device of yours instead."
+            }
+            return done.walked > 0 ? "This \(AccountAPI.deviceLabel) can already read everything in your backup." : "Your backup doesn't have any encrypted messages yet."
+        case .received:
+            if n > 0 {
+                return "Approved. " + count(n) + " can be read on this \(AccountAPI.deviceLabel) now."
+                    + (missing > 0 ? " " + count(missing) + " couldn't be sent: your other device can't read them either." : "")
+            }
+            if missing > 0 {
+                return "Nothing was sent. Your other device can't read your " + older + " either: they were sent before it had its key. Try a device you've had longer, or your Backup PIN."
+            }
+            return done.walked > 0 ? "Approved. This \(AccountAPI.deviceLabel) can already read everything your other device can." : "Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now."
+        }
+    }
+
+    /// The approving device's result (pairState()): sent nil before it said, unopenable nil from a client that doesn't say.
+    static func received(sent: Int?, unopenable: Int?) -> String {
+        guard let sent else { return "Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now." }
+        guard let unopenable else {
+            return sent > 0 ? "Approved. " + count(sent) + " can be read on this \(AccountAPI.deviceLabel) now."
+                : "Your other device approved this \(AccountAPI.deviceLabel) but didn't send any messages. It may not be able to read your older messages either."
+        }
+        return result(.received, AccountAPI.HistoryProgress(granted: sent, unopenable: unopenable, walked: 1))
+    }
+
     static func triesText(_ left: Int, state: AccountAPI.RecoveryState?) -> String {
         (left == 1 ? "1 try" : "\(left) tries") + " left before "
             + (state?.otherCopies == true ? "the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup." : "the backup is deleted.")
@@ -324,8 +378,7 @@ final class MessageHistoryModel {
         }
         guard let done = await run("Unlocked", app: app) else { return }
         received(app: app)
-        step = .finished(Self.count(done.granted) + " can be read here now."
-            + (done.unopenable > 0 ? " " + Self.count(done.unopenable) + " were sent before your backup had them, and can't be." : ""))
+        step = .finished(Self.result(.restored, done))
     }
 
     func cloudOn(app: AppModel) async {
@@ -377,8 +430,7 @@ final class MessageHistoryModel {
         }
         guard let done = await run("Unlocked", app: app) else { return }
         received(app: app)
-        step = .finished(Self.count(done.granted) + " can be read here now."
-            + (done.unopenable > 0 ? " " + Self.count(done.unopenable) + " were sent before your backup had them, and can't be." : ""))
+        step = .finished(Self.result(.restored, done))
     }
 
     func setUp(app: AppModel) async {
@@ -400,6 +452,7 @@ final class MessageHistoryModel {
         guard let done = await run("Backed up", app: app) else { return }
         await load(app: app)
         step = .finished((done.granted > 0 ? Self.count(done.granted) + " backed up. " : "")
+            + (done.unopenable > 0 ? Self.count(done.unopenable) + " older ones couldn't be, because this \(AccountAPI.deviceLabel) can't read them. Set it up again on a device that can to include them. " : "")
             + "New messages are backed up as they arrive. "
             + (state?.cloud == true ? "It's also saved to iCloud Keychain. " : cloudSaved ? "" : "iCloud Keychain couldn't be saved to, so only your PIN locks it. ")
             + "Keep your PIN somewhere safe: we can't reset it.")
@@ -462,8 +515,7 @@ final class MessageHistoryModel {
         pin = ""
         guard let done = await run("Unlocked", app: app) else { return }
         received(app: app)
-        step = .finished(Self.count(done.granted) + " can be read here now."
-            + (done.unopenable > 0 ? " " + Self.count(done.unopenable) + " were sent before your backup had them, and can't be." : ""))
+        step = .finished(Self.result(.restored, done))
     }
 
     /// Waits for another device to approve this one. Once it starts sending, newest first, Start Reading lets the player in while the rest arrives: what can be read is fetched again as more comes, until it's done.
@@ -491,7 +543,7 @@ final class MessageHistoryModel {
                         await app.account.pairCancel()
                         received(app: app)
                         receiving = nil
-                        if !readingNow { step = .finished("Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now.") }
+                        if !readingNow { step = .finished(Self.received(sent: now.sent, unopenable: now.unopenable)) }
                         return
                     }
                     if now.state != "waiting" { break }
@@ -527,7 +579,7 @@ final class MessageHistoryModel {
         found = nil
         code = ""
         guard let done = await run("Sent", app: app) else { return }
-        step = .finished(Self.count(done.granted) + " can be read on " + label + " now.")
+        step = .finished(Self.result(.sent(label), done))
         offerBackup = state?.available == true && state?.set == false && BackupAsk.mayAsk(linked: true)
     }
 
