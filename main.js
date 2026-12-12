@@ -27,7 +27,8 @@ const background = require('./lib/background');
 const jsonfile = require('./lib/jsonfile');
 const signin = require('./lib/signin');
 const { createMessageNotes } = require('./lib/messagenotes');
-const { createApi, ApiError } = require('./lib/api');
+const { createApi, ApiError, isPasskeyLink } = require('./lib/api');
+const macPasskeys = require('./lib/macpasskeys');
 const { createKeyStore } = require('./lib/dmkeys');
 
 function createDeviceBook(file) {
@@ -224,6 +225,11 @@ function handleDeepLink(url) {
 		return;
 	}
 
+	if (isPasskeyLink(url)) {
+		if (api) api.passkeyLink(url).catch(() => {});
+		if (!bg) showWindow();
+		return;
+	}
 	if (signin.isSignInLink(url)) {
 		finishSignIn(url);
 		return;
@@ -474,6 +480,11 @@ function setUpSessions() {
 		fetch: (url, init) => main.fetch(url, Object.assign({ bypassCustomProtocolHandlers: true }, init)),
 		userAgent: () => userAgent,
 		onSignedOut: () => markSignedOut('expired'),
+		openExternal: (url) => {
+			if (!url.startsWith('https://empanadas.io/')) throw new Error('not the site');
+			return shell.openExternal(url);
+		},
+		macPasskeys: macPasskeys.available() ? macPasskeys : null,
 		dmKeys: createKeyStore(path.join(userData, 'message-keys.json'), safeStorage),
 		deviceBook: createDeviceBook(path.join(userData, 'message-devices.json')),
 		// An answer landing after sign-out isn't kept.
@@ -874,6 +885,11 @@ const ACTIONS = {
 	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
 	recoveryOff: () => api.recoveryOff(),
 	openRecovery: (p) => api.openRecovery(String(p.pin || '')),
+	addBackupPasskey: (p) => api.addBackupPasskey(String(p.pin || '')),
+	removeBackupPasskey: (p) => api.removeBackupPasskey(String(p.credential || '')),
+	openPasskeyRecovery: () => api.openPasskeyRecovery(),
+	openCloudRecovery: () => api.openCloudRecovery(),
+	passkeyCancel: () => api.passkeyCancel(),
 	pairRequest: () => api.pairRequest(),
 	pairState: () => api.pairState(),
 	pairCancel: () => api.pairCancel(),

@@ -855,6 +855,75 @@ export function mount(container, { app, params, onClose }) {
 		return !!off.ok;
 	}
 
+	// The Mac's passkey sheet, or the player's browser when this computer can't ask itself (lib/api.js passkeyAnswer()).
+	async function withPasskey(action, payload, title) {
+		const s = sheet(title, 'Use your passkey to continue. If your browser opens, finish there and come back.', { cancel: 'Cancel' });
+		s.onCancel(() => window.native.data.act('passkeyCancel', {}));
+		const result = await window.native.data.act(action, payload);
+		s.close();
+		return result;
+	}
+	const passkeyFailed = (result, fallback) => {
+		if (result.error && result.error.code === 'cancelled') return;
+		app.toast(errorText(result, fallback), 'error');
+	};
+
+	async function addBackupPasskey() {
+		if (historyBusy) return;
+		const pin = await app.confirm({ title: 'Add a Passkey', confirm: 'Next',
+			message: 'Enter your Backup PIN to add a passkey for your account. A wrong PIN counts as one of your tries.',
+			input: { placeholder: 'Backup PIN', type: 'password', inputmode: 'numeric' } });
+		if (pin === null || destroyed) return encryptedMessages();
+		historyBusy = true;
+		let added;
+		try {
+			added = await withPasskey('addBackupPasskey', { pin: digits(pin) }, 'Add a Passkey');
+		} finally {
+			historyBusy = false;
+		}
+		if (destroyed) return;
+		if (added.ok) app.toast('Your passkey can open Message Backup now.', 'success');
+		else passkeyFailed(added, "Couldn't add the passkey.");
+		return encryptedMessages();
+	}
+
+	async function removeBackupPasskey(p) {
+		if (!(await app.confirm({ title: 'Remove this passkey?', danger: true, confirm: 'Remove',
+			message: "It stays a sign-in passkey, but won't open Message Backup anymore." }))) return encryptedMessages();
+		const gone = await window.native.data.act('removeBackupPasskey', { credential: p.credential });
+		app.toast(gone.ok ? 'Passkey removed from Message Backup.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
+		return encryptedMessages();
+	}
+
+	// kind: 'passkey' or 'cloud' (the iOS app's copy in iCloud Keychain). Neither uses a PIN try.
+	async function restoreWithKey(kind, backup) {
+		historyBusy = true;
+		let opened;
+		try {
+			if (kind === 'passkey') opened = await withPasskey('openPasskeyRecovery', {}, 'Restore your messages');
+			else {
+				const s = sheet('Restoring…', 'Reading your iCloud Keychain…');
+				opened = await window.native.data.act('openCloudRecovery', {});
+				s.close();
+			}
+		} finally {
+			historyBusy = false;
+		}
+		if (destroyed) return;
+		if (!opened.ok) {
+			if (opened.error && opened.error.code === 'cancelled') return pairThisComputer(backup);
+			passkeyFailed(opened, "Couldn't restore your messages.");
+			return;
+		}
+		historyBusy = true;
+		try {
+			const done = await runHistory('Restoring…', 'Unlocked');
+			if (done) await afterReceived(done);
+		} finally {
+			historyBusy = false;
+		}
+	}
+
 	const seenText = (sec) => {
 		if (!sec) return '';
 		const d = new Date(sec * 1000), now = new Date();
@@ -904,6 +973,10 @@ export function mount(container, { app, params, onClose }) {
 				? row('On', 'Locked with your Backup PIN' + (recovery.created ? ', set ' + new Date(recovery.created * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '') + '.',
 					small('Change PIN', () => setUpBackup(true)), small('Turn Off', async () => { if (await turnOffBackup()) encryptedMessages(); }, 'danger'))
 				: row('Off', 'Set a Backup PIN so a new device can restore your encrypted messages.', small('Set Up Backup', () => setUpBackup(false), 'primary')));
+			if (recovery.set && Array.isArray(recovery.passkeys)) {
+				parts.push(...recovery.passkeys.map((p) => row(p.name || 'Passkey', 'Opens your backup without the PIN.', small('Remove', () => removeBackupPasskey(p), 'danger'))),
+					row(recovery.passkeys.length ? 'Add Another Passkey' : 'Passkeys', 'Restore with a passkey instead of your PIN, and no tries used.', small('Add a Passkey', addBackupPasskey)));
+			}
 		}
 		if (devices) {
 			const sorted = devices.slice().sort((a, b) => (b.device === own) - (a.device === own));
@@ -1068,14 +1141,17 @@ export function mount(container, { app, params, onClose }) {
 		const until = Date.now() + (asked.data.seconds || 900) * 1000;
 		let qr = null;
 		try { qr = qrCanvas(asked.data.link || PAIR_LINK + digits(asked.data.code), 180); } catch (err) { /* the code is enough */ }
-		let stopped = false, usePin = false, s = null;
+		let stopped = false, usePin = false, useKey = null, s = null;
 		const stop = () => { stopped = true; if (s) s.close(); };
 		const pinButton = backup ? button('Use Backup PIN Instead', () => { usePin = true; stop(); }, { kind: 'small' }) : null;
+		const passkeyButton = backup && Array.isArray(backup.passkeys) && backup.passkeys.length
+			? button('Use a Passkey', () => { useKey = 'passkey'; stop(); }, { kind: 'small' }) : null;
+		const cloudButton = backup && backup.cloudReady ? button('Restore From iCloud Keychain', () => { useKey = 'cloud'; stop(); }, { kind: 'small primary' }) : null;
 		const readButton = button('Start Reading', stop, { kind: 'small primary' });
 		readButton.hidden = true;
 		s = sheet('Restore your messages',
 			"Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this computer. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a device with its code.",
-			{ cancel: 'Cancel', code: asked.data.code, qr, body: h('div', { class: 'dm-enc-actions' }, pinButton, readButton) });
+			{ cancel: 'Cancel', code: asked.data.code, qr, body: h('div', { class: 'dm-enc-actions' }, cloudButton, passkeyButton, pinButton, readButton) });
 		s.onCancel(() => { stopped = true; });
 		let state = 'waiting';
 		while (!stopped && !destroyed && Date.now() < until) {
@@ -1087,7 +1163,7 @@ export function mount(container, { app, params, onClose }) {
 			if (now.data.state === 'sending') {
 				state = 'sending';
 				readButton.hidden = false;
-				if (pinButton) pinButton.hidden = true;
+				for (const b of [pinButton, passkeyButton, cloudButton]) if (b) b.hidden = true;
 				s.set(progressText('Received', now.data.progress || {}) + ' You can start reading now, and the rest keep arriving.');
 				continue;
 			}
@@ -1108,6 +1184,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		if (usePin) return restoreWithPin(backup);
+		if (useKey) return restoreWithKey(useKey, backup);
 		if (!stopped) app.toast('That code expired. Try again.', 'error');
 	}
 

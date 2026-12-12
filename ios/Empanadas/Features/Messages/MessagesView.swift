@@ -862,6 +862,7 @@ struct ConversationView: View {
     @State private var copyCodeTyped = ""
     @State private var offeringBackup = false
     @State private var backupOffered = false
+    @State private var offeringCloudRestore = false
     @State private var devicesDetails: String?
     /// What comes in is scrolled to.
     @State private var atEnd = true
@@ -963,11 +964,15 @@ struct ConversationView: View {
         return true
     }
 
+    private var hasSealed: Bool {
+        conversation.messages.contains(where: { $0.sealed && !$0.deleted })
+    }
+
     private var rows: [Row] {
         var out: [Row] = []
         // One notice at a time: an ask for this player's copy, their own ask, what can't be read here, then devices that changed.
         let copy = conversation.loaded && (pendingAsk != nil || ownAsk != nil || conversation.copyProgress != nil)
-        let restore = !copy && conversation.loaded && !historyHintSeen && conversation.messages.contains(where: { $0.sealed && !$0.deleted })
+        let restore = !copy && conversation.loaded && !historyHintSeen && hasSealed
         if conversation.loaded && conversation.e2ee.on {
             out.append(.encrypted)
             if !copy && !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
@@ -1175,6 +1180,22 @@ struct ConversationView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(devicesDetails ?? "")
+        }
+        .task(id: conversation.loaded && hasSealed) {
+            guard conversation.loaded, hasSealed, !historyHintSeen, model.isOnline,
+                  let device = try? await model.account.ownMessageKey().device, CloudRestoreAsk.mayAsk(device: device),
+                  await model.account.cloudRestoreReady(), !Task.isCancelled else { return }
+            CloudRestoreAsk.asked(device: device)
+            offeringCloudRestore = true
+        }
+        .alert("Restore Your Messages From iCloud Keychain?", isPresented: $offeringCloudRestore) {
+            Button("Restore") {
+                historyStart = .restore
+                gettingHistory = true
+            }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("Your Message Backup is saved in iCloud Keychain, so this \(AccountAPI.deviceLabel) can unlock your older messages without your PIN.")
         }
         .alert("Keep These Messages If You Get a New Device?", isPresented: $offeringBackup) {
             Button("Set PIN") {
