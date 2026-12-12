@@ -183,6 +183,7 @@ final class AccountAPI {
     private var me: String?
     /// Set up this launch: no note about them in conversations.
     private var ownRecovery = Set<String>()
+    private var cloudReadyCache: (account: Int, ready: Bool)?
     private var historyJob: HistoryJob?
     /// The ask each conversation's other player made of this one, as the site last said: what restoreStart() sends to.
     private var conversationAsks: [String: MessageRestore.Theirs] = [:]
@@ -611,9 +612,13 @@ final class AccountAPI {
         var device: String?
         /// Passkeys it's also sealed for.
         var passkeys: [BackupPasskey] = []
+        /// False once too many wrong PINs locked the PIN out, while a passkey or iCloud Keychain still opens it.
+        var pin = false
+        /// The account's passkeys (credential ids) that can be added.
+        var accountPasskeys: [String] = []
 
         init(available: Bool = false, set: Bool = false, attemptsLeft: Int? = nil, salt: String? = nil, iterations: Int? = nil,
-             cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = []) {
+             cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = [], pin: Bool? = nil, accountPasskeys: [String] = []) {
             self.available = available
             self.set = set
             self.attemptsLeft = attemptsLeft
@@ -622,7 +627,12 @@ final class AccountAPI {
             self.cloud = cloud
             self.device = device
             self.passkeys = passkeys
+            self.pin = pin ?? (set && (attemptsLeft ?? 1) > 0)
+            self.accountPasskeys = accountPasskeys
         }
+
+        /// Also sealed under a passkey or iCloud Keychain: too many wrong PINs then only lock the PIN out.
+        var otherCopies: Bool { cloud || !passkeys.isEmpty }
 
         init(_ r: [String: Any]) {
             let passkeys = (r["passkeys"] as? [[String: Any]] ?? []).compactMap { p -> BackupPasskey? in
@@ -633,7 +643,7 @@ final class AccountAPI {
             self.init(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
                       attemptsLeft: AccountAPI.intValue(r["attempts_left"]), salt: r["salt"] as? String,
                       iterations: AccountAPI.intValue(r["iterations"]), cloud: r["cloud"] as? Bool ?? false, device: r["device"] as? String,
-                      passkeys: passkeys)
+                      passkeys: passkeys, pin: r["pin"] as? Bool, accountPasskeys: (r["account_passkeys"] as? [Any] ?? []).compactMap { $0 as? String })
         }
     }
 
@@ -703,27 +713,57 @@ final class AccountAPI {
     }
 
     /// A new recovery key whose private half is sealed under the PIN on this device, and with `iCloud` under this account's iCloud Keychain secret too. Then historyStep() backs up what this device can read.
-    func setUpRecovery(pin: String, iCloud: Bool = false) async throws {
+    /// False when iCloud Keychain was asked for but couldn't be written, so only the PIN locks it.
+    @discardableResult
+    func setUpRecovery(pin: String, iCloud: Bool = false) async throws -> Bool {
         guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
         let account = try await snapshot().account.id
-        var secret: Data?
-        if iCloud {
-            guard let made = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure("iCloud Keychain isn't available right now.") }
-            secret = made
-        }
+        let secret = iCloud ? MessageCloudKeychain.makeSecret(for: account) : nil
+        cloudReadyCache = nil
         let made = try await Task.detached(priority: .userInitiated) { [secret] in
             let made = try MessageCrypto.newRecovery(typed)
             let cloud = try secret.map { try MessageCrypto.cloudFields(made.key, secret: $0) } ?? []
             return (made.key.device, made.key.publicKey, made.request + cloud)
         }.value
         _ = try await messagesPost([("action", "recovery_set")] + made.2)
-        if !iCloud { MessageCloudKeychain.forget(account) }
+        if secret == nil { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(made.0)
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: made.0, key: made.1))
+        return secret != nil || !iCloud
+    }
+
+    /// A new PIN for the same recovery key, opened with the current PIN (one of the site's tries): its passkeys and backed-up history stay. iCloud: keep or add the iCloud Keychain copy; false removes it.
+    @discardableResult
+    func changeRecoveryPin(old: String, new: String, iCloud: Bool) async throws -> Bool {
+        let state = try await recoveryState()
+        guard state.pin else { throw MessageRefusal(reason: "locked", kept: true) }
+        return try await rewrapRecovery(try await unlockRecovery(pin: old, state: state), new: new, iCloud: iCloud, state: state)
+    }
+
+    /// As changeRecoveryPin(), opened with one of its passkeys instead: no PIN try, so it works once the PIN is locked or forgotten.
+    @available(iOS 18.0, *)
+    @discardableResult
+    func changeRecoveryPinWithPasskey(new: String, iCloud: Bool) async throws -> Bool {
+        let state = try await recoveryState()
+        return try await rewrapRecovery(try await passkeyRecovery(state), new: new, iCloud: iCloud, state: state)
+    }
+
+    private func rewrapRecovery(_ recovery: MessageCrypto.DeviceKey, new: String, iCloud: Bool, state: RecoveryState) async throws -> Bool {
+        guard let typed = MessageCrypto.pin(new), typed.count >= MessageCrypto.newPinMin else { throw MessageRefusal(reason: "invalid") }
+        let account = try await snapshot().account.id
+        let secret = iCloud && !state.cloud ? MessageCloudKeychain.makeSecret(for: account) : nil
+        let fields = try await Task.detached(priority: .userInitiated) { [secret] in
+            try MessageCrypto.rewrapRecovery(recovery, code: typed) + (try secret.map { try MessageCrypto.cloudFields(recovery, secret: $0) } ?? [])
+        }.value
+        cloudReadyCache = nil
+        _ = try await messagesPost([("action", "recovery_set")] + fields + (iCloud ? [] : [("cloud_off", "1")]))
+        if !iCloud { MessageCloudKeychain.forget(account) }
+        return !iCloud || state.cloud || secret != nil
     }
 
     func recoveryOff() async throws {
+        cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_off")])
         if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
     }
@@ -734,18 +774,22 @@ final class AccountAPI {
         let account = try await snapshot().account.id
         guard let secret = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure("iCloud Keychain isn't available right now.") }
         let fields = try MessageCrypto.cloudFields(recovery, secret: secret)
+        cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_cloud_set"), ("device", recovery.device)] + fields)
     }
 
     func cloudBackupOff() async throws {
+        cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_cloud_off")])
         if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
     }
 
-    /// The backup is saved to iCloud Keychain and this device has the secret: restoring needs no PIN.
+    /// The backup is saved to iCloud Keychain and this device has the secret: restoring needs no PIN. Asked of the site once a launch, until the backup changes here.
     func cloudRestoreReady() async -> Bool {
-        guard let account = try? await snapshot().account.id, MessageCloudKeychain.secret(for: account) != nil,
-              let state = try? await recoveryState() else { return false }
+        guard let account = try? await snapshot().account.id, MessageCloudKeychain.secret(for: account) != nil else { return false }
+        if let cached = cloudReadyCache, cached.account == account { return cached.ready }
+        guard let state = try? await recoveryState() else { return false }
+        cloudReadyCache = (account, state.set && state.cloud)
         return state.set && state.cloud
     }
 
@@ -757,7 +801,13 @@ final class AccountAPI {
         let state = try await recoveryState()
         guard state.set, state.cloud, let device = state.device else { throw MessageRefusal(reason: "not_found") }
         let keys = try MessageCrypto.cloudKeys(secret, device: device)
-        let answer = Self.object(try await messagesPost([("action", "recovery_cloud_open"), ("auth", MessageCrypto.base64URL(keys.auth))]))
+        let answer: [String: Any]
+        do {
+            answer = Self.object(try await messagesPost([("action", "recovery_cloud_open"), ("auth", MessageCrypto.base64URL(keys.auth))]))
+        } catch let refusal as MessageRefusal where refusal.reason == "wrong_key" || refusal.reason == "not_found" {
+            cloudReadyCache = (account, false)
+            throw refusal
+        }
         guard let opened = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
         else { throw HistoryFailure("Your message backup couldn't be opened.") }
@@ -767,10 +817,17 @@ final class AccountAPI {
     /// Seals the backup there is for one of the account's passkeys: one of the site's PIN tries opens it here first, then the player picks the passkey.
     @available(iOS 18.0, *)
     func addBackupPasskey(pin: String) async throws {
-        let recovery = try await unlockRecovery(pin: pin)
-        let answer = try await PasskeyPRF.evaluate(allowing: [])
+        let state = try await recoveryState()
+        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure("Your account has no passkeys yet. Add one in Settings under Passkeys first.") }
+        guard state.pin else { throw MessageRefusal(reason: "locked", kept: true) }
+        let recovery = try await unlockRecovery(pin: pin, state: state)
+        let answer = try await PasskeyPRF.evaluate(allowing: state.accountPasskeys)
         let fields = try MessageCrypto.passkeyFields(recovery, prf: answer.prf)
-        _ = try await messagesPost([("action", "recovery_passkey_set"), ("credential", answer.credential)] + fields)
+        do {
+            _ = try await messagesPost([("action", "recovery_passkey_set"), ("credential", answer.credential)] + fields)
+        } catch let refusal as MessageRefusal where refusal.reason == "not_found" {
+            throw HistoryFailure("Your backup changed on another device. Open Encrypted Messages again and try again.")
+        }
     }
 
     func removeBackupPasskey(_ credential: String) async throws {
@@ -781,16 +838,27 @@ final class AccountAPI {
     @available(iOS 18.0, *)
     func openPasskeyRecovery() async throws {
         let key = try await ownMessageKey()
-        let state = try await recoveryState()
+        let recovery = try await passkeyRecovery(try await recoveryState())
+        historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+    }
+
+    /// The recovery key, opened with one of its passkeys.
+    @available(iOS 18.0, *)
+    private func passkeyRecovery(_ state: RecoveryState) async throws -> MessageCrypto.DeviceKey {
         guard state.set, !state.passkeys.isEmpty, let device = state.device else { throw MessageRefusal(reason: "not_found") }
         let answer = try await PasskeyPRF.evaluate(allowing: state.passkeys.map(\.credential))
         let keys = try MessageCrypto.passkeyKeys(answer.prf, device: device)
-        let reply = Self.object(try await messagesPost([("action", "recovery_passkey_open"), ("credential", answer.credential),
+        let reply: [String: Any]
+        do {
+            reply = Self.object(try await messagesPost([("action", "recovery_passkey_open"), ("credential", answer.credential),
                                                         ("auth", MessageCrypto.base64URL(keys.auth))]))
+        } catch let refusal as MessageRefusal where refusal.reason == "not_found" {
+            throw MessageRefusal(reason: "wrong_key")
+        }
         guard let opened = reply["device"] as? String, let publicKey = reply["key"] as? String, let sealed = reply["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
         else { throw HistoryFailure("Your message backup couldn't be opened.") }
-        historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+        return recovery
     }
 
     /// One of the site's tries; then historyStep() unlocks this device's history with it.
@@ -801,9 +869,10 @@ final class AccountAPI {
     }
 
     /// The recovery key, opened with the PIN: one of the site's tries.
-    private func unlockRecovery(pin: String) async throws -> MessageCrypto.DeviceKey {
+    private func unlockRecovery(pin: String, state known: RecoveryState? = nil) async throws -> MessageCrypto.DeviceKey {
         guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
-        let state = try await recoveryState()
+        let state: RecoveryState
+        if let known { state = known } else { state = try await recoveryState() }
         guard state.set, let saltText = state.salt, let salt = MessageCrypto.data(base64URL: saltText),
               let iterations = state.iterations else { throw MessageRefusal(reason: "not_found") }
         let keys = try await Task.detached(priority: .userInitiated) {
@@ -1168,7 +1237,7 @@ final class AccountAPI {
             let extra = try? JSONDecoder().decode(RefusalKeys.self, from: data)
             throw MessageRefusal(reason: reason, maxLength: intValue(object?["max_length"]) ?? MessageText.maxLength,
                                  keys: extra?.keys, e2ee: extra?.e2ee, sealed: extra?.sealed ?? false,
-                                 attemptsLeft: intValue(object?["attempts_left"]), status: status)
+                                 attemptsLeft: intValue(object?["attempts_left"]), status: status, kept: object?["kept"] as? Bool ?? false)
         default:
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
             throw AccountError.unavailable(reason)

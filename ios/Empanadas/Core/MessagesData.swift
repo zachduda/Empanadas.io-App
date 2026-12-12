@@ -694,6 +694,8 @@ struct MessageRefusal: LocalizedError, Equatable {
     /// With wrong_pin: tries left before the backup is deleted.
     var attemptsLeft: Int?
     var status: Int?
+    /// With locked: a passkey or iCloud Keychain still opens the backup, so only the PIN stopped working.
+    var kept = false
 
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
@@ -716,7 +718,8 @@ struct MessageRefusal: LocalizedError, Equatable {
     }
 
     var errorDescription: String? {
-        Self.text(reason, name: name, maxLength: maxLength)
+        if reason == "locked" && kept { return "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does." }
+        return Self.text(reason, name: name, maxLength: maxLength)
     }
 
     static func text(_ reason: String?, name: String = "", maxLength: Int = MessageText.maxLength) -> String {
@@ -744,6 +747,8 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "nothing": return "This device can already read everything here."
         case "declined": return "They said no to sending their copy. You can ask again tomorrow."
         case "answered": return "That was already answered."
+        case "wrong_key": return "That passkey doesn't match. Try another, or use your Backup PIN."
+        case "not_passkey": return "That passkey isn't on your account. Add it in Settings under Passkeys first."
         case "invalid": return "That message couldn't be sent. Try again."
         default: return "You can't message \(who)."
         }
