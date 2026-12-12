@@ -658,7 +658,7 @@ function markSignedOut(why) {
 function errorOf(err) {
 	if (err instanceof ApiError) {
 		return Object.assign({ code: err.code, message: err.message }, Number.isInteger(err.status) ? { status: err.status } : {},
-			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {});
+			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {}, err.kept ? { kept: true } : {});
 	}
 	return { code: 'unknown', message: (err && err.message) || 'Something went wrong.' };
 }
@@ -883,7 +883,9 @@ const ACTIONS = {
 	sealHistory: (p) => api.sealHistory(p.id, p.after),
 	recoveryState: () => api.recoveryState(),
 	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
+	changeRecoveryPin: (p) => api.changeRecoveryPin(p.passkey === true ? { passkey: true } : { pin: String(p.old || '') }, String(p.pin || '')),
 	recoveryOff: () => api.recoveryOff(),
+	recoveryCloudOff: () => api.recoveryCloudOff(),
 	openRecovery: (p) => api.openRecovery(String(p.pin || '')),
 	addBackupPasskey: (p) => api.addBackupPasskey(String(p.pin || '')),
 	removeBackupPasskey: (p) => api.removeBackupPasskey(String(p.credential || '')),

@@ -561,6 +561,32 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(AccountAPI.RecoveryState(["available": true, "set": true]).cloud, "a site from before")
     }
 
+    func testARecoveryStateSaysWhetherThePINStillWorks() {
+        let locked = AccountAPI.RecoveryState(["available": true, "set": true, "attempts_left": 0, "pin": false, "cloud": true, "account_passkeys": ["abc", 3] as [Any]])
+        XCTAssertFalse(locked.pin)
+        XCTAssertTrue(locked.otherCopies)
+        XCTAssertEqual(locked.accountPasskeys, ["abc"])
+        XCTAssertTrue(AccountAPI.RecoveryState(["available": true, "set": true, "attempts_left": 4]).pin, "a site from before")
+        XCTAssertFalse(AccountAPI.RecoveryState(["available": true, "set": false]).pin)
+    }
+
+    func testANewPINSealsTheSameRecoveryKey() throws {
+        let made = try MessageCrypto.newRecovery("482913", iterations: 1000)
+        let again = Dictionary(uniqueKeysWithValues: try MessageCrypto.rewrapRecovery(made.key, code: "771204", iterations: 1000))
+        let first = Dictionary(uniqueKeysWithValues: made.request)
+        XCTAssertEqual(again["public_key"], first["public_key"])
+        XCTAssertNotEqual(again["salt"], first["salt"])
+        let salt = try XCTUnwrap(MessageCrypto.data(base64URL: try XCTUnwrap(again["salt"])))
+        let keys = try MessageCrypto.pinKeys("771204", salt: salt, iterations: 1000)
+        XCTAssertEqual(again["auth"], MessageCrypto.base64URL(keys.auth))
+        let back = try MessageCrypto.openRecovery(device: made.key.device, key: made.key.publicKey, sealed: try XCTUnwrap(again["sealed"]), wrap: keys.wrap)
+        XCTAssertEqual(back.privateKey.rawRepresentation, made.key.privateKey.rawRepresentation)
+    }
+
+    func testALockedRefusalThatKeptTheBackupSaysSo() {
+        XCTAssertNotEqual(MessageRefusal(reason: "locked", kept: true).errorDescription, MessageRefusal(reason: "locked").errorDescription)
+    }
+
     func testAPINIsFourOrMoreDigits() {
         XCTAssertEqual(MessageCrypto.pin("4829"), "4829")
         XCTAssertEqual(MessageCrypto.pin(" 482 913 "), "482913")

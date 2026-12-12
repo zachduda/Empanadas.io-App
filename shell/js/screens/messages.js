@@ -770,6 +770,11 @@ export function mount(container, { app, params, onClose }) {
 		? verb + ' ' + Math.min(100, Math.round((step.walked || step.done || 0) * 100 / step.total)) + '% of ' + countText(step.total) + ', newest first…'
 		: verb + ' ' + countText(step.walked || step.granted || step.done || 0) + '…');
 	const digits = (text) => String(text || '').replace(/[\s-]/g, '');
+	// Also sealed under a passkey or iCloud Keychain: then too many wrong PINs only lock the PIN out.
+	const otherCopies = (state) => !!(state && (state.cloud || (Array.isArray(state.passkeys) && state.passkeys.length)));
+	const triesText = (left, state) => (left === 1 ? '1 try' : left + ' tries') + ' left before '
+		+ (otherCopies(state) ? 'the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup.' : 'the backup is deleted.');
+	const PIN_INPUT = { placeholder: 'Backup PIN', type: 'password', inputmode: 'numeric' };
 
 	function sheet(title, message, { cancel = null, code = null, qr = null, body = null } = {}) {
 		const root = document.getElementById('modal-root');
@@ -812,10 +817,11 @@ export function mount(container, { app, params, onClose }) {
 		return null;
 	}
 
-	async function askNewPin(changing) {
+	async function askNewPin(changing, keeping) {
 		const pin = await app.confirm({
-			title: changing ? 'Change Backup PIN' : 'Set up Message Backup',
-			message: changing ? "This makes a new backup from the messages this computer can read. Anything only your other devices could read isn't in it."
+			title: keeping ? 'New Backup PIN' : changing ? 'Change Backup PIN' : 'Set up Message Backup',
+			message: keeping ? 'Choose a new PIN of ' + NEW_PIN_MIN + ' or more digits.'
+				: changing ? "This makes a new backup from the messages this computer can read. Anything only your other devices could read isn't in it."
 				: "Your encrypted messages are backed up, locked with a PIN only you know, so a new device can restore them. We can't see your messages or reset the PIN. After " + RECOVERY_TRIES + ' wrong PINs the backup is deleted.',
 			confirm: 'Next', input: { placeholder: 'New PIN (' + NEW_PIN_MIN + ' or more digits)', type: 'password', inputmode: 'numeric' }
 		});
@@ -828,8 +834,38 @@ export function mount(container, { app, params, onClose }) {
 		return digits(pin);
 	}
 
+	// Change PIN keeps the backup, its passkeys and its iCloud Keychain copy: the current PIN (or a passkey) opens it first. null: cancelled; {pin} or {passkey: true}; 'new': a new backup.
+	async function currentBackup(state) {
+		let old = state.pin === false ? 'other' : await app.confirm({ title: 'Change Backup PIN', confirm: 'Next', other: 'I Forgot It',
+			message: 'Enter your current Backup PIN. Your backup, its passkeys and its iCloud Keychain copy stay as they are.'
+				+ (Number.isInteger(state.attempts_left) && state.attempts_left < RECOVERY_TRIES ? ' ' + triesText(state.attempts_left, state) : ''),
+			input: PIN_INPUT });
+		if (old === null || destroyed) return null;
+		if (old !== 'other') return { pin: digits(old) };
+		if (Array.isArray(state.passkeys) && state.passkeys.length) {
+			const how = await app.confirm({ title: 'Use a passkey instead?', confirm: 'Use a Passkey', other: 'Make a New Backup',
+				message: (state.pin === false ? 'Your PIN is locked after too many wrong tries. ' : '') + 'Open your backup with one of its passkeys to keep it, its passkeys and its iCloud Keychain copy.' });
+			if (how === null || destroyed) return null;
+			if (how !== 'other') return { passkey: true };
+		}
+		const lose = otherCopies(state) ? ' Passkeys you added stop restoring it and need to be added again, and the iCloud Keychain copy is removed.' : '';
+		return (await app.confirm({ title: 'Make a new backup?', confirm: 'Make a New Backup', danger: true,
+			message: "Without your current PIN, this makes a new backup from the messages this computer can read. Anything only your other devices could read isn't in it." + lose })) ? 'new' : null;
+	}
+
 	async function setUpBackup(changing) {
 		if (historyBusy) return;
+		let by = null;
+		if (changing) {
+			const found = await window.native.data.act('recoveryState', {});
+			if (destroyed) return;
+			if (found.ok && found.data && found.data.set) {
+				by = await currentBackup(found.data);
+				if (!by || destroyed) return;
+				if (by === 'new') by = null;
+			}
+		}
+		if (by) return changePin(by);
 		const pin = await askNewPin(changing);
 		if (!pin || destroyed) return;
 		historyBusy = true;
@@ -847,8 +883,35 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
+	async function changePin(by) {
+		const pin = await askNewPin(true, true);
+		if (!pin || destroyed) return;
+		historyBusy = true;
+		let changed;
+		try {
+			const payload = Object.assign({ pin }, by.passkey ? { passkey: true } : { old: by.pin });
+			if (by.passkey) changed = await withPasskey('changeRecoveryPin', payload, 'Change Backup PIN');
+			else {
+				const s = sheet('Changing your PIN…', 'Checking your current PIN…');
+				changed = await window.native.data.act('changeRecoveryPin', payload);
+				s.close();
+			}
+		} finally {
+			historyBusy = false;
+		}
+		if (destroyed) return;
+		if (changed.ok) {
+			await app.confirm({ title: 'Backup PIN changed', cancel: 'Close', confirm: 'OK',
+				message: "Your backup, its passkeys and its iCloud Keychain copy are unchanged. Keep your new PIN somewhere safe: we can't reset it." });
+			return;
+		}
+		const code = changed.error && changed.error.code;
+		if (code === 'wrong_pin') app.toast('Wrong PIN. ' + triesText(changed.error.attemptsLeft, backupState), 'error');
+		else passkeyFailed(changed, unknownAction(changed) ? 'Update Empanadas.io to change your PIN.' : "Couldn't change your PIN.");
+	}
+
 	async function turnOffBackup() {
-		if (!(await app.confirm({ title: 'Turn off Message Backup?', message: 'The backup is deleted. A new device will only be able to restore your messages from a device you still have.', confirm: 'Turn Off', danger: true }))) return false;
+		if (!(await app.confirm({ title: 'Turn off Message Backup?', message: 'The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.', confirm: 'Turn Off', danger: true }))) return false;
 		const off = await window.native.data.act('recoveryOff', {});
 		app.toast(off.ok ? 'Message Backup is off.' : errorText(off, "Couldn't turn it off."), off.ok ? 'success' : 'error');
 		if (off.ok) backupState = { available: true, set: false };
@@ -871,8 +934,8 @@ export function mount(container, { app, params, onClose }) {
 	async function addBackupPasskey() {
 		if (historyBusy) return;
 		const pin = await app.confirm({ title: 'Add a Passkey', confirm: 'Next',
-			message: 'Enter your Backup PIN to add a passkey for your account. A wrong PIN counts as one of your tries.',
-			input: { placeholder: 'Backup PIN', type: 'password', inputmode: 'numeric' } });
+			message: 'Enter your Backup PIN, then choose one of your Empanadas.io passkeys. A wrong PIN uses one of your tries. Anyone who can use that passkey, for example in a shared password manager, can restore your messages too.',
+			input: PIN_INPUT });
 		if (pin === null || destroyed) return encryptedMessages();
 		historyBusy = true;
 		let added;
@@ -882,16 +945,25 @@ export function mount(container, { app, params, onClose }) {
 			historyBusy = false;
 		}
 		if (destroyed) return;
-		if (added.ok) app.toast('Your passkey can open Message Backup now.', 'success');
+		if (added.ok) app.toast('That passkey can restore your messages now.', 'success');
+		else if (added.error && added.error.code === 'wrong_pin') app.toast('Wrong PIN. ' + triesText(added.error.attemptsLeft, backupState), 'error');
 		else passkeyFailed(added, "Couldn't add the passkey.");
 		return encryptedMessages();
 	}
 
 	async function removeBackupPasskey(p) {
-		if (!(await app.confirm({ title: 'Remove this passkey?', danger: true, confirm: 'Remove',
-			message: "It stays a sign-in passkey, but won't open Message Backup anymore." }))) return encryptedMessages();
+		if (!(await app.confirm({ title: 'Stop using ' + (p.name || 'this passkey') + ' for Message Backup?', danger: true, confirm: 'Stop Using',
+			message: "It won't restore your messages any more. It still signs you in." }))) return encryptedMessages();
 		const gone = await window.native.data.act('removeBackupPasskey', { credential: p.credential });
-		app.toast(gone.ok ? 'Passkey removed from Message Backup.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
+		app.toast(gone.ok ? 'That passkey no longer restores your messages.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
+		return encryptedMessages();
+	}
+
+	async function removeCloudCopy() {
+		if (!(await app.confirm({ title: 'Remove the iCloud Keychain copy?', danger: true, confirm: 'Remove',
+			message: 'Your Apple devices will need your Backup PIN or a passkey to restore your messages. The backup itself stays on.' }))) return encryptedMessages();
+		const gone = await window.native.data.act('recoveryCloudOff', {});
+		app.toast(gone.ok ? 'The iCloud Keychain copy was removed.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 		return encryptedMessages();
 	}
 
@@ -911,9 +983,8 @@ export function mount(container, { app, params, onClose }) {
 		}
 		if (destroyed) return;
 		if (!opened.ok) {
-			if (opened.error && opened.error.code === 'cancelled') return pairThisComputer(backup);
 			passkeyFailed(opened, "Couldn't restore your messages.");
-			return;
+			return pairThisComputer(backup);
 		}
 		historyBusy = true;
 		try {
@@ -969,13 +1040,23 @@ export function mount(container, { app, params, onClose }) {
 				small('Restore Messages', restoreMessages, unreadable ? 'primary' : ''))
 		];
 		if (recovery.available) {
+			const day = (sec) => new Date(sec * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 			parts.push(h('h3', { class: 'dm-enc-head' }, 'Message Backup'), recovery.set
-				? row('On', 'Locked with your Backup PIN' + (recovery.created ? ', set ' + new Date(recovery.created * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '') + '.',
+				? row('On', recovery.pin === false ? 'Your PIN is locked after too many wrong tries. A passkey or iCloud Keychain still opens the backup, and Change PIN sets a new one.'
+					: 'Locked with your Backup PIN' + (recovery.created ? ', set ' + day(recovery.created) : '') + '.',
 					small('Change PIN', () => setUpBackup(true)), small('Turn Off', async () => { if (await turnOffBackup()) encryptedMessages(); }, 'danger'))
 				: row('Off', 'Set a Backup PIN so a new device can restore your encrypted messages.', small('Set Up Backup', () => setUpBackup(false), 'primary')));
+			if (recovery.set && recovery.cloud) {
+				parts.push(row('iCloud Keychain', recovery.cloudReady ? 'Also saved to iCloud Keychain, so this Mac and your Apple devices can restore without the PIN.'
+					: 'Also saved to iCloud Keychain, so your Apple devices can restore without the PIN.', small('Remove', removeCloudCopy, 'danger')));
+			}
 			if (recovery.set && Array.isArray(recovery.passkeys)) {
-				parts.push(...recovery.passkeys.map((p) => row(p.name || 'Passkey', 'Opens your backup without the PIN.', small('Remove', () => removeBackupPasskey(p), 'danger'))),
-					row(recovery.passkeys.length ? 'Add Another Passkey' : 'Passkeys', 'Restore with a passkey instead of your PIN, and no tries used.', small('Add a Passkey', addBackupPasskey)));
+				const keys = recovery.passkeys, account = Array.isArray(recovery.account_passkeys) ? recovery.account_passkeys : null;
+				parts.push(row('Passkeys', keys.length ? 'Restore with ' + (keys.length === 1 ? 'this passkey' : 'one of these passkeys') + ' instead of your PIN.'
+					: account && !account.length ? 'Add a passkey on your account page, then use it here to restore instead of your PIN.'
+					: 'Restore with a passkey instead of your PIN.',
+					account && !account.length ? null : small('Add a Passkey', addBackupPasskey)),
+					...keys.map((p) => row(p.name || 'Passkey', p.created ? 'Added ' + day(p.created) : '', small('Remove', () => removeBackupPasskey(p), 'danger'))));
 			}
 		}
 		if (devices) {
@@ -1102,8 +1183,8 @@ export function mount(container, { app, params, onClose }) {
 		let left = state.attempts_left;
 		for (;;) {
 			const pin = await app.confirm({ title: 'Restore your messages', confirm: 'Restore', other: 'Use Another Device',
-				message: 'Enter your Backup PIN.' + (Number.isInteger(left) && left < RECOVERY_TRIES ? ' ' + (left === 1 ? '1 try' : left + ' tries') + ' left before the backup is deleted.' : ''),
-				input: { placeholder: 'Backup PIN', type: 'password', inputmode: 'numeric' } });
+				message: 'Enter your Backup PIN.' + (Number.isInteger(left) && left < RECOVERY_TRIES ? ' ' + triesText(left, state) : ''),
+				input: PIN_INPUT });
 			if (pin === 'other') return pairThisComputer(state);
 			if (pin === null || destroyed) return;
 			historyBusy = true;
@@ -1113,6 +1194,12 @@ export function mount(container, { app, params, onClose }) {
 			historyBusy = false;
 			if (opened.ok) break;
 			const code = opened.error && opened.error.code;
+			if (code === 'locked' && opened.error.kept) {
+				app.toast(opened.error.message, 'error');
+				const fresh = await window.native.data.act('recoveryState', {});
+				if (destroyed) return;
+				return pairThisComputer(fresh.ok && fresh.data && fresh.data.set ? fresh.data : null);
+			}
 			if (code === 'locked') {
 				if (await app.confirm({ title: 'Backup deleted', cancel: 'Close', confirm: 'Use Another Device',
 					message: 'That was the last try, so the backup is gone. You can still restore your messages from another device of yours.' })) return pairThisComputer(null);
@@ -1141,9 +1228,9 @@ export function mount(container, { app, params, onClose }) {
 		const until = Date.now() + (asked.data.seconds || 900) * 1000;
 		let qr = null;
 		try { qr = qrCanvas(asked.data.link || PAIR_LINK + digits(asked.data.code), 180); } catch (err) { /* the code is enough */ }
-		let stopped = false, usePin = false, useKey = null, s = null;
-		const stop = () => { stopped = true; if (s) s.close(); };
-		const pinButton = backup ? button('Use Backup PIN Instead', () => { usePin = true; stop(); }, { kind: 'small' }) : null;
+		let stopped = false, usePin = false, useKey = null, s = null, wake = null;
+		const stop = () => { stopped = true; if (s) s.close(); if (wake) wake(); };
+		const pinButton = backup && backup.pin !== false ? button('Use Backup PIN Instead', () => { usePin = true; stop(); }, { kind: 'small' }) : null;
 		const passkeyButton = backup && Array.isArray(backup.passkeys) && backup.passkeys.length
 			? button('Use a Passkey', () => { useKey = 'passkey'; stop(); }, { kind: 'small' }) : null;
 		const cloudButton = backup && backup.cloudReady ? button('Restore From iCloud Keychain', () => { useKey = 'cloud'; stop(); }, { kind: 'small primary' }) : null;
@@ -1152,10 +1239,11 @@ export function mount(container, { app, params, onClose }) {
 		s = sheet('Restore your messages',
 			"Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this computer. If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a device with its code.",
 			{ cancel: 'Cancel', code: asked.data.code, qr, body: h('div', { class: 'dm-enc-actions' }, cloudButton, passkeyButton, pinButton, readButton) });
-		s.onCancel(() => { stopped = true; });
+		s.onCancel(() => { stopped = true; if (wake) wake(); });
 		let state = 'waiting';
 		while (!stopped && !destroyed && Date.now() < until) {
-			await new Promise((r) => setTimeout(r, 3000));
+			await new Promise((r) => { wake = r; setTimeout(r, 3000); });
+			wake = null;
 			if (stopped || destroyed) break;
 			const now = await window.native.data.act('pairState', {});
 			if (stopped || destroyed) break;

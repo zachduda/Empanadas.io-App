@@ -338,12 +338,17 @@ enum MessageCrypto {
     }
 
     static func newRecovery(_ code: String, iterations: Int = recoveryIterations) throws -> (key: DeviceKey, request: [(String, String)]) {
+        let key = DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        return (key, try rewrapRecovery(key, code: code, iterations: iterations))
+    }
+
+    /// The same recovery key under a new PIN (recovery_set's fields): Change PIN keeps its passkeys, iCloud Keychain copy and history.
+    static func rewrapRecovery(_ key: DeviceKey, code: String, iterations: Int = recoveryIterations) throws -> [(String, String)] {
         let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
         let keys = try pinKeys(code, salt: salt, iterations: iterations)
-        let key = DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
         let sealed = try sealRecovery(key, wrap: keys.wrap)
-        return (key, [("public_key", key.publicKey), ("salt", base64URL(salt)), ("iterations", String(iterations)),
-                      ("auth", base64URL(keys.auth)), ("sealed", base64URL(sealed))])
+        return [("public_key", key.publicKey), ("salt", base64URL(salt)), ("iterations", String(iterations)),
+                ("auth", base64URL(keys.auth)), ("sealed", base64URL(sealed))]
     }
 
     static func sealRecovery(_ key: DeviceKey, wrap: SymmetricKey) throws -> Data {
