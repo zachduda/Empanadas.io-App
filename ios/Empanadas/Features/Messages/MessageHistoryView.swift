@@ -291,7 +291,7 @@ final class MessageHistoryModel {
             return
         }
         pin = ""
-        guard !Task.isCancelled else { return }""
+        guard !Task.isCancelled else { return };
         await load(app: app)
         step = .finished("That passkey can restore your messages now, instead of your Backup PIN.")
     }
@@ -348,7 +348,7 @@ final class MessageHistoryModel {
             return
         }
         pin = ""
-        guard !Task.isCancelled else { return }""
+        guard !Task.isCancelled else { return };
         await load(app: app)
         step = .finished("Your Message Backup is saved to iCloud Keychain. Your iPhone, iPad and Mac on the same Apple ID can restore it without your PIN, if iCloud Keychain is turned on there (Settings, your name, iCloud, Passwords and Keychain).")
     }
