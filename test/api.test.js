@@ -1040,6 +1040,43 @@ check('a passkey on the Mac itself: no browser; cancelling there is cancelled, a
 	await assert.rejects(waiting.openPasskeyRecovery(), (e) => e.code === 'cancelled');
 });
 
+check('add a passkey with the PIN: the shaped state still has the salt and iterations the PIN needs', async () => {
+	const pin = '123456';
+	const made = await dme2ee.newRecovery(pin, 1000);
+	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
+	const credential = 'cred-' + 'k'.repeat(20);
+	const prf = new Uint8Array(32).fill(7);
+	const posted = [];
+	const recovery = { available: true, set: true, pin: true, device: made.key.device, key: made.request.public_key, salt: made.request.salt,
+		iterations: made.request.iterations, attempts_left: 10, passkeys: [], account_passkeys: [credential] };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) return json({ ok: true, api: 1, csrf: 'token1', recovery });
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			if (form.action === 'recovery_open') {
+				if (form.auth !== asked.auth) return json({ ok: false, api: 1, reason: 'wrong_pin', attempts_left: 9 }, 403);
+				return json({ ok: true, api: 1, device: made.key.device, key: made.request.public_key, sealed: made.request.sealed });
+			}
+			if (form.action === 'recovery_passkey_set') return json({ ok: true, api: 1, recovery: Object.assign({}, recovery, { passkeys: [{ credential, name: 'Phone' }] }) });
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	assert.strictEqual(api.recoveryShape(recovery).salt, made.request.salt);
+	assert.strictEqual(api.recoveryShape(recovery).iterations, made.request.iterations);
+	const store = new Map();
+	const mac = { canAsk: () => true, ask: async () => ({ credential, prf: new Uint8Array(prf) }), canReadCloud: () => false };
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, macPasskeys: mac });
+	const added = await client.addBackupPasskey(pin);
+	assert.deepStrictEqual(added.recovery.passkeys.map((p) => p.credential), [credential]);
+	const set = posted.find((f) => f.action === 'recovery_passkey_set');
+	const opened = await dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: set.sealed },
+		(await dme2ee.passkeyAuth(prf, made.key.device)).wrap);
+	assert.strictEqual(opened.device, made.key.device);
+});
+
 Promise.all(pending).then(() => {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	if (failures.length) {
