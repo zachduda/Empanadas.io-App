@@ -12,9 +12,9 @@ const POINTS = [
 	['key', '#f08000', 'Your Keys Stay With You',
 		"Each of your devices has its own key, locked by this computer's keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."],
 	['history', '#2e82ef', 'Getting Your Messages Back',
-		"Turn on Message Backup with a PIN of 6 or more digits to restore your messages on a new device. You can also restore from another device of yours, or ask a friend to send their copy. Without one of these, older encrypted messages can't be opened on a new device."],
+		'Turn on Message Backup in Encrypted Messages, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have.'],
 	['sliders', '#5856d6', "You're in Control",
-		"Read receipts, the typing indicator and encryption for new conversations are all on to start. Change them anytime in Message Settings. Turn encryption on or off for one conversation from its menu, and you'll both see a note."],
+		"Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. Fewer people need the rest, so it's in Encrypted Messages, under Advanced."],
 	['hand', '#d9534f', 'Keep It Friendly',
 		'Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat.']
 ];
