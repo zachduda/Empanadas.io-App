@@ -40,7 +40,7 @@ enum SiteURLs {
     private static let browserSignInPaths: Set<String> = ["/v2/auth/browser", "/v2/auth/browser.php"]
 
     static let dashboardPaths: Set<String> = ["/v2/dashboard", "/v2/dashboard.php"]
-    static let leaderboardPaths: Set<String> = ["/leaderboard", "/leaderboard.html"]
+    static let leaderboardPaths: Set<String> = ["/leaderboard", "/leaderboard.php"]
     /// The games' own close buttons go back to it.
     static let homePaths: Set<String> = ["/", "/index", "/index.html", "/index.php"]
     static let accountPaths: Set<String> = ["/v2/account", "/v2/account/index.php"]
@@ -57,10 +57,10 @@ enum SiteURLs {
     static let profilePicture = page("/v2/update_pfp")
     static let verifyEmail = page("/v2/verify_email")
     static let feedback = page("/v2/feedback")
-    static let privacy = page("/privacy.html")
-    static let terms = page("/terms.html")
+    static let privacy = page("/privacy")
+    static let terms = page("/terms")
     /// Opened in a sheet that never leaves them: any other link goes to the browser.
-    static let legalPaths: Set<String> = ["/privacy", "/privacy.html", "/terms", "/terms.html"]
+    static let legalPaths: Set<String> = ["/privacy", "/privacy.php", "/terms", "/terms.php"]
 
     static func isLegalURL(_ url: URL) -> Bool {
         isPath(url, in: legalPaths)
@@ -86,7 +86,7 @@ enum SiteURLs {
     /// v2/dashboard.php's footer links a bare "feedback". The app's Send Feedback screen stands in for it.
     static let feedbackPaths: Set<String> = ["/v2/feedback", "/v2/feedback.php"]
     /// The app's Updates screen stands in for it.
-    static let updatesPaths: Set<String> = ["/updates", "/updates.html"]
+    static let updatesPaths: Set<String> = ["/updates", "/updates.php"]
 
     static let api = URL(string: "https://api.empanadas.io")!
 
