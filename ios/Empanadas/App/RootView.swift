@@ -147,20 +147,20 @@ struct MainTabView: View {
         TabView(selection: $model.selectedTab) {
             HomeView()
                 .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
-                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tabItem { TabIconLabel(title: "Home", tab: .home, selected: model.selectedTab == .home) }
                 .tag(AppTab.home)
             GamesView()
                 .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
-                .tabItem { Label("Games", systemImage: "gamecontroller.fill") }
+                .tabItem { TabIconLabel(title: "Games", tab: .games, selected: model.selectedTab == .games) }
                 .tag(AppTab.games)
             MessagesTab()
                 .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
-                .tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right.fill") }
+                .tabItem { TabIconLabel(title: "Messages", tab: .messages, selected: model.selectedTab == .messages) }
                 .badge(model.unreadMessages)
                 .tag(AppTab.messages)
             LeaderboardView()
                 .slidesBetweenTabs(Self.tabs, selection: $model.selectedTab)
-                .tabItem { Label("Leaderboards", systemImage: "trophy.fill") }
+                .tabItem { TabIconLabel(title: "Leaderboards", tab: .leaderboard, selected: model.selectedTab == .leaderboard) }
                 .tag(AppTab.leaderboard)
         }
         .haptic(on: model.selectedTab)
