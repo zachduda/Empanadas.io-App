@@ -17,16 +17,9 @@ enum BackupAsk {
     static let times = 3
     private static let declinesKey = "messages.backupDeclines"
     private static let declinedAtKey = "messages.backupDeclinedAt"
-    /// From before asking again: true once asked.
-    private static let askedKey = "messages.backupAsked"
 
     private static var declines: (times: Int, at: Date) {
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: askedKey) {
-            defaults.removeObject(forKey: askedKey)
-            defaults.set(max(1, defaults.integer(forKey: declinesKey)), forKey: declinesKey)
-            defaults.set(Date().timeIntervalSince1970, forKey: declinedAtKey)
-        }
         return (defaults.integer(forKey: declinesKey), Date(timeIntervalSince1970: defaults.double(forKey: declinedAtKey)))
     }
 
@@ -113,7 +106,7 @@ final class MessageHistoryModel {
         switch start {
         case .menu: break
         case .restore: restoreMessages(app: app)
-        case .backup: if state?.available == true { turnOn() }
+        case .backup: if state?.available == true, state?.set == false { turnOn() }
         case .approve(let typed):
             step = .enterCode
             code = typed

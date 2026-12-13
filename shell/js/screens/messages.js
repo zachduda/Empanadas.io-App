@@ -81,12 +81,6 @@ function noteOwner(data) {
 	const me = data && typeof data.me === 'string' && /^[0-9a-f]{32}$/.test(data.me) ? data.me : null;
 	if (!me || me === owner) return;
 	owner = me;
-	// From before they were kept by account: the account signed in then, as sign-out clears them.
-	for (const base of [UNSENT_KEY, DRAFTS_KEY]) {
-		const old = getKept(base);
-		if (old !== null && getKept(base + ':' + me) === null) setKept(base + ':' + me, old, true);
-		setKept(base, null, true);
-	}
 }
 
 function keyed(base) {
@@ -1605,12 +1599,6 @@ export function mount(container, { app, params, onClose }) {
 		let raw = null;
 		try { raw = localStorage.getItem(BACKUP_ASKED); } catch (err) { /* none */ }
 		if (!raw) return { times: 0, at: 0 };
-		// '1' is from before asking again: once, counted from now.
-		if (raw === '1') {
-			const was = { times: 1, at: Date.now() };
-			try { localStorage.setItem(BACKUP_ASKED, JSON.stringify(was)); } catch (err) { /* asked again next launch */ }
-			return was;
-		}
 		try { const v = JSON.parse(raw); return { times: Number(v.times) || 0, at: Number(v.at) || 0 }; } catch (err) { return { times: BACKUP_ASK_TIMES, at: 0 }; }
 	}
 	async function offerBackup(linked) {
