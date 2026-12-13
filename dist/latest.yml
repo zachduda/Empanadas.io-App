@@ -1,8 +1,8 @@
 version: 2.0.3
 files:
   - url: empanadas.io-Setup-2.0.3.exe
-    sha512: zp8ZdpQp4GHn7NVX9Uy7NItrQGXVWGapJetNQD1B3YnnLOfm/HX0qUdbCaRoleuF89AK7LUDT9P92CM2wWX85A==
-    size: 122009324
+    sha512: gaF6QUI8HUasnxv/MfTurZbMRjuJVrckOQiaG+n1feLTUL9mNxtEDB1MDnXhC+im1oiBptMk1PBqZrasEfClGQ==
+    size: 122008932
 path: empanadas.io-Setup-2.0.3.exe
-sha512: zp8ZdpQp4GHn7NVX9Uy7NItrQGXVWGapJetNQD1B3YnnLOfm/HX0qUdbCaRoleuF89AK7LUDT9P92CM2wWX85A==
-releaseDate: '2026-12-12T16:30:48.098Z'
+sha512: gaF6QUI8HUasnxv/MfTurZbMRjuJVrckOQiaG+n1feLTUL9mNxtEDB1MDnXhC+im1oiBptMk1PBqZrasEfClGQ==
+releaseDate: '2026-12-13T20:54:23.333Z'
