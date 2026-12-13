@@ -844,11 +844,11 @@ check('what was sealed for a retired key still opens, from the site\'s word on w
 check('a device that appears in an encrypted conversation is said once', async () => {
 	const book = new Map();
 	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
-	let theirs = [{ device: 'a'.repeat(32), key: 'x' }];
+	let theirs = [{ device: 'a'.repeat(32), key: 'x' }], mine = [];
 	const site = fakeFetch([
 		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
 		[/v2\/app\/messages\.php/, (url, init) => init.body ? json({ ok: true, api: 1 })
-			: json({ ok: true, api: 1, me: ME, messages: [], keys: { mine: [], theirs }, e2ee: { on: true }, csrf: 't' })]
+			: json({ ok: true, api: 1, me: ME, messages: [], keys: { mine, theirs }, e2ee: { on: true }, csrf: 't' })]
 	]);
 	const store = new Map();
 	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
@@ -859,6 +859,8 @@ check('a device that appears in an encrypted conversation is said once', async (
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'and then it is known');
 	theirs = theirs.concat([{ device: 'c'.repeat(32), key: 'z', recovery: true }]);
 	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 0, mine: 0, theirsRecovery: true, mineRecovery: false }, 'a recovery key is said as such');
+	mine = [{ device: 'd'.repeat(32), key: 'w' }];
+	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'a new device of the player\'s own is not said');
 });
 
 check('a conversation says which device sealed each message, and every device seen for each side', async () => {
@@ -1075,6 +1077,96 @@ check('add a passkey with the PIN: the shaped state still has the salt and itera
 	const opened = await dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: set.sealed },
 		(await dme2ee.passkeyAuth(prf, made.key.device)).wrap);
 	assert.strictEqual(opened.device, made.key.device);
+});
+
+check('turn on Message Backup with a synced passkey: no PIN, and the passkey opens what was sent', async () => {
+	const credential = 'cred-' + 'p'.repeat(20);
+	const prf = new Uint8Array(32).fill(9);
+	const posted = [];
+	const recovery = { available: true, set: false, passkeys: [], account_passkeys: [credential] };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) return json({ ok: true, api: 1, csrf: 'token1', recovery });
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			if (form.action === 'recovery_set') return json({ ok: true, api: 1, recovery: { available: true, set: true, pin: false, pin_off: true, passkeys: [{ credential, name: 'Phone' }] } });
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	const store = new Map();
+	const mac = { canAsk: () => true, ask: async () => ({ credential, prf: new Uint8Array(prf), synced: true }), canReadCloud: () => false };
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, macPasskeys: mac });
+	const made = await client.setUpPasskeyRecovery();
+	assert.strictEqual(made.ready, true);
+	assert.strictEqual(made.recovery.pin_off, true);
+	assert.strictEqual(made.recovery.pin, false);
+	const set = posted.find((f) => f.action === 'recovery_set');
+	assert.strictEqual(set.credential, credential);
+	assert.ok(!('verifier' in set) && !('salt' in set), 'no PIN is sent');
+	const device = await dme2ee.deviceId(set.public_key);
+	const opened = await dme2ee.openRecovery({ device, key: set.public_key, sealed: set.passkey_sealed }, (await dme2ee.passkeyAuth(prf, device)).wrap);
+	assert.strictEqual(opened.device, device);
+	assert.strictEqual(set.passkey_auth, (await dme2ee.passkeyAuth(prf, device)).auth);
+});
+
+check('a passkey kept on one device does not turn on Message Backup by itself', async () => {
+	const credential = 'cred-' + 'q'.repeat(20);
+	const posted = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) return json({ ok: true, api: 1, csrf: 'token1', recovery: { available: true, set: false, account_passkeys: [credential] } });
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	const store = new Map();
+	const mac = { canAsk: () => true, ask: async () => ({ credential, prf: new Uint8Array(32).fill(3), synced: false }), canReadCloud: () => false };
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, macPasskeys: mac });
+	await assert.rejects(client.setUpPasskeyRecovery(), (e) => e.code === 'not_synced');
+	assert.ok(!posted.some((f) => f.action === 'recovery_set'));
+});
+
+check('a synced passkey added to a PIN backup turns the PIN off; one on a single device leaves it on', async () => {
+	const pin = '123456';
+	const made = await dme2ee.newRecovery(pin, 1000);
+	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
+	const credential = 'cred-' + 'r'.repeat(20);
+	let synced = true;
+	const posted = [];
+	const recovery = { available: true, set: true, pin: true, device: made.key.device, key: made.request.public_key, salt: made.request.salt,
+		iterations: made.request.iterations, attempts_left: 10, passkeys: [], account_passkeys: [credential] };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) return json({ ok: true, api: 1, csrf: 'token1', recovery });
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			if (form.action === 'recovery_open') return json({ ok: true, api: 1, device: made.key.device, key: made.request.public_key, sealed: made.request.sealed });
+			if (form.action === 'recovery_passkey_set') return json({ ok: true, api: 1, recovery: Object.assign({}, recovery, { passkeys: [{ credential, name: 'Phone' }] }) });
+			if (form.action === 'recovery_pin_off') return json({ ok: true, api: 1, recovery: Object.assign({}, recovery, { pin: false, pin_off: true, passkeys: [{ credential, name: 'Phone' }] }) });
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	assert.ok(asked.auth);
+	const store = new Map();
+	const mac = { canAsk: () => true, ask: async () => ({ credential, prf: new Uint8Array(32).fill(5), synced }), canReadCloud: () => false };
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, macPasskeys: mac });
+	const added = await client.addBackupPasskey({ pin });
+	assert.strictEqual(added.pinOff, true);
+	assert.strictEqual(added.recovery.pin_off, true);
+	assert.ok(posted.some((f) => f.action === 'recovery_pin_off'));
+	posted.length = 0;
+	synced = false;
+	const kept = await client.addBackupPasskey({ pin });
+	assert.strictEqual(kept.pinOff, false);
+	assert.strictEqual(kept.synced, false);
+	assert.ok(!posted.some((f) => f.action === 'recovery_pin_off'));
 });
 
 Promise.all(pending).then(() => {

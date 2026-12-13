@@ -611,11 +611,13 @@ final class AccountAPI {
         var passkeys: [BackupPasskey] = []
         /// False once too many wrong PINs locked the PIN out, while a passkey or iCloud Keychain still opens it.
         var pin = false
+        /// The player turned the PIN off: a synced passkey restores it instead.
+        var pinOff = false
         /// The account's passkeys (credential ids) that can be added.
         var accountPasskeys: [String] = []
 
         init(available: Bool = false, set: Bool = false, attemptsLeft: Int? = nil, salt: String? = nil, iterations: Int? = nil,
-             cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = [], pin: Bool? = nil, accountPasskeys: [String] = []) {
+             cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = [], pin: Bool? = nil, pinOff: Bool = false, accountPasskeys: [String] = []) {
             self.available = available
             self.set = set
             self.attemptsLeft = attemptsLeft
@@ -625,11 +627,22 @@ final class AccountAPI {
             self.device = device
             self.passkeys = passkeys
             self.pin = pin ?? (set && (attemptsLeft ?? 1) > 0)
+            self.pinOff = set && pinOff
             self.accountPasskeys = accountPasskeys
         }
 
         /// Also sealed under a passkey or iCloud Keychain: too many wrong PINs then only lock the PIN out.
         var otherCopies: Bool { cloud || !passkeys.isEmpty }
+
+        /// What restores it now, in a sentence. Empty: nothing does (its only passkey was taken off the account).
+        var restoresText: String {
+            let hasPasskeys = !passkeys.isEmpty
+            if hasPasskeys && pin { return "Your passkey or Backup PIN restores your messages on a new device." }
+            if hasPasskeys { return "Your passkey restores your messages on a new device." }
+            if pin { return "Your Backup PIN restores your messages on a new device." }
+            if cloud { return "iCloud Keychain restores your messages on your Apple devices." }
+            return ""
+        }
 
         init(_ r: [String: Any]) {
             let passkeys = (r["passkeys"] as? [[String: Any]] ?? []).compactMap { p -> BackupPasskey? in
@@ -640,7 +653,8 @@ final class AccountAPI {
             self.init(available: r["available"] as? Bool ?? false, set: r["set"] as? Bool ?? false,
                       attemptsLeft: AccountAPI.intValue(r["attempts_left"]), salt: r["salt"] as? String,
                       iterations: AccountAPI.intValue(r["iterations"]), cloud: r["cloud"] as? Bool ?? false, device: r["device"] as? String,
-                      passkeys: passkeys, pin: r["pin"] as? Bool, accountPasskeys: (r["account_passkeys"] as? [Any] ?? []).compactMap { $0 as? String })
+                      passkeys: passkeys, pin: r["pin"] as? Bool, pinOff: r["pin_off"] as? Bool ?? false,
+                      accountPasskeys: (r["account_passkeys"] as? [Any] ?? []).compactMap { $0 as? String })
         }
     }
 
@@ -764,8 +778,16 @@ final class AccountAPI {
         if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
     }
 
-    func cloudBackupOn(pin: String) async throws {
-        let recovery = try await unlockRecovery(pin: pin)
+    /// pin nil: opened with one of the backup's passkeys instead.
+    func cloudBackupOn(pin: String?) async throws {
+        let recovery: MessageCrypto.DeviceKey
+        if let pin {
+            recovery = try await unlockRecovery(pin: pin)
+        } else if #available(iOS 18.0, *) {
+            recovery = try await passkeyRecovery(try await recoveryState())
+        } else {
+            throw MessageRefusal(reason: "locked", kept: true)
+        }
         let account = try await snapshot().account.id
         guard let secret = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure("iCloud Keychain isn't available right now.") }
         let fields = try MessageCrypto.cloudFields(recovery, secret: secret)
@@ -809,18 +831,54 @@ final class AccountAPI {
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
+    /// Message Backup on with only a synced passkey: no PIN. Then historyStep() backs up what this device can read.
     @available(iOS 18.0, *)
-    func addBackupPasskey(pin: String) async throws {
+    func setUpPasskeyRecovery() async throws {
+        let own = try await ownMessageKey()
         let state = try await recoveryState()
         guard !state.accountPasskeys.isEmpty else { throw HistoryFailure("Your account has no passkeys yet. Add one in Settings under Passkeys first.") }
-        guard state.pin else { throw MessageRefusal(reason: "locked", kept: true) }
-        let recovery = try await unlockRecovery(pin: pin, state: state)
+        let answer = try await PasskeyPRF.evaluate(allowing: state.accountPasskeys)
+        guard answer.synced else { throw MessageRefusal(reason: "not_synced") }
+        let key = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let sealed = Dictionary(uniqueKeysWithValues: try MessageCrypto.passkeyFields(key, prf: answer.prf))
+        cloudReadyCache = nil
+        _ = try await messagesPost([("action", "recovery_set"), ("public_key", key.publicKey), ("credential", answer.credential),
+                                    ("passkey_auth", sealed["auth"] ?? ""), ("passkey_sealed", sealed["sealed"] ?? "")])
+        if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
+        ownRecovery.insert(key.device)
+        historyJob = HistoryJob(granter: own, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+    }
+
+    func recoveryPinOff() async throws {
+        _ = try await messagesPost([("action", "recovery_pin_off")])
+    }
+
+    /// Opened with the PIN, or with nil one of the backup's passkeys. A synced passkey turns the PIN off: pinOff.
+    @available(iOS 18.0, *)
+    @discardableResult
+    func addBackupPasskey(pin: String?) async throws -> (synced: Bool, pinOff: Bool) {
+        let state = try await recoveryState()
+        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure("Your account has no passkeys yet. Add one in Settings under Passkeys first.") }
+        let recovery: MessageCrypto.DeviceKey
+        if let pin {
+            guard state.pin else { throw MessageRefusal(reason: "locked", kept: true) }
+            recovery = try await unlockRecovery(pin: pin, state: state)
+        } else {
+            recovery = try await passkeyRecovery(state)
+        }
         let answer = try await PasskeyPRF.evaluate(allowing: state.accountPasskeys)
         let fields = try MessageCrypto.passkeyFields(recovery, prf: answer.prf)
         do {
             _ = try await messagesPost([("action", "recovery_passkey_set"), ("credential", answer.credential)] + fields)
         } catch let refusal as MessageRefusal where refusal.reason == "not_found" {
             throw HistoryFailure("Your backup changed on another device. Open Encrypted Messages again and try again.")
+        }
+        guard answer.synced, state.pin else { return (answer.synced, false) }
+        do {
+            try await recoveryPinOff()
+            return (true, true)
+        } catch {
+            return (true, false)
         }
     }
 
@@ -1794,7 +1852,8 @@ enum MessageDeviceBook {
         let fresh = NewDevices(theirs: added(keys.theirs, was.theirs, recovery: false), mine: added(keys.mine, was.mine, recovery: false),
                                theirsRecovery: added(keys.theirs, was.theirs, recovery: true) > 0,
                                mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
-        return fresh.theirs + fresh.mine > 0 || fresh.theirsRecovery || fresh.mineRecovery ? fresh : nil
+        // Only the other player's: the player's own devices and backup are in Encrypted Messages.
+        return fresh.theirs > 0 || fresh.theirsRecovery ? fresh : nil
     }
 }
 

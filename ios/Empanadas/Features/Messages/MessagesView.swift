@@ -236,41 +236,32 @@ struct MessagesView: View {
         }
     }
 
-    /// Turned off, nobody sees that from them and they don't see it from others.
+    /// Turned off, nobody sees that from them and they don't see it from others. The rest is in Encrypted Messages.
     private var settingsMenu: some View {
         Menu {
+            Section("Turned Off, You Won't See Them Either") {
+                Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
+                                     set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
+                    Label("Read Receipts", systemImage: "checkmark.message")
+                }
+                Toggle(isOn: Binding(get: { inbox.settings.typing },
+                                     set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
+                    Label("Typing Indicator", systemImage: "ellipsis.message")
+                }
+            }
+            .disabled(!model.isOnline || inbox.inbox == nil)
             Section {
+                Button {
+                    inboxHistoryStart = .menu
+                    showingHistory = true
+                } label: {
+                    Label("Encrypted Messages…", systemImage: "lock")
+                }
+                .disabled(!model.isOnline || inbox.inbox == nil)
                 Button { showingAbout = true } label: {
                     Label("About Messages", systemImage: "info.circle")
                 }
             }
-            Group {
-                Section("Shared Both Ways") {
-                    Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
-                                         set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
-                        Label("Read Receipts", systemImage: "checkmark.message")
-                    }
-                    Toggle(isOn: Binding(get: { inbox.settings.typing },
-                                         set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
-                        Label("Typing Indicator", systemImage: "ellipsis.message")
-                    }
-                }
-                Section("Encryption") {
-                    if let encrypt = inbox.settings.encrypt {
-                        Toggle(isOn: Binding(get: { encrypt },
-                                             set: { on in Task { await inbox.setSettings(encrypt: on, app: model) } })) {
-                            Label("Encrypt New Conversations", systemImage: "lock")
-                        }
-                    }
-                    Button {
-                        inboxHistoryStart = .menu
-                        showingHistory = true
-                    } label: {
-                        Label("Encrypted Messages…", systemImage: "key.horizontal")
-                    }
-                }
-            }
-            .disabled(!model.isOnline || inbox.inbox == nil)
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
@@ -1175,7 +1166,7 @@ struct ConversationView: View {
             backupOffered = true
             offeringBackup = true
         }
-        .alert("Devices Changed", isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
+        .alert(devicesTitle, isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
             Button("Got It") { conversation.dismissNewDevices() }
             Button("OK", role: .cancel) {}
         } message: {
@@ -1198,13 +1189,13 @@ struct ConversationView: View {
             Text("Your Message Backup is saved in iCloud Keychain, so this \(AccountAPI.deviceLabel) can unlock your older messages without your PIN.")
         }
         .alert("Keep These Messages If You Get a New Device?", isPresented: $offeringBackup) {
-            Button("Set PIN") {
+            Button("Turn On") {
                 historyStart = .backup
                 gettingHistory = true
             }
             Button("Not Now", role: .cancel) { BackupAsk.declined() }
         } message: {
-            Text("Set a Backup PIN, and a new phone or computer can restore your encrypted messages. We can't see your messages or reset the PIN.")
+            Text("Turn on Message Backup, and a new phone or computer can restore your encrypted messages.")
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -1226,7 +1217,7 @@ struct ConversationView: View {
 
     private var dialogs: some View {
         screen
-        .confirmationDialog(conversation.e2ee.on ? "Turn Off End-to-End Encryption?" : "Turn On End-to-End Encryption?",
+        .confirmationDialog(conversation.e2ee.on ? "Turn Off Encryption?" : "Turn On Encryption?",
                             isPresented: $confirmingEncryption, titleVisibility: .visible) {
             let on = !conversation.e2ee.on
             Button(on ? "Turn On" : "Turn Off", role: on ? nil : .destructive) {
@@ -1234,8 +1225,8 @@ struct ConversationView: View {
             }
         } message: {
             Text(conversation.e2ee.on
-                 ? "New messages between you and \(name) will be sent as plain text, for both of you. Everything already encrypted, earlier messages included, stays encrypted."
-                 : "Messages between you and \(name) can only be read on your devices, not by Empanadas.io. Earlier messages are encrypted too, so a device either of you adds later can't read them. It's turned on for \(name) too, and either of you can turn it off.")
+                 ? "New messages between you and \(name) will be sent without encryption, for both of you. Messages already encrypted stay that way."
+                 : "Only you and \(name) will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you.")
         }
         .confirmationDialog("Send Without Encryption?", isPresented: Binding(
             get: { conversation.plainAsk != nil },
@@ -1349,7 +1340,13 @@ struct ConversationView: View {
             Text("Do you want to block \(name) too? You won't be able to message each other.")
         }
         .sheet(isPresented: $gettingHistory) {
-            MessageHistoryView(start: historyStart) {
+            MessageHistoryView(start: historyStart, friend: conversation.canMessage && hasSealed ? name : nil, onAskFriend: {
+                gettingHistory = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    askingCopy = true
+                }
+            }) {
                 gettingHistory = false
                 historyHintSeen = true
                 conversation = ConversationModel(playerID: conversation.playerID, name: conversation.with?.username)
@@ -1383,6 +1380,12 @@ struct ConversationView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(conversation.muted?.text ?? "Muted")
                 }
+                if conversation.loaded && conversation.e2ee.on {
+                    Image(systemName: "lock.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("End-to-end encrypted")
+                }
             }
             if let sub, !sub.isEmpty {
                 Text(sub)
@@ -1403,13 +1406,6 @@ struct ConversationView: View {
                 Label("View Profile", systemImage: "person.crop.circle")
             }
             if conversation.loaded {
-                // Neither can change it for the other once they can't message.
-                if conversation.canMessage {
-                    Button { confirmingEncryption = true } label: {
-                        Label(conversation.e2ee.on ? "Turn Off End-to-End Encryption" : "Turn On End-to-End Encryption",
-                              systemImage: conversation.e2ee.on ? "lock.open" : "lock")
-                    }
-                }
                 if conversation.isMuted {
                     Button { Task { await conversation.setMuted(nil, app: model) } } label: {
                         Label("Unmute", systemImage: "bell")
@@ -1422,6 +1418,13 @@ struct ConversationView: View {
                         }
                     } label: {
                         Label("Mute Notifications", systemImage: "bell.slash")
+                    }
+                }
+                // Neither can change it for the other once they can't message.
+                if conversation.canMessage {
+                    Button { confirmingEncryption = true } label: {
+                        Label(conversation.e2ee.on ? "Turn Off Encryption" : "Turn On Encryption",
+                              systemImage: conversation.e2ee.on ? "lock.open" : "lock")
                     }
                 }
                 Button(role: .destructive) { confirmingDelete = true } label: {
@@ -1482,9 +1485,6 @@ struct ConversationView: View {
                     Button("Restore") {
                         historyStart = .restore
                         gettingHistory = true
-                    }
-                    if conversation.canMessage {
-                        Button("Ask \(name)") { askingCopy = true }
                     }
                     Button("Not Now") { historyHintSeen = true }
                 }
@@ -1602,13 +1602,6 @@ struct ConversationView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
-                }
-                if message.beforeEncryption {
-                    Text("Sent before encryption")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .accessibilityHint("Encrypted later. Empanadas.io had these words before then.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
@@ -1899,23 +1892,22 @@ struct ConversationView: View {
     }
 
     private func devicesHeadline(_ fresh: NewDevices) -> String {
-        if fresh.theirs > 0 || fresh.theirsRecovery { return name + "'s devices changed." }
-        return "Your devices changed."
+        fresh.theirs > 0 && !fresh.theirsRecovery ? name + (fresh.theirs == 1 ? " has a new device." : " has new devices.") : name + "'s devices changed."
     }
 
-    /// The site hands out the keys, so a new device is said, not taken without a word.
+    private var devicesTitle: String {
+        guard let fresh = conversation.newDevices else { return "New Device" }
+        return fresh.theirsRecovery && fresh.theirs == 0 ? "Backup Turned On" : "New Device"
+    }
+
+    /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
     private func devicesNote(_ fresh: NewDevices) -> String {
-        let mine = fresh.mine == 0 ? "" : (fresh.mine == 1 ? "a new device of yours" : "\(fresh.mine) new devices of yours") + " can read new messages here"
-        let said = fresh.theirs > 0
-            ? name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + (mine.isEmpty ? "" : ", and " + mine)
-            : mine.prefix(1).uppercased() + mine.dropFirst()
-        let count = fresh.theirs + fresh.mine
-        let them = count == 1 ? "it" : "them"
-        let recovery = [fresh.theirsRecovery ? name + " turned on Message Backup" : "",
-                        fresh.mineRecovery ? "Message Backup was turned on for your account" : ""].filter { !$0.isEmpty }.joined(separator: ", and ")
-        return (count > 0 ? said + ". New messages are encrypted for \(them) too. " : "")
-            + (recovery.isEmpty ? "" : recovery + ": new messages are also backed up, locked with a PIN. ")
-            + "If that's unexpected, check with \(name) before sending anything private."
+        var parts: [String] = []
+        if fresh.theirs > 0 {
+            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
+        }
+        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
+        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
     }
 
     private func eventText(_ message: DirectMessage) -> String {

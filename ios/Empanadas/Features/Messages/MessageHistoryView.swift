@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Message Settings > Encrypted Messages: this device, the Message Backup and the player's devices. A device that can open a message seals its key again for another of theirs (AccountAPI.historyStep): one it approves with the code the other shows, or the backup key unlocked with the Backup PIN or the iCloud Keychain secret.
+// Message Settings > Encrypted Messages: whether the backup is on and how it restores, and this device; the rest (the PIN, passkeys, iCloud Keychain, devices) under Advanced. A device that can open a message seals its key again for another of theirs (AccountAPI.historyStep): one it approves with the code the other shows, or the backup key unlocked with the Backup PIN or the iCloud Keychain secret.
 
 /// Offering to restore from iCloud Keychain in a conversation with messages this device can't read: once per device key.
 enum CloudRestoreAsk {
@@ -17,16 +17,9 @@ enum BackupAsk {
     static let times = 3
     private static let declinesKey = "messages.backupDeclines"
     private static let declinedAtKey = "messages.backupDeclinedAt"
-    /// From before asking again: true once asked.
-    private static let askedKey = "messages.backupAsked"
 
     private static var declines: (times: Int, at: Date) {
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: askedKey) {
-            defaults.removeObject(forKey: askedKey)
-            defaults.set(max(1, defaults.integer(forKey: declinesKey)), forKey: declinesKey)
-            defaults.set(Date().timeIntervalSince1970, forKey: declinedAtKey)
-        }
         return (defaults.integer(forKey: declinesKey), Date(timeIntervalSince1970: defaults.double(forKey: declinedAtKey)))
     }
 
@@ -48,10 +41,14 @@ enum BackupAsk {
 final class MessageHistoryModel {
     enum Step: Equatable {
         case menu
+        /// Turn On: a synced passkey, or a PIN instead.
+        case turnOn
         case newPin(changing: Bool)
         /// Change PIN: the current one first, so the backup, its passkeys and its iCloud Keychain copy stay.
         case currentPin
         case enterPin
+        /// Restore with the backup's passkey, or another device instead.
+        case restorePasskey
         /// The Backup PIN, to save the backup there is to iCloud Keychain.
         case cloudPin
         /// The Backup PIN, then a passkey to seal the backup for.
@@ -109,7 +106,7 @@ final class MessageHistoryModel {
         switch start {
         case .menu: break
         case .restore: restoreMessages(app: app)
-        case .backup: if state?.available == true { step = .newPin(changing: state?.set == true) }
+        case .backup: if state?.available == true, state?.set == false { turnOn() }
         case .approve(let typed):
             step = .enterCode
             code = typed
@@ -117,23 +114,42 @@ final class MessageHistoryModel {
         }
     }
 
-    /// From iCloud Keychain when it can, or the code for another device, with the Backup PIN offered beside it when there is a backup.
+    /// Turn On: a passkey when the account has one (nothing to remember, and stronger than a PIN), else a Backup PIN.
+    func turnOn() {
+        oldPin = ""
+        keepWithPasskey = false
+        step = Self.passkeysAvailable && state?.accountPasskeys.isEmpty == false ? .turnOn : .newPin(changing: false)
+    }
+
+    enum Way { case cloud, passkey, pin }
+
+    /// What opens the backup here, best first: iCloud Keychain, a passkey, then the PIN.
+    var backupWay: Way? {
+        guard let state, state.set else { return nil }
+        if cloudReady { return .cloud }
+        if canRestoreWithPasskey { return .passkey }
+        return state.pin ? .pin : nil
+    }
+
+    /// Restore Messages picks the way: the backup (iCloud Keychain, its passkey, else its PIN), else another device.
     func restoreMessages(app: AppModel) {
-        if cloudReady {
+        switch backupWay {
+        case .cloud:
             job?.cancel()
             job = Task { await restoreFromCloud(app: app) }
-        } else {
-            askForHistory(app: app)
+        case .passkey: step = .restorePasskey
+        case .pin: step = .enterPin
+        case nil: askForHistory(app: app)
         }
     }
 
-    /// From the code screen: the Backup PIN instead.
-    func usePin(app: AppModel) {
+    /// From the code screen: the backup instead.
+    func useBackup(app: AppModel) {
         job?.cancel()
         job = nil
         receiving = nil
         Task { await app.account.pairCancel() }
-        step = .enterPin
+        restoreMessages(app: app)
     }
 
     func remove(_ device: AccountAPI.MessageDevice, app: AppModel) async {
@@ -187,7 +203,7 @@ final class MessageHistoryModel {
             }
             if missing > 0 {
                 return "Nothing could be sent. This \(AccountAPI.deviceLabel) can't read the " + older + " either: they were sent before it had its key."
-                    + (copy ? "" : " Approve " + name + " from a device you've had longer, or use your Backup PIN.")
+                    + (copy ? "" : " Approve " + name + " from a device you've had longer, or use Message Backup.")
             }
             return done.walked > 0 ? String(place.prefix(1)).uppercased() + String(place.dropFirst()) + " can already read everything this \(AccountAPI.deviceLabel) can."
                 : "There were no encrypted messages to send."
@@ -211,7 +227,7 @@ final class MessageHistoryModel {
                     + (missing > 0 ? " " + count(missing) + " couldn't be sent: your other device can't read them either." : "")
             }
             if missing > 0 {
-                return "Nothing was sent. Your other device can't read your " + older + " either: they were sent before it had its key. Try a device you've had longer, or your Backup PIN."
+                return "Nothing was sent. Your other device can't read your " + older + " either: they were sent before it had its key. Try a device you've had longer, or Message Backup."
             }
             return done.walked > 0 ? "Approved. This \(AccountAPI.deviceLabel) can already read everything your other device can." : "Approved. Your messages can be read on this \(AccountAPI.deviceLabel) now."
         }
@@ -225,6 +241,12 @@ final class MessageHistoryModel {
                 : "Your other device approved this \(AccountAPI.deviceLabel) but didn't send any messages. It may not be able to read your older messages either."
         }
         return result(.received, AccountAPI.HistoryProgress(granted: sent, unopenable: unopenable, walked: 1))
+    }
+
+    static func backedUp(_ done: AccountAPI.HistoryProgress) -> String {
+        (done.granted > 0 ? count(done.granted) + " backed up. " : "")
+            + (done.unopenable > 0 ? count(done.unopenable) + " older ones couldn't be, because this \(AccountAPI.deviceLabel) can't read them. Turn backup on from a device that can to include them. " : "")
+            + "New messages are backed up as they arrive. "
     }
 
     static func triesText(_ left: Int, state: AccountAPI.RecoveryState?) -> String {
@@ -253,13 +275,13 @@ final class MessageHistoryModel {
         }
     }
 
-    /// Change PIN from the menu: the current PIN first when it still works, else a passkey, else a new backup.
+    /// Advanced: a new PIN for the same backup (or the first one, when it has only passkeys). The current PIN first when it still works, else a passkey, else a new backup.
     func changePin() {
         oldPin = ""
         keepWithPasskey = false
         if state?.pin == true { step = .currentPin }
         else if canRestoreWithPasskey { keepWithPasskey = true; step = .newPin(changing: true) }
-        else { step = .newPin(changing: true) }
+        else { step = .newPin(changing: state?.set == true) }
     }
 
     /// Newest first, as a share of every message walked (a site from before says only how many were sealed).
@@ -295,6 +317,14 @@ final class MessageHistoryModel {
         } catch { self.error = error.localizedDescription }
     }
 
+    func turnPinOff(app: AppModel) async {
+        do {
+            try await app.account.recoveryPinOff()
+            await load(app: app)
+            step = .finished("Your Backup PIN is off. Your passkey restores your messages.")
+        } catch { self.error = error.localizedDescription }
+    }
+
     /// PRF on a passkey needs iOS 18.
     static var passkeysAvailable: Bool {
         if #available(iOS 18.0, *) { return true }
@@ -303,6 +333,12 @@ final class MessageHistoryModel {
 
     var canRestoreWithPasskey: Bool {
         Self.passkeysAvailable && state?.set == true && state?.passkeys.isEmpty == false
+    }
+
+    /// A backup with only a PIN, and a passkey on the account that could take its place.
+    var canUsePasskeyInstead: Bool {
+        guard let state, Self.passkeysAvailable else { return false }
+        return state.set && state.pin && state.passkeys.isEmpty && !state.accountPasskeys.isEmpty
     }
 
     private static func passkeyError(_ error: Error) -> String? {
@@ -323,19 +359,55 @@ final class MessageHistoryModel {
         return error.localizedDescription
     }
 
+    /// Turn On with a synced passkey: no PIN. One kept on this device only couldn't restore on a new one, so a PIN instead.
+    func backupWithPasskey(app: AppModel) async {
+        guard #available(iOS 18.0, *) else { return }
+        step = .working("Locking the backup with your passkey…")
+        do {
+            try await app.account.setUpPasskeyRecovery()
+        } catch let refusal as MessageRefusal where refusal.reason == "not_synced" {
+            guard !Task.isCancelled else { return }
+            error = (refusal.errorDescription ?? "") + " Choose a PIN instead."
+            step = .newPin(changing: false)
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = Self.passkeyError(error)
+            step = .turnOn
+            return
+        }
+        guard let done = await run("Backed up", app: app) else { return }
+        await load(app: app)
+        step = .finished(Self.backedUp(done) + "Your passkey restores them on a new phone or computer.")
+    }
+
+    /// Add a passkey: after the PIN when it works, else after one of the backup's passkeys.
+    func startAddPasskey(app: AppModel) {
+        if state?.pin == true { step = .passkeyPin }
+        else if canRestoreWithPasskey { perform { await self.addPasskey(app: app) } }
+        else { error = "Your PIN is locked after too many wrong tries. Set a new one first." }
+    }
+
+    /// A synced passkey turns the PIN off; one kept on a single device leaves it on.
     func addPasskey(app: AppModel) async {
         guard #available(iOS 18.0, *) else { return }
-        guard let typed = MessageCrypto.pin(pin) else { error = "Your Backup PIN is \(MessageCrypto.pinMin) or more digits."; return }
-        step = .working("Checking your PIN, then choose a passkey…")
+        let withPin = state?.pin == true
+        var typed: String?
+        if withPin {
+            guard let entered = MessageCrypto.pin(self.pin) else { error = "Your Backup PIN is \(MessageCrypto.pinMin) or more digits."; return }
+            typed = entered
+        }
+        step = .working(withPin ? "Checking your PIN, then choose a passkey…" : "Use your passkey, then choose the one to add…")
+        let added: (synced: Bool, pinOff: Bool)
         do {
-            try await app.account.addBackupPasskey(pin: typed)
+            added = try await app.account.addBackupPasskey(pin: typed)
         } catch let refusal as MessageRefusal where refusal.reason == "wrong_pin" {
             guard !Task.isCancelled else { return }
             wrongPin(refusal, back: .passkeyPin)
             return
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
             guard !Task.isCancelled else { return }
-            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can set up Message Backup again.")
+            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can turn on Message Backup again.")
             return
         } catch {
             pin = ""
@@ -345,9 +417,11 @@ final class MessageHistoryModel {
             return
         }
         pin = ""
-        guard !Task.isCancelled else { return };
+        guard !Task.isCancelled else { return }
         await load(app: app)
-        step = .finished("That passkey can restore your messages now, instead of your Backup PIN.")
+        step = .finished(added.pinOff ? "Your passkey restores your messages now, so your Backup PIN is turned off."
+            : !added.synced && withPin ? "That passkey can restore your messages on this \(AccountAPI.deviceLabel). Your Backup PIN stays on, since this passkey doesn't sync to your other devices."
+            : "That passkey can restore your messages now.")
     }
 
     func removePasskey(_ passkey: AccountAPI.BackupPasskey, app: AppModel) async {
@@ -358,22 +432,15 @@ final class MessageHistoryModel {
         } catch { self.error = error.localizedDescription }
     }
 
-    /// From the code or PIN screen.
-    func usePasskey(app: AppModel) {
-        job?.cancel()
-        receiving = nil
-        Task { await app.account.pairCancel() }
-        job = Task { await restoreWithPasskey(app: app) }
-    }
-
     func restoreWithPasskey(app: AppModel) async {
         guard #available(iOS 18.0, *) else { return }
         step = .working("Opening your backup with your passkey…")
         do {
             try await app.account.openPasskeyRecovery()
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = Self.passkeyError(error)
-            step = state?.pin == true ? .enterPin : .menu
+            step = .restorePasskey
             return
         }
         guard let done = await run("Unlocked", app: app) else { return }
@@ -381,8 +448,18 @@ final class MessageHistoryModel {
         step = .finished(Self.result(.restored, done))
     }
 
+    /// Save to iCloud Keychain: after the PIN when it works, else after one of the backup's passkeys.
+    func startCloudOn(app: AppModel) {
+        if state?.pin == true { step = .cloudPin }
+        else if canRestoreWithPasskey { perform { await self.cloudOn(app: app) } }
+    }
+
     func cloudOn(app: AppModel) async {
-        guard let typed = MessageCrypto.pin(pin) else { error = "Your Backup PIN is \(MessageCrypto.pinMin) or more digits."; return }
+        var typed: String?
+        if state?.pin == true {
+            guard let entered = MessageCrypto.pin(self.pin) else { error = "Your Backup PIN is \(MessageCrypto.pinMin) or more digits."; return }
+            typed = entered
+        }
         step = .working("Saving to iCloud Keychain…")
         do {
             try await app.account.cloudBackupOn(pin: typed)
@@ -392,25 +469,25 @@ final class MessageHistoryModel {
             return
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
             guard !Task.isCancelled else { return }
-            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can set up Message Backup again.")
+            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can turn on Message Backup again.")
             return
         } catch {
             guard !Task.isCancelled else { return }
-            self.error = error.localizedDescription
-            step = .cloudPin
+            self.error = Self.passkeyError(error)
+            step = typed == nil ? .menu : .cloudPin
             return
         }
         pin = ""
-        guard !Task.isCancelled else { return };
+        guard !Task.isCancelled else { return }
         await load(app: app)
-        step = .finished("Your Message Backup is saved to iCloud Keychain. Your iPhone, iPad and Mac on the same Apple ID can restore it without your PIN, if iCloud Keychain is turned on there (Settings, your name, iCloud, Passwords and Keychain).")
+        step = .finished("Your Message Backup is saved to iCloud Keychain. Your iPhone, iPad and Mac on the same Apple ID can restore it without a passkey or PIN, if iCloud Keychain is turned on there (Settings, your name, iCloud, Passwords and Keychain).")
     }
 
     func cloudOff(app: AppModel) async {
         do {
             try await app.account.cloudBackupOff()
             await load(app: app)
-            step = .finished("Your Message Backup is no longer saved to iCloud Keychain. Your Backup PIN still restores it.")
+            step = .finished("Your Message Backup is no longer saved to iCloud Keychain. " + (state?.restoresText ?? ""))
         } catch { self.error = error.localizedDescription }
     }
 
@@ -420,8 +497,8 @@ final class MessageHistoryModel {
             try await app.account.openCloudRecovery()
         } catch let refusal as MessageRefusal where refusal.reason == "wrong_key" || refusal.reason == "not_found" {
             cloudReady = false
-            error = "The copy in iCloud Keychain is out of date. Use your Backup PIN or another device instead."
-            step = state?.pin == true ? .enterPin : .menu
+            error = "The copy in iCloud Keychain is out of date."
+            restoreMessages(app: app)
             return
         } catch {
             self.error = error.localizedDescription
@@ -451,9 +528,7 @@ final class MessageHistoryModel {
         pinAgain = ""
         guard let done = await run("Backed up", app: app) else { return }
         await load(app: app)
-        step = .finished((done.granted > 0 ? Self.count(done.granted) + " backed up. " : "")
-            + (done.unopenable > 0 ? Self.count(done.unopenable) + " older ones couldn't be, because this \(AccountAPI.deviceLabel) can't read them. Set it up again on a device that can to include them. " : "")
-            + "New messages are backed up as they arrive. "
+        step = .finished(Self.backedUp(done)
             + (state?.cloud == true ? "It's also saved to iCloud Keychain. " : cloudSaved ? "" : "iCloud Keychain couldn't be saved to, so only your PIN locks it. ")
             + "Keep your PIN somewhere safe: we can't reset it.")
     }
@@ -461,6 +536,7 @@ final class MessageHistoryModel {
     private func changePin(to typed: String, app: AppModel) async {
         step = .working(keepWithPasskey ? "Opening your backup with your passkey…" : "Checking your current PIN…")
         let old = oldPin
+        let wasOff = state?.pinOff == true
         let cloudSaved: Bool
         do {
             if keepWithPasskey {
@@ -477,7 +553,7 @@ final class MessageHistoryModel {
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
             guard !Task.isCancelled else { return }
             pinAgain = ""
-            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can set up Message Backup again.")
+            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. You can turn on Message Backup again.")
             return
         } catch {
             guard !Task.isCancelled else { return }
@@ -491,9 +567,9 @@ final class MessageHistoryModel {
         keepWithPasskey = false
         guard !Task.isCancelled else { return }
         await load(app: app)
-        step = .finished("Backup PIN changed. Your backup and its passkeys are unchanged"
+        step = .finished((wasOff ? "Your Backup PIN is on. Your backup and its passkeys are unchanged" : "Backup PIN changed. Your backup and its passkeys are unchanged")
             + (state?.cloud == true ? ", and it's still saved to iCloud Keychain. " : cloudSaved ? ". " : ". iCloud Keychain couldn't be saved to, so only your PIN locks it. ")
-            + "Keep your new PIN somewhere safe: we can't reset it.")
+            + "Keep your PIN somewhere safe: we can't reset it.")
     }
 
     func restore(app: AppModel) async {
@@ -505,7 +581,8 @@ final class MessageHistoryModel {
             wrongPin(refusal, back: .enterPin)
             return
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
-            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can set up Message Backup again.")
+            await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can turn on Message Backup again.")
+            if refusal.kept { restoreMessages(app: app) }
             return
         } catch {
             self.error = error.localizedDescription
@@ -561,6 +638,15 @@ final class MessageHistoryModel {
         }
     }
 
+    /// From the code screen, for another way: stops waiting for another device.
+    func stopAsking(app: AppModel) {
+        job?.cancel()
+        job = nil
+        receiving = nil
+        Task { await app.account.pairCancel() }
+        reset()
+    }
+
     /// While the rest keeps arriving.
     func startReading(app: AppModel) {
         readingNow = true
@@ -591,25 +677,35 @@ final class MessageHistoryModel {
 }
 
 struct MessageHistoryView: View {
+    enum Page: Hashable { case advanced }
+
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var history = MessageHistoryModel()
+    @State private var path: [Page] = []
+    @State private var encrypt: Bool?
     @State private var confirmingOff = false
+    @State private var confirmingPinOff = false
     @State private var confirmingCloudOff = false
     @State private var removingPasskey: AccountAPI.BackupPasskey?
     @State private var removing: AccountAPI.MessageDevice?
     @State private var scanning = false
     private let start: MessageHistoryModel.Start
+    /// The friend whose conversation this was opened from, who can be asked for their copy when no other device or backup can restore it.
+    private let friend: String?
+    private let onAskFriend: (() -> Void)?
     private let onReceived: () -> Void
 
-    init(start: MessageHistoryModel.Start = .menu, onReceived: @escaping () -> Void = {}) {
+    init(start: MessageHistoryModel.Start = .menu, friend: String? = nil, onAskFriend: (() -> Void)? = nil, onReceived: @escaping () -> Void = {}) {
         self.start = start
+        self.friend = friend
+        self.onAskFriend = onAskFriend
         self.onReceived = onReceived
     }
 
     var body: some View {
-        NavigationStack {
-            Form { content }
+        NavigationStack(path: $path) {
+            Form { content(main: true) }
                 .navigationTitle("Encrypted Messages")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -619,54 +715,73 @@ struct MessageHistoryView: View {
                         }
                     }
                 }
+                .navigationDestination(for: Page.self) { _ in
+                    Form { content(main: false) }
+                        .navigationTitle("Advanced")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationBarBackButtonHidden(history.step != .menu)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                if history.step != .menu {
+                                    Button("Cancel") { history.cancel(app: app) }
+                                }
+                            }
+                        }
+                }
                 .task {
+                    encrypt = MessageSettings.known.encrypt
                     await history.load(app: app)
                     await history.begin(start, app: app)
                 }
-                .sheet(isPresented: $scanning) {
-                    PairScannerSheet { code in
-                        history.code = MessageCrypto.formatPairCode(code)
-                        Task { await history.find(app: app) }
-                    }
-                }
-                .interactiveDismissDisabled(isWorking)
-                .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text(history.error ?? "")
-                }
-                .confirmationDialog("Turn Off Message Backup?", isPresented: $confirmingOff, titleVisibility: .visible) {
-                    Button("Turn Off", role: .destructive) { Task { await history.turnOff(app: app) } }
-                } message: {
-                    Text("The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will need one of your devices to approve it.")
-                }
-                .confirmationDialog("Stop Using \(removingPasskey.map { $0.name.isEmpty ? "This Passkey" : $0.name } ?? "")?",
-                                    isPresented: Binding(get: { removingPasskey != nil }, set: { if !$0 { removingPasskey = nil } }),
-                                    titleVisibility: .visible, presenting: removingPasskey) { passkey in
-                    Button("Stop Using", role: .destructive) { Task { await history.removePasskey(passkey, app: app) } }
-                } message: { _ in
-                    Text("It won't restore your messages any more. It still signs you in.")
-                }
-                .confirmationDialog("Remove From iCloud Keychain?", isPresented: $confirmingCloudOff, titleVisibility: .visible) {
-                    Button("Remove", role: .destructive) { Task { await history.cloudOff(app: app) } }
-                } message: {
-                    Text("It's removed from iCloud Keychain on all your Apple devices. Your Backup PIN still restores your messages.")
-                }
-                .confirmationDialog("Remove \(removing.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
-                                    isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                                    titleVisibility: .visible, presenting: removing) { device in
-                    Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
-                } message: { _ in
-                    Text("It stops getting your encrypted messages. If you didn't add it, change your password: someone may be signed in to your account.")
-                }
-                .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
-                                    isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
-                                    titleVisibility: .visible) {
-                    Button("Approve") { Task { await history.send(app: app) } }
-                    Button("Cancel", role: .cancel) { app.account.cancelHistory() }
-                } message: {
-                    Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
-                }
+        }
+        .sheet(isPresented: $scanning) {
+            PairScannerSheet { code in
+                history.code = MessageCrypto.formatPairCode(code)
+                Task { await history.find(app: app) }
+            }
+        }
+        .interactiveDismissDisabled(isWorking)
+        .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(history.error ?? "")
+        }
+        .confirmationDialog("Turn Off Message Backup?", isPresented: $confirmingOff, titleVisibility: .visible) {
+            Button("Turn Off", role: .destructive) { Task { await history.turnOff(app: app) } }
+        } message: {
+            Text("The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.")
+        }
+        .confirmationDialog("Turn Off Your Backup PIN?", isPresented: $confirmingPinOff, titleVisibility: .visible) {
+            Button("Turn Off", role: .destructive) { Task { await history.turnPinOff(app: app) } }
+        } message: {
+            Text("Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here.")
+        }
+        .confirmationDialog("Stop Using \(removingPasskey.map { $0.name.isEmpty ? "This Passkey" : $0.name } ?? "")?",
+                            isPresented: Binding(get: { removingPasskey != nil }, set: { if !$0 { removingPasskey = nil } }),
+                            titleVisibility: .visible, presenting: removingPasskey) { passkey in
+            Button("Stop Using", role: .destructive) { Task { await history.removePasskey(passkey, app: app) } }
+        } message: { _ in
+            Text("It won't restore your messages any more. It still signs you in.")
+        }
+        .confirmationDialog("Remove From iCloud Keychain?", isPresented: $confirmingCloudOff, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { Task { await history.cloudOff(app: app) } }
+        } message: {
+            Text("Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on.")
+        }
+        .confirmationDialog("Remove \(removing.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { device in
+            Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
+        } message: { _ in
+            Text("It stops getting your encrypted messages. If you didn't add it, change your password: someone may be signed in to your account.")
+        }
+        .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
+                            isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
+                            titleVisibility: .visible) {
+            Button("Approve") { Task { await history.send(app: app) } }
+            Button("Cancel", role: .cancel) { app.account.cancelHistory() }
+        } message: {
+            Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
         }
     }
 
@@ -675,12 +790,15 @@ struct MessageHistoryView: View {
         return false
     }
 
-    @ViewBuilder private var content: some View {
+    /// main: the first page; else Advanced. A step other than the menu shows on the page it started from.
+    @ViewBuilder private func content(main: Bool) -> some View {
         switch history.step {
-        case .menu: menu
+        case .menu: if main { menu } else { advanced }
+        case .turnOn: turnOn
         case .newPin(let changing): newPin(changing)
         case .currentPin: currentPin
         case .enterPin: enterPin
+        case .restorePasskey: restorePasskey
         case .cloudPin: cloudPin
         case .passkeyPin: passkeyPin
         case .showCode(let code): showCode(code)
@@ -696,9 +814,9 @@ struct MessageHistoryView: View {
             Section { Text(text) }
             if history.offerBackup {
                 Section {
-                    Button("Set Up Backup") {
+                    Button("Turn On Message Backup") {
                         history.offerBackup = false
-                        history.step = .newPin(changing: false)
+                        history.turnOn()
                     }
                     Button("Not Now") {
                         history.offerBackup = false
@@ -707,7 +825,7 @@ struct MessageHistoryView: View {
                 } header: {
                     Text("Skip This Step Next Time?")
                 } footer: {
-                    Text("Set a Backup PIN, and your next phone or computer can restore your encrypted messages on its own, without another device. We can't see your messages or reset the PIN.")
+                    Text("Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device.")
                 }
             }
             Section {
@@ -722,100 +840,170 @@ struct MessageHistoryView: View {
 
     @ViewBuilder private var menu: some View {
         let state = history.state
+        if let state, state.available {
+            let lost = state.set && state.restoresText.isEmpty
+            let note: String = !state.set ? "Turn it on to keep your messages if you get a new phone or computer."
+                : lost ? "Its passkey was removed from your account. Turn it on again to make a new backup."
+                : state.restoresText + (history.canUsePasskeyInstead ? " A passkey is easier and safer." : "")
+            Section {
+                LabeledContent("Message Backup", value: !state.set ? "Off" : lost ? "Can't Be Opened" : "On")
+                if !state.set {
+                    Button("Turn On Message Backup") { history.turnOn() }
+                } else if lost {
+                    Button("Turn On Again") { history.turnOn() }
+                } else if history.canUsePasskeyInstead {
+                    Button("Use a Passkey Instead") { history.startAddPasskey(app: app) }
+                }
+            } footer: {
+                Text(note)
+            }
+        } else if state != nil {
+            Section { Text("Message Backup isn't available right now.").foregroundStyle(.secondary) }
+        } else {
+            Section { ProgressView() }
+        }
         Section {
             Button("Restore Messages") { history.restoreMessages(app: app) }
                 .disabled(state == nil)
         } header: {
             Text("This \(AccountAPI.deviceLabel)")
         } footer: {
-            Text("If some messages can't be read here, restore them "
-                + (history.cloudReady ? "from iCloud Keychain, with your Backup PIN or another device."
-                    : history.canRestoreWithPasskey ? "with a passkey, your Backup PIN or another device."
-                    : state?.set == true ? "with your Backup PIN or another device." : "by approving this \(AccountAPI.deviceLabel) on another device."))
+            Text("New here? Bring over your earlier messages.")
         }
         Section {
-            if let state, state.available {
-                LabeledContent("Backup", value: state.set ? "On" : "Off")
-                if state.set {
-                    if !state.pin {
-                        LabeledContent("Backup PIN", value: "Locked")
-                    }
-                    LabeledContent("iCloud Keychain", value: state.cloud ? (history.cloudReady ? "Saved" : "Saved, Not on This \(AccountAPI.deviceLabel)") : "Not Saved")
-                    if state.cloud {
-                        Button("Remove From iCloud Keychain") { confirmingCloudOff = true }
-                    } else {
-                        Button("Save to iCloud Keychain") { history.step = .cloudPin }
-                    }
-                    ForEach(state.passkeys) { passkey in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(passkey.name.isEmpty ? "Passkey" : passkey.name)
-                                Text(passkey.created.map { "Passkey, added " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Passkey")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Remove", role: .destructive) { removingPasskey = passkey }
-                                .buttonStyle(.borderless)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                    if MessageHistoryModel.passkeysAvailable && state.pin && !state.accountPasskeys.isEmpty {
-                        Button("Add a Passkey") { history.step = .passkeyPin }
-                    }
-                    Button("Change Backup PIN") { history.changePin() }
-                    Button("Turn Off Message Backup", role: .destructive) { confirmingOff = true }
-                } else {
-                    Button("Set Up Backup") { history.step = .newPin(changing: false) }
-                }
-            } else if state != nil {
-                Text("Message Backup isn't available right now.").foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-            }
-        } header: {
-            Text("Message Backup")
-        } footer: {
-            if state?.set == true && state?.pin == false {
-                Text("Too many wrong PINs locked your Backup PIN. A passkey or iCloud Keychain still restores your messages, and Change Backup PIN sets a new one.")
-            } else {
-                Text("Your encrypted messages are backed up, locked with a Backup PIN only you know, so a new device can restore them. We can't see your messages or reset the PIN. Save it to iCloud Keychain and your Apple devices on the same Apple ID can restore it without the PIN. A passkey you add can restore it anywhere you use that passkey."
-                    + (state?.set == true && state?.accountPasskeys.isEmpty == true && MessageHistoryModel.passkeysAvailable ? " To add one, first add a passkey in Settings under Passkeys." : ""))
+            NavigationLink("Advanced", value: Page.advanced)
+        }
+    }
+
+    /// What few people need: encrypting new conversations, the backup's PIN, passkeys and iCloud Keychain copy, and devices.
+    @ViewBuilder private var advanced: some View {
+        if let encrypt {
+            Section {
+                Toggle("Encrypt New Conversations", isOn: Binding(get: { encrypt }, set: { on in Task { await setEncrypt(on) } }))
+            } header: {
+                Text("Encryption")
+            } footer: {
+                Text("Off, new conversations aren't encrypted unless you or your friend turn it on in the conversation's menu.")
             }
         }
-        if let devices = history.devices, !devices.isEmpty {
+        if let state = history.state, state.available, state.set {
             Section {
-                ForEach(devices) { device in
+                if state.pinOff {
+                    LabeledContent("Backup PIN", value: "Off")
+                    Button("Turn On Backup PIN") { history.changePin() }
+                } else if !state.pin {
+                    LabeledContent("Backup PIN", value: "Locked")
+                    Button("Set a New PIN") { history.changePin() }
+                } else {
+                    LabeledContent("Backup PIN", value: "On")
+                    Button("Change Backup PIN") { history.changePin() }
+                    if !state.passkeys.isEmpty {
+                        Button("Turn Off Backup PIN", role: .destructive) { confirmingPinOff = true }
+                    }
+                }
+            } header: {
+                Text("Message Backup")
+            } footer: {
+                if state.pinOff {
+                    Text("Your passkey restores your messages instead.")
+                } else if !state.pin {
+                    Text("Too many wrong tries locked your PIN.")
+                }
+            }
+            Section {
+                ForEach(state.passkeys) { passkey in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(device.label.isEmpty ? "Device" : device.label)
-                            Text(device.current ? "This \(AccountAPI.deviceLabel)" : device.seen.map { "Last used " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                            Text(passkey.name.isEmpty ? "Passkey" : passkey.name)
+                            Text(passkey.created.map { "Added " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Passkey")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if !device.current {
-                            Button("Remove", role: .destructive) { removing = device }
-                                .buttonStyle(.borderless)
-                        }
+                        Button("Remove", role: .destructive) { removingPasskey = passkey }
+                            .buttonStyle(.borderless)
                     }
                     .accessibilityElement(children: .combine)
                 }
+                if MessageHistoryModel.passkeysAvailable && !state.accountPasskeys.isEmpty {
+                    Button(state.passkeys.isEmpty ? "Add a Passkey" : "Add Another Passkey") { history.startAddPasskey(app: app) }
+                }
             } header: {
-                Text("Your Devices")
+                Text("Passkeys")
             } footer: {
-                Text("These can read your new encrypted messages.")
+                Text(state.accountPasskeys.isEmpty && MessageHistoryModel.passkeysAvailable
+                     ? "To restore with a passkey instead of a PIN, first add one in Settings under Passkeys."
+                     : "Restore with a passkey instead of a PIN.")
+            }
+            Section {
+                LabeledContent("iCloud Keychain", value: state.cloud ? (history.cloudReady ? "Saved" : "Saved, Not on This \(AccountAPI.deviceLabel)") : "Not Saved")
+                if state.cloud {
+                    Button("Remove From iCloud Keychain", role: .destructive) { confirmingCloudOff = true }
+                } else if state.pin || history.canRestoreWithPasskey {
+                    Button("Save to iCloud Keychain") { history.startCloudOn(app: app) }
+                }
+            } footer: {
+                Text(MessageHistoryView.cloudNote)
+            }
+            Section {
+                Button("Turn Off Message Backup", role: .destructive) { confirmingOff = true }
+            } footer: {
+                Text("Deletes the backup. A new device can still restore from one you have.")
             }
         }
         Section {
-            Button("Approve a Device With Its Code") { history.step = .enterCode }
+            ForEach(history.devices ?? []) { device in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(device.label.isEmpty ? "Device" : device.label)
+                        Text(device.current ? "This \(AccountAPI.deviceLabel)" : device.seen.map { "Last used " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !device.current {
+                        Button("Remove", role: .destructive) { removing = device }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Button("Approve a Device") { history.step = .enterCode }
+        } header: {
+            Text("Your Devices")
         } footer: {
-            Text("Getting a new device? Open Messages on it and choose Restore Messages. " + (PairScanner.hasCamera ? "Then scan the QR code it shows, or type its code." : "Then type the code it shows."))
+            Text("When a new device of yours shows a code, approve it here.")
+        }
+    }
+
+    private func setEncrypt(_ on: Bool) async {
+        let was = encrypt
+        encrypt = on
+        do {
+            let fresh = try await app.account.messageSettings(encrypt: on)
+            MessageSettings.known = fresh
+            encrypt = fresh.encrypt
+            Haptics.play("light")
+        } catch {
+            encrypt = was
+            history.error = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder private var turnOn: some View {
+        Section {
+            Button("Use Passkey") { history.perform { await history.backupWithPasskey(app: app) } }
+            Button("Use a PIN Instead") { history.step = .newPin(changing: false) }
+        } header: {
+            Text("Back Up Your Messages")
+        } footer: {
+            Text("Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember.")
         }
     }
 
     @ViewBuilder private func newPin(_ changing: Bool) -> some View {
         @Bindable var history = history
+        let turningOn = history.state?.pinOff == true && history.keeping
         Section {
             SecureField("New Backup PIN (\(MessageCrypto.newPinMin) or more digits)", text: $history.pin)
                 .keyboardType(.numberPad)
@@ -823,14 +1011,16 @@ struct MessageHistoryView: View {
             SecureField("Confirm PIN", text: $history.pinAgain)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
+        } header: {
+            Text(turningOn ? "Turn On Backup PIN" : history.keeping ? "New Backup PIN" : "Set a Backup PIN")
         } footer: {
             if history.keeping {
-                Text((history.keepWithPasskey ? "You'll choose one of your backup's passkeys next. " : "") + "Your backup and its passkeys stay as they are. Keep your new PIN somewhere safe: we can't reset it.")
+                Text((history.keepWithPasskey ? "You'll use your backup's passkey next. " : "") + "Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it.")
             } else if changing {
                 Text("This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it."
                     + (history.state?.otherCopies == true ? " Passkeys you added stop restoring it and need to be added again." : ""))
             } else {
-                Text("Keep your PIN somewhere safe: we can't reset it.")
+                Text("You'll need it to restore your messages on a new device. We can't see it or reset it.")
             }
         }
         Section {
@@ -839,7 +1029,7 @@ struct MessageHistoryView: View {
             Text(MessageHistoryView.cloudNote)
         }
         Section {
-            Button(changing ? "Change PIN" : "Set Up Backup") { history.perform { await history.setUp(app: app) } }
+            Button(turningOn || !changing ? "Turn On" : "Change PIN") { history.perform { await history.setUp(app: app) } }
                 .disabled((MessageCrypto.pin(history.pin)?.count ?? 0) < MessageCrypto.newPinMin || history.pinAgain.isEmpty)
         }
     }
@@ -854,24 +1044,17 @@ struct MessageHistoryView: View {
             Text("Change Backup PIN")
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text("Your backup, its passkeys and its iCloud Keychain copy stay as they are. " + MessageHistoryModel.triesText(left, state: history.state))
+                Text("Enter your current Backup PIN. " + MessageHistoryModel.triesText(left, state: history.state))
             } else {
-                Text("Your backup, its passkeys and its iCloud Keychain copy stay as they are.")
+                Text("Enter your current Backup PIN.")
             }
         }
         Section {
             Button("Next") { history.step = .newPin(changing: true) }
                 .disabled(MessageCrypto.pin(history.oldPin) == nil)
-            if history.canRestoreWithPasskey {
-                Button("Use a Passkey Instead") {
-                    history.oldPin = ""
-                    history.keepWithPasskey = true
-                    history.step = .newPin(changing: true)
-                }
-            }
             Button("I Forgot It") {
                 history.oldPin = ""
-                history.keepWithPasskey = false
+                history.keepWithPasskey = history.canRestoreWithPasskey
                 history.step = .newPin(changing: true)
             }
         }
@@ -884,25 +1067,33 @@ struct MessageHistoryView: View {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text("Restore Messages")
+            Text("Restore Your Messages")
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text(MessageHistoryModel.triesText(left, state: history.state))
+                Text("Enter your Backup PIN. " + MessageHistoryModel.triesText(left, state: history.state))
             } else {
-                Text("The PIN you chose when you set up Message Backup.")
+                Text("Enter your Backup PIN.")
             }
         }
         Section {
             Button("Restore") { Task { await history.restore(app: app) } }
                 .disabled(MessageCrypto.pin(history.pin) == nil)
-            if history.canRestoreWithPasskey {
-                Button("Use a Passkey Instead") { history.usePasskey(app: app) }
-            }
-            Button("Use Another Device Instead") { history.askForHistory(app: app) }
+            Button("Use Another Device") { history.askForHistory(app: app) }
         }
     }
 
-    static let cloudNote = "Your iPhone, iPad and Mac signed in to the same Apple ID can then restore your messages without the PIN, if iCloud Keychain is on. Anyone who shares this Apple ID could restore them too."
+    @ViewBuilder private var restorePasskey: some View {
+        Section {
+            Button("Use Passkey") { history.perform { await history.restoreWithPasskey(app: app) } }
+            Button("Use Another Device") { history.askForHistory(app: app) }
+        } header: {
+            Text("Restore Your Messages")
+        } footer: {
+            Text("Use your passkey to restore your encrypted messages on this \(AccountAPI.deviceLabel).")
+        }
+    }
+
+    static let cloudNote = "Your iPhone, iPad and Mac signed in to the same Apple ID can then restore your messages without a passkey or PIN, if iCloud Keychain is on. Anyone who shares this Apple ID could restore them too."
 
     @ViewBuilder private var cloudPin: some View {
         @Bindable var history = history
@@ -923,14 +1114,16 @@ struct MessageHistoryView: View {
 
     @ViewBuilder private var passkeyPin: some View {
         @Bindable var history = history
+        let first = history.state?.passkeys.isEmpty != false
         Section {
             SecureField("Backup PIN", text: $history.pin)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text("Add a Passkey")
+            Text(first ? "Use a Passkey Instead" : "Add a Passkey")
         } footer: {
-            Text("Enter your Backup PIN, then choose one of your Empanadas.io passkeys. A wrong PIN uses one of your tries. The passkey can then restore your messages on any device where you use it, instead of your PIN, and so can anyone you share it with, for example in a shared password manager.")
+            Text(first ? "Enter your Backup PIN, then choose your passkey. After that your passkey restores your messages and your PIN is turned off."
+                 : "Enter your Backup PIN first. A wrong PIN uses one of your tries. Anyone who can use the passkey, for example in a shared password manager, can restore your messages too.")
         }
         Section {
             Button("Next") { history.perform { await history.addPasskey(app: app) } }
@@ -958,7 +1151,7 @@ struct MessageHistoryView: View {
         } header: {
             Text("Restore Your Messages")
         } footer: {
-            Text("Scan this with your phone, or open Messages on any device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Encrypted Messages, then Approve a Device With Its Code.")
+            Text("Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Encrypted Messages, Advanced, and Approve a Device.")
         }
         if history.receiving != nil {
             Section {
@@ -966,13 +1159,16 @@ struct MessageHistoryView: View {
             } footer: {
                 Text("You can read your newest messages now, and the rest keep arriving.")
             }
-        } else if history.state?.set == true {
+        } else if history.backupWay != nil || (friend != nil && onAskFriend != nil) {
             Section {
-                if history.canRestoreWithPasskey {
-                    Button("Use a Passkey") { history.usePasskey(app: app) }
+                if history.backupWay != nil {
+                    Button("Use Message Backup Instead") { history.useBackup(app: app) }
                 }
-                if history.state?.pin == true {
-                    Button("Use Backup PIN Instead") { history.usePin(app: app) }
+                if let friend, let onAskFriend {
+                    Button("No Other Device? Ask \(friend) for Their Copy") {
+                        history.stopAsking(app: app)
+                        onAskFriend()
+                    }
                 }
             }
         }

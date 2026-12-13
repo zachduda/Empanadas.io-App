@@ -9,6 +9,8 @@ final class PasskeyPRF: NSObject, ASAuthorizationControllerDelegate, ASAuthoriza
     struct Answer: Sendable {
         let credential: String
         let prf: Data
+        /// Backup eligible (authenticator data flags, bit 3): it syncs, so it can restore on a new device.
+        let synced: Bool
     }
 
     enum Failure: Error {
@@ -53,11 +55,17 @@ final class PasskeyPRF: NSObject, ASAuthorizationControllerDelegate, ASAuthoriza
         let assertion = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion
         let id = assertion?.credentialID
         let prf = assertion?.prf?.first.withUnsafeBytes { Data($0) }
+        let synced = Self.synced(assertion?.rawAuthenticatorData)
         MainActor.assumeIsolated {
             guard let id else { return finish(.failure(Failure.failed)) }
             guard let prf, prf.count == 32 else { return finish(.failure(Failure.noPRF)) }
-            finish(.success(Answer(credential: MessageCrypto.base64URL(id), prf: prf)))
+            finish(.success(Answer(credential: MessageCrypto.base64URL(id), prf: prf, synced: synced)))
         }
+    }
+
+    nonisolated static func synced(_ authenticatorData: Data?) -> Bool {
+        guard let data = authenticatorData, data.count > 32 else { return false }
+        return data[data.startIndex + 32] & 0x08 != 0
     }
 
     nonisolated func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {

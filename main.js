@@ -883,8 +883,10 @@ const ACTIONS = {
 	changeRecoveryPin: (p) => api.changeRecoveryPin(p.passkey === true ? { passkey: true } : { pin: String(p.old || '') }, String(p.pin || '')),
 	recoveryOff: () => api.recoveryOff(),
 	recoveryCloudOff: () => api.recoveryCloudOff(),
+	setUpPasskeyRecovery: () => api.setUpPasskeyRecovery(),
+	recoveryPinOff: () => api.recoveryPinOff(),
 	openRecovery: (p) => api.openRecovery(String(p.pin || '')),
-	addBackupPasskey: (p) => api.addBackupPasskey(String(p.pin || '')),
+	addBackupPasskey: (p) => api.addBackupPasskey(p.passkey === true ? { passkey: true } : { pin: String(p.pin || '') }),
 	removeBackupPasskey: (p) => api.removeBackupPasskey(String(p.credential || '')),
 	openPasskeyRecovery: () => api.openPasskeyRecovery(),
 	openCloudRecovery: () => api.openCloudRecovery(),
@@ -2766,7 +2768,7 @@ function registerIpcHandlers() {
 
 	handle('app:info', () => ({
 		version: app.getVersion(), platform: process.platform, isMac, isWindows,
-		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT,
+		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT, menuChecks: true,
 		versions: {
 			electron: process.versions.electron, chrome: process.versions.chrome,
 			node: process.versions.node, v8: process.versions.v8
@@ -2851,7 +2853,8 @@ function registerIpcHandlers() {
 		let chosen = null;
 		const template = items.slice(0, 20).map((item) => item && item.type === 'separator'
 			? { type: 'separator' }
-			: { label: String((item && item.label) || '').slice(0, 80), enabled: !(item && item.enabled === false), click: () => { chosen = item.id; } });
+			: Object.assign({ label: String((item && item.label) || '').slice(0, 80), enabled: !(item && item.enabled === false), click: () => { chosen = item.id; } },
+				item && typeof item.checked === 'boolean' ? { type: 'checkbox', checked: item.checked } : {}));
 		Menu.buildFromTemplate(template).popup({ window: win, callback: () => setImmediate(() => resolve(chosen)) });
 	}));
 
