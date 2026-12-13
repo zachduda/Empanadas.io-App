@@ -218,7 +218,7 @@ final class UpdatesTests: XCTestCase {
 
     func testTheUpdatesPageOpensNatively() {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates")), .updates(nil))
-        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates.html")), .updates(nil))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates.php")), .updates(nil))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates?post=k3n9q2")), .updates("k3n9q2"))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates?post=<b>")), .updates(nil), "not an id")
         XCTAssertNil(NativeRoute.of(url("https://example.com/updates")))

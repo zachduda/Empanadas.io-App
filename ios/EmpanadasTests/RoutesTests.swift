@@ -21,7 +21,7 @@ final class RoutesTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/account/index.php")), .settings)
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower?au=1")), .game(.tower))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/leaderboard")), .leaderboard)
-        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/leaderboard.html")), .leaderboard)
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/leaderboard.php")), .leaderboard)
         XCTAssertNil(NativeRoute.of(url("https://example.com/leaderboard")))
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/profile/abc")), "not a profile id (ProfileTests)")
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/account_2fa")))
