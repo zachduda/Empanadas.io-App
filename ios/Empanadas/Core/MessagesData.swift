@@ -92,9 +92,6 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     /// Its envelope says so too (r: 1): sealed by its sender. Without, a reseal from an older client, by a device of either player.
     var late = false
 
-    /// Shown as sent before encryption: the words were the site's to see.
-    var beforeEncryption: Bool { (resealed || late) && !deleted && !sealed }
-
     var encrypted: Bool { cipher != nil }
 
     enum CodingKeys: String, CodingKey {
@@ -698,6 +695,7 @@ struct MessageRefusal: LocalizedError, Equatable {
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
         "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code", "wrong_key", "not_passkey",
+        "last_copy", "no_other_copy",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
@@ -746,6 +744,9 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "answered": return "That was already answered."
         case "wrong_key": return "That passkey doesn't match. Try another, or use your Backup PIN."
         case "not_passkey": return "That passkey isn't on your account. Add it in Settings under Passkeys first."
+        case "last_copy": return "This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup."
+        case "no_other_copy": return "Add a passkey first, so something still restores your messages."
+        case "not_synced": return "That passkey is saved only on this device, so it couldn't restore your messages on a new one."
         case "invalid": return "That message couldn't be sent. Try again."
         default: return "You can't message \(who)."
         }

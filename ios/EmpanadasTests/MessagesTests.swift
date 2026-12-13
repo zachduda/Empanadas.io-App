@@ -569,6 +569,41 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(AccountAPI.RecoveryState(["available": true, "set": false]).pin)
     }
 
+    func testARecoveryStateSaysWhenThePINIsOffAndWhatRestoresIt() {
+        let off = AccountAPI.RecoveryState(["available": true, "set": true, "pin": false, "pin_off": true, "attempts_left": 0,
+                                            "passkeys": [["credential": "abc", "name": "iPhone"]]])
+        XCTAssertTrue(off.pinOff)
+        XCTAssertFalse(off.pin)
+        XCTAssertEqual(off.restoresText, "Your passkey restores your messages on a new device.")
+        XCTAssertFalse(AccountAPI.RecoveryState(["available": true, "set": true, "attempts_left": 4]).pinOff, "a site from before")
+        XCTAssertEqual(AccountAPI.RecoveryState(["available": true, "set": true, "attempts_left": 4]).restoresText, "Your Backup PIN restores your messages on a new device.")
+        XCTAssertEqual(AccountAPI.RecoveryState(["available": true, "set": true, "pin": false, "pin_off": true]).restoresText, "", "its only passkey is gone")
+    }
+
+    func testAPasskeyThatSyncsSaysSo() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Passkey PRF needs iOS 18") }
+        var data = Data(repeating: 0, count: 37)
+        XCTAssertFalse(PasskeyPRF.synced(data))
+        data[32] = 0x01 | 0x04 | 0x08
+        XCTAssertTrue(PasskeyPRF.synced(data))
+        XCTAssertTrue(PasskeyPRF.synced((Data([0xff]) + data).dropFirst()), "a slice reads from its own start")
+        XCTAssertFalse(PasskeyPRF.synced(Data(repeating: 0xff, count: 10)), "too short")
+        XCTAssertFalse(PasskeyPRF.synced(nil))
+    }
+
+    func testOnlyTheOtherPlayersNewDevicesAreSaid() {
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key)
+        defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key) }
+        let theirs = MessageKeys.Device(device: String(repeating: "a", count: 32), key: "x")
+        var keys = MessageKeys()
+        keys.theirs = [theirs]
+        XCTAssertNil(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil), "nothing the first time")
+        keys.mine = [MessageKeys.Device(device: String(repeating: "b", count: 32), key: "y")]
+        XCTAssertNil(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil), "a new device of the player's own")
+        keys.theirs.append(MessageKeys.Device(device: String(repeating: "c", count: 32), key: "z"))
+        XCTAssertEqual(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil)?.theirs, 1)
+    }
+
     func testANewPINSealsTheSameRecoveryKey() throws {
         let made = try MessageCrypto.newRecovery("482913", iterations: 1000)
         let again = Dictionary(uniqueKeysWithValues: try MessageCrypto.rewrapRecovery(made.key, code: "771204", iterations: 1000))
