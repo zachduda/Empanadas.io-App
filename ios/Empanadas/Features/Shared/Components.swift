@@ -585,7 +585,9 @@ final class ImageStore {
             try? await Task.sleep(for: .seconds(2))
             savingFreshness = false
             guard let data = try? JSONEncoder().encode(freshness) else { return }
-            try? data.write(to: freshnessFile, options: .atomic)
+            // The write off the main actor, so a screen of faces arriving doesn't wait on the disk.
+            let file = freshnessFile
+            await Task.detached(priority: .utility) { try? data.write(to: file, options: .atomic) }.value
         }
     }
 

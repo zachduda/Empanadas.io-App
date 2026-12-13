@@ -171,8 +171,17 @@ final class AccountAPI {
     private var lastUnlistedRegister = Date.distantPast
     private var conversationKeys: [String: MessageKeys] = [:]
     private var conversationE2ee: [String: Bool] = [:]
-    /// By envelope and what it was opened as.
+    /// By envelope and what it was opened as. Bounded (openedLimit) and let go of on a memory warning: it is every message's words opened this session, and is only a shortcut (anything let go of opens again).
     private var opened: [String: String] = [:]
+    /// Who sealed each opened envelope and who granted it here (traced), by the same slot: worked out once, off the main thread with a page's opening (preopen), rather than parsing the envelope again on every poll.
+    private var signers: [String: MessageCrypto.Signers] = [:]
+    private static let openedLimit = 3000
+    private var memoryWatch: Task<Void, Never>?
+    /// The site's cookies as WebKit last gave them: asking WebKit's network process for all of them before every request (a conversation polls every few seconds) was a round trip each time. Dropped whenever WebKit says they changed (CookieWatch), and after a minute regardless.
+    private var cookieJar: (cookies: [HTTPCookie], at: Date)?
+    /// Bumped by every change, so a fetch that a change overtook isn't kept as current.
+    private var cookieEpoch = 0
+    private let cookieWatch = CookieWatch()
     private var lateSlots = Set<String>()
     /// v3: the words as sealed and the franking key, by envelope then message id, for a report the site can check.
     private var frankedBySlot: [String: (words: String, franking: String)] = [:]
@@ -196,6 +205,16 @@ final class AccountAPI {
         configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? [])
         session = URLSession(configuration: configuration)
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
+        cookieWatch.changed = { [weak self] in
+            self?.cookieJar = nil
+            self?.cookieEpoch += 1
+        }
+        cookieStore.add(cookieWatch)
+        memoryWatch = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.didReceiveMemoryWarningNotification) {
+                self?.letGoOfOpened()
+            }
+        }
     }
 
     func snapshot() async throws -> AccountSnapshot {
@@ -320,7 +339,7 @@ final class AccountAPI {
             pages += 1
             let next = SiteURLs.appMessages(with: playerID, after: after, since: since, device: messageKey?.key.device, changedBefore: lowest)
             let (more, moreResponse) = try await sendNative(URLRequest(url: next))
-            let page = try Self.decode(MessageThread.self, Self.messagesBody(more, status: moreResponse.statusCode))
+            let page = try await Self.decodeOffMain(MessageThread.self, Self.messagesBody(more, status: moreResponse.statusCode))
             thread.changed += page.changed
             thread.changedMore = page.changedMore
         }
@@ -345,8 +364,8 @@ final class AccountAPI {
         if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
         let known = knownDevices(player: raw, keys: thread.keys)
         await preopen(thread.messages + thread.changed, key: key, partner: raw)
-        thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known) }
-        thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known) }
+        thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw) }
+        thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw) }
         if thread.e2ee.on || thread.messages.contains(where: \.encrypted) { MessageSearchIndex.person(player: raw, thread.with) }
         return thread
     }
@@ -372,10 +391,11 @@ final class AccountAPI {
     }
 
     /// Sealed on a device that isn't one of its sender's (or a v1 envelope, which doesn't say) is untraced.
-    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>)) -> DirectMessage {
+    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>), partner: String) -> DirectMessage {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
-        if let sealer = MessageCrypto.sealedBy(cipher) {
+        let who = signersOf(cipher, slot: slot(cipher, context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)))
+        if let sealer = who.sealer {
             out.untraced = out.resealed && !out.late
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
                 : !(out.fromMe ? known.mine : known.theirs).contains(sealer)
@@ -383,8 +403,7 @@ final class AccountAPI {
             out.untraced = true
         }
         // A grant comes from one of this player's own devices (or recovery key), or one of the other player's sending their copy.
-        if let own = messageKey?.key.device, let granter = MessageCrypto.granter(cipher, device: own),
-           !known.mine.contains(granter), !known.theirs.contains(granter) {
+        if let granter = who.granter, !known.mine.contains(granter), !known.theirs.contains(granter) {
             out.untraced = true
         }
         return out
@@ -555,6 +574,7 @@ final class AccountAPI {
     /// Forgets the key and abandons any registration under way (it must not land in the next session).
     private func dropMessageKey() {
         messageKey = nil
+        signers = [:]
         keyEpoch += 1
         keyTask = nil
     }
@@ -1073,6 +1093,19 @@ final class AccountAPI {
         opened = [:]
         lateSlots = []
         frankedBySlot = [:]
+        signers = [:]
+    }
+
+    /// The words opened so far (and what goes with them), at openedLimit or on a memory warning: opened again as they are needed. `franked`, what a report of a message on screen needs, keeps its newest.
+    private func letGoOfOpened() {
+        opened = [:]
+        lateSlots = []
+        frankedBySlot = [:]
+        signers = [:]
+        if franked.count > Self.openedLimit / 2 {
+            let keep = Set(franked.keys.sorted(by: >).prefix(Self.openedLimit / 2))
+            franked = franked.filter { keep.contains($0.key) }
+        }
     }
 
     func forgetMessages() {
@@ -1084,6 +1117,7 @@ final class AccountAPI {
         lateSlots = []
         frankedBySlot = [:]
         franked = [:]
+        signers = [:]
         me = nil
     }
 
@@ -1091,10 +1125,22 @@ final class AccountAPI {
         cipher + "|" + context.sender + "|" + context.recipient + "|" + context.nonce
     }
 
+    /// openMessage's key for it: by context when there is one.
+    private func slot(_ cipher: String, _ context: MessageCrypto.Context?) -> String {
+        context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
+    }
+
+    private func signersOf(_ cipher: String, slot: String) -> MessageCrypto.Signers {
+        if let known = signers[slot] { return known }
+        let found = MessageCrypto.signers(cipher, device: messageKey?.key.device)
+        signers[slot] = found
+        return found
+    }
+
     /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again. Without a context (no `me` yet) only a v1 envelope opens.
     /// `late`: a reseal (r: 1).
     private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> (text: String, late: Bool)? {
-        let slot = context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
+        let slot = slot(cipher, context)
         if let known = opened[slot] { return (known, lateSlots.contains(slot)) }
         guard let key, let got = try? MessageCrypto.opening(cipher, with: key, context: context) else { return nil }
         keep(got, in: slot)
@@ -1102,6 +1148,7 @@ final class AccountAPI {
     }
 
     private func keep(_ got: MessageCrypto.Opened, in slot: String) {
+        if opened.count >= Self.openedLimit { letGoOfOpened() }
         opened[slot] = got.text
         if got.resealed { lateSlots.insert(slot) }
         if let franking = got.franking { frankedBySlot[slot] = (got.words, franking) }
@@ -1120,13 +1167,19 @@ final class AccountAPI {
         }
         guard work.count > 3 else { return }
         let batch = work
+        let device = key.device
         let results = await Task.detached(priority: .userInitiated) {
-            batch.compactMap { item -> (String, MessageCrypto.Opened)? in
+            batch.compactMap { item -> (String, MessageCrypto.Opened, MessageCrypto.Signers)? in
                 guard let got = try? MessageCrypto.opening(item.cipher, with: key, context: item.context) else { return nil }
-                return (item.slot, got)
+                return (item.slot, got, MessageCrypto.signers(item.cipher, device: device))
             }
         }.value
-        for (slot, got) in results { keep(got, in: slot) }
+        // Made room for the whole page at once, so none of it is let go of before it is shown (and opened again on the main thread).
+        if opened.count + results.count > Self.openedLimit { letGoOfOpened() }
+        for (slot, got, who) in results {
+            keep(got, in: slot)
+            signers[slot] = who
+        }
     }
 
     private func reveal(_ message: DirectMessage, key: MessageCrypto.DeviceKey?, partner: String) -> DirectMessage {
@@ -1478,6 +1531,8 @@ final class AccountAPI {
     func forgetSession() async {
         token = nil
         keptForm = nil
+        cookieJar = nil
+        cookieEpoch += 1
         forgetMessages()
         for cookie in await cookieStore.allCookies() where Self.isAccountCookie(cookie) {
             await cookieStore.deleteCookie(cookie)
@@ -1593,7 +1648,12 @@ final class AccountAPI {
         var account = messageKey?.account
         if account == nil { account = try? await snapshot().account.id }
         try await change("delete_account", [("cp", confirmation)], csrf: csrf)
-        if let account { MessageCloudKeychain.forget(account) }
+        // Both of the account's keys: the backup's synced secret and this device's own private key, which would otherwise outlive the account (and a reinstall).
+        if let account {
+            MessageCloudKeychain.forget(account)
+            MessageKeychain.forget(account)
+        }
+        dropMessageKey()
     }
 
     private func change(_ action: String, _ fields: [(String, String)], csrf: String) async throws {
@@ -1712,7 +1772,7 @@ final class AccountAPI {
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url else { throw AccountError.network }
         var request = request
-        let cookies = await cookieStore.allCookies().filter { Self.cookie($0, appliesTo: url) }
+        let cookies = await siteCookies().filter { Self.cookie($0, appliesTo: url) }
         for (name, value) in HTTPCookie.requestHeaderFields(with: cookies) {
             request.setValue(value, forHTTPHeaderField: name)
         }
@@ -1722,11 +1782,31 @@ final class AccountAPI {
         guard let http = response as? HTTPURLResponse else { throw AccountError.network }
 
         if let fields = http.allHeaderFields as? [String: String], let responseURL = http.url {
-            for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: responseURL) {
+            // Only what changes: most replies send back the cookies they were sent.
+            let jar = cookieJar?.cookies ?? []
+            for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: responseURL)
+            where !jar.contains(where: { Self.sameCookie($0, cookie) }) {
+                // At once, not when WebKit says so: the next request (the first after a sign-in) must send it.
+                cookieJar = nil
+                cookieEpoch += 1
                 await cookieStore.setCookie(cookie)
             }
         }
         return (data, http)
+    }
+
+    private func siteCookies() async -> [HTTPCookie] {
+        if let jar = cookieJar, Date().timeIntervalSince(jar.at) < 60 { return jar.cookies }
+        let epoch = cookieEpoch
+        let fetched = await cookieStore.allCookies()
+        if epoch == cookieEpoch { cookieJar = (fetched, Date()) }
+        return fetched
+    }
+
+    /// The same cookie with the same value and expiry: setting it again would change nothing.
+    nonisolated static func sameCookie(_ a: HTTPCookie, _ b: HTTPCookie) -> Bool {
+        a.name == b.name && a.domain.lowercased() == b.domain.lowercased() && a.path == b.path
+            && a.value == b.value && a.expiresDate == b.expiresDate && a.isSecure == b.isSecure && a.isHTTPOnly == b.isHTTPOnly
     }
 
     /// Retried once on a failure worth retrying; any failure to get an answer is AccountError.network.
@@ -1798,6 +1878,20 @@ final class AccountAPI {
     }
 }
 
+/// Tells AccountAPI its copy of the site's cookies is out of date. WebKit holds it weakly; AccountAPI keeps it.
+@MainActor
+private final class CookieWatch: NSObject, WKHTTPCookieStoreObserver {
+    var changed: (() -> Void)?
+
+    nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { changed?() }
+        } else {
+            Task { @MainActor in self.changed?() }
+        }
+    }
+}
+
 /// Remembered by account and player between launches, so a new device is said in the conversation (MessageThread.newDevices).
 enum MessageDeviceBook {
     static let key = "messageDevices"
@@ -1818,23 +1912,43 @@ enum MessageDeviceBook {
         UserDefaults.standard.set(all, forKey: encryptedKey)
     }
 
-    private struct Entry: Codable {
+    private struct Entry: Codable, Equatable {
         var theirs: [String]
         var mine: [String]
     }
 
+    /// The last copy read or written and what it decoded to. A conversation polls every few seconds and each poll asked for the whole book twice and wrote it back unchanged; now it is decoded only when the stored bytes differ (UserDefaults keeps them in memory, so comparing is cheap) and written only when an entry changed.
+    @MainActor private static var cached: (data: Data, all: [String: Entry])?
+
+    @MainActor
+    private static func book() -> [String: Entry] {
+        guard let data = UserDefaults.standard.data(forKey: key) else {
+            cached = nil
+            return [:]
+        }
+        if let cached, cached.data == data { return cached.all }
+        let all = (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
+        cached = (data, all)
+        return all
+    }
+
+    @MainActor
+    private static func save(_ all: [String: Entry]) {
+        guard let data = try? JSONEncoder().encode(all) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+        cached = (data, all)
+    }
+
     @MainActor
     static func known(account: Int, player: String) -> (theirs: [String], mine: [String]) {
-        let all = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
-        let entry = all[String(account) + ":" + player]
+        let entry = book()[String(account) + ":" + player]
         return (entry?.theirs ?? [], entry?.mine ?? [])
     }
 
     /// Nil the first time; what is seen now is remembered.
     @MainActor
     static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
-        let defaults = UserDefaults.standard
-        var all = (defaults.data(forKey: key)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        var all = book()
         let slot = String(account) + ":" + player
         let was = all[slot]
         let theirs = keys.theirs.map(\.device)
@@ -1843,8 +1957,11 @@ enum MessageDeviceBook {
             var seen = Set<String>()
             return Array((a + b).filter { seen.insert($0).inserted }.suffix(40))
         }
-        all[slot] = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine))
-        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+        let now = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine))
+        if now != was {
+            all[slot] = now
+            save(all)
+        }
         guard let was else { return nil }
         func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {
             list.filter { ($0.recovery ?? false) == recovery && $0.device != own && !ownRecovery.contains($0.device) && !seen.contains($0.device) }.count

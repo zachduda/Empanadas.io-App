@@ -3,29 +3,30 @@ import UIKit
 /// Without these WebKit answers every confirm() with false, and the account page asks one before disconnecting a provider.
 @MainActor
 enum Dialogs {
-    static func alert(_ message: String) async {
+    /// `title`: who is asking, when it isn't the site (WebPage.dialogAsker).
+    static func alert(_ message: String, title: String? = nil) async {
         await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: ())
-            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer.give(()) })
             if !present(alert) { answer.give(()) }
         }
     }
 
-    static func confirm(_ message: String) async -> Bool {
+    static func confirm(_ message: String, title: String? = nil) async -> Bool {
         await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: false)
-            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.give(false) })
             alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer.give(true) })
             if !present(alert) { answer.give(false) }
         }
     }
 
-    static func prompt(_ message: String, defaultText: String?) async -> String? {
+    static func prompt(_ message: String, defaultText: String?, title: String? = nil) async -> String? {
         await withCheckedContinuation { continuation in
             let answer = Answer<String?>(continuation, otherwise: nil)
-            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addTextField { $0.text = defaultText }
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.give(nil) })
             alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in

@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import UIKit
 
 @MainActor
 enum MessageSearchIndex {
@@ -7,7 +8,7 @@ enum MessageSearchIndex {
     nonisolated static let maxTerms = 6
     nonisolated static let maxLength = 100
 
-    struct Hit: Equatable {
+    struct Hit: Equatable, Sendable {
         let id: Int
         let player: String
         let text: String
@@ -15,7 +16,7 @@ enum MessageSearchIndex {
         let fromMe: Bool
     }
 
-    struct Found: Equatable {
+    struct Found: Equatable, Sendable {
         var hits: [Hit] = []
         var unsearchable = 0
     }
@@ -27,13 +28,21 @@ enum MessageSearchIndex {
 
     /// Bumped by clear(), at sign-out: a walk started before then stops.
     private(set) static var generation = 0
-    private static var db: OpaquePointer?
+    /// Shared with a search running off the main actor (searchInBackground): the file is closed once the last holder lets go, so a sign-out mid-search can't pull it out from under the search.
+    private final class Connection: @unchecked Sendable {
+        // Opened SQLITE_OPEN_FULLMUTEX: safe to use from any thread.
+        let handle: OpaquePointer
+        init(_ handle: OpaquePointer) { self.handle = handle }
+        deinit { sqlite3_close_v2(handle) }
+    }
+
+    private static var db: Connection?
     private static var openFor: String?
     private static var added = 0
 
     // Apple's SQLITE_OPEN_FILEPROTECTION_COMPLETE: readable only while unlocked.
     private static let completeProtection: Int32 = 0x0010_0000
-    private static var transient: sqlite3_destructor_type { unsafeBitCast(-1, to: sqlite3_destructor_type.self) }
+    private nonisolated static var transient: sqlite3_destructor_type { unsafeBitCast(-1, to: sqlite3_destructor_type.self) }
 
     /// As the site's collation compares: no case, no accents.
     nonisolated static func fold(_ text: String) -> String {
@@ -58,7 +67,12 @@ enum MessageSearchIndex {
 
     private static func handle() -> OpaquePointer? {
         guard let owner = MessageStore.owner else { return nil }
-        if openFor == owner, let db { return db }
+        // Locked: the file is unreadable (complete protection, as it holds opened messages), and a handle kept open across the lock only fails. Let go of, and opened again once unlocked; what is missed meanwhile is added when the conversation is next opened.
+        guard UIApplication.shared.isProtectedDataAvailable else {
+            close()
+            return nil
+        }
+        if openFor == owner, let db { return db.handle }
         close()
         let url = file(for: owner)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -81,7 +95,7 @@ enum MessageSearchIndex {
             sqlite3_close(opened)
             return nil
         }
-        db = opened
+        db = Connection(opened)
         openFor = owner
         // Counted from zero each launch, so a launch with few adds never reached the trim in add.
         trim()
@@ -90,7 +104,6 @@ enum MessageSearchIndex {
 
     private static func close() {
         commit()
-        if let db { sqlite3_close(db) }
         db = nil
         openFor = nil
     }
@@ -112,12 +125,32 @@ enum MessageSearchIndex {
     private static func commit() {
         guard inTransaction else { return }
         inTransaction = false
-        if let db { sqlite3_exec(db, "COMMIT", nil, nil, nil) }
+        guard let db else { return }
+        switch sqlite3_exec(db.handle, "COMMIT", nil, nil, nil) {
+        case SQLITE_OK:
+            break
+        case SQLITE_BUSY:
+            // Still open; tried again in a moment rather than left open, which made every later BEGIN fail.
+            inTransaction = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(50))
+                commit()
+            }
+        default:
+            // A failed write (the device locked mid-batch): dropped rather than left open. Added again when next opened.
+            sqlite3_exec(db.handle, "ROLLBACK", nil, nil, nil)
+        }
     }
 
     @discardableResult
     private static func run(_ sql: String, bind: (OpaquePointer) -> Void = { _ in }, row: (OpaquePointer) -> Void = { _ in }) -> Bool {
         guard let db = handle() else { return false }
+        return execute(db, sql, bind: bind, row: row)
+    }
+
+    @discardableResult
+    private nonisolated static func execute(_ db: OpaquePointer, _ sql: String, bind: (OpaquePointer) -> Void = { _ in },
+                                            row: (OpaquePointer) -> Void = { _ in }) -> Bool {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return false }
         defer { sqlite3_finalize(statement) }
@@ -131,11 +164,11 @@ enum MessageSearchIndex {
         }
     }
 
-    private static func text(_ statement: OpaquePointer, _ index: Int32) -> String? {
+    private nonisolated static func text(_ statement: OpaquePointer, _ index: Int32) -> String? {
         sqlite3_column_text(statement, index).map { String(cString: $0) }
     }
 
-    private static func bind(_ statement: OpaquePointer, _ index: Int32, _ value: String?) {
+    private nonisolated static func bind(_ statement: OpaquePointer, _ index: Int32, _ value: String?) {
         if let value { sqlite3_bind_text(statement, index, value, -1, transient) } else { sqlite3_bind_null(statement, index) }
     }
 
@@ -225,15 +258,28 @@ enum MessageSearchIndex {
     }
 
     static func search(_ query: String, player: String? = nil, before: Int = 0, after: Int = 0, limit: Int = 200) -> Found {
-        guard let terms = terms(query) else { return Found() }
+        guard let terms = terms(query), let db = handle() else { return Found() }
+        return find(db, terms: terms, only: player.flatMap(PlayerID.raw), before: before, after: after, limit: limit)
+    }
+
+    /// As search, off the main actor: up to `limit` (100,000) rows are scanned, which held up scrolling and taps on the main thread. On the same connection, so it sees this turn's writes before they are committed.
+    static func searchInBackground(_ query: String, player: String? = nil, before: Int = 0, after: Int = 0,
+                                   limit: Int = 200) async -> Found {
+        guard let terms = terms(query), handle() != nil, let connection = db else { return Found() }
         let only = player.flatMap(PlayerID.raw)
+        return await Task.detached(priority: .userInitiated) {
+            find(connection.handle, terms: terms, only: only, before: before, after: after, limit: limit)
+        }.value
+    }
+
+    private nonisolated static func find(_ db: OpaquePointer, terms: [String], only: String?, before: Int, after: Int, limit: Int) -> Found {
         var sql = "SELECT id, player, text, sent, from_me FROM found WHERE " + terms.map { _ in "instr(folded, ?) > 0" }.joined(separator: " AND ")
         if only != nil { sql += " AND player = ?" }
         if before > 0 { sql += " AND id < \(before)" }
         if after > 0 { sql += " AND id > \(after)" }
         sql += " ORDER BY id DESC LIMIT \(max(1, limit))"
         var found = Found()
-        run(sql, bind: { s in
+        execute(db, sql, bind: { s in
             for (i, term) in terms.enumerated() { bind(s, Int32(i + 1), term) }
             if let only { bind(s, Int32(terms.count + 1), only) }
         }) { s in
@@ -241,7 +287,7 @@ enum MessageSearchIndex {
             found.hits.append(Hit(id: Int(sqlite3_column_int64(s, 0)), player: text(s, 1) ?? "", text: text(s, 2) ?? "",
                                   sent: sent, fromMe: sqlite3_column_int(s, 4) == 1))
         }
-        run("SELECT COUNT(*) FROM unreadable" + (only != nil ? " WHERE player = ?" : ""), bind: { s in
+        execute(db, "SELECT COUNT(*) FROM unreadable" + (only != nil ? " WHERE player = ?" : ""), bind: { s in
             if let only { bind(s, 1, only) }
         }) { s in
             found.unsearchable = Int(sqlite3_column_int64(s, 0))

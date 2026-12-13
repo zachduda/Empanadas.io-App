@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 @MainActor
 enum MessageCache {
@@ -69,8 +70,8 @@ enum MessageCache {
 
     static func forget(_ playerID: String) {
         guard let url = file(conversation(playerID)) else { return }
-        memory[url] = nil
-        decoded[url] = nil
+        decoded.removeObject(forKey: url as NSURL)
+        deferred[url] = nil
         missing.insert(url)
         io.async { try? FileManager.default.removeItem(at: url) }
     }
@@ -83,42 +84,82 @@ enum MessageCache {
         write(inbox, "inbox", generation: generation)
     }
 
-    /// SwiftUI makes the screens' models again each time it rebuilds them.
-    private static var memory: [URL: Data] = [:]
-    /// What `memory` decoded to, so a screen made again doesn't decode up to 500 messages again. Dropped whenever the copy changes.
-    private static var decoded: [URL: Any] = [:]
+    /// A class so NSCache can hold any copy.
+    private final class Decoded {
+        let value: Any
+        init(_ value: Any) { self.value = value }
+    }
+
+    /// What was read or written lately, so a screen made again (SwiftUI makes the screens' models again each time it rebuilds them) doesn't decode up to 500 messages again. Bounded: every conversation opened in a session was kept before. One let go is read from the disk again.
+    private static let decoded: NSCache<NSURL, Decoded> = {
+        let cache = NSCache<NSURL, Decoded>()
+        cache.countLimit = 24
+        return cache
+    }()
     /// Files known not to exist, so a conversation with no copy doesn't go to the disk (and wait behind its writes) on every read. Only this type writes them.
     private static var missing: Set<URL> = []
+    /// Writes made while the device was locked: the files are readable only while it is unlocked (complete protection, since they hold opened messages), so they wait for the unlock (flushDeferred).
+    private static var deferred: [URL: (folder: URL, write: @Sendable () -> Data?)] = [:]
+    private static var unlockWatch: Task<Void, Never>?
     /// Writes and removals in order, off the main thread. Reads that must see the disk wait behind them.
     private static let io = DispatchQueue(label: "MessageCache.io", qos: .utility)
 
+    private static var canTouchFiles: Bool { UIApplication.shared.isProtectedDataAvailable }
+
     private static func read<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let url = file(name) else { return nil }
-        if let known = decoded[url] as? T { return known }
+        if let known = decoded.object(forKey: url as NSURL)?.value as? T { return known }
         if missing.contains(url) { return nil }
-        if memory[url] == nil {
-            memory[url] = io.sync { try? Data(contentsOf: url) }
-            if memory[url] == nil {
-                missing.insert(url)
-                return nil
-            }
+        // Locked: the file can't be read, which says nothing about whether it is there. Not remembered as missing, or the copy would stay hidden after the unlock.
+        guard canTouchFiles else { return nil }
+        guard let data = io.sync(execute: { try? Data(contentsOf: url) }) else {
+            missing.insert(url)
+            return nil
         }
-        guard let data = memory[url], let value = try? JSONDecoder().decode(T.self, from: data) else { return nil }
-        decoded[url] = value
+        guard let value = try? JSONDecoder().decode(T.self, from: data) else { return nil }
+        decoded.setObject(Decoded(value), forKey: url as NSURL)
         return value
     }
 
     private static func write<T: Encodable & Sendable>(_ value: T, _ name: String, generation: Int) {
         guard generation == OfflineStore.generation, let folder, let url = file(name) else { return }
         // Read back from what was just given, not its encoding: the encoding (up to 500 messages) is made on the queue, off the main thread, and a read that must see the disk waits behind it.
-        memory[url] = nil
-        decoded[url] = value
+        decoded.setObject(Decoded(value), forKey: url as NSURL)
         missing.remove(url)
+        let encode: @Sendable () -> Data? = { try? JSONEncoder().encode(value) }
+        guard canTouchFiles else {
+            deferred[url] = (folder, encode)
+            watchForUnlock()
+            return
+        }
+        deferred[url] = nil
+        store(encode, at: url, in: folder)
+    }
+
+    private static func store(_ encode: @escaping @Sendable () -> Data?, at url: URL, in folder: URL) {
         io.async {
-            guard let data = try? JSONEncoder().encode(value) else { return }
+            guard let data = encode() else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
+    }
+
+    private static func watchForUnlock() {
+        guard unlockWatch == nil else { return }
+        unlockWatch = Task { @MainActor in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification) {
+                flushDeferred()
+                if deferred.isEmpty { break }
+            }
+            unlockWatch = nil
+        }
+    }
+
+    private static func flushDeferred() {
+        guard canTouchFiles else { return }
+        let waiting = deferred
+        deferred = [:]
+        for (url, item) in waiting { store(item.write, at: url, in: item.folder) }
     }
 
     /// This device can read more now (its history arrived).
@@ -126,17 +167,17 @@ enum MessageCache {
         guard let folder else { return }
         // The index lives in this folder: let go of its file before it goes.
         MessageSearchIndex.release()
-        memory = memory.filter { !$0.key.path.hasPrefix(folder.path) }
-        decoded = decoded.filter { !$0.key.path.hasPrefix(folder.path) }
+        decoded.removeAllObjects()
         missing = missing.filter { !$0.path.hasPrefix(folder.path) }
+        deferred = deferred.filter { !$0.key.path.hasPrefix(folder.path) }
         // Waited for: the index may make its file again at once.
         io.sync { try? FileManager.default.removeItem(at: folder) }
     }
 
     static func clear() {
-        memory = [:]
-        decoded = [:]
+        decoded.removeAllObjects()
         missing = []
+        deferred = [:]
         io.sync { try? FileManager.default.removeItem(at: root) }
     }
 }

@@ -499,17 +499,41 @@ extension WebPage: WKUIDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async {
-        await Dialogs.alert(message)
+        guard let asker = dialogAsker(frame) else { return }
+        await Dialogs.alert(message, title: asker.title)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo) async -> Bool {
-        await Dialogs.confirm(message)
+        guard let asker = dialogAsker(frame) else { return false }
+        return await Dialogs.confirm(message, title: asker.title)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
-        await Dialogs.prompt(prompt, defaultText: defaultText)
+        guard let asker = dialogAsker(frame) else { return nil }
+        return await Dialogs.prompt(prompt, defaultText: defaultText, title: asker.title)
+    }
+
+    /// Who may put a native alert in front of the player. The site's own frames, as before, untitled; a popup's own page (a provider's sign-in) titled with its host, so it can't pass for the app. Anything else (an ad's frame) gets the answer Cancel would give, with nothing shown: a native prompt is too easy to dress up as the app asking for a password.
+    private func dialogAsker(_ frame: WKFrameInfo) -> DialogAsker? {
+        let origin = frame.securityOrigin
+        guard origin.protocol == "https", !origin.host.isEmpty else { return nil }
+        if SiteURLs.isAppHost(origin.host) { return .site }
+        if isPopup, frame.isMainFrame { return .popup(host: origin.host) }
+        return nil
+    }
+
+    private enum DialogAsker {
+        case site
+        case popup(host: String)
+
+        var title: String? {
+            switch self {
+            case .site: nil
+            case .popup(let host): host
+            }
+        }
     }
 
     // As the desktop app's lockDownPermissions(): the site needs no camera or microphone.

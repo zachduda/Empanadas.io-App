@@ -30,6 +30,10 @@ final class MessageSearchModel {
     @ObservationIgnored private var walking: Task<Void, Never>?
     @ObservationIgnored private var people: [Conversation] = []
     @ObservationIgnored private var asked = ""
+    /// Encrypted conversations still to walk, in order. One named while a walk is under way joins it rather than being dropped.
+    @ObservationIgnored private var toWalk: [String] = []
+    /// The latest merge's: an earlier one answering after it is dropped.
+    @ObservationIgnored private var mergeTicket = 0
 
     static let walkPause: Duration = .milliseconds(800)
 
@@ -65,7 +69,7 @@ final class MessageSearchModel {
             offline = true
         }
         searched = q
-        merge()
+        await merge()
         if !encrypted.isEmpty { walk(encrypted, app: app) }
     }
 
@@ -79,13 +83,18 @@ final class MessageSearchModel {
         site += answer.results.filter { !known.contains($0.message.id) }.map { Hit(person: $0.with, message: $0.message, onDevice: false) }
         next = answer.next
         hasMore = answer.hasMore
-        merge()
+        await merge()
     }
 
     /// Here ones go with the site's page they fall in, so pages stay in order; offline, all of them.
-    private func merge() {
+    private func merge() async {
+        mergeTicket += 1
+        let ticket = mergeTicket
+        let query = searched
         let floor = hasMore && !offline ? next ?? 0 : 0
-        let found = MessageSearchIndex.search(searched, after: floor)
+        let found = await MessageSearchIndex.searchInBackground(query, after: floor)
+        // A newer search or page has been asked for meanwhile: its merge will say.
+        guard ticket == mergeTicket, query == searched else { return }
         if unsearchable != found.unsearchable { unsearchable = found.unsearchable }
         var seen = Set(site.map(\.id))
         var all = site
@@ -105,10 +114,11 @@ final class MessageSearchModel {
     }
 
     private func walk(_ players: [String], app: AppModel) {
+        for player in players where !toWalk.contains(player) { toWalk.append(player) }
         guard walking == nil else { return }
         let generation = MessageSearchIndex.generation
         walking = Task { [weak self] in
-            for player in players {
+            while !Task.isCancelled, let player = self?.nextToWalk() {
                 var at = MessageSearchIndex.progress(player: player)
                 while !Task.isCancelled, generation == MessageSearchIndex.generation, app.isOnline {
                     if self?.indexing == false { self?.indexing = true }
@@ -123,19 +133,26 @@ final class MessageSearchModel {
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
                     at = (oldest, !thread.hasMore || oldest == nil)
                     MessageSearchIndex.setProgress(player: player, before: at.before, done: at.done)
-                    self?.merge()
+                    await self?.merge()
                     try? await Task.sleep(for: Self.walkPause)
                 }
             }
+            // A stopped walk: stop() has already let go of it, and `walking` may be a newer one by now.
+            guard !Task.isCancelled else { return }
             self?.indexing = false
             self?.walking = nil
-            self?.merge()
+            await self?.merge()
         }
+    }
+
+    private func nextToWalk() -> String? {
+        toWalk.isEmpty ? nil : toWalk.removeFirst()
     }
 
     func stop() {
         walking?.cancel()
         walking = nil
+        toWalk = []
         indexing = false
     }
 

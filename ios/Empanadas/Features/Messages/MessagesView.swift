@@ -865,6 +865,8 @@ struct ConversationView: View {
     @State private var jumpTo: Int?
     /// The message to walk back to once it loads.
     @State private var focus: Int?
+    /// The message rows last built (timeline). A class, so filling it in while drawing isn't a state change.
+    @State private var timelineCache = TimelineCache()
     @FocusState private var typing: Bool
 
     init(id: String, name: String?, focus: Int? = nil) {
@@ -873,6 +875,18 @@ struct ConversationView: View {
     }
 
     private var name: String { conversation.with?.username ?? "them" }
+
+    /// What timeline() last built, and what it was built from.
+    private final class TimelineCache {
+        struct Key: Equatable {
+            var revision: Int
+            var unreadFrom: Int?
+            var revealed: Int?
+        }
+        var key: Key?
+        var rows: [Row] = []
+        var lastSent: Date?
+    }
 
     /// A run from the same player close together, drawn as one group.
     private struct Grouping: Equatable {
@@ -969,8 +983,27 @@ struct ConversationView: View {
             if !copy && !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
         }
         if copy { out.append(.copy) } else if restore { out.append(.history) }
+        let (messageRows, previous) = timeline()
+        out += messageRows
         let calendar = Calendar.current
+        if let first = conversation.pending.first, previous.map({ !calendar.isDate($0, inSameDayAs: first.at) }) ?? true {
+            out.append(.day(first.at))
+        }
+        out += conversation.pending.map { Row.pending($0) }
+        if conversation.hasNewer { out.append(.newer) }
+        if conversation.seenMessageID != nil { out.append(.seen) }
+        if conversation.theyAreTyping && !conversation.hasNewer { out.append(.typing) }
+        return out
+    }
+
+    /// The messages' rows (days, gaps, the unread line, grouping) and the last one's time. Built again only when the messages, the unread line or the message shown revealed change: the screen is drawn again for much else (scrolling to the end, the keyboard, the pill), and each time walked every message.
+    private func timeline() -> (rows: [Row], lastSent: Date?) {
+        // Read every time, so the screen goes on following the messages whether or not the cache is used.
         let all = conversation.messages
+        let key = TimelineCache.Key(revision: conversation.revision, unreadFrom: conversation.unreadFrom, revealed: revealed)
+        if timelineCache.key == key { return (timelineCache.rows, timelineCache.lastSent) }
+        var out: [Row] = []
+        let calendar = Calendar.current
         var previous: Date?
         for (index, message) in all.enumerated() {
             if let sent = message.sent {
@@ -990,14 +1023,10 @@ struct ConversationView: View {
             }
             if let sent = message.sent { previous = sent }
         }
-        if let first = conversation.pending.first, previous.map({ !calendar.isDate($0, inSameDayAs: first.at) }) ?? true {
-            out.append(.day(first.at))
-        }
-        out += conversation.pending.map { Row.pending($0) }
-        if conversation.hasNewer { out.append(.newer) }
-        if conversation.seenMessageID != nil { out.append(.seen) }
-        if conversation.theyAreTyping && !conversation.hasNewer { out.append(.typing) }
-        return out
+        timelineCache.key = key
+        timelineCache.rows = out
+        timelineCache.lastSent = previous
+        return (out, previous)
     }
 
     private var messageList: some View {

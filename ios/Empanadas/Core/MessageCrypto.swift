@@ -232,8 +232,12 @@ enum MessageCrypto {
     }
 
     private static func envelope(_ cipher: String) throws -> ([String: Any], Int) {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any],
-              let version = object["v"] as? Int, (1...3).contains(version),
+        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any] else { throw Failure.badPayload }
+        return try envelope(object)
+    }
+
+    private static func envelope(_ object: [String: Any]) throws -> ([String: Any], Int) {
+        guard let version = object["v"] as? Int, (1...3).contains(version),
               object["k"] is [String: Any] else { throw Failure.badPayload }
         if let r = object["r"] {
             guard version == 3, let n = r as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue == 1 else { throw Failure.badPayload }
@@ -474,6 +478,27 @@ enum MessageCrypto {
               let version = object["v"] as? Int, version == 2 || version == 3,
               let raw = data(base64URL: object["spk"] as? String), raw.count == 65, raw.first == 4 else { return nil }
         return deviceID(raw)
+    }
+
+    /// Who sealed it and who granted it to `device`, as sealedBy and granter say, from one parse of the envelope (each parsed it again).
+    struct Signers: Equatable, Sendable {
+        var sealer: String?
+        var granter: String?
+    }
+
+    static func signers(_ cipher: String, device: String?) -> Signers {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any] else { return Signers() }
+        var out = Signers()
+        if let version = object["v"] as? Int, version == 2 || version == 3,
+           let raw = data(base64URL: object["spk"] as? String), raw.count == 65, raw.first == 4 {
+            out.sealer = deviceID(raw)
+        }
+        // As granter(), which only reads envelopes envelope() accepts.
+        if let device, (object["k"] as? [String: Any])?[device] == nil, (try? envelope(object)) != nil,
+           let g = grant(of: object, device), let raw = data(base64URL: g.s) {
+            out.granter = deviceID(raw)
+        }
+        return out
     }
 
     /// The length must fit and everything after the words be zeros.

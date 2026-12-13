@@ -438,8 +438,13 @@ final class ConversationModel {
     let playerID: String
     private(set) var with: MessagePerson?
     private(set) var messages: [DirectMessage] = [] {
-        didSet { scheduleSave() }
+        didSet {
+            revision &+= 1
+            scheduleSave()
+        }
     }
+    /// Bumped with every change to `messages`, so the screen can tell its rows are still current without comparing them all (ConversationView.timeline). Not observed: `messages` is.
+    @ObservationIgnored private(set) var revision = 0
     private(set) var pending: [PendingMessage] = []
     /// Kept on this device, or on the site.
     private(set) var hasMore = false
