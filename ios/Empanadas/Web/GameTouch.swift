@@ -46,6 +46,7 @@ enum GameTouch {
     })();
     """
 
+    @MainActor
     static var userScript: WKUserScript {
         WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
     }
