@@ -200,6 +200,14 @@ check('a file that does not match its hash: the last good set stays', async () =
 	assert.strictEqual(fs.readFileSync(later.resolve('app.css'), 'utf8'), 'body{color:green}');
 });
 
+check('an edge that rewrites HTML is named in the error', async () => {
+	const site = standardSite();
+	site.served.set('index.html', '<!doctype html><title>site</title><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>');
+	const result = await make(site).check();
+	assert.strictEqual(result.status, 'failed');
+	assert.match(result.error, /index\.html did not match its hash \(Cloudflare changed it on the way\)/);
+});
+
 check('offline: what is on disk, unchanged', async () => {
 	const site = standardSite();
 	const dir = freshDir();
