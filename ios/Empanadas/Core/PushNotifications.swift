@@ -484,7 +484,7 @@ final class PushNotifications: NSObject {
         pendingTap = nil
         if case .message(let message) = notice {
             if let draft = message.draft { app.unsentReply = (message.from, draft) }
-            if let open = app.openConversation, PlayerID.same(open, message.from) { return }
+            if let open = app.visibleConversation, PlayerID.same(open, message.from) { return }
         }
         app.navigateFromOutside(to: notice.route)
     }
@@ -494,7 +494,7 @@ final class PushNotifications: NSObject {
         switch notice {
         case .message(let message):
             if let unread = message.unread { app?.setUnreadMessages(unread) }
-            if let open = app?.openConversation, PlayerID.same(open, message.from) {
+            if let open = app?.visibleConversation, PlayerID.same(open, message.from) {
                 app?.openConversationNudges += 1
                 return []
             }
@@ -509,7 +509,7 @@ final class PushNotifications: NSObject {
         case .restore(let restore):
             // Not on the device being restored, which says so in the conversation.
             if let device = restore.device, device == app?.account.ownMessageDevice { return [] }
-            if restore.device == nil, let open = app?.openConversation, PlayerID.same(open, restore.from) {
+            if restore.device == nil, let open = app?.visibleConversation, PlayerID.same(open, restore.from) {
                 app?.openConversationNudges += 1
                 return []
             }

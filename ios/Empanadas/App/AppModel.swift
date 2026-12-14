@@ -686,6 +686,11 @@ final class AppModel {
     /// Its notifications aren't shown while it is (PushNotifications).
     @ObservationIgnored var openConversation: String?
 
+    /// The open conversation, unless a game covers it (a full-screen cover leaves it "appeared").
+    var visibleConversation: String? {
+        activeGame == nil ? openConversation : nil
+    }
+
     /// Notifications that came for the open conversation (and weren't shown) make it ask for what's new at once rather than at its next poll.
     var openConversationNudges = 0
 

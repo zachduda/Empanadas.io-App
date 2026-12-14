@@ -824,7 +824,7 @@ final class ConversationModel {
     }
 
     private func markRead(app: AppModel) async {
-        guard isVisible, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
+        guard isVisible, app.activeGame == nil, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
         guard let unread = try? await app.account.markMessagesRead(from: playerID, upTo: newest.id) else { return }
         // One assignment: each change to the array saves and notifies.
         var updated = messages

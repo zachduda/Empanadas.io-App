@@ -12,10 +12,11 @@ enum FrameRate {
         return chosen == 0 ? PowerMode.gameFrameRate : min(chosen, PowerMode.gameFrameRate)
     }
 
+    /// Below the screen's most: Auto already runs at that, so a 60 Hz screen offers Auto (60) and 30, not 60 twice.
     @MainActor
     static var supportedChoices: [Int] {
         let maximum = screenMaximum
-        return choices.filter { $0 <= maximum }
+        return choices.filter { $0 < maximum }
     }
 
     @MainActor
