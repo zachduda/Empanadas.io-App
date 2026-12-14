@@ -120,6 +120,7 @@ struct WebLink: Identifiable, Hashable {
 /// Created only once the screen is shown: a NavigationLink builds its destination early, and nobody wants a web view loading for every row in a list.
 struct WebDestination: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let url: URL
     var title: String?
     var interceptsRoutes = false
@@ -135,7 +136,11 @@ struct WebDestination: View {
             }
         }
         .onAppear {
-            if page == nil { page = model.makePage(url, interceptsRoutes: interceptsRoutes) }
+            guard page == nil else { return }
+            let page = model.makePage(url, interceptsRoutes: interceptsRoutes,
+                                      closesOnNativeLinks: url == SiteURLs.profilePicture)
+            page.close = { [dismiss] in dismiss() }
+            self.page = page
         }
         .onDisappear {
             if url == SiteURLs.profilePicture { model.pictureMayHaveChanged() }
