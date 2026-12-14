@@ -5,14 +5,16 @@ import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { setting, settingsGroup as group, settingSwitch as toggle } from '../components.js';
 import { mountAppPart } from './appsettings.js';
 import { openStatusSheet } from '../statussheet.js';
+import { alertBanners } from '../alerts.js';
 
 // `params.section` 'app' starts at the app's part (empanadas-io://appsettings).
 export function mount(container, { app, params = {} }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	const accountPart = h('div', { class: 'settings-part' });
 	const appPart = h('div', { class: 'settings-part settings-app' });
+	const alerts = alertBanners(app, 'settings');
 	replace(container, inner);
-	replace(inner, h('div', { class: 'page-head' }, h('h1', null, 'Settings')), accountPart, appPart, endPart());
+	replace(inner, h('div', { class: 'page-head' }, h('h1', null, 'Settings')), alerts.el, accountPart, appPart, endPart());
 
 	let last = null;
 	// So the app's part stays in place once the account's has its height.
@@ -158,6 +160,9 @@ export function mount(container, { app, params = {} }) {
 	return {
 		title: 'Settings',
 		refresh: () => Promise.all([refresh(), appSettings.refresh()]),
-		destroy: () => appSettings.destroy()
+		destroy: () => {
+			appSettings.destroy();
+			alerts.destroy();
+		}
 	};
 }

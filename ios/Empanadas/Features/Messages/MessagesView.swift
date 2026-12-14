@@ -156,8 +156,9 @@ struct MessagesView: View {
         } message: { conversation in
             Text(DeleteConversationText.message(conversation.with.username))
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        // Not under a game: it starts over when the game closes.
+        .task(id: scenePhase == .active && model.activeGame == nil) {
+            guard scenePhase == .active, model.activeGame == nil else { return }
             await inbox.load(app: model)
             while !Task.isCancelled {
                 try? await Task.sleep(for: PowerMode.paced(InboxModel.pollInterval))
@@ -1226,8 +1227,9 @@ struct ConversationView: View {
         } message: {
             Text("Turn on Message Backup, and a new phone or computer can restore your encrypted messages.")
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+        // Not under a game, which leaves this screen "appeared": nothing read or polled for while it's up.
+        .task(id: scenePhase == .active && model.activeGame == nil) {
+            guard scenePhase == .active, model.activeGame == nil else { return }
             while !Task.isCancelled {
                 // Until the site has answered (opened offline on the kept copy), the newest page.
                 if conversation.isFresh {
@@ -1237,6 +1239,9 @@ struct ConversationView: View {
                 }
                 try? await Task.sleep(for: PowerMode.paced(conversation.nextPoll))
             }
+        }
+        .onChange(of: model.activeGame == nil) { _, closed in
+            if closed, model.openConversation == conversation.playerID { conversation.appeared(app: model) }
         }
         .onChange(of: model.openConversationNudges) { _, _ in
             conversation.noteActivity()

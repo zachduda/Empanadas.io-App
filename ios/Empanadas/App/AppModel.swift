@@ -58,6 +58,8 @@ final class AppModel {
     let offlineGames: OfflineGames
     /// Settings' Server Status row, and the warning RootView puts up when something is wrong (watchServerStatus).
     let serverStatus: ServerStatus
+    /// Which of the dashboard's alert banners were dismissed here (AlertBanners).
+    let alerts: AlertCenter
     var showingStatusPage = false
 
     /// 0 follows the device, 1 light, 2 dark.
@@ -128,6 +130,7 @@ final class AppModel {
         gameCenter = GameCenter()
         offlineGames = OfflineGames()
         serverStatus = ServerStatus()
+        alerts = AlertCenter()
 
         // A sign-out the site never heard about (no connection, and the app closed before there was one).
         if session == .signedOut && defaults.bool(forKey: Preferences.signOutPendingKey) {
@@ -682,6 +685,11 @@ final class AppModel {
 
     /// Its notifications aren't shown while it is (PushNotifications).
     @ObservationIgnored var openConversation: String?
+
+    /// The open conversation, unless a game covers it (a full-screen cover leaves it "appeared").
+    var visibleConversation: String? {
+        activeGame == nil ? openConversation : nil
+    }
 
     /// Notifications that came for the open conversation (and weren't shown) make it ask for what's new at once rather than at its next poll.
     var openConversationNudges = 0

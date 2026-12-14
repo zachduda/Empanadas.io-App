@@ -2,6 +2,7 @@
 import { h, replace, button, icon } from '../dom.js';
 import { num, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
 import { gameArt } from '../components.js';
+import { alertBanners } from '../alerts.js';
 
 const BUG_REPORT = 5;
 const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT };
@@ -13,6 +14,7 @@ export function mount(container, { app }) {
 	let status = app.state.games;
 	let dashboard = app.state.dashboard;
 	let board = null;
+	const alerts = alertBanners(app, 'games');
 
 	function rankIn(name) {
 		if (!board || !Array.isArray(board[name])) return null;
@@ -90,6 +92,7 @@ export function mount(container, { app }) {
 
 		replace(inner,
 			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
+			alerts.el,
 			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
@@ -112,6 +115,9 @@ export function mount(container, { app }) {
 			if (b && b.data) board = b.data;
 			draw();
 		},
-		destroy() { offs.forEach((off) => off()); }
+		destroy() {
+			offs.forEach((off) => off());
+			alerts.destroy();
+		}
 	};
 }

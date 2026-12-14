@@ -6,6 +6,7 @@ import { gameArt, numberTile, presenceOf, xpBreakdown } from '../components.js';
 import { spinChart } from '../chart.js';
 import { checkForNew } from './updates.js';
 import { dailyCard } from '../daily.js';
+import { alertBanners } from '../alerts.js';
 
 const pct = (value) => Math.max(0, Math.min(100, Number(value) || 0)) + '%';
 const tileGrid = (tiles) => {
@@ -26,6 +27,7 @@ export function mount(container, { app }) {
 	let shown = false;
 	let counting = [];
 	let gone = false;
+	const alerts = alertBanners(app, 'home');
 
 	// One card while Home is up, so the countdown and a claim under way survive refreshes.
 	const daily = dailyCard({
@@ -72,6 +74,7 @@ export function mount(container, { app }) {
 		const d = result.data;
 		app.state.dashboard = d;
 		app.setPendingFriends(d.friends && d.friends.pending);
+		alerts.draw();
 
 		const account = d.account || {};
 		const xp = d.xp || {};
@@ -182,6 +185,7 @@ export function mount(container, { app }) {
 
 		replace(inner,
 			staleBanner(result, refresh),
+			alerts.el,
 			rise(hero),
 			account.email_verified === false ? rise(h('div', { class: 'banner warn' }, icon('mail'),
 				'Verify your email address to unlock your bio, friend requests and more.',
@@ -210,6 +214,7 @@ export function mount(container, { app }) {
 		destroy() {
 			gone = true;
 			off();
+			alerts.destroy();
 			counting.forEach(cancelAnimationFrame);
 			daily.destroy();
 			if (chart) chart.destroy();

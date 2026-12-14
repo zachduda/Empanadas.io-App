@@ -34,6 +34,7 @@ struct GamesView: View {
             .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
             .animation(.smooth, value: model.isOnline)
             .animation(.smooth, value: model.lastPlayed)
+            .animation(.smooth, value: model.dashboard.data?.alerts)
         }
     }
 
@@ -41,6 +42,8 @@ struct GamesView: View {
         let dashboard = model.dashboard.data
         let latest = PlayHistory.latest(model.lastPlayed)?.game
         return VStack(spacing: 16) {
+            AlertBanners(screen: .games)
+
             if !model.isOnline {
                 offlineNotice
             }

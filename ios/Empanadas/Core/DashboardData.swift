@@ -284,9 +284,11 @@ struct Dashboard: Decodable, Equatable {
     var daily: Daily?
     /// "messages": {"unread": n}; nil from a site without messages or when unreadable.
     var messagesUnread: Int?
+    /// The admin's banners for this app, the most important first (AlertBanners). None from a site without them.
+    var alerts: [AppAlert] = []
 
     enum CodingKeys: String, CodingKey {
-        case account, peppers, pumpkins, spin, flappy, tower, xp, friends, daily, messages
+        case account, peppers, pumpkins, spin, flappy, tower, xp, friends, daily, messages, alerts
         case spinHistory = "spin_history"
     }
 
@@ -311,6 +313,7 @@ struct Dashboard: Decodable, Equatable {
         spinHistory = (c.lenient(.spinHistory, [LenientDay]())).compactMap(\.day)
         daily = try? c.decodeIfPresent(Daily.self, forKey: .daily)
         messagesUnread = (try? c.decodeIfPresent(Messages.self, forKey: .messages))?.unread
+        alerts = c.lenient(.alerts, [LenientAlert]()).compactMap(\.alert)
     }
 
     var pictureURL: URL? { SiteURLs.resolve(account.pfp) }
@@ -360,6 +363,15 @@ struct GameStat: Equatable {
     static func format(_ value: Int, locale: Locale = .autoupdatingCurrent) -> String {
         if abs(value) < 10_000 { return value.formatted(.number.locale(locale)) }
         return value.formatted(.number.notation(.compactName).locale(locale))
+    }
+}
+
+/// A malformed one is dropped alone, as a day is.
+private struct LenientAlert: Decodable {
+    let alert: AppAlert?
+
+    init(from decoder: Decoder) throws {
+        alert = try? AppAlert(from: decoder)
     }
 }
 

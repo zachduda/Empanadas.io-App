@@ -648,6 +648,60 @@ select.field { cursor: pointer; }
 .banner.error { background: var(--danger-soft); color: var(--text); }
 .banner .actions { margin-left: auto; display: flex; gap: 6px; }
 
+.app-alerts { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.app-alerts[hidden] { display: none; }
+.app-alert {
+	--tint: #2862d9;
+	--on-tint: #fff;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 12px;
+	padding: 12px 12px 12px 14px;
+	border-radius: var(--radius);
+	background: color-mix(in srgb, var(--tint) 9%, var(--surface));
+	border: 1px solid color-mix(in srgb, var(--tint) 32%, transparent);
+	box-shadow: var(--shadow);
+	color: var(--text);
+	user-select: text;
+}
+.app-alert.success { --tint: #1d7f4e; }
+.app-alert.warning { --tint: #f2a516; --on-tint: #2b1d00; }
+.app-alert.critical { --tint: #fff; --on-tint: #c62f35; background: #c62f35; border-color: transparent; color: #fff; }
+.app-alert-icon { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: var(--on-tint); }
+.app-alert-icon svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.app-alert.critical .app-alert-icon { background: rgba(255, 255, 255, .2); color: #fff; }
+.app-alert-text { flex: 1 1 240px; min-width: 0; }
+.app-alert-title { font-weight: 700; font-size: 14px; }
+.app-alert-message { color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+.app-alert-message.alone { color: inherit; font-weight: 550; }
+.app-alert.critical .app-alert-message { color: rgba(255, 255, 255, .92); }
+.app-alert.critical .app-alert-message.alone { color: #fff; }
+.app-alert-link { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 14px; border-radius: 15px; background: var(--tint); color: var(--on-tint); font-weight: 650; font-size: 12.5px; text-decoration: none; cursor: pointer; transition: filter .12s ease, transform .12s ease; }
+.app-alert-link:hover { filter: brightness(1.08); }
+.app-alert-link:active { transform: scale(.96); }
+.app-alert-link svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.app-alert-close { flex: 0 0 auto; margin: -4px -4px -4px 0; color: inherit; opacity: .7; }
+.app-alert-close:hover { opacity: 1; }
+.app-alert.critical .app-alert-close:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+.app-alert.critical :focus-visible { outline-color: #fff; }
+.app-alert.fresh { animation: alert-in .32s var(--spring) both; }
+.app-alert.leaving { animation: alert-out .18s ease forwards; pointer-events: none; }
+@keyframes alert-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@keyframes alert-out { to { opacity: 0; transform: scale(.97); } }
+@media (prefers-color-scheme: dark) {
+	.app-alert { --tint: #a6c6ff; --on-tint: #12122a; }
+	.app-alert.success { --tint: #4cd391; }
+	.app-alert.warning { --tint: #ffbf3c; --on-tint: #2b1d00; }
+	.app-alert.critical { --tint: #fff; --on-tint: #c62f35; }
+}
+@media (prefers-contrast: more) {
+	.app-alert { border-color: var(--tint); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.app-alert.fresh, .app-alert.leaving { animation: none; }
+}
+
 .skeleton { background: var(--skeleton); border-radius: 8px; animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .55; } }
 @keyframes spin { to { transform: rotate(360deg); } }

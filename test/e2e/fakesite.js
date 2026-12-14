@@ -44,6 +44,10 @@ function createFakeSite({ siteDir, certDir }) {
 		down: false,
 		settings: { publicaccount: 1, starsign: 1, allownf: 1, analytics: 1, theme: 0, promoemails: 0, otheremails: 1, recapemails: 1, newsignins: 1 },
 		bio: 'Spinning since 2021 🌀',
+		alerts: [
+			{ id: 7, key: '7.1', title: 'Maintenance Tonight', message: 'Saving may pause for a few minutes around 11 PM ET while we upgrade the servers.', style: 'warning', screens: ['home', 'games'], dismissible: true, link: { url: 'https://empanadas.io/v2/updates', label: 'Details' }, ends: null },
+			{ id: 8, key: '8.1', title: '', message: 'Version 2.1 is out on the App Store and for desktop.', style: 'info', screens: ['settings'], dismissible: false, link: null, ends: null }
+		],
 		outgoing: new Set(),
 		friends: new Set(FRIENDS.map((f) => f[0])),
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
@@ -106,6 +110,7 @@ function createFakeSite({ siteDir, certDir }) {
 			},
 			spin_history: h,
 			daily: daily(),
+			alerts: state.alerts,
 			generated: Math.floor(Date.now() / 1000)
 		};
 	}

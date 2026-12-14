@@ -12,6 +12,8 @@ struct HomeView: View {
         NavigationStack(path: $model.homePath) {
             ScrollView {
                 VStack(spacing: 16) {
+                    AlertBanners(screen: .home)
+
                     OfflineNotice(isOnline: model.isOnline,
                                   updatedAt: dashboard.data == nil ? nil : dashboard.updatedAt,
                                   refreshFailed: dashboard.data != nil && dashboard.error != nil) {
@@ -38,6 +40,7 @@ struct HomeView: View {
                 .animation(.smooth, value: model.isOnline)
                 .animation(.smooth, value: model.isSystemLowPowerMode && !model.lowPowerNoticeDismissed)
                 .animation(.smooth, value: dashboard.data == nil)
+                .animation(.smooth, value: dashboard.data?.alerts)
             }
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Home")
