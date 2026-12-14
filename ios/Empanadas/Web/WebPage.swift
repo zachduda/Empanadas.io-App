@@ -15,6 +15,8 @@ final class WebPage: NSObject, Identifiable {
         var loadsFromCacheOffline = false
         /// Links anywhere but the other legal page open in the browser.
         var staysOnLegalPages = false
+        /// Links to native screens close this one instead (the profile picture page's Back, Back to Settings and Visit Dashboard).
+        var closesOnNativeLinks = false
     }
 
     enum Kind {
@@ -27,6 +29,7 @@ final class WebPage: NSObject, Identifiable {
     @ObservationIgnored let webView: WKWebView
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored weak var opener: WebPage?
+    @ObservationIgnored var close: (() -> Void)?
     @ObservationIgnored private var bridge: NativeBridge?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var lastRequestedURL: URL?
@@ -298,6 +301,12 @@ final class WebPage: NSObject, Identifiable {
             // Whatever sent a page there (link, redirect, ended session): signing in happens in the system browser, where AutoFill and passkeys work.
             if SiteURLs.isPath(url, in: SiteURLs.loginPaths) {
                 app.loginPageReached(from: self)
+                return .cancel
+            }
+            if options.closesOnNativeLinks, action.navigationType == .linkActivated,
+               let close, let route = NativeRoute.of(url) {
+                close()
+                if route == .home { app.navigate(to: .home) }
                 return .cancel
             }
             if options.interceptsRoutes, action.navigationType == .linkActivated,

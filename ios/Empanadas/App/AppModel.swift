@@ -149,11 +149,13 @@ final class AppModel {
     }
 
     func makePage(_ url: URL, interceptsRoutes: Bool = false, ownRoute: NativeRoute? = nil,
-                  pullToRefresh: Bool = true, loadsFromCacheOffline: Bool = false) -> WebPage {
+                  pullToRefresh: Bool = true, loadsFromCacheOffline: Bool = false,
+                  closesOnNativeLinks: Bool = false) -> WebPage {
         WebPage(url: url, options: .init(interceptsRoutes: interceptsRoutes, ownRoute: ownRoute,
                                          pullToRefresh: pullToRefresh,
                                          loadsFromCacheOffline: loadsFromCacheOffline,
-                                         staysOnLegalPages: SiteURLs.isLegalURL(url)), app: self)
+                                         staysOnLegalPages: SiteURLs.isLegalURL(url),
+                                         closesOnNativeLinks: closesOnNativeLinks), app: self)
     }
 
     // MARK: - Session
@@ -347,6 +349,7 @@ final class AppModel {
         case .home:
             activeGame = nil
             selectedTab = .home
+            homePath = NavigationPath()
         case .games:
             activeGame = nil
             selectedTab = .games
