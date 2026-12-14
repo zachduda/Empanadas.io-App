@@ -119,7 +119,11 @@ final class WebPage: NSObject, Identifiable {
     private func setUp(pullToRefresh: Bool) {
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
+        if case .game? = ownRoute {
+            webView.allowsBackForwardNavigationGestures = false
+        } else {
+            webView.allowsBackForwardNavigationGestures = true
+        }
         webView.allowsLinkPreview = false
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
