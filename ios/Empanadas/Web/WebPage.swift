@@ -76,6 +76,7 @@ final class WebPage: NSObject, Identifiable {
             if let cap = FrameRate.userScript() {
                 configuration.userContentController.addUserScript(cap)
             }
+            configuration.userContentController.addUserScript(GameTouch.userScript)
             configuration.userContentController.addUserScript(
                 WKUserScript(source: PowerMode.markSource, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
@@ -118,7 +119,11 @@ final class WebPage: NSObject, Identifiable {
     private func setUp(pullToRefresh: Bool) {
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.allowsBackForwardNavigationGestures = true
+        if case .game? = ownRoute {
+            webView.allowsBackForwardNavigationGestures = false
+        } else {
+            webView.allowsBackForwardNavigationGestures = true
+        }
         webView.allowsLinkPreview = false
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
