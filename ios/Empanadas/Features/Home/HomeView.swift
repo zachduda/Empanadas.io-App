@@ -45,16 +45,7 @@ struct HomeView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Home")
             .glassNavigationBar()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    UpdatesBell(unread: model.updates.unread) {
-                        model.homePath.append(UpdatesRoute.all)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    accountMenu(dashboard.data)
-                }
-            }
+            .toolbar { AccountToolbar(push: { model.homePath.append($0) }) }
             .navigationDestination(for: WebLink.self) { link in
                 WebDestination(url: link.url, title: link.title, interceptsRoutes: true)
             }
@@ -98,17 +89,6 @@ struct HomeView: View {
 
     private func open(_ link: WebLink) {
         model.homePath.append(link)
-    }
-
-    private func accountMenu(_ data: Dashboard?) -> some View {
-        Menu {
-            Button { show(.player(id: nil, name: nil)) } label: { Label("My Profile", systemImage: "person.crop.circle") }
-            Button { show(.findFriends) } label: { Label("Find Friends", systemImage: "magnifyingglass") }
-            Button { model.homePath.append(SettingsRoute.main) } label: { Label("Settings", systemImage: "gearshape") }
-        } label: {
-            Avatar(url: data?.pictureURL, size: 30)
-        }
-        .accessibilityLabel("Account")
     }
 
     private func loadFailed(_ error: AccountError) -> some View {
@@ -612,6 +592,28 @@ private struct PeppersCard: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+/// The bell and the account menu in the navigation bar. Pushes onto Home's stack, switching to the Home tab first when used from another tab.
+struct AccountToolbar: ToolbarContent {
+    @Environment(AppModel.self) private var model
+    let push: (any Hashable) -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            UpdatesBell(unread: model.updates.unread) { push(UpdatesRoute.all) }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button { push(ProfileRoute.player(id: nil, name: nil)) } label: { Label("My Profile", systemImage: "person.crop.circle") }
+                Button { push(ProfileRoute.findFriends) } label: { Label("Find Friends", systemImage: "magnifyingglass") }
+                Button { push(SettingsRoute.main) } label: { Label("Settings", systemImage: "gearshape") }
+            } label: {
+                Avatar(url: model.dashboard.data?.pictureURL, size: 30)
+            }
+            .accessibilityLabel("Account")
         }
     }
 }

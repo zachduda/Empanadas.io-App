@@ -24,6 +24,13 @@ struct GamesView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Games")
             .glassNavigationBar()
+            .toolbar {
+                AccountToolbar { route in
+                    model.homePath = NavigationPath()
+                    model.selectedTab = .home
+                    model.homePath.append(route)
+                }
+            }
             .navigationDestination(for: GamesRoute.self) { route in
                 switch route {
                 case .feedback(let reason): FeedbackView(reason: reason)
