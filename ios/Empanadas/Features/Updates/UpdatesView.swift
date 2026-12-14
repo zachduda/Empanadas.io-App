@@ -151,7 +151,7 @@ struct AnnouncementView: View {
             VStack(spacing: 16) {
                 if let post {
                     AnnouncementCard(post: post, featured: true)
-                    Button { model.homePath.append(UpdatesRoute.all) } label: {
+                    Button { model.pushOnCurrentTab(UpdatesRoute.all) } label: {
                         Label("See All Updates", systemImage: "bell").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
@@ -161,7 +161,7 @@ struct AnnouncementView: View {
                     } description: {
                         Text("That announcement isn't around anymore.")
                     } actions: {
-                        Button("Read the Latest") { model.homePath.append(UpdatesRoute.all) }
+                        Button("Read the Latest") { model.pushOnCurrentTab(UpdatesRoute.all) }
                             .buttonStyle(.borderedProminent)
                     }
                     .padding(.top, 60)
@@ -298,7 +298,7 @@ struct AnnouncementCard: View {
     private func byline(onBanner: Bool) -> some View {
         if let id = post.author.playerID {
             Button {
-                model.homePath.append(ProfileRoute.player(id: id, name: post.author.username))
+                model.pushOnCurrentTab(ProfileRoute.player(id: id, name: post.author.username))
             } label: {
                 author(onBanner: onBanner)
             }

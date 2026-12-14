@@ -27,6 +27,7 @@ final class AppModel {
     var selectedTab: AppTab = .home
     /// Here so a profile link from anywhere (a site page, a deep link) can open on it.
     var homePath = NavigationPath()
+    var gamesPath = NavigationPath()
     /// Here so a notification or a link can open a conversation on it.
     var messagesPath = NavigationPath()
     var activeGame: Game? {
@@ -233,6 +234,7 @@ final class AppModel {
             offlineGames.stop()
             selectedTab = .home
             homePath = NavigationPath()
+            gamesPath = NavigationPath()
             messagesPath = NavigationPath()
             leaderboardGame = .spin
             account.forgetToken()
@@ -397,6 +399,11 @@ final class AppModel {
             break
         }
         navigate(to: route)
+    }
+
+    /// Pushes onto the stack of the tab showing, so Back returns to it.
+    func pushOnCurrentTab<V: Hashable>(_ route: V) {
+        if selectedTab == .games { gamesPath.append(route) } else { homePath.append(route) }
     }
 
     private func show(_ route: ProfileRoute) {

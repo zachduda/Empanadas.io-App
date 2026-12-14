@@ -8,10 +8,11 @@ enum GamesRoute: Hashable {
 /// The one played last to jump back into, a card for each game with when it was last played here, the player's place on its leaderboard and three of their numbers (the dashboard's), and Send Feedback at the bottom. A card plays its game in the full-screen player; held, it offers the board, Game Center and Report a Problem.
 struct GamesView: View {
     @Environment(AppModel.self) private var model
-    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var model = model
+
+        NavigationStack(path: $model.gamesPath) {
             ScrollView {
                 // So "Played 2 minutes ago" moves on by itself.
                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -24,6 +25,12 @@ struct GamesView: View {
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Games")
             .glassNavigationBar()
+            .toolbar {
+                AccountToolbar { model.gamesPath.append($0) }
+            }
+            .profileDestinations()
+            .updatesDestinations()
+            .settingsDestinations()
             .navigationDestination(for: GamesRoute.self) { route in
                 switch route {
                 case .feedback(let reason): FeedbackView(reason: reason)
@@ -83,7 +90,7 @@ struct GamesView: View {
         .buttonStyle(PressableCardStyle())
         .hoverEffect(.lift)
         .gameMenu(game, cornerRadius: GameCard.cornerRadius) {
-            path.append(GamesRoute.feedback(reason: FeedbackForm.gameProblem))
+            model.gamesPath.append(GamesRoute.feedback(reason: FeedbackForm.gameProblem))
         }
         .accessibilityHint("Plays \(game.title)")
     }
