@@ -30,6 +30,14 @@ struct SettingsView: View {
         @Bindable var settings = model.settings
 
         Form {
+            if showsAlerts {
+                Section {
+                    AlertBanners(screen: .settings)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+
             if showsOfflineNotice {
                 Section {
                     OfflineNotice(isOnline: model.isOnline, updatedAt: settings.updatedAt,
@@ -112,9 +120,12 @@ struct SettingsView: View {
         }
         .disabled(settings.savingField != nil)
         .readableListWidth()
+        .animation(.smooth, value: showsAlerts)
         .navigationTitle("Settings")
         .glassNavigationBar()
         .task { await settings.load(app: model, maxAge: CacheAge.account) }
+        // For its alerts, which come with the dashboard.
+        .task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
         .refreshable {
             Task { await model.serverStatus.refresh(force: true) }
             await settings.load(app: model)
@@ -137,6 +148,11 @@ struct SettingsView: View {
             DeleteAccountView(settings: settings)
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    /// The dashboard's alerts for Settings, in a section of their own only when there are some.
+    private var showsAlerts: Bool {
+        !model.alerts.showing(on: .settings, from: model.dashboard.data?.alerts ?? []).isEmpty
     }
 
     private var showsOfflineNotice: Bool {

@@ -180,6 +180,8 @@ async function main() {
 		await win.waitForSelector('.chart');
 		await wait(1800);
 		await shot('03-home');
+		assert.strictEqual(await win.locator('.home .app-alert.warning:has-text("Maintenance Tonight")').count(), 1, 'the alert for Home is not on Home');
+		assert.strictEqual(await win.locator('.home .app-alert.info').count(), 0, 'the alert for Settings is on Home');
 
 		await win.waitForSelector('.home .xp-parts .breakdown .item');
 		assert.deepStrictEqual(
@@ -233,6 +235,12 @@ async function main() {
 		assert.strictEqual(await win.locator('.game-card .game-art svg.game-glyph').count() >= 3, true, 'the games have no symbols');
 		assert.strictEqual(await win.locator('.game-art img').count(), 0, 'a game still shows a picture');
 		await shot('04-games');
+		await win.click('.app-alert.warning .app-alert-close');
+		await until('the alert to go', async () => (await win.locator('.app-alert').count()) === 0);
+		await nav('Home');
+		await win.waitForSelector('.home .hero-text');
+		assert.strictEqual(await win.locator('.app-alert').count(), 0, 'a dismissed alert came back on Home');
+		await nav('Games');
 	});
 
 	await step('Leaderboards', async () => {
@@ -306,6 +314,8 @@ async function main() {
 		const before = site.state.settings.promoemails;
 		await win.click('.setting:has-text("News and Offers") .switch');
 		await until('the setting to reach the site', () => site.state.settings.promoemails !== before);
+		assert.strictEqual(await win.locator('.app-alert.info:has-text("Version 2.1")').count(), 1, 'the alert for Settings is not in Settings');
+		assert.strictEqual(await win.locator('.app-alert.info .app-alert-close').count(), 0, 'an alert that can\'t be dismissed has a close button');
 		await shot('08-settings');
 	});
 
