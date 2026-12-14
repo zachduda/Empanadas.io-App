@@ -76,6 +76,7 @@ final class WebPage: NSObject, Identifiable {
             if let cap = FrameRate.userScript() {
                 configuration.userContentController.addUserScript(cap)
             }
+            configuration.userContentController.addUserScript(GameTouch.userScript)
             configuration.userContentController.addUserScript(
                 WKUserScript(source: PowerMode.markSource, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
