@@ -93,6 +93,13 @@
     font-size: 15px; font-weight: 600; color: #1c1c1e; }
   .pad .tab .ico { font-size: 16px; }
   .pad .tab.on { background: rgba(120,120,128,0.14); color: var(--accent); }
+  /* TabIcons.swift: a gradient tile with a white glyph when selected, a soft tint of the same colour otherwise. */
+  .ttile { position: relative; flex: none; width: 28px; height: 28px; margin: 1px; border-radius: 9px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--b) 16%, transparent); color: var(--b); }
+  .tab.on .ttile { background: linear-gradient(158deg, var(--t), var(--b)); color: #fff; }
+  .tab.on .ttile::before { content: ''; position: absolute; left: -8.5px; top: -19.6px; width: 45px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.22); }
+  .tab .ttile .ico { position: relative; width: 17px; height: 17px; }
+  .tab.on .ttile .ico { filter: drop-shadow(0 1px 0.75px rgba(0,0,0,0.25)); }
   .tab .tbadge { position: relative; display: inline-flex; }
   .tab .tbadge b { position: absolute; top: -5px; left: 13px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
     background: #FF3B30; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
@@ -434,9 +441,11 @@ const statusBar = () => device === 'phone'
 
 const tabs = active => {
   // Settings is in Home's account menu now; Messages has a tab, with the unread count.
-  const items = [['house', 'Home'], ['gamecontroller', 'Games'], ['comments', 'Messages', 2], ['trophy', 'Leaderboards']];
-  return `<div class="tabbar">${items.map(([i, t, badge]) =>
-    `<div class="tab ${t === active ? 'on' : ''}">${badge && device === 'phone' ? `<span class="tbadge">${icon(i)}<b>${badge}</b></span>` : icon(i)}<span>${t}</span>${badge && device === 'pad' ? `<span class="tbadge"><b>${badge}</b></span>` : ''}</div>`).join('')}</div>`;
+  const items = [['house', 'Home', 0, '#FF8A3D', '#F0412A'], ['gamecontroller', 'Games', 0, '#B46BFF', '#6A2EE8'],
+    ['comments', 'Messages', 2, '#2FD9A0', '#0A9F6E'], ['trophy', 'Leaderboards', 0, '#FFC83D', '#F08A00']];
+  const tile = (i, top, bottom) => `<span class="ttile" style="--t:${top};--b:${bottom}">${icon(i)}</span>`;
+  return `<div class="tabbar">${items.map(([i, t, badge, top, bottom]) =>
+    `<div class="tab ${t === active ? 'on' : ''}">${badge && device === 'phone' ? `<span class="tbadge">${tile(i, top, bottom)}<b>${badge}</b></span>` : tile(i, top, bottom)}<span>${t}</span>${badge && device === 'pad' ? `<span class="tbadge"><b>${badge}</b></span>` : ''}</div>`).join('')}</div>`;
 };
 
 const nav = (title, { inline = false, trailing = '', back = false } = {}) => `
