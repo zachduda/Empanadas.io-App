@@ -87,6 +87,9 @@ final class AppModel {
     @ObservationIgnored private var cookieCleanup: Task<Void, Never>?
     @ObservationIgnored private var backgroundPages: [WebPage] = []
     @ObservationIgnored private var checkingSession = false
+    /// A page that sent the player to the login page while the app is signed in: its own copy of the session is stale, so it is reloaded once the check says signed in.
+    @ObservationIgnored private weak var staleSessionPage: WebPage?
+    @ObservationIgnored private var lastStaleReload: Date?
     private(set) var forgettingMessageKey = false
     @ObservationIgnored private var sessionCheckDeferred = false
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
@@ -169,15 +172,28 @@ final class AppModel {
             checkingSession = true
             Task {
                 defer { checkingSession = false }
-                guard await account.isSignedIn() == false else { return }
+                guard await account.isSignedIn() == false else {
+                    reloadStaleSessionPage()
+                    return
+                }
                 // The native "no" may only be a user agent the session wasn't signed in with: the pages' word decides.
                 let page = await SessionCheck.run()
                 if page.signedIn == true, let agent = page.userAgent {
                     WebEnvironment.adopt(agent)
+                    reloadStaleSessionPage()
                 }
                 if page.signedIn == false, session == .signedIn { setSession(.signedOut) }
             }
         }
+    }
+
+    private func reloadStaleSessionPage() {
+        guard session == .signedIn, let page = staleSessionPage else { return }
+        staleSessionPage = nil
+        // Once a minute at most: a page whose cookie really is gone would land on the login page again.
+        if let last = lastStaleReload, Date().timeIntervalSince(last) < 60 { return }
+        lastStaleReload = Date()
+        page.reload()
     }
 
     /// Runs a session check put off in the background.
@@ -574,6 +590,7 @@ final class AppModel {
         switch session {
         case .signedIn:
             // The session may have ended. Ask rather than throw the player out on a guess.
+            staleSessionPage = page
             observe(.unsure)
         case .signedOut:
             // The welcome screen is the way in.
