@@ -30,8 +30,8 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "updates", route: UpdatesRoute.all),
         Screen(name: "save-points", route: GameDataRoute.savePoints),
         Screen(name: "welcome", signedIn: false),
-        Screen(name: "launch-flying", launchAt: 0.4),
-        Screen(name: "launch", launchAt: 1.5),
+        Screen(name: "launch-rising", launchAt: 0.2),
+        Screen(name: "launch", launchAt: 0.95),
     ]
 
     private var directory: URL!
