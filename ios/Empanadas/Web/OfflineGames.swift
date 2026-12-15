@@ -21,7 +21,12 @@ final class OfflineGames {
         savedAt = OfflineGamesRecord.savedAt
     }
 
+    /// When the last save came back incomplete (the site partly down): the next waits retryAfter, rather than every return to the app or change of network starting the whole fetch again.
+    @ObservationIgnored private var failedAt: Date?
+    static let retryAfter: TimeInterval = 15 * 60
+
     private var isDue: Bool {
+        if let failedAt, Date().timeIntervalSince(failedAt) < Self.retryAfter, failedAt <= Date() { return false }
         guard let savedAt else { return true }
         if OfflineGamesRecord.version != AppConfig.version { return true }
         return Date().timeIntervalSince(savedAt) >= Self.refreshInterval || savedAt > Date()
@@ -45,6 +50,9 @@ final class OfflineGames {
                 let now = Date()
                 OfflineGamesRecord.saved(at: now)
                 savedAt = now
+                failedAt = nil
+            } else {
+                failedAt = Date()
             }
         }
     }
@@ -60,6 +68,7 @@ final class OfflineGames {
     func forget() {
         stop()
         savedAt = nil
+        failedAt = nil
         OfflineGamesRecord.forget()
     }
 }

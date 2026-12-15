@@ -117,10 +117,8 @@ struct MessagesView: View {
             ToolbarItem(placement: .topBarLeading) { settingsMenu }
         }
         .refreshable { await inbox.load(app: model) }
-        .onAppear {
-            drafts = MessageDrafts.all()
-            if inbox.inbox != nil { Task { await inbox.load(app: model) } }
-        }
+        // The inbox itself is asked for by the polling .task below, which starts again every time this appears.
+        .onAppear { drafts = MessageDrafts.all() }
     }
 
     private func runSearch() async {

@@ -24,6 +24,8 @@ final class SettingsModel {
     /// Skips the request when this session's last answer is younger than `maxAge`. The copy saved last time never counts: it has no token.
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
         if isFresh(maxAge) { return }
+        // One at a time: a second would end the first's spinner when it finished first.
+        guard !isLoading else { return }
         let generation = self.generation
         isLoading = true
         defer {

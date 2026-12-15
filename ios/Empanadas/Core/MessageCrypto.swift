@@ -579,6 +579,23 @@ enum MessageKeychain {
         }
     }
 
+    /// The account whose key this session made or loaded, kept across launches until sign-out (AccountAPI.forgetMessages), so Sign Out and Forget can delete it without a connection.
+    static var sessionAccount: Int? {
+        get {
+            let value = UserDefaults.standard.integer(forKey: sessionAccountKey)
+            return value > 0 ? value : nil
+        }
+        set {
+            if let newValue, newValue > 0 {
+                UserDefaults.standard.set(newValue, forKey: sessionAccountKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: sessionAccountKey)
+            }
+        }
+    }
+
+    private static let sessionAccountKey = "messageKey.account"
+
     static func existing(for account: Int) -> MessageCrypto.DeviceKey? {
         guard account > 0, case .found(let raw) = read(account) else { return nil }
         return (try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw)).map { MessageCrypto.DeviceKey(privateKey: $0) }

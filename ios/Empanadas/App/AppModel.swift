@@ -276,12 +276,23 @@ final class AppModel {
         // A second tap while the first is still asking the site would send the request twice.
         guard !forgettingMessageKey else { return }
         forgettingMessageKey = true
+        signOutError = nil
         Task {
-            await account.forgetMessageKey()
-            forgettingMessageKey = false
+            defer { forgettingMessageKey = false }
+            do {
+                try await account.forgetMessageKey()
+            } catch {
+                // Still signed in rather than signed out with the key left readable here.
+                Haptics.play("error")
+                signOutError = error.localizedDescription
+                return
+            }
             signOut()
         }
     }
+
+    /// Why Sign Out and Forget didn't go ahead (Settings shows it).
+    var signOutError: String?
 
     private func signOutOnSite() {
         UserDefaults.standard.set(true, forKey: Preferences.signOutPendingKey)

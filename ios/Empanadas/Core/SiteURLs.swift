@@ -167,6 +167,8 @@ enum SiteURLs {
         var components = URLComponents(url: appSearch, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "q", value: query)]
         if number > 0 { components.queryItems?.append(URLQueryItem(name: "p", value: String(number))) }
+        // As appMessages(search:): URLComponents leaves "+" alone, which PHP reads as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url!
     }
 

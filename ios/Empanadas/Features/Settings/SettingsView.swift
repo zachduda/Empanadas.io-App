@@ -144,6 +144,14 @@ struct SettingsView: View {
         } message: {
             Text(settings.saveError ?? "")
         }
+        .alert("Couldn't Forget This \(AccountAPI.deviceLabel)", isPresented: Binding(
+            get: { model.signOutError != nil },
+            set: { if !$0 { model.signOutError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.signOutError ?? "")
+        }
         .sheet(isPresented: $deletingAccount) {
             DeleteAccountView(settings: settings)
                 .presentationDetents([.medium, .large])

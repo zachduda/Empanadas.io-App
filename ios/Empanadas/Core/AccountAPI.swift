@@ -228,7 +228,7 @@ final class AccountAPI {
         let body = try Self.nativeBody(data, reply: reply, status: response.statusCode)
         let snapshot = try Self.decode(AccountSnapshot.self, body)
         remember(snapshot.csrf)
-        OfflineStore.save(Self.withoutToken(body), as: .settings, generation: generation)
+        OfflineStore.save(body, as: .settings, generation: generation, strippingToken: true)
         return snapshot
     }
 
@@ -250,7 +250,7 @@ final class AccountAPI {
         let profile = try Self.decode(PlayerProfile.self, body)
         remember(profile.csrf)
         if id == nil {
-            OfflineStore.save(Self.withoutToken(body), as: .profile, generation: generation)
+            OfflineStore.save(body, as: .profile, generation: generation, strippingToken: true)
         }
         return profile
     }
@@ -416,9 +416,21 @@ final class AccountAPI {
         }
     }
 
+    /// At most once a minute, and not over a registration already under way: the inbox and a conversation poll every few seconds, and a site that keeps saying the device is unknown made each poll fetch the account and register again (and each poller cancel the other's registration).
     private func registerAgain() async {
+        guard keyTask == nil, Date().timeIntervalSince(lastRegisterAgain) > Self.registerAgainEvery else { return }
+        lastRegisterAgain = Date()
         dropMessageKey()
         _ = try? await ownMessageKey()
+    }
+
+    private var lastRegisterAgain = Date.distantPast
+    private static let registerAgainEvery: TimeInterval = 60
+
+    /// The signed-in account's id: the message key's when it is loaded, rather than fetching the whole account for it.
+    private func accountID() async throws -> Int {
+        if let account = messageKey?.account { return account }
+        return try await snapshot().account.id
     }
 
     /// Which a v2 envelope must have been sealed as.
@@ -540,13 +552,17 @@ final class AccountAPI {
     }
 
     /// Signing out: the site stops sealing for this key and it is deleted from the Keychain, so nothing sent after can be read here. Signing in makes a new one.
-    func forgetMessageKey() async {
-        var account = messageKey?.account
-        if account == nil { account = try? await snapshot().account.id }
-        if let device = messageKey?.key.device ?? account.flatMap({ MessageKeychain.existing(for: $0)?.device }) {
+    /// The key is deleted here whether or not the site could be told (offline, it goes on sealing for a key nobody has). Throws only when it can't be told which account's key is this device's (no connection, and none registered this session), so the sign-out doesn't go ahead while leaving it readable.
+    func forgetMessageKey() async throws {
+        var account = messageKey?.account ?? MessageKeychain.sessionAccount
+        if account == nil { account = try? await accountID() }
+        guard let account else {
+            throw HistoryFailure("This \(Self.deviceLabel)'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out.")
+        }
+        if let device = messageKey?.key.device ?? MessageKeychain.existing(for: account)?.device {
             _ = try? await messagesPost([("action", "forget_key"), ("device", device)])
         }
-        if let account { MessageKeychain.forget(account) }
+        MessageKeychain.forget(account)
         dropMessageKey()
     }
 
@@ -560,6 +576,8 @@ final class AccountAPI {
         let task = Task { () throws -> MessageCrypto.DeviceKey in
             let account = try await self.snapshot().account.id
             guard let key = MessageKeychain.key(for: account) else { throw AccountError.unavailable("no message key") }
+            // Before the site has it: a key made here is this session's to forget (forgetMessageKey), even offline.
+            if epoch == self.keyEpoch { MessageKeychain.sessionAccount = account }
             _ = try await self.messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
             // A sign-out (or a re-registration) while it was under way: this key is not the current session's to keep.
             guard epoch == self.keyEpoch else { throw CancellationError() }
@@ -749,7 +767,7 @@ final class AccountAPI {
     func setUpRecovery(pin: String, iCloud: Bool = false) async throws -> Bool {
         guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
-        let account = try await snapshot().account.id
+        let account = try await accountID()
         let secret = iCloud ? MessageCloudKeychain.makeSecret(for: account) : nil
         cloudReadyCache = nil
         let made = try await Task.detached(priority: .userInitiated) { [secret] in
@@ -781,7 +799,7 @@ final class AccountAPI {
 
     private func rewrapRecovery(_ recovery: MessageCrypto.DeviceKey, new: String, iCloud: Bool, state: RecoveryState) async throws -> Bool {
         guard let typed = MessageCrypto.pin(new), typed.count >= MessageCrypto.newPinMin else { throw MessageRefusal(reason: "invalid") }
-        let account = try await snapshot().account.id
+        let account = try await accountID()
         let secret = iCloud && !state.cloud ? MessageCloudKeychain.makeSecret(for: account) : nil
         let fields = try await Task.detached(priority: .userInitiated) { [secret] in
             try MessageCrypto.rewrapRecovery(recovery, code: typed) + (try secret.map { try MessageCrypto.cloudFields(recovery, secret: $0) } ?? [])
@@ -795,7 +813,7 @@ final class AccountAPI {
     func recoveryOff() async throws {
         cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_off")])
-        if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
+        if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
     }
 
     /// pin nil: opened with one of the backup's passkeys instead.
@@ -808,7 +826,7 @@ final class AccountAPI {
         } else {
             throw MessageRefusal(reason: "locked", kept: true)
         }
-        let account = try await snapshot().account.id
+        let account = try await accountID()
         guard let secret = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure("iCloud Keychain isn't available right now.") }
         let fields = try MessageCrypto.cloudFields(recovery, secret: secret)
         cloudReadyCache = nil
@@ -818,12 +836,12 @@ final class AccountAPI {
     func cloudBackupOff() async throws {
         cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_cloud_off")])
-        if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
+        if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
     }
 
     /// The backup is saved to iCloud Keychain and this device has the secret: restoring needs no PIN. Asked of the site once a launch, until the backup changes here.
     func cloudRestoreReady() async -> Bool {
-        guard let account = try? await snapshot().account.id, MessageCloudKeychain.secret(for: account) != nil else { return false }
+        guard let account = try? await accountID(), MessageCloudKeychain.secret(for: account) != nil else { return false }
         if let cached = cloudReadyCache, cached.account == account { return cached.ready }
         guard let state = try? await recoveryState() else { return false }
         cloudReadyCache = (account, state.set && state.cloud)
@@ -833,7 +851,7 @@ final class AccountAPI {
     /// The backup opened with the iCloud Keychain secret, no PIN try; then historyStep() unlocks this device's history with it.
     func openCloudRecovery() async throws {
         let key = try await ownMessageKey()
-        let account = try await snapshot().account.id
+        let account = try await accountID()
         guard let secret = MessageCloudKeychain.secret(for: account) else { throw MessageRefusal(reason: "not_found") }
         let state = try await recoveryState()
         guard state.set, state.cloud, let device = state.device else { throw MessageRefusal(reason: "not_found") }
@@ -864,7 +882,7 @@ final class AccountAPI {
         cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_set"), ("public_key", key.publicKey), ("credential", answer.credential),
                                     ("passkey_auth", sealed["auth"] ?? ""), ("passkey_sealed", sealed["sealed"] ?? "")])
-        if let account = try? await snapshot().account.id { MessageCloudKeychain.forget(account) }
+        if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(key.device)
         historyJob = HistoryJob(granter: own, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
@@ -1110,6 +1128,7 @@ final class AccountAPI {
 
     func forgetMessages() {
         dropMessageKey()
+        MessageKeychain.sessionAccount = nil
         conversationKeys = [:]
         conversationE2ee = [:]
         conversationAsks = [:]
@@ -1374,7 +1393,7 @@ final class AccountAPI {
 
     private func ownMessageDevice() async -> String? {
         if let messageKey { return messageKey.key.device }
-        guard let account = try? await snapshot().account.id else { return nil }
+        guard let account = try? await accountID() else { return nil }
         return MessageKeychain.existing(for: account)?.device
     }
 
@@ -1631,7 +1650,9 @@ final class AccountAPI {
         }
         do {
             let snapshot = try JSONDecoder().decode(AccountSnapshot.self, from: data)
-            OfflineStore.save(Self.withoutToken(data), as: .settings, generation: generation)
+            // As snapshot() does, so changes don't each fetch the account again for a token.
+            remember(snapshot.csrf)
+            OfflineStore.save(data, as: .settings, generation: generation, strippingToken: true)
             return snapshot
         } catch {
             throw AccountError.unavailable("HTTP \(response.statusCode)")
@@ -1646,7 +1667,7 @@ final class AccountAPI {
     /// The site checks the typed phrase (DELETE) itself; the Settings screen asks for it.
     func deleteAccount(confirmation: String, csrf: String) async throws {
         var account = messageKey?.account
-        if account == nil { account = try? await snapshot().account.id }
+        if account == nil { account = try? await accountID() }
         try await change("delete_account", [("cp", confirmation)], csrf: csrf)
         // Both of the account's keys: the backup's synced secret and this device's own private key, which would otherwise outlive the account (and a reinstall).
         if let account {
@@ -1810,20 +1831,29 @@ final class AccountAPI {
     }
 
     /// Retried once on a failure worth retrying; any failure to get an answer is AccountError.network.
+    /// A cancelled task (a screen gone, the app sent to the back) throws CancellationError rather than AccountError.network, so callers don't show it as a failure.
     private func transfer(_ request: URLRequest) async throws -> (Data, URLResponse) {
         do {
             return try await session.data(for: request)
         } catch let error where Self.isWorthRetrying(error, request) && !Task.isCancelled {
             // Just after launch or a while away the connection is often still coming up, so the first request fails at once though a moment later it wouldn't.
             try? await Task.sleep(for: .seconds(1.5))
+            try Task.checkCancellation()
             do {
                 return try await session.data(for: request)
             } catch {
-                throw AccountError.network
+                throw Self.failure(error)
             }
         } catch {
-            throw AccountError.network
+            throw Self.failure(error)
         }
+    }
+
+    nonisolated static func failure(_ error: Error) -> Error {
+        if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
+            return CancellationError()
+        }
+        return AccountError.network
     }
 
     /// One before the site has answered, on a request that changes nothing (a change may have reached the site before the connection dropped). Not a timeout, which has already waited long enough.

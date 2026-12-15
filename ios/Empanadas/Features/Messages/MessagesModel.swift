@@ -645,11 +645,13 @@ final class ConversationModel {
             if e2ee.on && plainLeft != 0 && !sealingHistory { startSealing(app: app) }
             if !fresh.isEmpty {
                 quietAppend = fillingIn
-                messages.append(contentsOf: fresh)
-                messages.sort { $0.id < $1.id }
+                // One assignment: each change to the array saves and notifies.
+                messages = (messages + fresh).sorted { $0.id < $1.id }
                 if fresh.contains(where: { !$0.fromMe }) && !fillingIn { Haptics.play("light") }
                 await markRead(app: app)
             }
+        } catch is CancellationError {
+            // The screen went or the app went to the back: not a sign of being offline.
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if (error as? AccountError) == .network { offline = true }
@@ -679,7 +681,6 @@ final class ConversationModel {
             olderFailed = false
         } catch is CancellationError {
             // Scrolled away before the answer: the next time the top shows, it asks again.
-        } catch let error as URLError where error.code == .cancelled {
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             olderFailed = true
@@ -1062,8 +1063,7 @@ final class ConversationModel {
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
             if !messages.contains(where: { $0.id == sent.message.id }) {
-                messages.append(sent.message)
-                messages.sort { $0.id < $1.id }
+                messages = (messages + [sent.message]).sorted { $0.id < $1.id }
             }
             Haptics.play("light")
         } catch {
@@ -1199,7 +1199,7 @@ final class ConversationModel {
 
     /// By whichever device of either opens it next, a batch at a time (AccountAPI.sealHistory). The sealed ones come back as changed on a poll.
     func sealHistory(app: AppModel) async {
-        guard !sealingHistory, e2ee.on, app.isOnline else { return }
+        guard !sealingHistory, e2ee.on, app.isOnline, Date() >= sealPausedUntil else { return }
         sealingHistory = true
         defer { sealingHistory = false }
         var after = 0
@@ -1210,10 +1210,18 @@ final class ConversationModel {
                 return
             }
             plainLeft = step.plainLeft
-            after = step.after
             if step.done { break }
+            // Refused again from the same place (the keys keep changing): each round reseals the whole batch, so it waits a while rather than ask again at once, here or from the next poll.
+            if step.after == after {
+                sealPausedUntil = Date().addingTimeInterval(Self.sealPause)
+                return
+            }
+            after = step.after
         }
     }
+
+    @ObservationIgnored private var sealPausedUntil = Date.distantPast
+    private static let sealPause: TimeInterval = 60
 
     // MARK: - Editing and deleting the viewer's own
 

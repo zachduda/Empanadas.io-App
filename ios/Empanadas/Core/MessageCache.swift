@@ -112,7 +112,11 @@ enum MessageCache {
         if missing.contains(url) { return nil }
         // Locked: the file can't be read, which says nothing about whether it is there. Not remembered as missing, or the copy would stay hidden after the unlock.
         guard canTouchFiles else { return nil }
-        guard let data = io.sync(execute: { try? Data(contentsOf: url) }) else {
+        // Only a file with a write still queued waits for the queue: anything else is read at once, rather than behind other conversations' writes (each encoding up to 500 messages).
+        let data = pendingWrites[url, default: 0] > 0
+            ? io.sync(execute: { try? Data(contentsOf: url) })
+            : try? Data(contentsOf: url)
+        guard let data else {
             missing.insert(url)
             return nil
         }
@@ -136,8 +140,20 @@ enum MessageCache {
         store(encode, at: url, in: folder)
     }
 
+    /// Writes queued and not yet done, by file (read).
+    private static var pendingWrites: [URL: Int] = [:]
+
     private static func store(_ encode: @escaping @Sendable () -> Data?, at url: URL, in folder: URL) {
+        pendingWrites[url, default: 0] += 1
         io.async {
+            defer {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        let left = pendingWrites[url, default: 1] - 1
+                        pendingWrites[url] = left > 0 ? left : nil
+                    }
+                }
+            }
             guard let data = encode() else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtection])

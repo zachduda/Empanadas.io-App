@@ -41,22 +41,31 @@ enum OfflineStore {
     /// SwiftUI makes a screen's @State model (ProfileModel) again every time it rebuilds the screen, and each one opens with the saved copy.
     private static var memory: [Key: Entry] = [:]
 
-    /// `generation`: OfflineStore.generation when the reply was asked for.
-    static func save(_ data: Data, as key: Key, generation: Int? = nil) {
+    /// Writes and removals in order, off the main thread (the dashboard is saved every minute while Home shows). A read that goes to the disk waits behind them, so it always sees the last save.
+    private static let io = DispatchQueue(label: "OfflineStore.io", qos: .utility)
+
+    /// `generation`: OfflineStore.generation when the reply was asked for. `strippingToken`: its csrf is blanked first (AccountAPI.withoutToken), on the queue rather than the main thread.
+    static func save(_ data: Data, as key: Key, generation: Int? = nil, strippingToken: Bool = false) {
         if let generation, generation != self.generation { return }
-        let now = Date()
-        do {
-            try data.write(to: file(key), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            UserDefaults.standard.set(now, forKey: savedAtKey(key))
-            memory[key] = Entry(data: data, savedAt: now)
-        } catch {
-            // Only a copy: the screen still has the live answer.
+        // Read back from the disk once written: the copy kept must be the one without its token.
+        memory[key] = nil
+        let url = file(key)
+        let savedAtKey = savedAtKey(key)
+        io.async {
+            let kept = strippingToken ? AccountAPI.withoutToken(data) : data
+            do {
+                try kept.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                UserDefaults.standard.set(Date(), forKey: savedAtKey)
+            } catch {
+                // Only a copy: the screen still has the live answer.
+            }
         }
     }
 
     static func load(_ key: Key) -> Entry? {
         if let entry = memory[key] { return entry }
-        guard let data = try? Data(contentsOf: file(key)) else { return nil }
+        let url = file(key)
+        guard let data = io.sync(execute: { try? Data(contentsOf: url) }) else { return nil }
         let savedAt = UserDefaults.standard.object(forKey: savedAtKey(key)) as? Date
         let entry = Entry(data: data, savedAt: savedAt)
         memory[key] = entry
@@ -74,8 +83,13 @@ enum OfflineStore {
     /// One known not to be this account's (DashboardModel's check of whose dashboard came back).
     static func remove(_ key: Key) {
         memory[key] = nil
-        try? FileManager.default.removeItem(at: file(key))
-        UserDefaults.standard.removeObject(forKey: savedAtKey(key))
+        let url = file(key)
+        let savedAtKey = savedAtKey(key)
+        // Behind any save still being written, which would otherwise put it back.
+        io.sync {
+            try? FileManager.default.removeItem(at: url)
+            UserDefaults.standard.removeObject(forKey: savedAtKey)
+        }
     }
 
     static func clear() {
@@ -83,9 +97,12 @@ enum OfflineStore {
         memory = [:]
         MessageSearchIndex.clear()
         MessageCache.clear()
-        for key in Key.allCases {
-            try? FileManager.default.removeItem(at: file(key))
-            UserDefaults.standard.removeObject(forKey: savedAtKey(key))
+        let files = Key.allCases.map { (file($0), savedAtKey($0)) }
+        io.sync {
+            for (url, savedAtKey) in files {
+                try? FileManager.default.removeItem(at: url)
+                UserDefaults.standard.removeObject(forKey: savedAtKey)
+            }
         }
     }
 }
