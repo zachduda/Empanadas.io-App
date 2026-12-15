@@ -1751,7 +1751,7 @@ final class AccountAPI {
         ]
         var request = URLRequest(url: components.url!)
         request.timeoutInterval = 8
-        guard let result = try? await send(request) else {
+        guard let result = try? await send(request, retries: 1) else {
             return Ping(ok: false, status: 0, pong: false)
         }
         let (data, response) = result
@@ -1790,7 +1790,7 @@ final class AccountAPI {
         return (oldData, oldResponse)
     }
 
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ request: URLRequest, retries: Int = AccountAPI.retryDelays.count) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url else { throw AccountError.network }
         var request = request
         let cookies = await siteCookies().filter { Self.cookie($0, appliesTo: url) }
@@ -1799,7 +1799,7 @@ final class AccountAPI {
         }
         request.setValue(await WebEnvironment.userAgent(), forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await transfer(request)
+        let (data, response) = try await transfer(request, retries: retries)
         guard let http = response as? HTTPURLResponse else { throw AccountError.network }
 
         if let fields = http.allHeaderFields as? [String: String], let responseURL = http.url {
@@ -1830,24 +1830,26 @@ final class AccountAPI {
             && a.value == b.value && a.expiresDate == b.expiresDate && a.isSecure == b.isSecure && a.isHTTPOnly == b.isHTTPOnly
     }
 
-    /// Retried once on a failure worth retrying; any failure to get an answer is AccountError.network.
+    /// Up to two silent retries of a read that failed or got a gateway error, so a passing blip (a VPN reconnecting, a stale pooled connection after a while away) isn't shown as a failed refresh; any failure to get an answer is AccountError.network.
     /// A cancelled task (a screen gone, the app sent to the back) throws CancellationError rather than AccountError.network, so callers don't show it as a failure.
-    private func transfer(_ request: URLRequest) async throws -> (Data, URLResponse) {
-        do {
-            return try await session.data(for: request)
-        } catch let error where Self.isWorthRetrying(error, request) && !Task.isCancelled {
-            // Just after launch or a while away the connection is often still coming up, so the first request fails at once though a moment later it wouldn't.
-            try? await Task.sleep(for: .seconds(1.5))
-            try Task.checkCancellation()
+    private func transfer(_ request: URLRequest, retries: Int = AccountAPI.retryDelays.count) async throws -> (Data, URLResponse) {
+        var attempt = 0
+        while true {
+            let canRetry = attempt < min(retries, Self.retryDelays.count)
             do {
-                return try await session.data(for: request)
+                let result = try await session.data(for: request)
+                guard canRetry, !Task.isCancelled, Self.isWorthRetrying(result.1, request) else { return result }
+            } catch let error where canRetry && Self.isWorthRetrying(error, request) && !Task.isCancelled {
             } catch {
                 throw Self.failure(error)
             }
-        } catch {
-            throw Self.failure(error)
+            try? await Task.sleep(for: Self.retryDelays[attempt])
+            try Task.checkCancellation()
+            attempt += 1
         }
     }
+
+    nonisolated static let retryDelays: [Duration] = [.seconds(1), .seconds(2.5)]
 
     nonisolated static func failure(_ error: Error) -> Error {
         if error is CancellationError || (error as? URLError)?.code == .cancelled || Task.isCancelled {
@@ -1856,11 +1858,21 @@ final class AccountAPI {
         return AccountError.network
     }
 
-    /// One before the site has answered, on a request that changes nothing (a change may have reached the site before the connection dropped). Not a timeout, which has already waited long enough.
+    /// On a request that changes nothing (a change may have reached the site before the connection dropped).
     nonisolated static func isWorthRetrying(_ error: Error, _ request: URLRequest) -> Bool {
-        guard (request.httpMethod ?? "GET") == "GET", let error = error as? URLError else { return false }
-        return [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost,
+        guard isRead(request), let error = error as? URLError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .timedOut,
                 .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(error.code)
+    }
+
+    /// A gateway or server error page on a read, often a proxy or VPN hop rather than the site itself.
+    nonisolated static func isWorthRetrying(_ response: URLResponse, _ request: URLRequest) -> Bool {
+        guard isRead(request), let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        return [500, 502, 503, 504].contains(status) || (520...526).contains(status)
+    }
+
+    nonisolated private static func isRead(_ request: URLRequest) -> Bool {
+        (request.httpMethod ?? "GET") == "GET"
     }
 
     nonisolated static func cookie(_ cookie: HTTPCookie, appliesTo url: URL) -> Bool {

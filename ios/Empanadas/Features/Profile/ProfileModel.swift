@@ -33,6 +33,8 @@ final class ProfileModel {
     var actionError: String?
     var needsCaptcha = false
     @ObservationIgnored private var generation = 0
+    private let slow = SlowRefresh()
+    var isSlow: Bool { slow.isSlow }
 
     init(id: String?) {
         self.id = id.flatMap { $0.isEmpty ? nil : $0 }
@@ -63,8 +65,12 @@ final class ProfileModel {
         generation += 1
         let generation = self.generation
         isLoading = true
+        slow.begin()
         defer {
-            if generation == self.generation { isLoading = false }
+            if generation == self.generation {
+                isLoading = false
+                slow.end()
+            }
         }
         do {
             let fresh = try await app.account.profile(id: id)

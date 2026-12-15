@@ -4,6 +4,8 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    /// Pull to refresh has its own spinner.
+    @State private var pulling = false
 
     var body: some View {
         @Bindable var model = model
@@ -16,7 +18,8 @@ struct HomeView: View {
 
                     OfflineNotice(isOnline: model.isOnline,
                                   updatedAt: dashboard.data == nil ? nil : dashboard.updatedAt,
-                                  refreshFailed: dashboard.data != nil && dashboard.error != nil) {
+                                  refreshFailed: dashboard.data != nil && dashboard.error != nil,
+                                  connecting: dashboard.data != nil && dashboard.isSlow && !pulling) {
                         Task { await dashboard.load(app: model) }
                     }
 
@@ -38,6 +41,7 @@ struct HomeView: View {
                 .padding(.bottom, 24)
                 .readableWidth(ReadableWidth.wide)
                 .animation(.smooth, value: model.isOnline)
+                .animation(.smooth, value: dashboard.isSlow)
                 .animation(.smooth, value: model.isSystemLowPowerMode && !model.lowPowerNoticeDismissed)
                 .animation(.smooth, value: dashboard.data == nil)
                 .animation(.smooth, value: dashboard.data?.alerts)
@@ -54,6 +58,8 @@ struct HomeView: View {
             .gameDataDestinations()
             .settingsDestinations()
             .refreshable {
+                pulling = true
+                defer { pulling = false }
                 await dashboard.reload(app: model)
                 Haptics.play("light")
             }

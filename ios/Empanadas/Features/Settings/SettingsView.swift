@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var deletingAccount = false
     @State private var clearingCache = false
     @State private var cacheCleared = false
+    @State private var pulling = false
     @State private var cacheSize: Int64?
 
     /// So it is made once (see AppModel.settings).
@@ -41,7 +42,7 @@ struct SettingsView: View {
             if showsOfflineNotice {
                 Section {
                     OfflineNotice(isOnline: model.isOnline, updatedAt: settings.updatedAt,
-                                  refreshFailed: settings.loadError != nil) {
+                                  refreshFailed: settings.loadError != nil, connecting: connecting) {
                         Task { await settings.load(app: model) }
                     }
                 } footer: {
@@ -121,12 +122,15 @@ struct SettingsView: View {
         .disabled(settings.savingField != nil)
         .readableListWidth()
         .animation(.smooth, value: showsAlerts)
+        .animation(.smooth, value: showsOfflineNotice)
         .navigationTitle("Settings")
         .glassNavigationBar()
         .task { await settings.load(app: model, maxAge: CacheAge.account) }
         // For its alerts, which come with the dashboard.
         .task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
         .refreshable {
+            pulling = true
+            defer { pulling = false }
             Task { await model.serverStatus.refresh(force: true) }
             await settings.load(app: model)
         }
@@ -163,9 +167,13 @@ struct SettingsView: View {
         !model.alerts.showing(on: .settings, from: model.dashboard.data?.alerts ?? []).isEmpty
     }
 
+    private var connecting: Bool {
+        settings.snapshot != nil && settings.isSlow && !pulling
+    }
+
     private var showsOfflineNotice: Bool {
         guard settings.snapshot != nil else { return false }
-        if !model.isOnline { return true }
+        if !model.isOnline || connecting { return true }
         guard let error = settings.loadError else { return false }
         return error != .signedOut
     }

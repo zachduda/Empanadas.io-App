@@ -8,6 +8,8 @@ final class LeaderboardModel {
     private(set) var isLoading = false
     private(set) var error: AccountError?
     @ObservationIgnored private var generation = 0
+    private let slow = SlowRefresh()
+    var isSlow: Bool { slow.isSlow }
 
     init() {
         restore()
@@ -24,9 +26,13 @@ final class LeaderboardModel {
         guard !isLoading else { return }
         let generation = self.generation
         isLoading = true
+        slow.begin()
         // Not for a request from before a sign-out: reset() has already cleared it, and the next account's first load may be under way.
         defer {
-            if generation == self.generation { isLoading = false }
+            if generation == self.generation {
+                isLoading = false
+                slow.end()
+            }
         }
 
         do {
@@ -64,5 +70,6 @@ final class LeaderboardModel {
         error = nil
         // A request still out for the last account would otherwise hold off the next one's first load (load() waits while one is loading).
         isLoading = false
+        slow.end()
     }
 }

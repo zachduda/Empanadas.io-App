@@ -8,6 +8,7 @@ struct ProfileView: View {
     let name: String?
 
     @State private var editingBio = false
+    @State private var pulling = false
     @State private var removing: Removal?
 
     init(id: String?, name: String? = nil) {
@@ -20,7 +21,8 @@ struct ProfileView: View {
             VStack(spacing: 16) {
                 if let data = profile.profile {
                     OfflineNotice(isOnline: model.isOnline, updatedAt: profile.updatedAt,
-                                  refreshFailed: profile.error != nil && profile.error != .signedOut) {
+                                  refreshFailed: profile.error != nil && profile.error != .signedOut,
+                                  connecting: profile.isSlow && !pulling) {
                         Task { await profile.load(app: model) }
                     }
                     ProfileContent(data: data, profile: profile,
@@ -41,12 +43,15 @@ struct ProfileView: View {
             .padding(.bottom, 24)
             .readableWidth(ReadableWidth.wide)
             .animation(.smooth, value: profile.profile)
+            .animation(.smooth, value: profile.isSlow)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .refreshable {
+            pulling = true
+            defer { pulling = false }
             await profile.load(app: model)
             Haptics.play("light")
         }
