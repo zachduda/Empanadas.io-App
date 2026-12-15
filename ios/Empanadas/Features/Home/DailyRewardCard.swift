@@ -11,12 +11,17 @@ struct DailyRewardCard: View {
     let claim: () -> Void
 
     @ScaledMetric(relativeTo: .headline) private var badgeSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .caption) private var chipFlame: CGFloat = 14
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var lowPower = PowerMode.isLow
+    @State private var shower: Date?
+    @State private var claims = 0
+
+    private var calm: Bool { reduceMotion || lowPower || scenePhase != .active }
 
     private var flamesStill: Bool {
-        reduceMotion || lowPower || scenePhase != .active || !daily.week.contains(where: \.done)
+        calm || !daily.week.contains { $0.done || $0.today }
     }
 
     private func heat(_ day: Int) -> Double {
@@ -30,12 +35,12 @@ struct DailyRewardCard: View {
         VStack(alignment: .leading, spacing: 16) {
             header
 
-            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: flamesStill)) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flamesStill)) { context in
                 let time = flamesStill ? nil : context.date.timeIntervalSinceReferenceDate
                 HStack(spacing: 6) {
                     ForEach(Array(daily.week.enumerated()), id: \.element.id) { index, day in
                         DayTile(day: day, isBig: day.reward >= daily.streakReward, heat: heat(day.day),
-                                phase: Double(index) * 0.7, time: time)
+                                phase: Double(index) * 0.7, time: day.done || day.today ? time : nil)
                     }
                 }
             }
@@ -74,7 +79,25 @@ struct DailyRewardCard: View {
             }
             .allowsHitTesting(false)
         }
+        .overlay {
+            if let shower {
+                EmberShower(start: shower)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .animation(.smooth, value: daily)
+        .onChange(of: daily.claimed) { was, now in
+            guard now, !was, isClaiming else { return }
+            claims += 1
+            if !calm { shower = .now }
+        }
+        .task(id: shower) {
+            guard shower != nil else { return }
+            do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
+            shower = nil
+        }
     }
 
     private var header: some View {
@@ -83,6 +106,7 @@ struct DailyRewardCard: View {
                 .font(.system(size: badgeSize * 0.48, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: badgeSize, height: badgeSize)
+                .symbolEffect(.bounce, value: claims)
                 .background(DailyColors.fill, in: RoundedRectangle(cornerRadius: badgeSize * 0.3, style: .continuous))
                 .accessibilityHidden(true)
 
@@ -119,8 +143,11 @@ struct DailyRewardCard: View {
     private var streakChip: some View {
         let lit = daily.streak > 0 && !lapsed
         return HStack(spacing: 4) {
-            Image(systemName: "bolt.fill")
-                .imageScale(.small)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: calm || !lit)) { context in
+                FlameView(lit: lit, size: chipFlame, heat: max(cardHeat, 0.3), phase: 2.1,
+                          time: calm || !lit ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
+            }
+            .frame(width: chipFlame * 0.8, height: chipFlame)
             Text(verbatim: streakText)
                 .monospacedDigit()
         }
@@ -239,8 +266,9 @@ private struct DayTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .allowsTightening(true)
-            FlameView(lit: day.done, size: (13 + 13 * heat) * flameScale, heat: heat, phase: phase, time: time)
-                .frame(height: 30 * flameScale)
+            FlameView(lit: day.done, size: (13 + 13 * heat) * flameScale, heat: heat, phase: phase, time: time,
+                      smolders: day.today && !day.done)
+                .frame(height: 38 * flameScale)
             Text(day.reward, format: .number)
                 .font(.caption.weight(.heavy))
                 .monospacedDigit()
@@ -253,7 +281,12 @@ private struct DayTile: View {
         .frame(maxWidth: .infinity)
         .background {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-            shape.fill(day.done ? DailyColors.ember.opacity(0.12) : Color(uiColor: .tertiarySystemFill))
+            if day.done {
+                shape.fill(LinearGradient(colors: [DailyColors.ember.opacity(0.06), DailyColors.ember.opacity(0.16 + 0.08 * heat)],
+                                          startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(Color(uiColor: .tertiarySystemFill))
+            }
         }
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -274,41 +307,282 @@ private struct DayTile: View {
     }
 }
 
-/// Still when `time` is nil (the card's clock is paused).
+/// A round flame like the site's, with tongues and embers; grey when unlit, smoking when `smolders`. Still when `time` is nil.
 struct FlameView: View {
     let lit: Bool
     var size: CGFloat
     var heat: Double = 0.5
     var phase: Double = 0
     var time: Double?
+    var smolders = false
+    /// Embers, glow and the burst on lighting.
+    var sparks = true
+
+    @State private var litAt: Double?
 
     var body: some View {
-        Group {
-            if lit, let time {
-                let t = time * (0.7 + 0.6 * heat) + phase
-                flame
-                    .scaleEffect(x: 1 + 0.04 * amp * sin(t * 7.1), y: 1 + 0.06 * amp * sin(t * 5.3 + 1), anchor: .bottom)
-                    .rotationEffect(.degrees(2.5 * amp * sin(t * 4.1)), anchor: .bottom)
-            } else {
-                flame
+        Canvas { context, canvas in
+            draw(&context, in: canvas)
+        }
+        .padding(-overflow)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onChange(of: lit) { was, now in
+            litAt = now && !was && time != nil ? Date.timeIntervalSinceReferenceDate : nil
+        }
+    }
+
+    private var overflow: CGFloat { size * (sparks ? 0.5 : 0.25) }
+
+    private func draw(_ context: inout GraphicsContext, in canvas: CGSize) {
+        let r = size * 0.4
+        let cx = canvas.width / 2
+        let base = canvas.height - overflow - 1
+        let cy = base - r
+        let h = CGFloat(heat)
+        let moving = lit && time != nil
+        let m: CGFloat = moving ? 1 : 0
+        let clock = CGFloat(time ?? 0)
+        let t = clock * (0.8 + 0.5 * h) + CGFloat(phase)
+        let amp = 0.4 + h
+
+        let wave = 0.6 * sin(t * 3.1) + 0.4 * sin(t * 7.7 + 1.3)
+        let sway = r * ((moving ? 0 : 0.12) + m * 0.3 * amp * wave)
+        let jitter = 0.6 * sin(t * 5.3 + 0.7) + 0.4 * sin(t * 11.9)
+        let flick = 1 + m * 0.1 * amp * jitter
+        let tip = CGPoint(x: cx + sway, y: cy - size * 0.66 * flick)
+        let ceiling = overflow + 2
+
+        guard lit else {
+            let grey = Color(uiColor: .tertiaryLabel)
+            context.drawLayer { layer in
+                var outline = Fire.drop(cx: cx, cy: cy, r: r, tip: tip)
+                outline.addPath(tongue(-1, reach: 0.6, cx: cx, cy: cy, r: r))
+                outline.addPath(tongue(1, reach: 0.35, cx: cx, cy: cy, r: r))
+                layer.fill(outline, with: .color(grey))
+                layer.blendMode = .destinationOut
+                layer.opacity = 0.45
+                let coreY = cy + r * 0.3
+                layer.fill(Fire.drop(cx: cx, cy: coreY, r: r * 0.5, tip: CGPoint(x: cx + sway * 0.4, y: coreY - r * 0.95)),
+                           with: .color(.black))
+            }
+            if smolders, time != nil {
+                let smoke = Color(uiColor: .secondaryLabel)
+                for i in 0..<3 {
+                    let life = Fire.fract(clock / 2.8 + CGFloat(i) / 3)
+                    let start = tip.y - 1
+                    let y = start - (start - ceiling) * life
+                    let x = cx + sin(life * 5 + CGFloat(i) * 2) * r * 0.4 * life
+                    var puff = context
+                    let fade = sin(life * .pi) * (1 - life * 0.5)
+                    puff.opacity = Double(0.55 * fade)
+                    puff.fill(Fire.circle(CGPoint(x: x, y: y), r * (0.16 + 0.34 * life)), with: .color(smoke))
+                }
+            }
+            return
+        }
+
+        if sparks {
+            let pulse = 1 + m * 0.12 * sin(t * 6.7)
+            let glowR = r * (1.8 + 0.9 * h)
+            let center = CGPoint(x: cx, y: cy - r * 0.2)
+            let strength = Double((0.22 + 0.28 * h) * pulse)
+            let gradient = Gradient(colors: [Fire.glow.opacity(strength), Fire.glow.opacity(0)])
+            context.fill(Fire.circle(center, glowR),
+                         with: .radialGradient(gradient, center: center, startRadius: 0, endRadius: glowR))
+        }
+
+        var flame = context
+        if let litAt, let time {
+            let p = CGFloat(max(0, time - litAt) / 0.9)
+            if p < 1 {
+                let rest = 1 - p
+                let pop = max(0.01, 1 - rest * rest * rest * cos(p * 9))
+                flame.translateBy(x: cx, y: base)
+                flame.scaleBy(x: pop, y: pop)
+                flame.translateBy(x: -cx, y: -base)
+                if sparks {
+                    burst(&context, progress: p, center: CGPoint(x: cx, y: cy - r * 0.3), r: r)
+                }
             }
         }
-        .accessibilityHidden(true)
+
+        let outer = GraphicsContext.Shading.linearGradient(Fire.outer, startPoint: CGPoint(x: cx, y: cy + r),
+                                                           endPoint: CGPoint(x: cx, y: tip.y))
+        for (i, side) in [CGFloat(-1), 1].enumerated() {
+            let v: CGFloat
+            if moving {
+                let cycle = Fire.fract(clock * (0.7 + 0.4 * h) + CGFloat(i) * 0.5 + CGFloat(phase) * 0.37)
+                v = sin(cycle * .pi)
+            } else {
+                v = i == 0 ? 0.6 : 0.35
+            }
+            guard v > 0.02 else { continue }
+            var lick = flame
+            lick.opacity = Double(min(1, v * 2))
+            lick.fill(tongue(side, reach: v, cx: cx, cy: cy, r: r), with: outer)
+        }
+
+        let breath = 1 + m * 0.035 * amp * sin(t * 4.4 + 2)
+        let left = 1 + m * 0.06 * amp * sin(t * 6.1)
+        let right = 1 + m * 0.06 * amp * sin(t * 5.7 + 1.9)
+        flame.fill(Fire.drop(cx: cx, cy: cy, r: r * breath, tip: tip, left: left, right: right), with: outer)
+
+        let coreY = cy + r * 0.3
+        let coreFlick = 1 + m * 0.16 * amp * sin(t * 8.3 + 0.4)
+        let core = Fire.drop(cx: cx + sway * 0.15, cy: coreY, r: r * 0.5,
+                             tip: CGPoint(x: cx + sway * 0.55, y: coreY - r * 0.95 * coreFlick))
+        flame.fill(core, with: .linearGradient(Fire.core, startPoint: CGPoint(x: cx, y: cy + r * 0.8),
+                                               endPoint: CGPoint(x: cx, y: cy - r)))
+
+        let shine = Path(ellipseIn: CGRect(x: -r * 0.13, y: -r * 0.24, width: r * 0.26, height: r * 0.48))
+            .applying(CGAffineTransform(rotationAngle: -0.25)
+                .concatenating(CGAffineTransform(translationX: cx - r * 0.5 + sway * 0.1, y: cy - r * 0.1)))
+        flame.fill(shine, with: .color(.white.opacity(0.28)))
+
+        guard sparks else { return }
+        guard moving else {
+            Fire.ember(&context, at: CGPoint(x: cx + r * 0.75, y: tip.y + r * 0.05), radius: max(1.3, r * 0.17), age: 0.2, opacity: 0.9)
+            Fire.ember(&context, at: CGPoint(x: cx - r * 0.4, y: tip.y - r * 0.6), radius: max(1.1, r * 0.13), age: 0.6, opacity: 0.75)
+            return
+        }
+        let count = Int((3 + 4 * h).rounded())
+        let period = 1.7 / (0.8 + 0.4 * h)
+        for i in 0..<count {
+            // Evenly spaced up the climb; each trip up takes a new path.
+            let run = clock / period + CGFloat(i) / CGFloat(count) + 0.15 * Fire.noise(i, 2) + CGFloat(phase) * 0.13
+            let life = Fire.fract(run)
+            let seed = i * 31 + Int(run.rounded(.down))
+            let x0 = cx + (Fire.noise(seed, 3) - 0.5) * r * 0.8 + sway * 0.6
+            let y0 = tip.y + r * 0.15
+            let climb = 1 - pow(1 - life, 1.4)
+            let y = y0 - (y0 - ceiling) * climb
+            let drift = (Fire.noise(seed, 4) - 0.5) * r * 1.8 + sin(life * 6 + CGFloat(seed)) * r * 0.22
+            let radius = max(1.5, r * (0.2 + 0.12 * Fire.noise(seed, 5))) * pow(1 - life, 1.1)
+            let twinkle = 0.65 + 0.35 * sin(clock * 17 + CGFloat(seed) * 2.3)
+            let fade = min(1, life * 6) * (1 - life * life * life) * twinkle
+            Fire.ember(&context, at: CGPoint(x: x0 + drift * life, y: y), radius: radius, age: life, opacity: fade)
+        }
     }
 
-    private var amp: Double { 0.4 + 1.2 * heat }
-
-    private var flame: some View {
-        Image(systemName: "flame.fill")
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(lit ? AnyShapeStyle(Self.fire) : AnyShapeStyle(Color(uiColor: .tertiaryLabel)))
-            .shadow(color: lit ? Color(hex: 0xFFAA00).opacity(0.35 + 0.4 * heat) : .clear, radius: size * (0.12 + 0.22 * heat))
-            .symbolEffect(.bounce.up, options: .speed(1.3), value: lit)
+    private func tongue(_ side: CGFloat, reach v: CGFloat, cx: CGFloat, cy: CGFloat, r: CGFloat) -> Path {
+        let tr = r * 0.5
+        let tcx = cx + side * r * 0.48
+        let tcy = cy + r * 0.28
+        return Fire.drop(cx: tcx, cy: tcy, r: tr, tip: CGPoint(x: tcx + side * r * 0.45 * v, y: tcy - tr * (0.9 + 1.4 * v)))
     }
 
-    private static var fire: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0xFFE35C), Color(hex: 0xFF8A00), Color(hex: 0xFF3D00)],
-                       startPoint: .bottom, endPoint: .top)
+    private func burst(_ context: inout GraphicsContext, progress p: CGFloat, center: CGPoint, r: CGFloat) {
+        let eased = 1 - (1 - p) * (1 - p) * (1 - p)
+        var ring = context
+        ring.opacity = Double(0.55 * (1 - p))
+        ring.stroke(Fire.circle(center, size * (0.3 + 0.7 * eased)), with: .color(Fire.glow), lineWidth: max(0.5, 2.5 * (1 - p)))
+        for i in 0..<10 {
+            let angle = -CGFloat.pi / 2 + (Fire.noise(i, 7) - 0.5) * .pi * 1.7
+            let distance = size * (0.45 + 0.55 * Fire.noise(i, 8)) * eased
+            let point = CGPoint(x: center.x + cos(angle) * distance, y: center.y + sin(angle) * distance)
+            Fire.ember(&context, at: point, radius: max(1, r * 0.26) * (1 - p), age: p * 0.8, opacity: 1 - p)
+        }
+    }
+}
+
+/// The site's embers across the card after a claim.
+private struct EmberShower: View {
+    let start: Date
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let elapsed = CGFloat(timeline.date.timeIntervalSince(start))
+            Canvas { context, size in
+                for i in 0..<22 {
+                    let delay = 0.5 * Fire.noise(i, 11)
+                    let life = (elapsed - delay) / (1.4 + 0.4 * Fire.noise(i, 12))
+                    guard life > 0, life < 1 else { continue }
+                    let x0 = size.width * (0.05 + 0.9 * Fire.noise(i, 13))
+                    let y0 = size.height * (0.5 + 0.25 * Fire.noise(i, 14))
+                    let eased = 1 - (1 - life) * (1 - life)
+                    let rise = (120 + 60 * Fire.noise(i, 16)) * eased
+                    let drift = (Fire.noise(i, 15) - 0.5) * 80 * life + sin(life * 7 + CGFloat(i)) * 5
+                    Fire.ember(&context, at: CGPoint(x: x0 + drift, y: y0 - rise),
+                               radius: (2.6 + 1.8 * Fire.noise(i, 17)) * pow(1 - life, 0.85),
+                               age: life, opacity: min(1, life * 8) * (1 - life * life * life))
+                }
+            }
+        }
+    }
+}
+
+private enum Fire {
+    static let glow = Color(hex: 0xFFAA00)
+
+    static var outer: Gradient {
+        Gradient(stops: [.init(color: Color(hex: 0xFFD23F), location: 0),
+                         .init(color: Color(hex: 0xFF8A00), location: 0.5),
+                         .init(color: Color(hex: 0xFF3D00), location: 1)])
+    }
+
+    static var core: Gradient {
+        Gradient(stops: [.init(color: Color(hex: 0xFFFBE0), location: 0),
+                         .init(color: Color(hex: 0xFFE35C), location: 0.6),
+                         .init(color: Color(hex: 0xFFC400), location: 1)])
+    }
+
+    static func fract(_ x: CGFloat) -> CGFloat { x - x.rounded(.down) }
+
+    /// Stable per ember, so each keeps its path between frames.
+    static func noise(_ i: Int, _ salt: Int) -> CGFloat {
+        fract(sin(CGFloat(i) * 12.9898 + CGFloat(salt) * 78.233) * 43758.5453)
+    }
+
+    static func circle(_ center: CGPoint, _ radius: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    /// Pale gold when hot (`age` 0), orange, then a deep red as it cools (1).
+    static func emberColor(_ age: CGFloat) -> Color {
+        let a = Double(min(max(age, 0), 1))
+        if a < 0.5 {
+            let u = a / 0.5
+            return Color(red: 1, green: (236 - 86 * u) / 255, blue: (150 - 120 * u) / 255)
+        }
+        let u = (a - 0.5) / 0.5
+        return Color(red: (255 - 41 * u) / 255, green: (150 - 98 * u) / 255, blue: (30 - 10 * u) / 255)
+    }
+
+    /// An orange ember with a hot center that cools away as it ages.
+    static func ember(_ context: inout GraphicsContext, at point: CGPoint, radius: CGFloat, age: CGFloat, opacity: CGFloat) {
+        guard opacity > 0.01, radius > 0.05 else { return }
+        let body = emberColor(0.35 + 0.65 * age)
+        let halo = radius * 1.9
+        let gradient = Gradient(colors: [body.opacity(Double(0.4 * opacity)), body.opacity(0)])
+        context.fill(circle(point, halo),
+                     with: .radialGradient(gradient, center: point, startRadius: radius * 0.6, endRadius: halo))
+        context.fill(circle(point, radius), with: .color(body.opacity(Double(opacity))))
+        let heat = max(0, 1 - age * 1.4)
+        guard heat > 0 else { return }
+        let center = CGPoint(x: point.x - radius * 0.12, y: point.y - radius * 0.12)
+        context.fill(circle(center, radius * 0.55), with: .color(emberColor(0).opacity(Double(opacity * heat))))
+    }
+
+    /// A circle of `r` at (`cx`, `cy`) drawn up to a soft point at `tip`.
+    static func drop(cx: CGFloat, cy: CGFloat, r: CGFloat, tip: CGPoint, left: CGFloat = 1, right: CGFloat = 1) -> Path {
+        let k = r * 0.5523
+        let rise = cy - tip.y
+        let soft = r * 0.16
+        let rl = r * left
+        let rr = r * right
+        var path = Path()
+        path.move(to: tip)
+        path.addCurve(to: CGPoint(x: cx + rr, y: cy), control1: CGPoint(x: tip.x + soft, y: tip.y),
+                      control2: CGPoint(x: cx + rr, y: cy - rise * 0.5))
+        path.addCurve(to: CGPoint(x: cx, y: cy + r), control1: CGPoint(x: cx + rr, y: cy + k),
+                      control2: CGPoint(x: cx + k, y: cy + r))
+        path.addCurve(to: CGPoint(x: cx - rl, y: cy), control1: CGPoint(x: cx - k, y: cy + r),
+                      control2: CGPoint(x: cx - rl, y: cy + k))
+        path.addCurve(to: tip, control1: CGPoint(x: cx - rl, y: cy - rise * 0.5),
+                      control2: CGPoint(x: tip.x - soft, y: tip.y))
+        path.closeSubpath()
+        return path
     }
 }
 
