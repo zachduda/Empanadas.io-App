@@ -10,7 +10,7 @@ enum GameTouch {
 
     static let source = """
     (function () {
-      var content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+      var content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
       function lock() {
         var head = document.head || document.documentElement;
         if (!head) return;
