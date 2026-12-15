@@ -447,16 +447,20 @@ struct FlameView: View {
             return
         }
         let count = Int((3 + 4 * h).rounded())
+        let period = 1.7 / (0.8 + 0.4 * h)
         for i in 0..<count {
-            let period = (1.3 + 0.8 * Fire.noise(i, 1)) / (0.8 + 0.4 * h)
-            let life = Fire.fract(clock / period + Fire.noise(i, 2) + CGFloat(phase) * 0.13)
-            let x0 = cx + (Fire.noise(i, 3) - 0.5) * r * 0.9 + sway * 0.5
-            let y0 = tip.y + r * 0.4
-            let climb = 1 - pow(1 - life, 1.6)
+            // Evenly spaced up the climb; each trip up takes a new path.
+            let run = clock / period + CGFloat(i) / CGFloat(count) + 0.15 * Fire.noise(i, 2) + CGFloat(phase) * 0.13
+            let life = Fire.fract(run)
+            let seed = i * 31 + Int(run.rounded(.down))
+            let x0 = cx + (Fire.noise(seed, 3) - 0.5) * r * 0.8 + sway * 0.6
+            let y0 = tip.y + r * 0.15
+            let climb = 1 - pow(1 - life, 1.4)
             let y = y0 - (y0 - ceiling) * climb
-            let drift = (Fire.noise(i, 4) - 0.5) * r * 1.6 + sin(life * 6 + CGFloat(i)) * r * 0.25
-            let radius = max(1.3, r * (0.2 + 0.1 * Fire.noise(i, 5))) * (1 - 0.55 * life)
-            let fade = min(1, life * 8) * pow(1 - life, 1.2)
+            let drift = (Fire.noise(seed, 4) - 0.5) * r * 1.8 + sin(life * 6 + CGFloat(seed)) * r * 0.22
+            let radius = max(1.5, r * (0.2 + 0.12 * Fire.noise(seed, 5))) * pow(1 - life, 1.1)
+            let twinkle = 0.65 + 0.35 * sin(clock * 17 + CGFloat(seed) * 2.3)
+            let fade = min(1, life * 6) * (1 - life * life * life) * twinkle
             Fire.ember(&context, at: CGPoint(x: x0 + drift * life, y: y), radius: radius, age: life, opacity: fade)
         }
     }
@@ -477,7 +481,7 @@ struct FlameView: View {
             let angle = -CGFloat.pi / 2 + (Fire.noise(i, 7) - 0.5) * .pi * 1.7
             let distance = size * (0.45 + 0.55 * Fire.noise(i, 8)) * eased
             let point = CGPoint(x: center.x + cos(angle) * distance, y: center.y + sin(angle) * distance)
-            Fire.ember(&context, at: point, radius: max(1, r * 0.22 * (1 - p)), age: p, opacity: 1 - p)
+            Fire.ember(&context, at: point, radius: max(1, r * 0.26) * (1 - p), age: p * 0.8, opacity: 1 - p)
         }
     }
 }
@@ -500,8 +504,8 @@ private struct EmberShower: View {
                     let rise = (120 + 60 * Fire.noise(i, 16)) * eased
                     let drift = (Fire.noise(i, 15) - 0.5) * 80 * life + sin(life * 7 + CGFloat(i)) * 5
                     Fire.ember(&context, at: CGPoint(x: x0 + drift, y: y0 - rise),
-                               radius: (2.4 + 1.8 * Fire.noise(i, 17)) * (1 - 0.6 * life),
-                               age: life, opacity: min(1, life * 6) * (1 - life))
+                               radius: (2.6 + 1.8 * Fire.noise(i, 17)) * pow(1 - life, 0.85),
+                               age: life, opacity: min(1, life * 8) * (1 - life * life * life))
                 }
             }
         }
@@ -534,18 +538,30 @@ private enum Fire {
         Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
     }
 
+    /// Pale gold when hot (`age` 0), orange, then a deep red as it cools (1).
     static func emberColor(_ age: CGFloat) -> Color {
         let a = Double(min(max(age, 0), 1))
-        return Color(red: 1, green: (226 - 136 * a) / 255, blue: (122 - 91 * a) / 255)
+        if a < 0.5 {
+            let u = a / 0.5
+            return Color(red: 1, green: (236 - 86 * u) / 255, blue: (150 - 120 * u) / 255)
+        }
+        let u = (a - 0.5) / 0.5
+        return Color(red: (255 - 41 * u) / 255, green: (150 - 98 * u) / 255, blue: (30 - 10 * u) / 255)
     }
 
+    /// An orange ember with a hot center that cools away as it ages.
     static func ember(_ context: inout GraphicsContext, at point: CGPoint, radius: CGFloat, age: CGFloat, opacity: CGFloat) {
-        guard opacity > 0.01, radius > 0 else { return }
-        let color = emberColor(age)
-        let halo = radius * 2.8
-        let gradient = Gradient(colors: [color.opacity(Double(0.5 * opacity)), color.opacity(0)])
-        context.fill(circle(point, halo), with: .radialGradient(gradient, center: point, startRadius: 0, endRadius: halo))
-        context.fill(circle(point, radius), with: .color(color.opacity(Double(opacity))))
+        guard opacity > 0.01, radius > 0.05 else { return }
+        let body = emberColor(0.35 + 0.65 * age)
+        let halo = radius * 1.9
+        let gradient = Gradient(colors: [body.opacity(Double(0.4 * opacity)), body.opacity(0)])
+        context.fill(circle(point, halo),
+                     with: .radialGradient(gradient, center: point, startRadius: radius * 0.6, endRadius: halo))
+        context.fill(circle(point, radius), with: .color(body.opacity(Double(opacity))))
+        let heat = max(0, 1 - age * 1.4)
+        guard heat > 0 else { return }
+        let center = CGPoint(x: point.x - radius * 0.12, y: point.y - radius * 0.12)
+        context.fill(circle(center, radius * 0.55), with: .color(emberColor(0).opacity(Double(opacity * heat))))
     }
 
     /// A circle of `r` at (`cx`, `cy`) drawn up to a soft point at `tip`.
