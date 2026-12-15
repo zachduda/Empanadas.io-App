@@ -27,7 +27,7 @@ struct LaunchAnimation: View {
             let start = self.start ?? Date()
             if self.start == nil { self.start = start }
             let leave = leaveAt ?? LaunchTiming.leave(reduceMotion: reduceMotion)
-            let exit = LaunchTiming.exit(reduceMotion: reduceMotion)
+            let exit = LaunchTiming.exit
             try? await Task.sleep(for: .seconds(max(0, leave - Date().timeIntervalSince(start))))
             guard !Task.isCancelled else { return }
             phase = .leaving
@@ -44,31 +44,20 @@ struct LaunchAnimation: View {
     }
 }
 
-/// Seconds from the start. The logo's flight is LaunchScene.flight.
+/// Seconds from the start.
 enum LaunchTiming {
-    static let name: TimeInterval = 0.6
-    static let nameDuration: TimeInterval = 0.6
+    static let name: TimeInterval = 0.18
+    static let nameDuration: TimeInterval = 0.4
 
-    /// When it all starts to fade into the app, and how long that takes. The first launch plays it through; after that it leaves as soon as the logo and name have settled, half a second sooner.
+    /// When it all starts to fade into the app.
     static func leave(reduceMotion: Bool) -> TimeInterval {
-        if reduceMotion { return 1.1 }
-        return hasLaunchedBefore ? 1.4 : played
+        reduceMotion ? 0.9 : played
     }
 
-    /// The first launch, and what a LaunchScene drawn by itself goes by (the screenshot tests' frames).
-    static let played: TimeInterval = 1.9
+    /// What a LaunchScene drawn by itself goes by (the screenshot tests' frames).
+    static let played: TimeInterval = 1.0
 
-    /// Read, and marked, once.
-    static let hasLaunchedBefore: Bool = {
-        let key = "launch.played"
-        let played = UserDefaults.standard.bool(forKey: key)
-        if !played { UserDefaults.standard.set(true, forKey: key) }
-        return played
-    }()
-
-    static func exit(reduceMotion: Bool) -> TimeInterval {
-        reduceMotion ? 0.25 : 0.35
-    }
+    static let exit: TimeInterval = 0.25
 }
 
 /// Drawn from the time alone, so the animation can be stepped through (the screenshot tests draw it part way).
@@ -86,47 +75,11 @@ struct LaunchScene: View {
     /// The desktop splash's curve, cubic-bezier(.2, .8, .2, 1).
     private static let settle = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.2, y: 0.8),
                                                  endControlPoint: UnitPoint(x: 0.2, y: 1))
-    struct Flight {
-        var x = -0.45
-        var y = 0.62
-        var scale = 0.35
-        var angle = -40.0
-        var opacity = 0.0
-    }
-    
-    @MainActor static let flight = KeyframeTimeline(initialValue: Flight()) {
-        KeyframeTrack(\.opacity) {
-            LinearKeyframe(0, duration: 0.1)
-            LinearKeyframe(1, duration: 0.2)
-        }
-        KeyframeTrack(\.x) {
-            LinearKeyframe(-0.45, duration: 0.1)
-            LinearKeyframe(0, duration: 0.6, timingCurve: .easeOut)
-        }
-        KeyframeTrack(\.y) {
-            LinearKeyframe(0.62, duration: 0.1)
-            SpringKeyframe(-0.018, duration: 0.55, spring: .smooth)
-            SpringKeyframe(0, duration: 0.5, spring: .bouncy)
-        }
-        KeyframeTrack(\.scale) {
-            LinearKeyframe(0.35, duration: 0.1)
-            SpringKeyframe(1.04, duration: 0.55, spring: .smooth)
-            SpringKeyframe(1, duration: 0.5, spring: .bouncy)
-        }
-        KeyframeTrack(\.angle) {
-            LinearKeyframe(-40, duration: 0.1)
-            SpringKeyframe(6, duration: 0.55, spring: .smooth)
-            SpringKeyframe(0, duration: 0.5, spring: .bouncy)
-        }
-    }
-
-    private static let landing: TimeInterval = 1.1
-
-    /// Where each wisp rises from across the steam's box, its height, and when it first rises (splash.css's .steam i).
-    private static let wisps: [(x: CGFloat, height: CGFloat, delay: TimeInterval)] = [
-        (0.22, 0.7, 0.95), (0.46, 0.85, 1.25), (0.70, 0.7, 1.5),
-    ]
-    private static let wispCycle: TimeInterval = 1.8
+    /// cubic-bezier(.34, 1.4, .64, 1): goes a little past and settles back.
+    private static let pop = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.34, y: 1.4),
+                                              endControlPoint: UnitPoint(x: 0.64, y: 1))
+    private static let rise: TimeInterval = 0.55
+    private static let landing: TimeInterval = 0.3
 
     private struct Spark {
         let angle: Double
@@ -138,15 +91,15 @@ struct LaunchScene: View {
 
     private static let sparks: [Spark] = [
         Spark(angle: -100, reach: 0.42, delay: 0.01, size: 10, gold: true),
-        Spark(angle: -62, reach: 0.50, delay: 0.05, size: 8, gold: false),
-        Spark(angle: -28, reach: 0.44, delay: 0.09, size: 12, gold: true),
+        Spark(angle: -62, reach: 0.50, delay: 0.04, size: 8, gold: false),
+        Spark(angle: -28, reach: 0.44, delay: 0.06, size: 12, gold: true),
         Spark(angle: -12, reach: 0.56, delay: 0.02, size: 9, gold: false),
-        Spark(angle: -168, reach: 0.46, delay: 0.07, size: 8, gold: true),
-        Spark(angle: -140, reach: 0.52, delay: 0.12, size: 6, gold: false),
-        Spark(angle: -82, reach: 0.60, delay: 0.15, size: 6, gold: true),
+        Spark(angle: -168, reach: 0.46, delay: 0.05, size: 8, gold: true),
+        Spark(angle: -140, reach: 0.52, delay: 0.08, size: 6, gold: false),
+        Spark(angle: -82, reach: 0.60, delay: 0.10, size: 6, gold: true),
     ]
-    
-    private static let sparkLife: TimeInterval = 1.1
+
+    private static let sparkLife: TimeInterval = 0.6
     
     private func progress(_ start: TimeInterval, _ duration: TimeInterval, _ curve: UnitCurve = .linear) -> Double {
         let linear = min(max((elapsed - start) / duration, 0), 1)
@@ -154,20 +107,20 @@ struct LaunchScene: View {
     }
 
     var body: some View {
-        let leaving = progress(leaveAt, LaunchTiming.exit(reduceMotion: reduceMotion), .easeIn)
+        let leaving = progress(leaveAt, LaunchTiming.exit, .easeIn)
 
         GeometryReader { proxy in
             ZStack {
                 Color("Brand")
                 RadialGradient(colors: [Color(hex: 0x2C2CB4), Color("Brand")], center: UnitPoint(x: 0.5, y: 0.42),
                                startRadius: 0, endRadius: max(proxy.size.width, proxy.size.height) * 0.55)
-                    .opacity(progress(0, 0.6))
+                    .opacity(progress(0, 0.4))
 
                 VStack(spacing: 95) {
                     mark(in: proxy.size)
                     title
                 }
-                .scaleEffect(1 + 0.04 * leaving)
+                .scaleEffect(1 + 0.03 * leaving)
             }
         }
         .ignoresSafeArea()
@@ -178,26 +131,18 @@ struct LaunchScene: View {
 
     private func mark(in screen: CGSize) -> some View {
         let logo = Self.logoSize(in: screen)
-        let flight = reduceMotion
-            ? Flight(x: 0, y: 0, scale: 1, angle: 0, opacity: progress(0.05, 0.35, .easeOut))
-            : Self.flight.value(time: elapsed)
+        let shown = reduceMotion ? 1 : progress(0, Self.rise, Self.pop)
+        let opacity = reduceMotion ? progress(0.05, 0.35, .easeOut) : progress(0, 0.15)
 
         return ZStack {
             glow(logo)
-            ZStack {
-                if !reduceMotion {
-                    steam(logo)
-                        .offset(y: -0.31 * logo.height)
-                }
-                Image("LaunchLogo")
-                    .resizable()
-                    .scaledToFit()
-                    .fixedSize()
-            }
-            .scaleEffect(flight.scale)
-            .rotationEffect(.degrees(flight.angle))
-            .offset(x: flight.x * screen.width, y: flight.y * screen.height)
-            .opacity(flight.opacity)
+            Image("LaunchLogo")
+                .resizable()
+                .scaledToFit()
+                .fixedSize()
+                .scaleEffect(0.7 + 0.3 * shown)
+                .offset(y: 90 * (1 - shown))
+                .opacity(opacity)
 
             if !reduceMotion {
                 ForEach(Self.sparks.indices, id: \.self) { index in
@@ -209,9 +154,6 @@ struct LaunchScene: View {
     }
 
     private func glow(_ logo: CGSize) -> some View {
-        let shown = progress(0.2, 0.9, .easeOut)
-        let cycle = max(0, elapsed - 0.9) / 3.2
-        let breath: Double = reduceMotion ? 1 : 0.5 - 0.5 * cos(2 * Double.pi * cycle)
         let gold = Color(hex: 0xFFC83D)
 
         return Ellipse()
@@ -221,42 +163,7 @@ struct LaunchScene: View {
                 .init(color: gold.opacity(0), location: 0.66),
             ], center: .center, startRadius: 0, endRadius: logo.width))
             .frame(width: logo.width * 1.9, height: logo.height * 1.9)
-            .scaleEffect(0.94 + 0.1 * breath)
-            .opacity(shown * (0.75 + 0.25 * breath))
-    }
-
-    private func steam(_ logo: CGSize) -> some View {
-        let box = CGSize(width: logo.width * 0.6, height: logo.height * 0.5)
-
-        return ZStack(alignment: .bottomLeading) {
-            ForEach(Self.wisps.indices, id: \.self) { index in
-                wisp(index, in: box)
-            }
-        }
-        .frame(width: box.width, height: box.height, alignment: .bottomLeading)
-    }
-
-    private func wisp(_ index: Int, in box: CGSize) -> some View {
-        let wisp = Self.wisps[index]
-        let since = elapsed - wisp.delay
-        var rise = 0.0
-        if since >= 0 {
-            rise = UnitCurve.easeIn.value(at: since.truncatingRemainder(dividingBy: Self.wispCycle) / Self.wispCycle)
-        }
-        var opacity = 0.0
-        if since >= 0 {
-            opacity = rise < 0.3 ? rise / 0.3 * 0.9 : 0.9 * (1 - (rise - 0.3) / 0.7)
-        }
-        let height = box.height * wisp.height
-
-        return Capsule()
-            .fill(LinearGradient(colors: [.white.opacity(0.7), .white.opacity(0)],
-                                 startPoint: .bottom, endPoint: .top))
-            .frame(width: box.width * 0.09, height: height)
-            .scaleEffect(x: 1, y: CGFloat(0.6 + 0.5 * rise), anchor: .bottom)
-            .offset(x: box.width * wisp.x + CGFloat(6 * rise), y: height * CGFloat(0.3 - rise))
-            .blur(radius: 2)
-            .opacity(opacity)
+            .opacity(progress(0.1, 0.5, .easeOut))
     }
 
     private func spark(_ spark: Spark, logo: CGSize) -> some View {
@@ -283,7 +190,7 @@ struct LaunchScene: View {
         return Text("Empanadas.io")
             .font(.brand(.largeTitle, .extraBold))
             .foregroundStyle(.white)
-            .offset(y: reduceMotion ? 0 : -16 * (1 - shown))
+            .offset(y: reduceMotion ? 0 : 20 * (1 - shown))
             .opacity(shown)
     }
 }
