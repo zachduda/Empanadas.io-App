@@ -391,9 +391,18 @@ final class DashboardTests: XCTestCase {
         XCTAssertTrue(AccountAPI.isWorthRetrying(URLError(.networkConnectionLost), read))
         XCTAssertFalse(AccountAPI.isWorthRetrying(URLError(.networkConnectionLost), change),
                        "a change may already have reached the site")
-        XCTAssertFalse(AccountAPI.isWorthRetrying(URLError(.timedOut), read), "it has waited long enough")
+        XCTAssertTrue(AccountAPI.isWorthRetrying(URLError(.timedOut), read), "often a stale connection after a VPN reconnects")
         XCTAssertFalse(AccountAPI.isWorthRetrying(URLError(.cancelled), read))
         XCTAssertFalse(AccountAPI.isWorthRetrying(AccountError.signedOut, read))
+
+        func reply(_ status: Int) -> HTTPURLResponse {
+            HTTPURLResponse(url: SiteURLs.site, statusCode: status, httpVersion: nil, headerFields: nil)!
+        }
+        XCTAssertTrue(AccountAPI.isWorthRetrying(reply(502), read))
+        XCTAssertTrue(AccountAPI.isWorthRetrying(reply(522), read))
+        XCTAssertFalse(AccountAPI.isWorthRetrying(reply(502), change))
+        XCTAssertFalse(AccountAPI.isWorthRetrying(reply(200), read))
+        XCTAssertFalse(AccountAPI.isWorthRetrying(reply(404), read))
     }
 
     func testWebPagesTellServerErrorsFromChallenges() throws {
