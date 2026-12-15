@@ -375,23 +375,58 @@ struct StatTile: View {
     }
 }
 
-/// Says a screen shows what was saved rather than what is live: no connection, or the last refresh failed.
+/// Set once a refresh has been under way for `delay` (its retries included), so a screen showing saved data can say it is still connecting (OfflineNotice).
+@MainActor
+@Observable
+final class SlowRefresh {
+    static let delay: Duration = .seconds(10)
+    private(set) var isSlow = false
+    @ObservationIgnored private var timer: Task<Void, Never>?
+
+    func begin() {
+        timer?.cancel()
+        if isSlow { isSlow = false }
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: Self.delay)
+            guard !Task.isCancelled else { return }
+            self?.isSlow = true
+        }
+    }
+
+    func end() {
+        timer?.cancel()
+        timer = nil
+        if isSlow { isSlow = false }
+    }
+}
+
+/// Says a screen shows what was saved rather than what is live: no connection, a refresh taking a while, or the last refresh failed.
 struct OfflineNotice: View {
     let isOnline: Bool
     let updatedAt: Date?
     /// Even though there is a connection.
     let refreshFailed: Bool
+    /// A refresh still trying (SlowRefresh): shown over an earlier failure, since it is the newer news.
+    var connecting = false
     var retry: (() -> Void)?
 
+    private var showsConnecting: Bool { isOnline && connecting }
+
     var body: some View {
-        if !isOnline || refreshFailed {
+        if !isOnline || refreshFailed || connecting {
             HStack(spacing: 10) {
-                Image(systemName: isOnline ? "exclamationmark.arrow.triangle.2.circlepath" : "wifi.slash")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(isOnline ? Color.orange : Color.secondary)
-                    .accessibilityHidden(true)
+                Group {
+                    if showsConnecting {
+                        ProgressView()
+                    } else {
+                        Image(systemName: isOnline ? "exclamationmark.arrow.triangle.2.circlepath" : "wifi.slash")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(isOnline ? Color.orange : Color.secondary)
+                    }
+                }
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isOnline ? "Couldn't Refresh" : "You're Offline")
+                    Text(showsConnecting ? "Connecting…" : isOnline ? "Couldn't Refresh" : "You're Offline")
                         .font(.subheadline.weight(.semibold))
                     if let updatedAt {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in
@@ -402,7 +437,7 @@ struct OfflineNotice: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if isOnline, let retry {
+                if isOnline, !connecting, let retry {
                     Button("Retry", action: retry)
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -716,6 +751,7 @@ extension View {
             StatTile(title: "Peppers", value: 1234, suffix: "k", systemImage: "flame.fill", tint: Palette.peppers)
             OfflineNotice(isOnline: false, updatedAt: .now.addingTimeInterval(-600), refreshFailed: false)
             OfflineNotice(isOnline: true, updatedAt: .now, refreshFailed: true, retry: {})
+            OfflineNotice(isOnline: true, updatedAt: .now.addingTimeInterval(-300), refreshFailed: false, connecting: true)
             LowPowerNotice(dismiss: {})
             Text("Welcome back")
                 .font(.brand(.title2, .bold))

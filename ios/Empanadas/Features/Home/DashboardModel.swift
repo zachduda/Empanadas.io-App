@@ -14,6 +14,8 @@ final class DashboardModel {
     /// What the refresh pace goes by (DashboardPace).
     @ObservationIgnored private var unchanged = 0
     @ObservationIgnored private var expectedUsername: String?
+    private let slow = SlowRefresh()
+    var isSlow: Bool { slow.isSlow }
 
     /// Asked a second more apart each time, before it is given up as an error.
     static let mismatchRetries = 3
@@ -60,8 +62,12 @@ final class DashboardModel {
         generation += 1
         let generation = self.generation
         isLoading = true
+        slow.begin()
         defer {
-            if generation == self.generation { isLoading = false }
+            if generation == self.generation {
+                isLoading = false
+                slow.end()
+            }
         }
 
         do {
@@ -133,6 +139,7 @@ final class DashboardModel {
         unchanged = 0
         expectedUsername = nil
         isLoading = false
+        slow.end()
         data = nil
         updatedAt = nil
         error = nil

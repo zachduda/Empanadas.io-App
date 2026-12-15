@@ -13,6 +13,8 @@ final class SettingsModel {
     var needsCaptcha = false
     /// Bumped by reset(), as DashboardModel's: an answer asked for before a sign-out is the last account's.
     @ObservationIgnored private var generation = 0
+    private let slow = SlowRefresh()
+    var isSlow: Bool { slow.isSlow }
 
     init() {
         if let saved = OfflineStore.load(AccountSnapshot.self, .settings) {
@@ -28,8 +30,12 @@ final class SettingsModel {
         guard !isLoading else { return }
         let generation = self.generation
         isLoading = true
+        slow.begin()
         defer {
-            if generation == self.generation { isLoading = false }
+            if generation == self.generation {
+                isLoading = false
+                slow.end()
+            }
         }
         do {
             let fresh = try await app.account.snapshot()
@@ -66,6 +72,7 @@ final class SettingsModel {
         snapshot = nil
         updatedAt = nil
         isLoading = false
+        slow.end()
         loadError = nil
         savingField = nil
         saveError = nil

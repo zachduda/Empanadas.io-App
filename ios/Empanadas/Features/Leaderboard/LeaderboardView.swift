@@ -4,6 +4,7 @@ import SwiftUI
 struct LeaderboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @State private var pulling = false
 
     private var game: Game { model.leaderboardGame }
 
@@ -19,9 +20,10 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
-                    if !model.isOnline || (leaderboard.board != nil && leaderboard.error != nil) {
+                    let connecting = leaderboard.board != nil && leaderboard.isSlow && !pulling
+                    if !model.isOnline || connecting || (leaderboard.board != nil && leaderboard.error != nil) {
                         OfflineNotice(isOnline: model.isOnline, updatedAt: leaderboard.updatedAt,
-                                      refreshFailed: leaderboard.error != nil) {
+                                      refreshFailed: leaderboard.error != nil, connecting: connecting) {
                             Task { await leaderboard.load(app: model) }
                         }
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
@@ -69,6 +71,8 @@ struct LeaderboardView: View {
             }
             .profileDestinations()
             .refreshable {
+            pulling = true
+            defer { pulling = false }
             await leaderboard.load(app: model)
             Haptics.play("light")
         }
