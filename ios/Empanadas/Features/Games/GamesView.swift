@@ -113,7 +113,7 @@ struct GamesView: View {
             Button {
                 model.navigate(to: .game(.tower, .friends))
             } label: {
-                LinkRow(title: "Tower Versus", detail: "Challenge a friend to a live match, one drop each.",
+                LinkRow(title: "New! Tower Versus", detail: "Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)",
                         systemImage: "bolt.fill", tint: Game.tower.deepTint)
             }
             .accessibilityHint("Opens Tower on your friends list")
