@@ -2016,7 +2016,6 @@ enum MessageDeviceBook {
     }
 }
 
-/// With encryption_required, also the conversation's encryption now.
 private struct RefusalKeys: Decodable {
     var keys: MessageKeys?
     var e2ee: ConversationEncryption?
