@@ -34,11 +34,14 @@ final class AppModel {
         didSet {
             guard activeGame != oldValue else { return }
             gameSheet = nil
+            gameRequest = nil
             // As it opens and as it closes or gives way: "Played 5 minutes ago" from the end of a long round, not its start.
             for game in [oldValue, activeGame].compactMap({ $0 }) { played(game) }
             if oldValue != nil && activeGame == nil { gameClosed() }
         }
     }
+    /// What the open game was asked to open to (Tower Versus). GamePlayerView loads it, into a player already open too; new each time, so the same link twice loads twice.
+    private(set) var gameRequest: GameRequest?
     /// The Games tab's "Played 2 hours ago" and last-played pill.
     private(set) var lastPlayed: [Game: Date]
     /// Here so another tab can open it on a game's board (showLeaderboard).
@@ -376,9 +379,10 @@ final class AppModel {
             selectedTab = .home
             homePath = NavigationPath()
             homePath.append(SettingsRoute.main)
-        case .game(let game):
+        case .game(let game, let query):
             guard session == .signedIn else { return }
             activeGame = game
+            gameRequest = query.map { GameRequest(game: game, query: $0) }
         case .profile(let id):
             show(.player(id: id, name: nil))
         case .findFriends:

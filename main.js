@@ -53,6 +53,7 @@ const { createImageCache } = require('./lib/imagecache');
 const { createResources, revisionOfDir } = require('./lib/resources');
 const { createServerStatus, PAGE: STATUS_PAGE } = require('./lib/serverstatus');
 const routes = require('./lib/routes');
+const { createVersusHub } = require('./lib/versushub');
 
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
@@ -171,6 +172,7 @@ const messageNotes = createMessageNotes({ thread: (id, opts) => api.thread(id, o
 let lastMessageId = null;
 let pendingRoute = null;
 let pendingPlay = null;
+let pendingPlayQuery = '';
 let resources = null;
 let startup = null;
 let loadingState = { phase: 'starting' };
@@ -525,6 +527,7 @@ function sessionInfo() {
 }
 
 function notifySession(extra) {
+	syncVersusHub();
 	sendToShell('session', Object.assign(sessionInfo(), extra || {}));
 	buildAppMenu();
 	updateQuickPlay();
@@ -1072,12 +1075,95 @@ async function replyFromNotification(reply, text) {
 	if (win && !win.isDestroyed()) sendToShell('data', { key: 'conversations', result: await loadScreen('conversations') });
 }
 
+// --- Tower Versus ------------------------------------------------------------
+// The hub's notes while the app is open: a challenge becomes a notification with Accept and Decline (a click opens it in Tower), taken away when it is called off or runs out.
+
+let versusHub = null;
+const versusNotes = new Map();
+
+function syncVersusHub() {
+	if (!versusHub) versusHub = createVersusHub({ ticket: () => api.versusHubTicket(), onNote: onVersusNote });
+	versusHub.want(isSignedIn() && !bg);
+	if (!isSignedIn()) for (const id of [...versusNotes.keys()]) closeVersusNote(id);
+}
+
+function towerInFront() {
+	return !!(game && game.name === 'tower' && !game.hidden && win && !win.isDestroyed() && win.isFocused());
+}
+
+function onVersusNote(note) {
+	if (note.t === 'invite_cancel' || note.t === 'invite_expired') {
+		closeVersusNote(note.id);
+		return;
+	}
+	if (prefs.get().notifications === false || towerInFront()) return;
+	if (note.t === 'invite') {
+		versusNote(note.id, 'Tower Challenge', (note.from.name || 'A friend') + ' challenged you to Tower Versus.', true, note.expires);
+	} else if (note.t === 'invite_accepted') {
+		versusNote(note.id, 'Challenge accepted', 'Your Tower Versus match is ready. Click to play.', false, 0);
+	}
+}
+
+function versusNote(id, title, body, answerable, expires) {
+	try {
+		if (!Notification.isSupported()) return;
+		closeVersusNote(id);
+		const withActions = answerable && (isMac || isWindows);
+		const note = new Notification(Object.assign({ title, body, silent: false },
+			withActions ? { actions: [{ type: 'button', text: 'Accept' }, { type: 'button', text: 'Decline' }] } : {}));
+		const open = () => {
+			if (bg) {
+				leaveBackground({ open: true });
+				return;
+			}
+			showWindow();
+			playGame('tower', 'vs=' + id);
+		};
+		note.on('click', open);
+		if (withActions) {
+			note.on('action', (details, legacyIndex) => {
+				const index = details && Number.isInteger(details.actionIndex) ? details.actionIndex : legacyIndex;
+				if (index === 0) api.answerChallenge(id, true).catch(() => {}).then(open);
+				else api.answerChallenge(id, false).catch(() => {});
+			});
+		}
+		note.on('close', () => { if (versusNotes.get(id) && versusNotes.get(id).note === note) forgetVersusNote(id); });
+		const left = expires ? expires * 1000 - Date.now() : 0;
+		const timer = left > 0 ? setTimeout(() => closeVersusNote(id), left) : null;
+		if (timer && timer.unref) timer.unref();
+		versusNotes.set(id, { note, timer });
+		note.show();
+	} catch (err) {
+		// Not every desktop shows them.
+	}
+}
+
+function forgetVersusNote(id) {
+	const kept = versusNotes.get(id);
+	if (!kept) return null;
+	versusNotes.delete(id);
+	if (kept.timer) clearTimeout(kept.timer);
+	return kept.note;
+}
+
+function closeVersusNote(id) {
+	const note = forgetVersusNote(id);
+	if (!note) return;
+	try {
+		note.close();
+	} catch (err) {
+		// gone already
+	}
+}
+
 let dashboardTimer = null;
 let messagesTimer = null;
 
 function startDashboardPoll() {
 	if (dashboardTimer) return;
+	syncVersusHub();
 	dashboardTimer = setInterval(async () => {
+		syncVersusHub();
 		if (!isSignedIn() || bg || !win || win.isDestroyed() || !net.isOnline()) return;
 		const result = await loadScreen('dashboard');
 		sendToShell('data', { key: 'dashboard', result });
@@ -1319,16 +1405,26 @@ function sendGameState() {
 	syncBarView();
 }
 
-async function playGame(name) {
+function gameUrl(name, query) {
+	return SITE + gamebundle.GAMES[name] + (query ? '?' + query : '');
+}
+
+// query: what to open the game to (routes.gameQuery), as Tower Versus's match.
+async function playGame(name, query) {
 	if (!Object.prototype.hasOwnProperty.call(gamebundle.GAMES, name)) return { ok: false };
+	query = routes.gameQuery(name, query);
 	if (!isSignedIn()) return { ok: false, error: { code: 'signed_out', message: 'Sign in to play.' } };
 	showWindow();
 	if (!win) return { ok: false };
 	if (!showingShell() && !shellReady) {
 		pendingPlay = name;
+		pendingPlayQuery = query;
 		return { ok: true, pending: true };
 	}
 	if (game && game.name === name) {
+		if (query && !game.view.webContents.getURL().endsWith(gamebundle.GAMES[name] + '?' + query)) {
+			game.view.webContents.loadURL(gameUrl(name, query)).catch(() => {});
+		}
 		showGame();
 		return { ok: true };
 	}
@@ -1372,7 +1468,7 @@ async function playGame(name) {
 	toastView.setVisible(false);
 	win.contentView.addChildView(toastView);
 	layoutGame();
-	view.webContents.loadURL(SITE + gamebundle.GAMES[name]).catch(() => {});
+	view.webContents.loadURL(gameUrl(name, query)).catch(() => {});
 	view.webContents.focus();
 
 	playHistory.set({ [name]: Date.now() });
@@ -1517,7 +1613,7 @@ function goTo(route) {
 	if (!route) return;
 	closeStatusPage();
 	if (route.play) {
-		playGame(route.play);
+		playGame(route.play, route.query);
 		return;
 	}
 	showWindow();
@@ -2362,8 +2458,10 @@ function createShellWindow({ playOnLoad } = {}) {
 		}
 		if (pendingPlay) {
 			const name = pendingPlay;
+			const query = pendingPlayQuery;
 			pendingPlay = null;
-			setTimeout(() => playGame(name), 50);
+			pendingPlayQuery = '';
+			setTimeout(() => playGame(name, query), 50);
 		}
 	});
 	win.webContents.on('render-process-gone', (_event, details) => {
@@ -2615,6 +2713,7 @@ function startBackground(handoff, ua) {
 			leaveBackground({ quit: true });
 		}
 	});
+	syncVersusHub();
 	updater.stop();
 	setAppPriority(os.constants.priority.PRIORITY_LOW);
 	if (isMac && app.dock) app.dock.hide();
@@ -2651,6 +2750,7 @@ async function leaveBackground(opts) {
 	}
 	if (isMac && app.dock) app.dock.show();
 	updater.start();
+	syncVersusHub();
 	createShellWindow({ playOnLoad: 'spin' });
 }
 
@@ -2788,7 +2888,7 @@ function registerIpcHandlers() {
 	handle('data:load', (key, params) => loadScreen(String(key), params && typeof params === 'object' ? params : {}));
 	handle('data:act', (action, params) => act(String(action), params));
 
-	handle('game:play', (name) => playGame(String(name)));
+	handle('game:play', (name, query) => playGame(String(name), typeof query === 'string' ? query : ''));
 	handle('game:close', () => closeGame());
 	handle('game:show', () => showGame());
 	handle('game:state', () => gameState());

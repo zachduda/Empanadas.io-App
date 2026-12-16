@@ -52,7 +52,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         case "achievement":
             // An achievement just earned, or (quiet) one the save already had, for Game Center. Only from the Spin player, and only one the app knows.
-            guard case .game(.spin)? = page.ownRoute,
+            guard case .game(.spin, _)? = page.ownRoute,
                   let name = args["id"] as? String, let achievement = SpinAchievement(rawValue: name) else {
                 return (false, nil)
             }

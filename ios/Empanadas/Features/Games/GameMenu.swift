@@ -23,6 +23,14 @@ private struct GameMenu: ViewModifier {
                 } label: {
                     Label("Play \(game.title)", systemImage: "play.fill")
                 }
+                if game == .tower {
+                    Button {
+                        Haptics.play("light")
+                        model.navigate(to: .game(.tower, .friends))
+                    } label: {
+                        Label("Versus", systemImage: "bolt.fill")
+                    }
+                }
                 Button { model.showLeaderboard(for: game) } label: {
                     Label("Leaderboard", systemImage: "trophy")
                 }

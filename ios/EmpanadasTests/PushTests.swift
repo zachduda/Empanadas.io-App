@@ -105,7 +105,7 @@ final class PushTests: XCTestCase {
 
     func testTheButtonsOnTheSitesCategories() {
         let categories = Dictionary(uniqueKeysWithValues: NotificationActions.categories.map { ($0.identifier, $0) })
-        XCTAssertEqual(Set(categories.keys), ["message", "friend_request"])
+        XCTAssertEqual(Set(categories.keys), ["message", "friend_request", "tower_challenge"])
         let message = categories["message"]?.actions ?? []
         XCTAssertEqual(message.map(\.identifier), ["reply", "read"])
         XCTAssertTrue(message.first is UNTextInputNotificationAction, "Reply takes text")
@@ -113,6 +113,27 @@ final class PushTests: XCTestCase {
         let friend = categories["friend_request"]?.actions ?? []
         XCTAssertEqual(friend.map(\.identifier), ["accept", "decline"])
         XCTAssertTrue(friend.allSatisfy { $0.options.contains(.authenticationRequired) })
+        let challenge = categories["tower_challenge"]?.actions ?? []
+        XCTAssertEqual(challenge.map(\.identifier), ["accept", "decline"])
+        XCTAssertTrue(challenge.first?.options.contains(.foreground) ?? false, "Accept opens the match")
+        XCTAssertTrue(challenge.last?.options.contains(.authenticationRequired) ?? false)
+    }
+
+    func testReadsATowerChallengeAndItsRetraction() {
+        let info = userInfo(#"""
+        {"aps":{"alert":{"title":"Tower Challenge","body":"SpinQueen challenged you to Tower Versus."},"thread-id":"versus","category":"tower_challenge"},
+         "versus":{"id":"AbCdEfGh12345678","from":"ab12cd34000011112222333344445555","name":"SpinQueen","expires":1797000000}}
+        """#)
+        let versus = VersusNotification(matchID: "AbCdEfGh12345678", from: "ab12cd34000011112222333344445555", name: "SpinQueen",
+                                        expires: Date(timeIntervalSince1970: 1_797_000_000))
+        XCTAssertEqual(PushNotice(userInfo: info), .versus(versus))
+        XCTAssertEqual(PushNotice.versus(versus).route, .game(.tower, .match("AbCdEfGh12345678")))
+        XCTAssertEqual(VersusNotification(userInfo: versus.userInfo), versus)
+        XCTAssertNil(VersusNotification(userInfo: userInfo(#"{"versus":{"id":"../x"}}"#)))
+        let retract = userInfo(#"{"aps":{"content-available":1},"versus":{"retract":"AbCdEfGh12345678"}}"#)
+        XCTAssertEqual(VersusRetraction(userInfo: retract)?.matchID, "AbCdEfGh12345678")
+        XCTAssertNil(PushNotice(userInfo: retract), "a retraction is not a challenge")
+        XCTAssertNil(VersusRetraction(userInfo: info))
     }
 
     func testANotificationThatIsntAMessagesIsNone() {

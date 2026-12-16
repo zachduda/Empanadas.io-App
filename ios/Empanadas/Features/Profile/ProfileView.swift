@@ -528,24 +528,10 @@ private struct BannerFriendActions: View {
     private var buttons: some View {
         switch data.relationship {
         case .friends:
-            HStack(spacing: 10) {
-                NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
-                    filled("Message", systemImage: "bubble.left.fill")
-                }
-                .buttonStyle(.plain)
-                .disabled(player.id.isEmpty)
-                .accessibilityLabel("Message \(player.username)")
-                Menu {
-                    Button(role: .destructive) {
-                        remove(Removal(playerID: player.id, username: player.username, isRequest: false))
-                    } label: {
-                        Label("Unfriend", systemImage: "person.badge.minus")
-                    }
-                } label: {
-                    outlined("Friends", systemImage: "person.2.fill", more: true)
-                }
-                .accessibilityLabel("Friends with \(player.username)")
-                .accessibilityHint("Offers to unfriend them")
+            // Challenge goes down to its icon where the three don't fit across.
+            ViewThatFits(in: .horizontal) {
+                friendButtons(compact: false)
+                friendButtons(compact: true)
             }
         case .incoming:
             HStack(spacing: 10) {
@@ -582,6 +568,42 @@ private struct BannerFriendActions: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    private func friendButtons(compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
+                filled("Message", systemImage: "bubble.left.fill")
+            }
+            .buttonStyle(.plain)
+            .disabled(player.id.isEmpty)
+            .accessibilityLabel("Message \(player.username)")
+            Button {
+                if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
+            } label: {
+                if compact {
+                    Image(systemName: "bolt.fill")
+                        .foregroundStyle(.white)
+                        .bannerCapsule()
+                } else {
+                    outlined("Challenge", systemImage: "bolt.fill")
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(!PlayerID.isValid(player.id))
+            .accessibilityLabel("Challenge \(player.username) to Tower Versus")
+            Menu {
+                Button(role: .destructive) {
+                    remove(Removal(playerID: player.id, username: player.username, isRequest: false))
+                } label: {
+                    Label("Unfriend", systemImage: "person.badge.minus")
+                }
+            } label: {
+                outlined("Friends", systemImage: "person.2.fill", more: true)
+            }
+            .accessibilityLabel("Friends with \(player.username)")
+            .accessibilityHint("Offers to unfriend them")
         }
     }
 

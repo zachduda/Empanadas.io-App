@@ -77,6 +77,8 @@ enum SiteURLs {
     static let appMessages = page(nativeAPIPath + "messages.php")
     static let appPush = page(nativeAPIPath + "push.php")
     static let appSessions = page(nativeAPIPath + "sessions.php")
+    /// Tower Versus. Only ever here, never at the old address.
+    static let appVersus = page(nativeAPIPath + "versus.php")
     /// ?with=<id> opens a conversation.
     static let messagesPaths: Set<String> = ["/v2/messages", "/v2/messages.php"]
     /// SignInRequest.

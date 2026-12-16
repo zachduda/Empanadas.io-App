@@ -39,7 +39,9 @@ contextBridge.exposeInMainWorld('native', {
 		status: () => invoke('games:status'),
 		update: () => invoke('games:update'),
 		clear: () => invoke('games:clear'),
-		play: (name) => invoke('game:play', String(name)),
+		// query, Tower only: 'vs=<match>', 'challenge=<player>' or 'versus=1'. versus says this build takes it.
+		play: (name, query) => invoke('game:play', String(name), query === undefined ? '' : String(query)),
+		versus: true,
 		close: () => invoke('game:close'),
 		show: () => invoke('game:show'),
 		state: () => invoke('game:state')

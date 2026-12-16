@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('assert');
-const { deepLinkRoute, siteRoute, isGameExitUrl, gameOfUrl } = require('../lib/routes');
+const { deepLinkRoute, siteRoute, isGameExitUrl, gameOfUrl, gameQuery } = require('../lib/routes');
 const { pictureUrl } = require('../lib/imagecache');
 
 const failures = [];
@@ -67,6 +67,20 @@ check('links to the site open the app\'s own screen where it has one', () => {
 	assert.deepStrictEqual(siteRoute('https://empanadas.io/flappy'), { play: 'flappy' });
 	assert.strictEqual(siteRoute('https://empanadas.io/v2/account_2fa'), null);
 	assert.strictEqual(siteRoute('https://example.com/v2/profile'), null);
+});
+
+check('Tower Versus links open Tower to the match, a challenge or the friends sheet', () => {
+	const HEX = ID.replace(/-/g, '');
+	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/tower?vs=AbCdEfGh12345678'), { play: 'tower', query: 'vs=AbCdEfGh12345678' });
+	assert.deepStrictEqual(siteRoute('https://empanadas.io/tower?vs=AbCdEfGh12345678'), { play: 'tower', query: 'vs=AbCdEfGh12345678' });
+	assert.deepStrictEqual(siteRoute('https://empanadas.io/tower.html?challenge=' + ID.toUpperCase()), { play: 'tower', query: 'challenge=' + HEX });
+	assert.deepStrictEqual(siteRoute('https://empanadas.io/tower?versus=1'), { play: 'tower', query: 'versus=1' });
+	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/tower?vs=short'), { play: 'tower' });
+	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/spin?vs=AbCdEfGh12345678'), { play: 'spin' });
+	assert.deepStrictEqual(siteRoute('https://empanadas.io/tower?challenge=<script>'), { play: 'tower' });
+	assert.strictEqual(gameQuery('tower', '?vs=AbCdEfGh12345678&x=1'), 'vs=AbCdEfGh12345678');
+	assert.strictEqual(gameQuery('tower', 'vs=AbCdEfGh1234567%26a'), '');
+	for (const bad of [undefined, null, '', 42, {}, 'au=1']) assert.strictEqual(gameQuery('tower', bad), '', String(bad));
 });
 
 check('the picture cache only fetches the site\'s pictures, over https', () => {

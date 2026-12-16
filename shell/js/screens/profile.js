@@ -4,7 +4,7 @@ import { h, replace, button, icon, avatar } from '../dom.js';
 import { num, plural, dayLabel, pumpkinSeason } from '../format.js';
 import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { badges, presenceOf, playerRow, xpBreakdown } from '../components.js';
-import { relationButtons } from '../friendship.js';
+import { relationButtons, canChallenge, challenge } from '../friendship.js';
 
 // Kept for the session; asked again only if over a minute old.
 const recent = new Map();
@@ -65,6 +65,7 @@ export function mount(container, { app, params }) {
 			? [button('Change Picture', () => window.native.site.open('picture'), { kind: 'small' }),
 				button('Edit Status', () => { editing = true; draw(); }, { kind: 'small', icon: 'pencil' })]
 			: [rel.state === 'friends' ? button('Message', () => app.navigate({ screen: 'messages', id: p.id }), { kind: 'primary small', icon: 'message' }) : null,
+				rel.state === 'friends' && canChallenge() ? button('Challenge', () => challenge(app, p.id), { kind: 'small', icon: 'bolt', title: 'Challenge ' + p.username + ' to Tower Versus' }) : null,
 				relationButtons(app, { id: p.id, username: p.username, relation: rel.state, acceptsRequests: rel.accepts_requests !== false }, () => {
 					recent.clear();
 					refresh();

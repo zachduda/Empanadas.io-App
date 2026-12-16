@@ -41,6 +41,15 @@ export async function friendAction(app, kind, id, name) {
 	return true;
 }
 
+// Tower Versus against a friend. Builds before it open Tower without the challenge, so they don't offer it.
+export function canChallenge() {
+	return !!(window.native.games && window.native.games.versus);
+}
+
+export function challenge(app, id) {
+	return app.play('tower', 'challenge=' + id);
+}
+
 // after() runs once a change went through.
 export function relationButtons(app, { id, username, relation, acceptsRequests = true }, after) {
 	const run = (kind) => async (e) => {
