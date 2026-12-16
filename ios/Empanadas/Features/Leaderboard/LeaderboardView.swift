@@ -7,6 +7,9 @@ struct LeaderboardView: View {
     @State private var pulling = false
 
     private var game: Game { model.leaderboardGame }
+    private var selection: Leaderboard.Board {
+        game == .tower && model.leaderboardDaily ? .towerDaily : Leaderboard.Board(game)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -16,9 +19,19 @@ struct LeaderboardView: View {
             List {
                 Section {
                     LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame,
-                                      isOnline: model.isOnline)
+                                      daily: model.leaderboardDaily, isOnline: model.isOnline)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+
+                    if game == .tower {
+                        Picker("Tower board", selection: $model.leaderboardDaily) {
+                            Text("All Time").tag(false)
+                            Text("Today").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
+                    }
 
                     let connecting = leaderboard.board != nil && leaderboard.isSlow && !pulling
                     if !model.isOnline || connecting || (leaderboard.board != nil && leaderboard.error != nil) {
@@ -62,7 +75,8 @@ struct LeaderboardView: View {
             .navigationTitle("Leaderboards")
             .glassNavigationBar()
             .toolbar {
-                if model.gameCenter.isSignedIn || model.gameCenter.canSignIn {
+                // Game Center has no Daily Tower board.
+                if selection != .towerDaily && (model.gameCenter.isSignedIn || model.gameCenter.canSignIn) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Game Center") { model.gameCenter.showLeaderboard(for: game) }
                             .accessibilityHint("Shows this board in Game Center")
@@ -80,36 +94,39 @@ struct LeaderboardView: View {
             .onChange(of: model.isOnline) { _, online in
                 if online { Task { await leaderboard.load(app: model) } }
             }
-            .haptic(on: game)
+            .haptic(on: selection)
         }
     }
 
     @ViewBuilder
     private func boardSection(_ board: Leaderboard) -> some View {
-        let rows = board.rows(for: game)
+        let rows = board.rows(for: selection)
         Section {
             if rows.isEmpty {
-                Text("Nobody has made it onto this board yet. Be the first!")
+                Text(selection == .towerDaily ? "Nobody has climbed today's Daily Tower yet. Be the first!"
+                                              : "Nobody has made it onto this board yet. Be the first!")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
             } else {
                 ForEach(rows) { row in
                     NavigationLink(value: ProfileRoute.player(id: board.isYou(row) ? nil : row.uuid, name: row.username)) {
-                        LeaderboardRow(row: row, game: game, isYou: board.isYou(row))
+                        LeaderboardRow(row: row, board: selection, isYou: board.isYou(row))
                     }
                     .disabled(row.uuid.isEmpty)
                     .listRowBackground(board.isYou(row) ? game.tint.opacity(0.14) : nil)
                 }
             }
         } footer: {
-            Text("Private profiles keep their place, but not their scores.")
+            Text(selection == .towerDaily
+                 ? "The same empanadas for everyone, with no toothpicks or recalls. A new one starts at midnight UTC. Private profiles keep their place, but not their scores."
+                 : "Private profiles keep their place, but not their scores.")
         }
 
-        if let own = board.ownRow(for: game, dashboard: model.dashboard.data) {
+        if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
             Section("Your Place") {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: own.username)) {
-                    LeaderboardRow(row: own, game: game, isYou: true)
+                    LeaderboardRow(row: own, board: selection, isYou: true)
                 }
                 .listRowBackground(game.tint.opacity(0.14))
             }
@@ -132,11 +149,16 @@ struct LeaderboardView: View {
     }
 }
 
-/// The board's name, how fresh the boards are (the site's live dot), and the player's place on each, however far down (Leaderboard.place(on:)), which picks the board.
+/// The board's name, how fresh the boards are (the site's live dot), and the player's place on each, however far down (Leaderboard.place(on:)), which picks the game. Tower's place is on the board picked under it.
 private struct LeaderboardBanner: View {
     let board: Leaderboard?
     @Binding var game: Game
+    let daily: Bool
     let isOnline: Bool
+
+    private func shown(_ game: Game) -> Leaderboard.Board {
+        game == .tower && daily ? .towerDaily : Leaderboard.Board(game)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -151,12 +173,12 @@ private struct LeaderboardBanner: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(Self.title(for: game))
+                Text(Self.title(for: shown(game)))
                     .font(.brand(.title2, .extraBold))
                     .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text(Self.subtitle(for: game))
+                Text(Self.subtitle(for: shown(game)))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -170,19 +192,21 @@ private struct LeaderboardBanner: View {
         .waveBanner(cornerRadius: 22, shadow: false)
     }
 
-    static func title(for game: Game) -> String {
-        switch game {
+    static func title(for board: Leaderboard.Board) -> String {
+        switch board {
         case .spin: "Most Manual Spins"
         case .flappy: "Best Flappy Scores"
         case .tower: "Tallest Towers"
+        case .towerDaily: "Today's Daily Tower"
         }
     }
 
-    static func subtitle(for game: Game) -> String {
-        switch game {
+    static func subtitle(for board: Leaderboard.Board) -> String {
+        switch board {
         case .spin: "Ranked by spins made by hand."
         case .flappy: "Ranked by each player's best run."
         case .tower: "Ranked by each player's tallest stack."
+        case .towerDaily: "Ranked by each player's best run on today's tower."
         }
     }
 
@@ -214,7 +238,7 @@ private struct LeaderboardBanner: View {
 
     private func place(_ option: Game) -> some View {
         let selected = option == game
-        let rank = board?.place(on: option)
+        let rank = board?.place(on: shown(option))
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button {
             withAnimation(.smooth) { game = option }
@@ -243,7 +267,7 @@ private struct LeaderboardBanner: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(option.title) board")
+        .accessibilityLabel(option == .tower && daily ? "Tower board, today" : "\(option.title) board")
         .accessibilityValue(rank.map { "You're number \($0.formatted())" } ?? "You're not on it yet")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -251,7 +275,7 @@ private struct LeaderboardBanner: View {
 
 private struct LeaderboardRow: View {
     let row: Leaderboard.Row
-    let game: Game
+    let board: Leaderboard.Board
     let isYou: Bool
 
     private var medal: Color? {
@@ -290,10 +314,10 @@ private struct LeaderboardRow: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(game.deepTint, in: Capsule())
+                            .background(board.game.deepTint, in: Capsule())
                     }
                 }
-                let detail = row.detail(for: game)
+                let detail = row.detail(for: board)
                 if !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
@@ -312,7 +336,7 @@ private struct LeaderboardRow: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(score, format: .number)
                         .font(.body.weight(.bold).monospacedDigit())
-                    Text(Leaderboard.unit(for: game))
+                    Text(Leaderboard.unit(for: board))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -328,7 +352,7 @@ private struct LeaderboardRow: View {
         var text = "Number \(row.rank), \(row.username)"
         if isYou { text += ", you" }
         if let score = row.score, !row.isPrivate {
-            text += ", \(score.formatted()) \(Leaderboard.unit(for: game).lowercased())"
+            text += ", \(score.formatted()) \(Leaderboard.unit(for: board).lowercased())"
         } else {
             text += ", private profile"
         }

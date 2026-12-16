@@ -103,7 +103,7 @@ struct GamesView: View {
     }
 
     private func rank(in game: Game) -> Int? {
-        guard let rank = model.leaderboard.board?.place(on: game), rank > 0 else { return nil }
+        guard let rank = model.leaderboard.board?.place(on: Leaderboard.Board(game)), rank > 0 else { return nil }
         return rank
     }
 

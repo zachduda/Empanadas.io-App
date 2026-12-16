@@ -249,6 +249,11 @@ async function main() {
 		await win.click('.segmented button:has-text("Flappy")');
 		await win.waitForSelector('text=points');
 		await shot('05-leaderboards');
+		await win.click('.segmented button:has-text("Tower")');
+		await win.click('.board-scope button:has-text("Today")');
+		await win.waitForSelector('text=Best runs on today\'s Daily Tower');
+		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the daily board marks the player\'s row');
+		await shot('05b-leaderboards-daily');
 	});
 
 	await step('Friends: answer a request, then find someone and add them', async () => {

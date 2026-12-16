@@ -472,6 +472,31 @@ enum SpinHistory {
 // MARK: - Leaderboard
 
 struct Leaderboard: Decodable, Equatable {
+    /// One board per game, and today's Daily Tower under Tower: the site's tower_daily, each player's best run on today's UTC seed.
+    enum Board: String, CaseIterable, Identifiable {
+        case spin, flappy, tower
+        case towerDaily = "tower_daily"
+
+        var id: String { rawValue }
+
+        init(_ game: Game) {
+            switch game {
+            case .spin: self = .spin
+            case .flappy: self = .flappy
+            case .tower: self = .tower
+            }
+        }
+
+        /// Whose colours it takes, and whose Game Center board.
+        var game: Game {
+            switch self {
+            case .spin: .spin
+            case .flappy: .flappy
+            case .tower, .towerDaily: .tower
+            }
+        }
+    }
+
     struct Row: Decodable, Equatable, Identifiable {
         var rank = 0
         var uuid = ""
@@ -513,9 +538,9 @@ struct Leaderboard: Decodable, Equatable {
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
 
         /// As the site's leaderboard.js writes it.
-        func detail(for game: Game) -> String {
+        func detail(for board: Board) -> String {
             if isPrivate { return "Private profile" }
-            switch game {
+            switch board {
             case .spin:
                 var bits: [String] = []
                 if let ascends, ascends > 0 {
@@ -529,6 +554,8 @@ struct Leaderboard: Decodable, Equatable {
             case .tower:
                 guard let recent, recent > 0 else { return "" }
                 return "Last run: \(recent.formatted()) floor\(recent == 1 ? "" : "s")"
+            case .towerDaily:
+                return ""
             }
         }
     }
@@ -536,9 +563,13 @@ struct Leaderboard: Decodable, Equatable {
     var spin: [Row] = []
     var flappy: [Row] = []
     var tower: [Row] = []
+    var towerDaily: [Row] = []
+    /// The UTC day towerDaily is for (20261216), and the player's best on it: nil when they haven't played it today.
+    var dailyDay = 0
+    var dailyBest: Int?
     /// To mark their row.
     var you = ""
-    /// Where the player stands on each board ("spin", "flappy", "tower"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
+    /// Where the player stands on each board ("spin", "flappy", "tower", "tower_daily"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
     var places: [String: Int] = [:]
     /// Unix time.
     var generated = 0
@@ -546,7 +577,12 @@ struct Leaderboard: Decodable, Equatable {
     var age = 0
     var ttl = 45
 
-    enum CodingKeys: String, CodingKey { case spin, flappy, tower, you, places, generated, age, ttl }
+    enum CodingKeys: String, CodingKey {
+        case spin, flappy, tower, you, places, generated, age, ttl
+        case towerDaily = "tower_daily"
+        case dailyDay = "daily_day"
+        case dailyBest = "daily_best"
+    }
 
     init() {}
 
@@ -555,6 +591,9 @@ struct Leaderboard: Decodable, Equatable {
         spin = c.lenient(.spin, [])
         flappy = c.lenient(.flappy, [])
         tower = c.lenient(.tower, [])
+        towerDaily = c.lenient(.towerDaily, [])
+        dailyDay = c.lenient(.dailyDay, 0)
+        dailyBest = try? c.decodeIfPresent(Int.self, forKey: .dailyBest)
         you = c.lenient(.you, "")
         // Nulls (not on that board) are left out rather than failing the lot, and a place sent as "142" or {"rank":142} still counts.
         places = c.lenient(.places, [String: Place]()).compactMapValues(\.value)
@@ -581,11 +620,12 @@ struct Leaderboard: Decodable, Equatable {
         }
     }
 
-    func rows(for game: Game) -> [Row] {
-        switch game {
+    func rows(for board: Board) -> [Row] {
+        switch board {
         case .spin: spin
         case .flappy: flappy
         case .tower: tower
+        case .towerDaily: towerDaily
         }
     }
 
@@ -594,27 +634,32 @@ struct Leaderboard: Decodable, Equatable {
     }
 
     /// Their row's when the board lists them, else the site's count; nil when they aren't on it.
-    func place(on game: Game) -> Int? {
-        if let row = rows(for: game).first(where: isYou) { return row.rank }
-        return places[game.rawValue].flatMap { $0 > 0 ? $0 : nil }
+    func place(on board: Board) -> Int? {
+        if let row = rows(for: board).first(where: isYou) { return row.rank }
+        return places[board.rawValue].flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// For a board that doesn't list them: their place from the site and numbers from the dashboard. Nil when listed, or the site has no place for them (exempt, or never played).
-    func ownRow(for game: Game, dashboard: Dashboard?) -> Row? {
-        guard let dashboard, !rows(for: game).contains(where: isYou),
-              let rank = places[game.rawValue], rank > 0 else { return nil }
+    func ownRow(for board: Board, dashboard: Dashboard?) -> Row? {
+        guard let dashboard, !rows(for: board).contains(where: isYou),
+              let rank = places[board.rawValue], rank > 0 else { return nil }
+        // The dashboard has no Daily Tower best: it comes with the boards.
+        if board == .towerDaily && dailyBest == nil { return nil }
         var row = Row()
         row.rank = rank
         row.uuid = you.isEmpty ? dashboard.account.uuid : you
         row.username = dashboard.account.username
         row.pfp = dashboard.account.pfp
-        row.score = dashboard.leaderboardScore(for: game)
-        switch game {
+        switch board {
         case .spin:
+            row.score = dashboard.leaderboardScore(for: .spin)
             row.ascends = dashboard.spin.ascends
             row.prestige = dashboard.spin.prestige
         case .flappy, .tower:
-            row.recent = dashboard.score(for: game)?.recent
+            row.score = dashboard.leaderboardScore(for: board.game)
+            row.recent = dashboard.score(for: board.game)?.recent
+        case .towerDaily:
+            row.score = dailyBest
         }
         return row
     }
@@ -628,11 +673,11 @@ struct Leaderboard: Decodable, Equatable {
         min(120, max(15, TimeInterval(ttl - age + 2)))
     }
 
-    static func unit(for game: Game) -> String {
-        switch game {
+    static func unit(for board: Board) -> String {
+        switch board {
         case .spin: "Spins"
         case .flappy: "Points"
-        case .tower: "Floors"
+        case .tower, .towerDaily: "Floors"
         }
     }
 }

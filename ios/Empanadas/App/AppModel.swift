@@ -43,6 +43,8 @@ final class AppModel {
     private(set) var lastPlayed: [Game: Date]
     /// Here so another tab can open it on a game's board (showLeaderboard).
     var leaderboardGame: Game = .spin
+    /// Tower's board under it: today's Daily Tower rather than the tallest towers.
+    var leaderboardDaily = false
     var popup: WebPage?
     var webSheet: WebLink?
     /// Presented over the game player, which sits over everything else, so it needs a sheet of its own.
@@ -239,6 +241,7 @@ final class AppModel {
             gamesPath = NavigationPath()
             messagesPath = NavigationPath()
             leaderboardGame = .spin
+            leaderboardDaily = false
             account.forgetToken()
             account.forgetMessages()
             UnsentMessages.clear()
