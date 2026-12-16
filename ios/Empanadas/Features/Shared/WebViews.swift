@@ -9,7 +9,6 @@ struct WebViewContainer: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
-/// The page's own background once it has said what it is (pageColor in Resources/bridge.js), the system background until then. Never a fixed colour, so no band of blue shows in either theme.
 struct PageBackdrop: View {
     let page: WebPage?
 
@@ -21,7 +20,6 @@ struct PageBackdrop: View {
 }
 
 extension View {
-    /// The page keeps its own colours whatever the app's theme (sign-in and email pages are navy, and the site goes by the account's theme), and that is what shows behind the bars (PageBackdrop). Where the page is dark and the app light, or the reverse, the bars take the page's scheme and the navigation bar its colour: drawn in the app's, title, buttons and status bar were black on a dark page in light mode and white on a white one in dark mode. Where the two agree, these are the system's bars.
     func pageBars(_ page: WebPage) -> some View {
         modifier(PageBars(page: page))
     }
@@ -71,21 +69,21 @@ struct WebScreen: View {
         if let server = error as? WebPage.ServerError {
             return ConnectionErrorView(
                 title: "Server Error",
-                message: "Empanadas.io had a problem loading this page (error \(server.status)). Try again in a bit.",
+                message: "There was an issue connecting to the server. Try again? (\(server.status))",
                 systemImage: "exclamationmark.icloud"
             ) { page.reload() }
         }
         if error is WebPage.ProcessCrashed {
             return ConnectionErrorView(
                 title: "This Page Stopped",
-                message: "It closed unexpectedly, more than once. Try again.",
+                message: "Connection might be unstable. Try again?",
                 systemImage: "exclamationmark.triangle"
             ) { page.reload() }
         }
         if !model.isOnline && (error != nil || !page.hasLoaded) {
             return ConnectionErrorView(
                 title: "You're Offline",
-                message: "This page will load once you're back online.",
+                message: "Waiting for connection...",
                 systemImage: "wifi.slash"
             ) { page.reload() }
         }
@@ -96,7 +94,7 @@ struct WebScreen: View {
         // Its code, so a report says what.
         return ConnectionErrorView(
             title: "Couldn't Load This Page",
-            message: "Something went wrong (error \((error as NSError).code)). Try again.",
+            message: "Something went wrong (\((error as NSError).code)). Try again.",
             systemImage: "exclamationmark.triangle"
         ) { page.reload() }
     }
@@ -169,7 +167,6 @@ struct ConnectionErrorView: View {
     }
 }
 
-/// Over whatever is in front, the game player included. On an iPad or Mac it is a popover, which has to point somewhere: the middle of the window, without an arrow, since the page that asked has no button the app can see. Inside a SwiftUI sheet it came up as a large, mostly empty sheet, and not at all over a game.
 @MainActor
 enum ShareSheet {
     static func present(_ items: [Any]) {
@@ -185,7 +182,6 @@ enum ShareSheet {
     }
 }
 
-/// What a sign-in popup hands back while signed in when it isn't a screen the app draws, and a page a game links to, over the game. The feedback page is drawn natively (FeedbackView), so a link to it from a game opens over the game in the same sheet.
 struct WebSheetView: View {
     @Environment(\.dismiss) private var dismiss
     let link: WebLink

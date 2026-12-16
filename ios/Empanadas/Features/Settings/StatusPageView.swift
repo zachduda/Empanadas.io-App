@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// The full status page in a sheet that looks like the app rather than a browser: the app's own title bar with Done (and Back after a link), no address, the page's Subscribe button and "Powered by" line left out, the system font, and no zooming, selecting or link previews. Links stay on the status page (an incident, the history); anything else goes nowhere.
+
 struct StatusPageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -16,7 +16,6 @@ struct StatusPageView: View {
                     .ignoresSafeArea()
                 if let page {
                     WebViewContainer(webView: page.webView)
-                        // Out of sight until it has drawn and said what colour it is, so the bars and surrounding space change with it rather than after.
                         .opacity(page.hasContent && page.loadError == nil ? 1 : 0)
                 }
                 if let page, page.loadError != nil {
@@ -71,7 +70,6 @@ struct StatusPageView: View {
     }
 }
 
-/// Where the page is light and the app dark, or the reverse, the navigation bar takes the page's colour and scheme so its title and buttons stay readable. Where the two agree, the system's own bar.
 private struct StatusPageBars: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let page: StatusPage?
@@ -91,15 +89,13 @@ private struct StatusPageBars: ViewModifier {
 final class StatusPage: NSObject {
     @ObservationIgnored let webView: WKWebView
 
-    /// When the spinner gives way to it.
     private(set) var hasContent = false
     private(set) var canGoBack = false
     private(set) var loadError: Error?
-    /// What the space around it and the bar over it are painted.
+
     private(set) var backgroundColor: UIColor?
     private(set) var colorScheme: ColorScheme?
 
-    /// The status page's own, or wherever that redirected on the way in (a custom domain, should it get one). Nothing is followed anywhere else.
     @ObservationIgnored private var host: String?
     @ObservationIgnored private var observation: NSKeyValueObservation?
 
@@ -233,18 +229,12 @@ final class StatusPage: NSObject {
     /// Put in before the page's own styles so they apply from the first paint. Class names are Statuspage's hosted-page markup; a missing one changes nothing.
     private static let nativeLook: WKUserScript = {
         let css = """
-        /* Subscribe to Updates (email, text and webhook sign-ups, some of
-           them on other sites) and the Powered by line. The logo stays. */
         .updates-dropdown-container, .show-updates-dropdown, #show-updates-dropdown,
         .powered-by, a[href*="atlassian.com"] { display: none !important; }
-        /* The logo links to the website, which the sheet does not go to:
-           not something to tap. */
         .masthead a, .logo-container a { pointer-events: none !important; }
-        /* Taps and holds as on the app's own screens, not a web page's. */
         html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
         body { -webkit-user-select: none !important; -webkit-touch-callout: none !important; }
         input, textarea { -webkit-user-select: auto !important; }
-        /* The system font, as everywhere else in the app (icons keep theirs). */
         body, body *:not(i):not([class*="icon"]) {
             font-family: -apple-system, system-ui, sans-serif !important;
         }
@@ -253,7 +243,6 @@ final class StatusPage: NSObject {
         (function () {
           var style = document.createElement('style');
           style.textContent = `\(css)`;
-          // WebKit runs this once the document element is there; wait anyway, should it ever not be.
           function addStyle() {
             if (!document.documentElement) return false;
             document.documentElement.appendChild(style);
@@ -283,8 +272,6 @@ final class StatusPage: NSObject {
         return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }()
 }
-
-// MARK: - WKNavigationDelegate
 
 extension StatusPage: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -327,10 +314,7 @@ extension StatusPage: WKNavigationDelegate {
     }
 }
 
-// MARK: - WKUIDelegate
-
 extension StatusPage: WKUIDelegate {
-    /// Followed here if it is the status page's, otherwise nowhere. Never a window of its own.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, host != nil, allows(url) {

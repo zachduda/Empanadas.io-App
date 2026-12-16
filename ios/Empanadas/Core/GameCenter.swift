@@ -4,7 +4,6 @@
 import UIKit
 
 extension Game {
-    /// Each has to exist in App Store Connect under exactly this ID (ios/README.md, "Game Center").
     var gameCenterLeaderboardID: String {
         "io.empanadas.app.leaderboard." + rawValue
     }
@@ -57,9 +56,6 @@ enum SpinAchievement: String, CaseIterable {
     }
 }
 
-/// Scores are the site's, not the games': each fresh dashboard (DashboardModel) brings the numbers and what changed since the last report goes to Game Center, so it is the Leaderboard tab's ranking and a best set on the website or desktop app gets there too.
-/// Spin achievements go the same way: the dashboard lists those the site saved, and the game tells the app the moment one is earned (window.empanadasApp.achievement, NativeBridge) so the banner comes up mid-play. Those already had (the game names them as its save loads) and the dashboard's go quietly.
-/// A player not signed in to Game Center gets GameKit's sign-in screen only when they ask (signIn: Settings, or the Leaderboard tab's button).
 @MainActor
 @Observable
 final class GameCenter {
@@ -225,8 +221,6 @@ final class GameCenter {
             if arrived { flush() }
         }
     }
-
-    // MARK: - Achievements
 
     private func flushAchievements() {
         guard isSignedIn, postsScores, !isReportingAchievements, !pendingAchievements.isEmpty else { return }

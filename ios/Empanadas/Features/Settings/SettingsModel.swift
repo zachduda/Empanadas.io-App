@@ -7,11 +7,11 @@ final class SettingsModel {
     private(set) var updatedAt: Date?
     private(set) var isLoading = false
     private(set) var loadError: AccountError?
-    /// Every control waits while one is saving: the site takes one change at a time (update_account() refuses while `active`).
+
     private(set) var savingField: String?
     var saveError: String?
     var needsCaptcha = false
-    /// Bumped by reset(), as DashboardModel's: an answer asked for before a sign-out is the last account's.
+
     @ObservationIgnored private var generation = 0
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }

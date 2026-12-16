@@ -35,7 +35,7 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text("Empanadas.io")
                     .font(.brand(.largeTitle, .extraBold))
-                Text("Welcome! Let's get you signed in first.")
+                Text("Welcome! Let's get you started.")
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.8))
@@ -116,7 +116,6 @@ struct WelcomeView: View {
     }
 }
 
-/// The launch screen's navy, darkening towards the bottom, with a few of the squares the site's sign-in pages float up behind their forms.
 private struct WelcomeBackdrop: View {
     private static let squares: [(x: CGFloat, y: CGFloat, size: CGFloat, angle: Double)] = [
         (0.12, 0.10, 46, 18), (0.86, 0.18, 70, -12), (0.78, 0.46, 30, 40),

@@ -677,8 +677,6 @@ final class AppModel {
         navigate(to: .game(game))
     }
 
-    // MARK: - The Home Screen
-
     private func updateHomeScreen() {
         guard session == .signedIn else {
             QuickActions.show([], jumpBackIn: nil)
@@ -753,9 +751,7 @@ final class AppModel {
         saveGamesForOffline()
     }
 
-    // MARK: - Server status
 
-    /// Asked now unless the last answer is under a minute old, then every `interval` seconds. Not offline, and in Low Data Mode only once. Callers: RootView's .task while in front, Settings' while its row shows.
     func watchServerStatus(every interval: TimeInterval) async {
         var asked = false
         while !Task.isCancelled {
@@ -767,9 +763,7 @@ final class AppModel {
         }
     }
 
-    // MARK: - Connection
 
-    /// Launch requests go out before the connection is heard from and may have failed while it came up: once confirmed, whichever did are asked again.
     private func retryLaunchFailures() {
         // The welcome screen warns about an outage too.
         if serverStatus.level == .unknown { Task { await serverStatus.refresh() } }

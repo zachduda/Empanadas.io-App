@@ -3,47 +3,6 @@ import CryptoKit
 import Foundation
 import Security
 
-// End-to-end encrypted direct messages, as the site's
-// Every device has its own P-256 key pair; the site keeps only the public
-// halves. A message is sealed with a fresh AES-256-GCM key, and that key is
-// sealed for each device of both players:
-//
-//     {"v":3, "epk": <one-time key>, "spk": <sending device's key>, "c": <nonce|ciphertext|tag>,
-//      "k": {<device id>: <nonce|sealed key|tag>}, "m": <commitment>}
-//
-// All base64url without padding. A device id is the first 16 bytes of
-// SHA-256 over the raw (x9.63) public key, in hex. c seals a franking key (32
-// bytes) | the words' length (2 bytes, big-endian) | the words (UTF-8) |
-// zeros, to a multiple of `pad` bytes, so its size says little. m is
-// HMAC-SHA256 under the franking key over Context.committed: a reader checks
-// it before showing anything, and a report hands the site the words and the
-// franking key, so it can check the sender sent exactly those. c is sealed
-// with additional data Context.dataV3 ("empanadas-dm/v3", the sender's and
-// the recipient's uuids and the message's nonce, a line each, then m), so an
-// envelope moved to another conversation, direction or message doesn't open.
-// Each sealed key comes from HKDF-SHA256 over ECDH(one-time, device) |
-// ECDH(sending device, device) (salt: epk | spk | the device's key, info:
-// keyInfoV3) with SHA-256(c) as additional data: only the sending device (or
-// the device it is for) could have made it, and only for that c.
-//
-// History on a new device: g, beside k, holds grants, {<device id>: {e, s, k}}: the
-// message key sealed again, later, by a key of the same player that opens it (a
-// device, or the Message Recovery key), for one more of theirs. As k's, with a
-// one-time key e and the granting key s, info grantInfo. The recovery key's private
-// half is sealed under a PIN (PBKDF2-SHA256, then HKDF into an auth key the site
-// checks and a wrap key it never sees). It can also be sealed under a random
-// secret kept in iCloud Keychain (HKDF, salt the recovery key's device id), the
-// same way, so the player's other Apple devices restore without the PIN, or
-// under a passkey's PRF output (evaluated at prfSalt), one copy per passkey.
-//
-// A reseal (r: 1) is an earlier plain-text message sealed once the conversation is encrypted, by
-// its sender: "empanadas-dm/v3/reseal" and "empanadas-dm/v3/reseal/commit" in place of the v3
-// labels, so a reseal never passes for a message sealed when sent.
-//
-// Still opened, from clients before them: v2 (no m, no padding, bound to
-// Context.data, info keyInfoV2) and v1 (no spk; ECDH(one-time, device) alone,
-// salt epk | device key, info keyInfo, nothing bound).
-
 enum MessageCrypto {
     static let keyInfo = Data("empanadas-dm/v1/key".utf8)
     static let keyInfoV2 = Data("empanadas-dm/v2/key".utf8)

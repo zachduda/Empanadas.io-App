@@ -2,7 +2,6 @@ import AuthenticationServices
 import CryptoKit
 import UIKit
 
-/// One of the account's passkeys (webcredentials) asked for its PRF output at MessageCrypto.prfSalt: what unlocks Message Backup instead of the PIN. Nobody checks the challenge; the PRF output is the proof.
 @available(iOS 18.0, *)
 @MainActor
 final class PasskeyPRF: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
@@ -15,7 +14,6 @@ final class PasskeyPRF: NSObject, ASAuthorizationControllerDelegate, ASAuthoriza
 
     enum Failure: Error {
         case cancelled
-        /// The passkey has no PRF (some security keys and password managers).
         case noPRF
         case failed
     }

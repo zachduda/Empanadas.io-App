@@ -116,7 +116,7 @@ struct SettingsView: View {
                     deletingAccount = true
                 }
             } footer: {
-                Text("Deleting your account removes your profile, friends and game stats. It can't be undone.")
+                Text("Deleting removes everything. It can't be undone.")
             }
         }
         .disabled(settings.savingField != nil)
@@ -200,8 +200,8 @@ struct SettingsView: View {
                                 .foregroundStyle(Palette.warningText)
                         }
                     } else if settings.isLoading {
-                        Text("Username").font(.headline)
-                        Text("name@example.com").font(.subheadline)
+                        Text("Jeff").font(.headline)
+                        Text("jeff@empanadas.io").font(.subheadline)
                     } else {
                         Text("Your Account")
                             .font(.headline)
@@ -327,7 +327,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("A notification when a friend messages you, with Reply on it, and when someone asks to be your friend or accepts your request. Announcements are news and events sent to everyone. Whether a message's words show on the lock screen is up to Show Previews in the Settings app.")
+            Text("Get notified when friends add you, challenege you, or message in addition to occasional updates.")
         }
     }
 
@@ -362,7 +362,7 @@ struct SettingsView: View {
                             Text(cacheSize.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)))
                         }
                     }
-                    .animation(.easeOut(duration: 0.2), value: cacheCleared)
+                    .animation(.easeOut(duration: 0.15), value: cacheCleared)
                 }
             }
             .foregroundStyle(.primary)
@@ -378,7 +378,7 @@ struct SettingsView: View {
         } header: {
             Text("App")
         } footer: {
-            Text("Haptics include the games' vibration: a tap when you spin, and a buzz when you crash or your tower falls. Spin, Flappy and Tower are saved on this device whenever the app is open with a connection, so they play offline too. Low Power Mode runs games at up to 30 FPS with fewer effects and refreshes screens less often. Game Frame Rate applies from the next game you open." + (model.isSystemLowPowerMode ? " The device's Low Power Mode is on, so this stays on." : ""))
+            Text("Vibrations in supported games for a more immersive experience." + (model.isSystemLowPowerMode ? " Your phone is on Low Power Mode, so your games will show reduced effects by default." : ""))
         }
     }
 
@@ -401,34 +401,34 @@ struct SettingsView: View {
     private var offlineGamesStatus: String {
         let offline = model.offlineGames
         if offline.isSaving { return "Saving…" }
-        return offline.isSaved ? "Saved" : "Not Saved Yet"
+        return offline.isSaved ? "Saved" : "Waiting for Download..."
     }
 
     private var gameCenterSection: some View {
         let gameCenter = model.gameCenter
         return Section {
             if gameCenter.isSignedIn {
-                Toggle("Post Scores to Game Center", isOn: Binding(
+                Toggle("Sync to Game Center", isOn: Binding(
                     get: { gameCenter.postsScores },
                     set: { gameCenter.postsScores = $0 }
                 ))
                 if let name = gameCenter.playerName {
-                    LabeledContent("Signed In As", value: name)
+                    LabeledContent("Synced with", value: name)
                 }
             } else if gameCenter.canSignIn {
-                Button("Sign In to Game Center") { gameCenter.signIn() }
+                Button("Sync to Game Center") { gameCenter.signIn() }
             } else {
-                LabeledContent("Game Center", value: "Not Signed In")
+                LabeledContent("Game Center", value: "Not Synced")
             }
         } header: {
             Text("Game Center")
         } footer: {
             if !gameCenter.isSignedIn && !gameCenter.canSignIn {
-                Text("Sign in to Game Center in the Settings app to see how you rank there too.")
+                Text("Keep the compeition going with your friends by syncing your progress with Game Center.")
             } else if gameCenter.postsScores {
-                Text("Your lifetime spins and best Flappy and Tower scores go on Game Center's leaderboards too, and your Spin achievements to Game Center, under your Game Center name.")
+                Text("Your best scores are synced as well as your leaderboard placements.")
             } else {
-                Text("New scores and achievements stay off Game Center.")
+                Text("Your account will not sync to Game Center.")
             }
         }
     }
@@ -456,7 +456,7 @@ struct SettingsView: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityHint("Opens in a sheet")
+        .accessibilityHint("Opens in a tab")
     }
 
     /// The light from the site's Updates page, pulsing while kept up to date, with the full status page behind it (StatusPageView).
@@ -469,7 +469,6 @@ struct SettingsView: View {
                     statusLight
                         .scaledSquare(24)
                     VStack(alignment: .leading, spacing: 2) {
-                        // Colours of their own, not the hierarchical .primary and .secondary: inside a button those are the button's tint, which drew the row in blue.
                         Text(statusText)
                             .foregroundStyle(Color.primary)
                         Text("View the full status page")
@@ -532,7 +531,6 @@ struct SettingsView: View {
     }
 }
 
-/// Required by App Review of any app that lets people create an account (guideline 5.1.1(v)). The same confirmation as the site's Danger Zone (type DELETE), sending the same request to /v2/account_edit.php (account_change=delete_account).
 private struct DeleteAccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -570,7 +568,7 @@ private struct DeleteAccountView: View {
                 } header: {
                     Text("Type \(Self.confirmationPhrase) to confirm")
                 } footer: {
-                    Text("We'll email you a link to undo this. It works for a limited time.")
+                    Text("Account Recovery may be possible, but is not a promise. Be careful!")
                 }
                 Section {
                     Button(role: .destructive) {

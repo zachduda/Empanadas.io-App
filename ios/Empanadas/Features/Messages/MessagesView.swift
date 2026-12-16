@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-// Direct messages between friends, from /v2/app/messages.php. The inbox (MessagesView) is the Messages tab's first screen; a conversation (ConversationView) is pushed on it or on whichever tab showed a friend's profile. A notification, deep link or /v2/messages link opens the tab (AppModel.navigate). Player text is shown as text, never markup. Encrypted conversations (MessageCrypto) are sealed and opened by AccountAPI, so the screens see plain text. Own messages can be edited for a minute and deleted any time.
-
 extension View {
     /// profileDestinations() adds it, so every stack that shows a profile can show a conversation too.
     func messagesDestinations() -> some View {
@@ -15,7 +13,6 @@ extension View {
     }
 }
 
-/// The inbox, with a conversation and what it opens (a profile, a site page) pushed on it.
 struct MessagesTab: View {
     @Environment(AppModel.self) private var model
 
@@ -238,14 +235,14 @@ struct MessagesView: View {
     /// Turned off, nobody sees that from them and they don't see it from others. The rest is in Encrypted Messages.
     private var settingsMenu: some View {
         Menu {
-            Section("Turned Off, You Won't See Them Either") {
+            Section("Message Settings") {
                 Toggle(isOn: Binding(get: { inbox.settings.readReceipts },
                                      set: { on in Task { await inbox.setSettings(readReceipts: on, app: model) } })) {
                     Label("Read Receipts", systemImage: "checkmark.message")
                 }
                 Toggle(isOn: Binding(get: { inbox.settings.typing },
                                      set: { on in Task { await inbox.setSettings(typing: on, app: model) } })) {
-                    Label("Typing Indicator", systemImage: "ellipsis.message")
+                    Label("Typing Status", systemImage: "ellipsis.message")
                 }
             }
             .disabled(!model.isOnline || inbox.inbox == nil)
@@ -254,7 +251,7 @@ struct MessagesView: View {
                     inboxHistoryStart = .menu
                     showingHistory = true
                 } label: {
-                    Label("Encrypted Messages…", systemImage: "lock")
+                    Label("Message Security", systemImage: "lock")
                 }
                 .disabled(!model.isOnline || inbox.inbox == nil)
                 Button { showingAbout = true } label: {
@@ -278,9 +275,9 @@ struct MessagesView: View {
 
     private var emptyInbox: some View {
         ContentUnavailableView {
-            Label("No Messages Yet", systemImage: "bubble.left.and.bubble.right")
+            Label("Don't Be Shy!", systemImage: "bubble.left.and.bubble.right")
         } description: {
-            Text("Message a friend and your conversations show up here.")
+            Text("Find friends, play games, and chat it up!")
         } actions: {
             Button("New Message") { composing = true }
                 .buttonStyle(.borderedProminent)
@@ -302,7 +299,7 @@ struct MessagesView: View {
         if let data = inbox.inbox {
             if inbox.error != nil {
                 Section {
-                    Label(model.isOnline ? "Couldn't check for new messages." : "You're offline. Showing what's saved on this \(AccountAPI.deviceLabel).",
+                    Label(model.isOnline ? "Weak Connection" : "Unable to fetch new messages, here's whats available on \(AccountAPI.deviceLabel).",
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -376,7 +373,7 @@ struct MessagesView: View {
                             Task { await inbox.loadOlder(app: model) }
                         } label: {
                             HStack {
-                                Text("Show Older Conversations")
+                                Text("Load Older Messages")
                                 if inbox.isLoadingOlder {
                                     Spacer()
                                     ProgressView()
@@ -408,7 +405,7 @@ struct MessagesView: View {
                 } header: {
                     Text("Blocked")
                 } footer: {
-                    Text("Neither of you can message the other or send friend requests while they're blocked.")
+                    Text("You can't message this person while they are blocked.")
                 }
             }
         }

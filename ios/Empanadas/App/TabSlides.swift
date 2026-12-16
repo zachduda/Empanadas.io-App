@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-// Tabs slide as pages side by side: a tap on the tab bar, the app's own tab changes (deep link, Home's "Play a Game"), and a sideways swipe on a tab's first screen that follows the finger. The tab bar stays the system's SwiftUI TabView; this gives its UIKit tab bar controller the transition (as a controller delegate does) and the pan that drives it.
-
 extension View {
     /// `tabs` in the TabView's order, and its selection, which a swipe updates (it changes the tab from UIKit's side).
     func slidesBetweenTabs<Tab: Hashable>(_ tabs: [Tab], selection: Binding<Tab>) -> some View {

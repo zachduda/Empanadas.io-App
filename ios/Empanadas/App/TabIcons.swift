@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Colourful tab bar icons: the selected tab is a glossy gradient tile with a white glyph, the others a soft tint of the same colour with the glyph in it. Drawn as original-colour images so the tab bar does not flatten them to its tint.
 @MainActor
 enum TabIcons {
     struct Style {

@@ -75,11 +75,12 @@ struct LeaderboardView: View {
             .navigationTitle("Leaderboards")
             .glassNavigationBar()
             .toolbar {
-                // Game Center has no Daily Tower board.
                 if selection != .towerDaily && (model.gameCenter.isSignedIn || model.gameCenter.canSignIn) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Game Center") { model.gameCenter.showLeaderboard(for: game) }
-                            .accessibilityHint("Shows this board in Game Center")
+                        Button {model.gameCenter.showLeaderboard(for: game)} label: {
+                            Label("", systemImage: "info.circle")
+                        }
+                        .accessibilityHint("Shows this board in Game Center")
                     }
                 }
             }

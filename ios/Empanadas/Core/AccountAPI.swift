@@ -3,7 +3,6 @@ import Foundation
 import UIKit
 import WebKit
 
-/// Field names are account_edit.php's with account_change=settings; values are 0/1, theme is 0 (match device), 1 (light) or 2 (dark).
 struct AccountSettings: Decodable, Equatable {
     var publicaccount: Int
     var starsign: Int
@@ -171,31 +170,30 @@ final class AccountAPI {
     private var lastUnlistedRegister = Date.distantPast
     private var conversationKeys: [String: MessageKeys] = [:]
     private var conversationE2ee: [String: Bool] = [:]
-    /// By envelope and what it was opened as. Bounded (openedLimit) and let go of on a memory warning: it is every message's words opened this session, and is only a shortcut (anything let go of opens again).
+
     private var opened: [String: String] = [:]
-    /// Who sealed each opened envelope and who granted it here (traced), by the same slot: worked out once, off the main thread with a page's opening (preopen), rather than parsing the envelope again on every poll.
+
     private var signers: [String: MessageCrypto.Signers] = [:]
     private static let openedLimit = 3000
     private var memoryWatch: Task<Void, Never>?
-    /// The site's cookies as WebKit last gave them: asking WebKit's network process for all of them before every request (a conversation polls every few seconds) was a round trip each time. Dropped whenever WebKit says they changed (CookieWatch), and after a minute regardless.
+
     private var cookieJar: (cookies: [HTTPCookie], at: Date)?
-    /// Bumped by every change, so a fetch that a change overtook isn't kept as current.
+
     private var cookieEpoch = 0
     private let cookieWatch = CookieWatch()
     private var lateSlots = Set<String>()
-    /// v3: the words as sealed and the franking key, by envelope then message id, for a report the site can check.
+
     private var frankedBySlot: [String: (words: String, franking: String)] = [:]
     private var franked: [Int: (words: String, franking: String)] = [:]
-    /// As envelopes name players (messages.php's `me`).
+
     private var me: String?
-    /// Set up this launch: no note about them in conversations.
+
     private var ownRecovery = Set<String>()
     private var cloudReadyCache: (account: Int, ready: Bool)?
     private var historyJob: HistoryJob?
-    /// The ask each conversation's other player made of this one, as the site last said: what restoreStart() sends to.
+
     private var conversationAsks: [String: MessageRestore.Theirs] = [:]
 
-    /// `protocolClasses` answer instead of the site (the screenshot tests' made-up account).
     init(protocolClasses: [AnyClass] = []) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -240,9 +238,7 @@ final class AccountAPI {
         try await nativeGet(SiteURLs.appLeaderboard, as: Leaderboard.self, keep: .leaderboard)
     }
 
-    // MARK: - Profiles and friends
 
-    /// With no id, the player's own, also kept for offline use (without its token).
     func profile(id: String? = nil) async throws -> PlayerProfile {
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appProfile(id: id)))
@@ -255,7 +251,6 @@ final class AccountAPI {
         return profile
     }
 
-    /// `query` should already be PlayerSearch.term()'s.
     func searchPlayers(_ query: String, page: Int = 0) async throws -> PlayerSearch {
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appSearch(query, page: page)))
         let body = try Self.nativeBody(data, reply: Self.nativeReply(data), status: response.statusCode)
@@ -276,7 +271,6 @@ final class AccountAPI {
         }
     }
 
-    /// account_change=delete_friend removes whatever is between the two.
     func removeFriend(_ playerID: String) async throws {
         let uuid = try Self.uuidField(playerID)
         try await withToken { csrf in
@@ -284,7 +278,6 @@ final class AccountAPI {
         }
     }
 
-    /// The site keeps 200 characters, one line, and only once the address is verified.
     func updateBio(_ text: String) async throws {
         let line = Self.bioLine(text)
         try await withToken { csrf in
@@ -292,7 +285,6 @@ final class AccountAPI {
         }
     }
 
-    /// Newlines dropped, as the web's bio box sends it.
     nonisolated static func bioLine(_ text: String) -> String {
         // By Character, since "\r\n" is one break; components(separatedBy: .newlines) splits it into two scalars and left a double space.
         text.split(whereSeparator: \.isNewline)
@@ -300,11 +292,7 @@ final class AccountAPI {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    // MARK: - Messages
-
-    /// Newest conversation first, each last message opened here for its preview.
     func conversations(before: Int? = nil) async throws -> Inbox {
-        // The key goes to the site once a launch (AppModel), which keeps it fresh; the inbox names it from then on.
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
         var inbox = try Self.decode(Inbox.self, Self.messagesBody(data, status: response.statusCode))
         remember(inbox.csrf)
@@ -325,7 +313,6 @@ final class AccountAPI {
         return inbox
     }
 
-    /// GET /v2/app/messages.php?with=: oldest first. `after`: only newer than that message; with `since` too, also what was edited or deleted since the last answer's `now`. `before`: the page older. `around`: the page with that message in the middle. `peek`: walked back to search, not opened, so a conversation taken out of the inbox stays out.
     func thread(with playerID: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
                 peek: Bool = false) async throws -> MessageThread {
         let raw = try Self.uuidField(playerID)
@@ -416,7 +403,6 @@ final class AccountAPI {
         }
     }
 
-    /// At most once a minute, and not over a registration already under way: the inbox and a conversation poll every few seconds, and a site that keeps saying the device is unknown made each poll fetch the account and register again (and each poller cancel the other's registration).
     private func registerAgain() async {
         guard keyTask == nil, Date().timeIntervalSince(lastRegisterAgain) > Self.registerAgainEvery else { return }
         lastRegisterAgain = Date()
@@ -551,8 +537,6 @@ final class AccountAPI {
         return try Self.decode(SettingsChange.self, try await messagesPost(fields)).settings
     }
 
-    /// Signing out: the site stops sealing for this key and it is deleted from the Keychain, so nothing sent after can be read here. Signing in makes a new one.
-    /// The key is deleted here whether or not the site could be told (offline, it goes on sealing for a key nobody has). Throws only when it can't be told which account's key is this device's (no connection, and none registered this session), so the sign-out doesn't go ahead while leaving it readable.
     func forgetMessageKey() async throws {
         var account = messageKey?.account ?? MessageKeychain.sessionAccount
         if account == nil { account = try? await accountID() }
@@ -576,10 +560,8 @@ final class AccountAPI {
         let task = Task { () throws -> MessageCrypto.DeviceKey in
             let account = try await self.snapshot().account.id
             guard let key = MessageKeychain.key(for: account) else { throw AccountError.unavailable("no message key") }
-            // Before the site has it: a key made here is this session's to forget (forgetMessageKey), even offline.
             if epoch == self.keyEpoch { MessageKeychain.sessionAccount = account }
             _ = try await self.messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
-            // A sign-out (or a re-registration) while it was under way: this key is not the current session's to keep.
             guard epoch == self.keyEpoch else { throw CancellationError() }
             self.messageKey = (account, key)
             return key
@@ -589,7 +571,6 @@ final class AccountAPI {
         return try await task.value
     }
 
-    /// Forgets the key and abandons any registration under way (it must not land in the next session).
     private func dropMessageKey() {
         messageKey = nil
         signers = [:]
@@ -601,9 +582,6 @@ final class AccountAPI {
         UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     }
 
-    // MARK: - Encrypted history on a new device
-
-    /// A device (or the Message Recovery key) that opens a message seals its key again for another of the player's: a grant.
     struct HistoryJob {
         var granter: MessageCrypto.DeviceKey
         var target: MessageKeys.Device

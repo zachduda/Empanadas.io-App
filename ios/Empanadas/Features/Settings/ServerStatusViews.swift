@@ -22,7 +22,6 @@ extension ServerStatus.Level {
         }
     }
 
-    /// The light pulses for an answer kept up to date.
     var isLive: Bool {
         switch self {
         case .operational, .minor, .major, .critical: true
@@ -33,11 +32,11 @@ extension ServerStatus.Level {
     var warning: String {
         switch self {
         case .minor:
-            "Empanadas.io may be having some trouble right now. You might run into interruptions or issues until it's sorted out."
+            "You might run into interruptions or issues: We're working on it!"
         case .major:
-            "Part of Empanadas.io isn't working right now. You may run into interruptions or issues until it's fixed."
+            "Expect to notice interruptions or issues at this time."
         case .critical:
-            "Empanadas.io is down right now. Expect interruptions or issues until it's back up."
+            "We're having issues! Please stand by."
         case .checking, .operational, .unknown:
             ""
         }

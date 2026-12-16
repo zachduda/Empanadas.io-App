@@ -1,11 +1,6 @@
 import SwiftUI
 import UIKit
 
-// Poppins, the site's face (the Poppins enum and Font.brand are in Shared/Poppins.swift, for the widget too), and the blue wave banner behind the site's heroes (.wave-jumbo in Content/Code/CSS/accounts.css).
-
-// MARK: - Navigation titles
-
-/// The navigation bars' titles in Poppins: large titles in ExtraBold, small ones in Bold. Only the font: the colour stays the bar's own, so a bar over a dark site page (pageBars) still turns its title white. Set once at launch, before any bar exists.
 @MainActor
 enum NavigationTitles {
     static func usePoppins() {
@@ -19,9 +14,6 @@ enum NavigationTitles {
     }
 }
 
-// MARK: - The wave banner
-
-/// A gradient from indigo to blue under the wave art of banner-bg.svg, which the site lays over it at `cover`, 30% 30%. Drawn the same way, so the waves fall where the site's do. A shade darker with Increase Contrast.
 struct WaveBanner: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -58,7 +50,6 @@ struct WaveBanner: View {
     }
 }
 
-/// banner-bg.svg's three shapes in its own coordinates (1920 x 1076), with its transforms and curves worked out to absolute points.
 private enum WaveArt {
     static let size = CGSize(width: 1920.183, height: 1075.636)
 
@@ -102,7 +93,6 @@ private enum WaveArt {
 }
 
 extension View {
-    /// No shadow in a List row, which clips it to a pale box around the banner.
     func waveBanner(cornerRadius: CGFloat = 24, shadow: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return foregroundStyle(.white)
@@ -113,7 +103,6 @@ extension View {
             }
     }
 
-    /// As the site's .btn-hero.
     func bannerCapsule() -> some View {
         font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
@@ -123,7 +112,6 @@ extension View {
             .contentShape(Capsule())
     }
 
-    /// As the site's .dash-nudge.
     func bannerInset(cornerRadius: CGFloat = 14) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return background(.black.opacity(0.2), in: shape)

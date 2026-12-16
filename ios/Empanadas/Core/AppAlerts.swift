@@ -1,6 +1,5 @@
 import Foundation
 
-/// An admin's banner for the top of Home, Games or Settings (the site's /v2/admin/alerts), sent with the dashboard, so it is kept for offline with it. Shown as text.
 struct AppAlert: Decodable, Equatable, Identifiable, Sendable {
     /// Least to most important.
     enum Style: String, Sendable {
@@ -17,7 +16,6 @@ struct AppAlert: Decodable, Equatable, Identifiable, Sendable {
     }
 
     var id: Int
-    /// What a dismissal is kept by. The site changes it when the admin wants an edited alert seen again.
     var key: String
     var title = ""
     var message: String
@@ -79,27 +77,23 @@ struct AppAlert: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// The alerts the player dismissed on this device, by key. Not per account: an alert is for everyone.
 @MainActor
 @Observable
 final class AlertCenter {
     private(set) var dismissed: Set<String>
     @ObservationIgnored private let defaults: UserDefaults
 
-    /// The tests give it their own `defaults`.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         dismissed = Set(defaults.stringArray(forKey: Preferences.alertsDismissedKey) ?? [])
     }
 
-    /// In the order the site sent them: the most important first.
     func showing(on screen: AppAlert.Screen, from alerts: [AppAlert], now: Date = Date()) -> [AppAlert] {
         alerts.filter { alert in
             alert.screens.contains(screen) && alert.isShowing(now: now) && !(alert.dismissible && dismissed.contains(alert.key))
         }
     }
 
-    /// `current`: every alert the site sends now. Only those are remembered, so the list doesn't grow.
     func dismiss(_ alert: AppAlert, current: [AppAlert]) {
         guard alert.dismissible else { return }
         let sent = Set(current.map(\.key))

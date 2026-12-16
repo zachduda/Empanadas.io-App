@@ -1,11 +1,8 @@
 import Foundation
 
-/// Which files saving the games for offline play fetches (OfflineGames), worked out from the games a step at a time: each page, then the stylesheets, scripts and pictures it names, then the fonts and pictures the stylesheets name and the pictures and sounds the scripts name. So a game asking for a new file or version (spin.js?v=6.10.2) is saved without an app update.
 enum OfflineAssets {
-    /// At the addresses the player opens.
     static var pages: [URL] { Game.allCases.map(\.url) }
 
-    /// Files a game builds the path of in script, so nothing names them whole: most of Spin's sounds (playSound("zap.mp3"), one of nine "Speenz/" + n + ".mp3"), its top medals and the tutorial's Jeffs (_spin.js). Check against the games when one gains a sound or picture.
     static let builtInScript: [URL] = [
         "/Content/Sounds/button.mp3",
         "/Content/Sounds/error.wav",
@@ -83,12 +80,9 @@ enum OfflineAssets {
         return resolved(references, against: stylesheet)
     }
 
-    /// In quotes: the pictures and sounds it loads as the game goes. Not one it builds the path of (builtInScript).
     static func named(inScript js: String, at script: URL) -> [URL] {
         resolved(matches(scriptPattern, in: js), against: script)
     }
-
-    // MARK: - Reading
 
     private static let attributePattern = try! NSRegularExpression(
         pattern: #"\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#,

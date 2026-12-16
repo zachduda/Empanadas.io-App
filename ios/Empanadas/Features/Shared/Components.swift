@@ -2,8 +2,7 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-// Building blocks of the native screens, matching the site's dashboard: rounded cards on the grouped background, a tinted icon per game, slim progress meters.
-
+// Essential Native Screen Components
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
@@ -12,7 +11,6 @@ extension Color {
     }
 }
 
-/// v2/dashboard.php's, so a stat looks the same as on the web.
 enum Palette {
     static let spin = Game.spin.tint
     static let flappy = Game.flappy.tint
@@ -28,16 +26,13 @@ enum Palette {
     static let online = Color(hex: 0x2DD67F)
     static let idle = Color(hex: 0xF0AD4E)
 
-    /// Top to bottom (.wave-jumbo), and a shade darker for Increase Contrast.
     static let bannerTop = Color(hex: 0x361CC1)
     static let bannerBottom = Color(hex: 0x2E82EF)
     static let bannerTopContrast = Color(hex: 0x2A1599)
     static let bannerBottomContrast = Color(hex: 0x1F5FC4)
 
-    /// White text reads on this at 4.5:1 or more (system red is about 3.6:1).
     static let badge = Color(hex: 0xC62828)
 
-    /// Text or small symbols on grouped backgrounds: a deeper shade in light mode (system orange and green are about 2-3:1 there), the system colour in dark.
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
 
@@ -62,8 +57,7 @@ extension Game {
     }
 
     var tint: Color { Color(hex: tintHex) }
-
-    /// White text reads on it at 4.5:1 or more: game cards, white-on-tint capsules, the Home Screen widget.
+    
     var deepTintHex: UInt32 {
         switch self {
         case .spin: 0x1F6AD0
@@ -74,7 +68,6 @@ extension Game {
 
     var deepTint: Color { Color(hex: deepTintHex) }
 
-    /// The deep shade in light mode, the bright one (a lighter blue for Spin) in dark, both 4.5:1 or more.
     var textTint: Color {
         let light = UIColor(deepTint)
         let dark = UIColor(self == .spin ? Color(hex: 0x4F9BFF) : tint)
@@ -83,14 +76,12 @@ extension Game {
 }
 
 extension View {
-    /// Through Haptics so the Haptics switch in Settings turns it off (.sensoryFeedback plays regardless).
     func haptic<V: Equatable>(_ style: String = "selection", on value: V) -> some View {
         onChange(of: value) { _, _ in Haptics.play(style) }
     }
 }
 
 extension View {
-    /// Liquid Glass on iOS 26, before it a translucent material that blurs what scrolls under it. Replaces the solid brand-blue bar.
     @ViewBuilder
     func glassNavigationBar() -> some View {
         if #available(iOS 26, *) {
@@ -101,24 +92,18 @@ extension View {
     }
 }
 
-// MARK: - Wide windows
-
-/// How wide the content grows before it stops and centres: an iPad, landscape, or a Mac window (the app runs there as an iPad app). Phones in portrait are narrower anyway.
 enum ReadableWidth {
-    /// The dashboard and profiles (two columns of cards), and the games (three across).
     static let wide: CGFloat = 1100
     /// Lists, forms, search results.
     static let narrow: CGFloat = 720
 }
 
 extension View {
-    /// The scroll view itself still spans the window, so it scrolls from anywhere in it.
     func readableWidth(_ maxWidth: CGFloat) -> some View {
         frame(maxWidth: maxWidth)
             .frame(maxWidth: .infinity)
     }
 
-    /// Once the window is wider than `maxWidth` the margins grow to keep rows that wide, centred; narrower, the system's own.
     func readableListWidth(_ maxWidth: CGFloat = ReadableWidth.narrow) -> some View {
         modifier(ReadableListWidth(maxWidth: maxWidth))
     }
@@ -141,11 +126,9 @@ private struct ReadableListWidth: ViewModifier {
     }
 }
 
-/// As many columns as fit at `minItemWidth`, never more than items, spread evenly over the rows (five tiles in room for seven are one row of five; room for four gives three and two). A LazyVGrid of adaptive columns left the space empty, so on an iPad the Games tab was three small cards on the left.
 struct BalancedGrid: Layout {
     var minItemWidth: CGFloat
     var spacing: CGFloat = 16
-    /// A last row with fewer items shares out the whole width rather than leaving a hole.
     var fillsLastRow = false
 
     private struct Grid {
@@ -206,7 +189,6 @@ struct BalancedGrid: Layout {
     }
 }
 
-/// Each card goes to the shortest column so far, in order; one column (a phone) is a plain stack. Grid rows were as tall as their tallest card, which left a short card with a hole under it beside the Spin chart on an iPad.
 struct MasonryColumns: Layout {
     var minColumnWidth: CGFloat
     var maxColumns: Int = 2
@@ -249,7 +231,6 @@ struct MasonryColumns: Layout {
     }
 }
 
-/// The title in Poppins beside its symbol on a tile of its colour.
 struct Card<Content: View>: View {
     var title: String?
     var systemImage: String?
@@ -302,7 +283,6 @@ struct Card<Content: View>: View {
     }
 }
 
-/// 0...100.
 struct Meter: View {
     let value: Double
     var tint: Color = .accentColor
@@ -332,7 +312,7 @@ struct StatTile: View {
     let value: Int
     var suffix: String?
     let systemImage: String
-    /// Drawn instead of the symbol when there is none for it (🎃).
+
     var emoji: String?
     let tint: Color
 
@@ -374,8 +354,7 @@ struct StatTile: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-/// Set once a refresh has been under way for `delay` (its retries included), so a screen showing saved data can say it is still connecting (OfflineNotice).
+    
 @MainActor
 @Observable
 final class SlowRefresh {
@@ -400,13 +379,11 @@ final class SlowRefresh {
     }
 }
 
-/// Says a screen shows what was saved rather than what is live: no connection, a refresh taking a while, or the last refresh failed.
 struct OfflineNotice: View {
     let isOnline: Bool
     let updatedAt: Date?
-    /// Even though there is a connection.
     let refreshFailed: Bool
-    /// A refresh still trying (SlowRefresh): shown over an earlier failure, since it is the newer news.
+
     var connecting = false
     var retry: (() -> Void)?
 
@@ -450,7 +427,6 @@ struct OfflineNotice: View {
     }
 }
 
-/// Home's heads-up while Low Power Mode is on (PowerMode).
 struct LowPowerNotice: View {
     var dismiss: (() -> Void)?
 
@@ -460,10 +436,10 @@ struct LowPowerNotice: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.yellow)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Low Power Mode Is On")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Conserving Battery")
                     .font(.subheadline.weight(.semibold))
-                Text("Games run at up to 30 FPS and some may feel less smooth. Screens refresh less often to save battery.")
+                Text("Empanadas shouldn't drain your phone: We're reducing effects and gameplay to save power.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -482,17 +458,14 @@ struct LowPowerNotice: View {
             }
         }
         .padding(.leading, 12)
-        .padding(.vertical, dismiss == nil ? 12 : 2)
-        .padding(.trailing, dismiss == nil ? 12 : 0)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, dismiss == nil ? 12 : 12)
+        .padding(.trailing, dismiss == nil ? 10 : 0)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
 
-// MARK: - Pictures
-
-/// Kept in memory and on disk so an offline screen still has its faces, and a picture the site was asked about lately is drawn without asking again (PictureFreshness).
 @MainActor
 final class ImageStore {
     static let shared = ImageStore()

@@ -18,7 +18,6 @@ struct EmpanadasApp: App {
     }
 }
 
-/// The desktop app's Go > Launch Flappy/Spin/Tower menu items, the game played last first.
 @MainActor
 enum QuickActions {
     static let playPrefix = "io.empanadas.app.play."

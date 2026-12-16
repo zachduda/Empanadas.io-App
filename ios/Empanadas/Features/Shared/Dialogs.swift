@@ -56,7 +56,6 @@ enum Dialogs {
     }
 }
 
-/// A button gives its own. An alert that goes without one (taken down with its sheet, at a sign-out, or never shown) gives `otherwise`, as Cancel would, when it is released: before, the page that asked waited on it for good.
 private final class Answer<Value: Sendable> {
     private var continuation: CheckedContinuation<Value, Never>?
     private let otherwise: Value
