@@ -214,6 +214,49 @@ struct BroadcastNotification: Equatable, Sendable {
     static let threadID = "broadcast"
 }
 
+/// "versus": a friend's Tower Versus challenge, sent when the app wasn't connected to hear it (category tower_challenge). Accept joins it in Tower, Decline turns it down, a tap opens Tower on it.
+struct VersusNotification: Equatable, Sendable {
+    let matchID: String
+    let from: String
+    let name: String
+    let expires: Date?
+
+    init(matchID: String, from: String, name: String, expires: Date? = nil) {
+        self.matchID = matchID
+        self.from = from
+        self.name = name
+        self.expires = expires
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let versus = userInfo["versus"] as? [String: Any],
+              let id = versus["id"] as? String, GameQuery.isMatchID(id) else { return nil }
+        matchID = id
+        from = (versus["from"] as? String).flatMap(PlayerID.raw) ?? ""
+        name = versus["name"] as? String ?? ""
+        expires = (versus["expires"] as? NSNumber).flatMap { $0.doubleValue > 0 ? Date(timeIntervalSince1970: $0.doubleValue) : nil }
+    }
+
+    var userInfo: [String: Any] {
+        var versus: [String: Any] = ["id": matchID, "from": from, "name": name]
+        if let expires { versus["expires"] = Int(expires.timeIntervalSince1970) }
+        return ["versus": versus]
+    }
+
+    static let threadID = "versus"
+}
+
+/// The challenge was answered (here or elsewhere) or called off: its notification goes.
+struct VersusRetraction: Equatable, Sendable {
+    let matchID: String
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let versus = userInfo["versus"] as? [String: Any],
+              let id = versus["retract"] as? String, GameQuery.isMatchID(id) else { return nil }
+        matchID = id
+    }
+}
+
 enum PushNotice: Equatable, Sendable {
     case message(MessageNotification)
     case friend(FriendNotification)
@@ -221,6 +264,7 @@ enum PushNotice: Equatable, Sendable {
     case restore(RestoreNotification)
     case daily(DailyNotification)
     case broadcast(BroadcastNotification)
+    case versus(VersusNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
         if let message = MessageNotification(userInfo: userInfo) {
@@ -235,6 +279,8 @@ enum PushNotice: Equatable, Sendable {
             self = .daily(daily)
         } else if let broadcast = BroadcastNotification(userInfo: userInfo) {
             self = .broadcast(broadcast)
+        } else if let versus = VersusNotification(userInfo: userInfo) {
+            self = .versus(versus)
         } else {
             return nil
         }
@@ -248,6 +294,7 @@ enum PushNotice: Equatable, Sendable {
         case .restore(let restore): restore.device == nil ? .messages(restore.from) : .messages(nil)
         case .daily: .home
         case .broadcast(let broadcast): .updates(broadcast.post)
+        case .versus(let versus): .game(.tower, .match(versus.matchID))
         }
     }
 }
@@ -256,6 +303,7 @@ enum PushNotice: Equatable, Sendable {
 enum NotificationActions {
     static let messageCategory = "message"
     static let friendRequestCategory = "friend_request"
+    static let towerChallengeCategory = "tower_challenge"
     static let reply = "reply"
     static let markRead = "read"
     static let accept = "accept"
@@ -274,11 +322,19 @@ enum NotificationActions {
         let declineButton = UNNotificationAction(identifier: decline, title: "Decline",
                                                  options: [.authenticationRequired, .destructive],
                                                  icon: UNNotificationActionIcon(systemImageName: "xmark"))
+        // Accept goes straight into the match.
+        let playButton = UNNotificationAction(identifier: accept, title: "Accept", options: [.foreground],
+                                              icon: UNNotificationActionIcon(systemImageName: "bolt.fill"))
+        let passButton = UNNotificationAction(identifier: decline, title: "Decline",
+                                              options: [.authenticationRequired, .destructive],
+                                              icon: UNNotificationActionIcon(systemImageName: "xmark"))
         return [
             UNNotificationCategory(identifier: messageCategory, actions: [replyButton, readButton], intentIdentifiers: [],
                                    hiddenPreviewsBodyPlaceholder: "New message", options: []),
             UNNotificationCategory(identifier: friendRequestCategory, actions: [acceptButton, declineButton], intentIdentifiers: [],
                                    hiddenPreviewsBodyPlaceholder: "Friend request", options: []),
+            UNNotificationCategory(identifier: towerChallengeCategory, actions: [playButton, passButton], intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: "Tower challenge", options: []),
         ]
     }
 }
@@ -356,6 +412,8 @@ final class PushNotifications: NSObject {
     /// Registers with APNs when allowed and signed in. Runs at start and on coming to the front.
     func refresh() async {
         permission = await Self.currentPermission()
+        // Challenges that ran out while nobody looked.
+        await Self.removeDelivered(challengesBefore: Date())
         // A hand-back from the last sign-out goes first: once the token is registered for the current account it must not then arrive and take it away.
         await retryUnregister()
         if permission == .on, app?.session == .signedIn {
@@ -458,6 +516,10 @@ final class PushNotifications: NSObject {
         if let unread = retraction.unread { app?.setUnreadMessages(unread) }
     }
 
+    func retract(_ retraction: VersusRetraction) async {
+        await Self.removeDelivered(challenge: retraction.matchID)
+    }
+
     func readElsewhere(_ sync: MessageReadSync) async {
         await Self.removeDelivered(thread: MessageNotification.threadID(for: sync.from), upTo: sync.upTo)
         if let badge = sync.badge { await Self.setBadge(badge) }
@@ -517,6 +579,8 @@ final class PushNotifications: NSObject {
             break
         case .broadcast:
             if let app { Task { await app.updates.check(app: app) } }
+        case .versus(let versus):
+            if let expires = versus.expires, expires < Date() { return [] }
         case nil:
             break
         }
@@ -537,6 +601,10 @@ final class PushNotifications: NSObject {
             await answer(friend, accept: true, notificationID: notificationID)
         case (.friend(let friend), NotificationActions.decline):
             await answer(friend, accept: false, notificationID: notificationID)
+        case (.versus(let versus), NotificationActions.accept):
+            await answer(versus, accept: true, notificationID: notificationID)
+        case (.versus(let versus), NotificationActions.decline):
+            await answer(versus, accept: false, notificationID: notificationID)
         default:
             break
         }
@@ -595,6 +663,22 @@ final class PushNotifications: NSObject {
         }
     }
 
+    /// Accept opens the match whatever the answer, and Tower says if it is over. A Decline that didn't reach the site says so.
+    private func answer(_ versus: VersusNotification, accept: Bool, notificationID: String) async {
+        guard let app, app.session == .signedIn else { return }
+        await Self.removeDelivered(ids: [notificationID])
+        do {
+            try await app.account.answerChallenge(versus.matchID, accept: accept)
+        } catch {
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            if !accept, let error = error as? AccountError, error == .network || error == .signedOut {
+                let name = versus.name.isEmpty ? "the" : versus.name + "'s"
+                await Self.post(title: "Couldn't decline \(name) challenge", body: error.localizedDescription, about: .versus(versus))
+            }
+        }
+        if accept { open(.versus(versus)) }
+    }
+
     // MARK: - The notification center, away from the main actor
 
     private nonisolated static func currentPermission() async -> PushPermission {
@@ -650,6 +734,25 @@ final class PushNotifications: NSObject {
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
+    private nonisolated static func removeDelivered(challenge id: String) async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications()
+            .filter { VersusNotification(userInfo: $0.request.content.userInfo)?.matchID == id }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    private nonisolated static func removeDelivered(challengesBefore now: Date) async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications()
+            .filter { note in
+                guard let expires = VersusNotification(userInfo: note.request.content.userInfo)?.expires else { return false }
+                return expires < now
+            }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
     private nonisolated static func removeDelivered(ids: [String]) async {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
     }
@@ -678,6 +781,9 @@ final class PushNotifications: NSObject {
         case .broadcast(let broadcast):
             content.threadIdentifier = BroadcastNotification.threadID
             content.userInfo = broadcast.userInfo
+        case .versus(let versus):
+            content.threadIdentifier = VersusNotification.threadID
+            content.userInfo = versus.userInfo
         }
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

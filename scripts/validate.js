@@ -28,7 +28,7 @@ console.log('syntax');
 const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/background.js',
 	'lib/api.js', 'lib/answers.js', 'lib/signin.js', 'lib/jsonfile.js', 'lib/gamebundle.js', 'lib/gameprotocol.js',
 	'lib/cookiebridge.js', 'lib/imagecache.js', 'lib/routes.js', 'lib/windowstate.js', 'lib/resources.js',
-	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js', 'lib/dmsearch.js',
+	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js', 'lib/dmsearch.js', 'lib/versushub.js',
 	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js', 'Content/JS/overlay-preload.js',
 	'Content/Loading/loading.js',
 	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js', 'scripts/check-eol.js'];
@@ -59,7 +59,8 @@ for (const [what, needle] of [
 	['navigation is filtered by host, not by string prefix', /require\('\.\/lib\/urls'\)/],
 	['redirects are filtered too', /'will-redirect'/],
 	['new windows go through setWindowOpenHandler', /setWindowOpenHandler/],
-	['permissions are denied by default', /setPermissionRequestHandler/]
+	['permissions are denied by default', /setPermissionRequestHandler/],
+	['a game is only opened to a query routes.gameQuery() allows', /async function playGame\(name, query\) \{\s*if \(!Object\.prototype\.hasOwnProperty\.call\(gamebundle\.GAMES, name\)\) return \{ ok: false \};\s*query = routes\.gameQuery\(name, query\);/]
 ]) {
 	check(what, () => assert(needle.test(mainSrc), 'main.js no longer matches ' + needle));
 }
@@ -516,6 +517,14 @@ try {
 	execFileSync(process.execPath, [path.join(root, 'test', 'routes.test.js')], { stdio: 'inherit' });
 } catch (err) {
 	failures.push('lib/routes.js test suite failed');
+}
+
+console.log('tower versus hub');
+
+try {
+	execFileSync(process.execPath, [path.join(root, 'test', 'versushub.test.js')], { stdio: 'inherit' });
+} catch (err) {
+	failures.push('lib/versushub.js test suite failed');
 }
 
 console.log('background spins');

@@ -107,9 +107,18 @@ struct GamesView: View {
         return rank
     }
 
-    /// The leaderboards are a tab of their own; each card's menu opens its game's board.
+    /// The leaderboards are a tab of their own; each card's menu opens its game's board. Versus opens Tower on its friends list.
     private var links: some View {
         VStack(spacing: 0) {
+            Button {
+                model.navigate(to: .game(.tower, .friends))
+            } label: {
+                LinkRow(title: "Tower Versus", detail: "Challenge a friend to a live match, one drop each.",
+                        systemImage: "bolt.fill", tint: Game.tower.deepTint)
+            }
+            .accessibilityHint("Opens Tower on your friends list")
+            Divider()
+                .padding(.leading, 48)
             NavigationLink(value: GamesRoute.feedback(reason: nil)) {
                 LinkRow(title: "Send Feedback", detail: "Found a bug or got an idea? We'd love to hear it.",
                         systemImage: "bubble.left.and.bubble.right.fill", tint: Palette.friends)
@@ -363,12 +372,21 @@ struct GamePlayerView: View {
         .sheet(item: $model.gameSheet) { WebSheetView(link: $0) }
         .onAppear {
             if page == nil {
-                page = model.makePage(game.url, interceptsRoutes: true, ownRoute: .game(game), pullToRefresh: false,
+                page = model.makePage(game.url(asked?.query), interceptsRoutes: true, ownRoute: .game(game), pullToRefresh: false,
                                       loadsFromCacheOffline: true)
                 page?.webView.scrollView.bounces = false
             }
         }
+        // Tower Versus's match or challenge, asked for while the player was already up.
+        .onChange(of: model.gameRequest) { _, request in
+            guard let request, request.game == game, let page else { return }
+            page.load(game.url(request.query))
+        }
         .onChange(of: model.isLowPowerMode) { _, _ in page?.updatePowerMode() }
+    }
+
+    private var asked: GameRequest? {
+        model.gameRequest.flatMap { $0.game == game ? $0 : nil }
     }
 
     private var showsNativeClose: Bool {

@@ -33,6 +33,11 @@ enum Game: String, CaseIterable, Identifiable {
 
     var url: URL { SiteURLs.page("/" + rawValue) }
 
+    func url(_ query: GameQuery?) -> URL {
+        guard let query else { return url }
+        return url.appending(queryItems: [query.item])
+    }
+
     /// Flappy and Tower draw their own close button, which closes the player instead of loading the homepage (WebPage's game exit rule). Spin draws one only in the app and says so through the bridge (WebPage.drawsOwnCloseButton).
     var hasOwnCloseButton: Bool {
         switch self {
@@ -50,6 +55,39 @@ enum Game: String, CaseIterable, Identifiable {
     }
 }
 
+/// What Tower is opened to, for Tower Versus: a match, a challenge to a friend, or its friends sheet. As gameQuery() in the desktop app's lib/routes.js.
+enum GameQuery: Hashable {
+    case match(String)
+    case challenge(String)
+    case friends
+
+    var item: URLQueryItem {
+        switch self {
+        case .match(let id): URLQueryItem(name: "vs", value: id)
+        case .challenge(let id): URLQueryItem(name: "challenge", value: id)
+        case .friends: URLQueryItem(name: "versus", value: "1")
+        }
+    }
+
+    static func isMatchID(_ id: String) -> Bool {
+        id.count == 16 && id.unicodeScalars.allSatisfy { $0.isASCII && CharacterSet.alphanumerics.contains($0) }
+    }
+
+    static func of(_ url: URL, for game: Game) -> GameQuery? {
+        guard game == .tower else { return nil }
+        if let id = SiteURLs.queryValue("vs", in: url), isMatchID(id) { return .match(id) }
+        if let id = SiteURLs.queryValue("challenge", in: url).flatMap(PlayerID.raw) { return .challenge(id) }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return items.contains { $0.name == "versus" } ? .friends : nil
+    }
+}
+
+struct GameRequest: Equatable {
+    let game: Game
+    let query: GameQuery
+    let id = UUID()
+}
+
 /// Site pages the app shows natively instead of following the link in place.
 enum NativeRoute: Equatable {
     case home
@@ -57,7 +95,7 @@ enum NativeRoute: Equatable {
     case games
     case leaderboard
     case settings
-    case game(Game)
+    case game(Game, GameQuery? = nil)
     /// Nil for the player's own.
     case profile(String?)
     case findFriends
@@ -67,7 +105,7 @@ enum NativeRoute: Equatable {
     case messages(String?)
 
     static func of(_ url: URL) -> NativeRoute? {
-        if let game = Game.of(url) { return .game(game) }
+        if let game = Game.of(url) { return .game(game, GameQuery.of(url, for: game)) }
         if SiteURLs.isPath(url, in: SiteURLs.dashboardPaths) { return .home }
         if SiteURLs.isPath(url, in: SiteURLs.leaderboardPaths) { return .leaderboard }
         if SiteURLs.isPath(url, in: SiteURLs.accountPaths) { return .settings }
@@ -112,7 +150,7 @@ enum NativeRoute: Equatable {
         return .profile(id)
     }
 
-    /// empanadas-io://home, games, leaderboard, settings, play/<game>, profile[/<id>], friends, feedback (?reason=<subject>), updates[/<id>] and messages[/<id>]. Anything else is ignored.
+    /// empanadas-io://home, games, leaderboard, settings, play/<game> (Tower with ?vs=, ?challenge= or ?versus), profile[/<id>], friends, feedback (?reason=<subject>), updates[/<id>] and messages[/<id>]. Anything else is ignored.
     static func of(deepLink url: URL) -> NativeRoute? {
         guard url.scheme?.lowercased() == AppConfig.urlScheme else { return nil }
         let path = url.path(percentEncoded: false).split(separator: "/").map(String.init)
@@ -121,7 +159,7 @@ enum NativeRoute: Equatable {
         case "games"? where path.isEmpty: return .games
         case "leaderboard"? where path.isEmpty: return .leaderboard
         case "settings"? where path.isEmpty: return .settings
-        case "play"? where path.count == 1: return Game(rawValue: path[0]).map { .game($0) }
+        case "play"? where path.count == 1: return Game(rawValue: path[0]).map { .game($0, GameQuery.of(url, for: $0)) }
         case "profile"? where path.isEmpty: return .profile(nil)
         case "profile"? where path.count == 1 && PlayerID.isValid(path[0]): return .profile(path[0])
         case "friends"? where path.isEmpty: return .findFriends

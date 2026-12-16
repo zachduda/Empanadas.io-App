@@ -313,6 +313,22 @@ async function main() {
 		await shot('07b-friend-profile');
 	});
 
+	await step('Challenge on a friend\'s profile opens Tower with the challenge', async () => {
+		await electronApp.evaluate(({ app }) => {
+			globalThis.e2eNavigations = [];
+			app.on('web-contents-created', (_event, contents) => {
+				contents.on('did-start-navigation', (details) => globalThis.e2eNavigations.push(details.url));
+			});
+		});
+		await win.click('.profile-head button:has-text("Challenge")');
+		await until('Tower to be open', () => win.evaluate(() => window.native.games.state()).then((s) => s && s.name === 'tower'));
+		const asked = await until('the challenge in the address', () => electronApp.evaluate(() => globalThis.e2eNavigations)
+			.then((urls) => urls.find((u) => u.startsWith('https://empanadas.io/tower'))));
+		assert.match(asked, /^https:\/\/empanadas\.io\/tower\?challenge=[0-9a-f]{32}$/);
+		await win.click('.titlebar button:has-text("Home")');
+		await until('Tower to close', () => win.evaluate(() => window.native.games.state()).then((s) => s === null));
+	});
+
 	await step('Settings, and a setting saved to the account', async () => {
 		await win.click('.nav-account');
 		await win.waitForSelector('.setting:has-text("Game Recaps")');

@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await PushNotifications.shared.readElsewhere(sync)
             return .newData
         }
+        if let retraction = VersusRetraction(userInfo: userInfo) {
+            await PushNotifications.shared.retract(retraction)
+            return .newData
+        }
         return .noData
     }
 

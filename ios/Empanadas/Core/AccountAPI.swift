@@ -1316,6 +1316,28 @@ final class AccountAPI {
         }
     }
 
+    // MARK: - Tower Versus
+
+    /// A challenge from a friend, from its notification. Tower does the rest.
+    func answerChallenge(_ matchID: String, accept: Bool) async throws {
+        guard GameQuery.isMatchID(matchID) else { throw AccountError.unavailable("not_found") }
+        try await withToken { csrf in
+            var request = URLRequest(url: SiteURLs.appVersus)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.formBody([("action", "respond"), ("id", matchID), ("accept", accept ? "1" : "0"),
+                                              ("csrf", csrf)])
+            let (data, response) = try await self.send(request)
+            _ = try Self.versusBody(data, status: response.statusCode)
+        }
+    }
+
+    nonisolated static func versusBody(_ data: Data, status: Int) throws -> Data {
+        let reply = nativeReply(data)
+        if reply?.ok == false, reply?.reason == "bad_csrf" { throw AccountError.staleToken }
+        return try nativeBody(data, reply: reply, status: status)
+    }
+
     // MARK: - Push notifications
 
     /// A token another account had here becomes this one's.

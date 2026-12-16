@@ -44,6 +44,23 @@ final class RoutesTests: XCTestCase {
         XCTAssertFalse(SiteURLs.isGameExitURL(url("https://example.com/")))
     }
 
+    func testTowerVersusLinksOpenTowerToTheMatchAChallengeOrTheFriendsList() {
+        let hex = "ab12cd34000011112222333344445555"
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower?vs=AbCdEfGh12345678")), .game(.tower, .match("AbCdEfGh12345678")))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower.html?challenge=AB12CD34-0000-1111-2222-333344445555")),
+                       .game(.tower, .challenge(hex)))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower?versus")), .game(.tower, .friends))
+        XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://play/tower?vs=AbCdEfGh12345678")), .game(.tower, .match("AbCdEfGh12345678")))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower?vs=short")), .game(.tower))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/tower?challenge=<script>")), .game(.tower))
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/spin?vs=AbCdEfGh12345678")), .game(.spin), "Tower only")
+        XCTAssertEqual(Game.tower.url(.match("AbCdEfGh12345678")).absoluteString, "https://empanadas.io/tower?vs=AbCdEfGh12345678")
+        XCTAssertEqual(Game.tower.url(.challenge(hex)).absoluteString, "https://empanadas.io/tower?challenge=" + hex)
+        XCTAssertEqual(Game.tower.url(.friends).absoluteString, "https://empanadas.io/tower?versus=1")
+        XCTAssertEqual(Game.tower.url(nil), Game.tower.url)
+        XCTAssertFalse(GameQuery.isMatchID("AbCdEfGh1234567é"))
+    }
+
     func testDeepLinks() {
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://home")), .home)
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://settings")), .settings)

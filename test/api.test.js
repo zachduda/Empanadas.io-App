@@ -191,6 +191,31 @@ check('a change goes to account_edit.php with the token, and once more with a fr
 	assert.deepStrictEqual(posted[2], { account_change: 'bio', m: 'hi there', csrf: 'token2' });
 });
 
+check('Tower Versus: a hub ticket for the app, and an answer to a challenge, once more with a fresh token if stale', async () => {
+	let tokens = 0;
+	const posted = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, csrf: 'token' + (++tokens) })],
+		[/v2\/app\/versus\.php/, (url, init) => {
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.csrf === 'token1') return json({ ok: false, api: 1, reason: 'bad_csrf' }, 403);
+			if (form.action === 'respond') return json({ ok: false, api: 1, reason: 'not_pending', state: 'expired' }, 409);
+			return json({ ok: true, api: 1, ticket: 'tk', url: 'wss://empanadas.io/live/hub' });
+		}]
+	]);
+	const client = api.createApi({ fetch: site.fetch });
+	const t = await client.versusHubTicket();
+	assert.strictEqual(t.ticket, 'tk');
+	assert.deepStrictEqual(posted.map((f) => f.csrf), ['token1', 'token2']);
+	assert.deepStrictEqual(posted[1], { action: 'ticket', hub: '1', where: 'app', csrf: 'token2' });
+	await assert.rejects(client.answerChallenge('AbCdEfGh12345678', true), (e) => e.code === 'unavailable');
+	assert.deepStrictEqual(posted[2], { action: 'respond', id: 'AbCdEfGh12345678', accept: '1', csrf: 'token2' });
+	await assert.rejects(client.answerChallenge('../x', false), (e) => e.code === 'invalid');
+	assert.strictEqual(posted.length, 3);
+	assert.ok(site.calls.every((c) => !/\/v2\/ios\/versus/.test(c.url)), 'never the old address');
+});
+
 check('a refused change says why, without the site\'s markup', async () => {
 	const site = fakeFetch([
 		[/v2\/app\/account/, () => json({ ok: true, api: 1, csrf: 't' })],

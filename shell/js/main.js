@@ -87,8 +87,8 @@ export const app = {
 		if (previous) show(previous);
 	},
 
-	play(name) {
-		return native.games.play(name).then((result) => {
+	play(name, query) {
+		return native.games.play(name, query).then((result) => {
 			if (result && !result.ok && result.error) app.toast(result.error.message, 'error');
 			return result;
 		});
