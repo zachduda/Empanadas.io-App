@@ -1,8 +1,8 @@
 version: 2.0.4
 files:
   - url: empanadas.io-Setup-2.0.4.exe
-    sha512: cSDzEEbPGYB0j83cjZkNc7oA4yXfI/5veBsChp2lUUo4eHPIswsqwVznkf6k8+lxGzECIZ5fXnRf7WtDaed4Ig==
-    size: 122010680
+    sha512: MVO/R45h4QIuRUIFUbZZXa+pIneKl36Sc6vcUTHarvrIngiyuEbEd/1cEj+sAEns1FTdkPkigYXpeIUxeHVeYA==
+    size: 122108892
 path: empanadas.io-Setup-2.0.4.exe
-sha512: cSDzEEbPGYB0j83cjZkNc7oA4yXfI/5veBsChp2lUUo4eHPIswsqwVznkf6k8+lxGzECIZ5fXnRf7WtDaed4Ig==
-releaseDate: '2026-12-14T16:32:52.034Z'
+sha512: MVO/R45h4QIuRUIFUbZZXa+pIneKl36Sc6vcUTHarvrIngiyuEbEd/1cEj+sAEns1FTdkPkigYXpeIUxeHVeYA==
+releaseDate: '2026-12-16T23:56:40.145Z'
