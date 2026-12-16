@@ -6,8 +6,10 @@ struct LeaderboardView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var pulling = false
 
-    private var selection: Leaderboard.Board { model.leaderboardBoard }
-    private var game: Game { selection.game }
+    private var game: Game { model.leaderboardGame }
+    private var selection: Leaderboard.Board {
+        game == .tower && model.leaderboardDaily ? .towerDaily : Leaderboard.Board(game)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -16,10 +18,20 @@ struct LeaderboardView: View {
         NavigationStack {
             List {
                 Section {
-                    LeaderboardBanner(board: leaderboard.board, selection: $model.leaderboardBoard,
-                                      isOnline: model.isOnline)
+                    LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame,
+                                      daily: model.leaderboardDaily, isOnline: model.isOnline)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+
+                    if game == .tower {
+                        Picker("Tower board", selection: $model.leaderboardDaily) {
+                            Text("All Time").tag(false)
+                            Text("Today").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
+                    }
 
                     let connecting = leaderboard.board != nil && leaderboard.isSlow && !pulling
                     if !model.isOnline || connecting || (leaderboard.board != nil && leaderboard.error != nil) {
@@ -137,11 +149,16 @@ struct LeaderboardView: View {
     }
 }
 
-/// The board's name, how fresh the boards are (the site's live dot), and the player's place on each, however far down (Leaderboard.place(on:)), which picks the board.
+/// The board's name, how fresh the boards are (the site's live dot), and the player's place on each, however far down (Leaderboard.place(on:)), which picks the game. Tower's place is on the board picked under it.
 private struct LeaderboardBanner: View {
     let board: Leaderboard?
-    @Binding var selection: Leaderboard.Board
+    @Binding var game: Game
+    let daily: Bool
     let isOnline: Bool
+
+    private func shown(_ game: Game) -> Leaderboard.Board {
+        game == .tower && daily ? .towerDaily : Leaderboard.Board(game)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -156,18 +173,18 @@ private struct LeaderboardBanner: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(Self.title(for: selection))
+                Text(Self.title(for: shown(game)))
                     .font(.brand(.title2, .extraBold))
                     .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text(Self.subtitle(for: selection))
+                Text(Self.subtitle(for: shown(game)))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 8) {
-                ForEach(Leaderboard.Board.allCases) { place($0) }
+                ForEach(Game.allCases) { place($0) }
             }
         }
         .padding(18)
@@ -219,12 +236,12 @@ private struct LeaderboardBanner: View {
         }
     }
 
-    private func place(_ option: Leaderboard.Board) -> some View {
-        let selected = option == selection
-        let rank = board?.place(on: option)
+    private func place(_ option: Game) -> some View {
+        let selected = option == game
+        let rank = board?.place(on: shown(option))
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button {
-            withAnimation(.smooth) { selection = option }
+            withAnimation(.smooth) { game = option }
         } label: {
             VStack(spacing: 2) {
                 // Not a Label: in a List row it takes the row's layout, the symbol at one edge and the name at the other.
@@ -250,7 +267,7 @@ private struct LeaderboardBanner: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(option == .towerDaily ? "Daily Tower board" : "\(option.title) board")
+        .accessibilityLabel(option == .tower && daily ? "Tower board, today" : "\(option.title) board")
         .accessibilityValue(rank.map { "You're number \($0.formatted())" } ?? "You're not on it yet")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

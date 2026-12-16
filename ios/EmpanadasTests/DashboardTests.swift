@@ -362,7 +362,6 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(board.place(on: .towerDaily), 9)
         XCTAssertEqual(Leaderboard.unit(for: .towerDaily), "Floors")
         XCTAssertEqual(Leaderboard.Board.towerDaily.game, .tower, "in Tower's colours")
-        XCTAssertEqual(Leaderboard.Board.allCases.map(\.title), ["Spin", "Flappy", "Tower", "Daily"])
         XCTAssertEqual(Leaderboard.Board(.flappy), .flappy)
 
         let dashboard = try decode(Dashboard.self, #"{"account":{"username":"me","uuid":"ab12"}}"#)

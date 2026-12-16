@@ -472,7 +472,7 @@ enum SpinHistory {
 // MARK: - Leaderboard
 
 struct Leaderboard: Decodable, Equatable {
-    /// One board per game, and today's Daily Tower: the site's tower_daily, each player's best run on today's UTC seed.
+    /// One board per game, and today's Daily Tower under Tower: the site's tower_daily, each player's best run on today's UTC seed.
     enum Board: String, CaseIterable, Identifiable {
         case spin, flappy, tower
         case towerDaily = "tower_daily"
@@ -495,10 +495,6 @@ struct Leaderboard: Decodable, Equatable {
             case .tower, .towerDaily: .tower
             }
         }
-
-        var title: String { self == .towerDaily ? "Daily" : game.title }
-
-        var systemImage: String { self == .towerDaily ? "calendar" : game.systemImage }
     }
 
     struct Row: Decodable, Equatable, Identifiable {

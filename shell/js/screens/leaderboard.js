@@ -6,16 +6,19 @@ import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { playerRow } from '../components.js';
 
 
-// Each game's board, then today's Daily Tower (the site's tower_daily).
-const BOARDS = GAME_ORDER.concat('tower_daily');
-const BOARD_NAMES = { tower_daily: 'Daily' };
-
 export function mount(container, { app, params }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	replace(container, inner);
-	let game = BOARDS.includes(params && params.game) ? params.game : 'spin';
+	const asked = params && params.game;
+	// Today's Daily Tower (the site's tower_daily) is a choice under Tower.
+	let daily = asked === 'tower_daily';
+	let game = daily ? 'tower' : GAME_ORDER.includes(asked) ? asked : 'spin';
 	let last = null;
 	let timer = null;
+
+	function boardKey() {
+		return game === 'tower' && daily ? 'tower_daily' : game;
+	}
 
 	function subtitle(name, row) {
 		if (row.private) return 'Private profile';
@@ -27,36 +30,42 @@ export function mount(container, { app, params }) {
 	function draw() {
 		const result = last;
 		const segmented = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Game' },
-			BOARDS.map((name) => h('button', {
+			GAME_ORDER.map((name) => h('button', {
 				type: 'button',
 				'aria-pressed': String(name === game),
-				title: name === 'tower_daily' ? 'Today\'s Daily Tower' : null,
 				onclick: () => { game = name; draw(); }
-			}, BOARD_NAMES[name] || GAMES[name].name)));
+			}, GAMES[name].name)));
 		const head = h('div', { class: 'page-head' },
 			h('div', null, h('h1', null, 'Leaderboards'),
 				h('div', { class: 'sub' }, result && result.data ? 'Updated ' + ago((result.data.generated || 0) * 1000) : ' ')),
 			h('div', { class: 'actions' }, segmented));
+		const scope = game !== 'tower' ? null : h('div', { class: 'board-scope' },
+			h('div', { class: 'segmented', role: 'group', 'aria-label': 'Tower board' },
+				[['All Time', false], ['Today', true]].map(([label, value]) => h('button', {
+					type: 'button',
+					'aria-pressed': String(daily === value),
+					onclick: () => { daily = value; draw(); }
+				}, label))),
+			daily ? h('span', { class: 'muted small' }, 'Best runs on today\'s Daily Tower. A new one starts at midnight UTC.') : null);
 
 		if (!result) {
-			replace(inner, head, skeleton(8, 40));
+			replace(inner, head, scope, skeleton(8, 40));
 			return;
 		}
 		if (!result.data) {
-			replace(inner, head, errorState(result, refresh));
+			replace(inner, head, scope, errorState(result, refresh));
 			return;
 		}
-		const rows = Array.isArray(result.data[game]) ? result.data[game] : [];
+		const key = boardKey();
+		const rows = Array.isArray(result.data[key]) ? result.data[key] : [];
 		const you = result.data.you;
 		const unit = game === 'spin' ? 'spins' : game === 'flappy' ? 'points' : 'floors';
-		const note = game === 'tower_daily'
-			? h('p', { class: 'muted small', style: { margin: '-8px 0 14px' } }, 'Best runs on today\'s Daily Tower. A new one starts at midnight UTC.') : null;
-		replace(inner, staleBanner(result, refresh), head, note,
+		replace(inner, staleBanner(result, refresh), head, scope,
 			h('div', { class: 'card flush' }, rows.length ? h('div', { class: 'list' }, rows.map((row) => {
 				const r = Number(row.rank) || 0;
 				const rank = h('div', { class: 'rank' + (r >= 1 && r <= 3 ? ' medal r' + r : '') }, String(r));
 				const el = playerRow(row, {
-					subtitle: subtitle(game, row),
+					subtitle: subtitle(key, row),
 					me: row.id === you,
 					trail: row.private ? null : h('div', { style: { textAlign: 'right' } },
 						h('div', { class: 'score' }, num(row.score)), h('div', { class: 'muted small' }, unit)),
@@ -64,7 +73,7 @@ export function mount(container, { app, params }) {
 				});
 				el.insertBefore(rank, el.firstChild);
 				return el;
-			})) : h('div', { class: 'list-empty' }, game === 'tower_daily' ? 'Nobody has climbed today\'s Daily Tower yet.' : 'Nobody on this board yet.')));
+			})) : h('div', { class: 'list-empty' }, key === 'tower_daily' ? 'Nobody has climbed today\'s Daily Tower yet.' : 'Nobody on this board yet.')));
 	}
 
 	function schedule() {
