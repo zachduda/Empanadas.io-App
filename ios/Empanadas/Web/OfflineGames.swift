@@ -38,6 +38,12 @@ final class OfflineGames {
         let id = UUID()
         saveID = id
         isSaving = true
+        // Asked from inside a task at sign-in (AppModel.setSession): its web view is made outside one. A stop() in between leaves nothing to start.
+        WebEnvironment.outsideTask { self.start(id) }
+    }
+
+    private func start(_ id: UUID) {
+        guard saveID == id else { return }
         let fetcher = GameFileFetcher()
         self.fetcher = fetcher
         Task {

@@ -22,6 +22,17 @@ enum WebEnvironment {
         return configuration
     }
 
+    /// Runs `body` now, or on the main queue's next turn when called from inside a Swift task. A web view made inside one makes WebKit's accessibility setup log "Potential Structural Swift Concurrency Issue: unsafeForcedSync called from Swift Concurrent context".
+    static func outsideTask(_ body: @escaping @MainActor () -> Void) {
+        guard withUnsafeCurrentTask(body: { $0 != nil }) else {
+            body()
+            return
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { body() }
+        }
+    }
+
     /// WebKit holds requestAnimationFrame to 60 a second by default ("Prefer Page Rendering Updates near 60fps"), so a 120Hz ProMotion screen drew half the frames it could. The preference has no public setting: it is found by key among WebKit's features and turned off, and a WebKit without it is left alone. Info.plist's CADisableMinimumFrameDurationOnPhone lets the app go past 60Hz at all.
     private static func allowFullFrameRate(_ preferences: WKPreferences) {
         let cls: AnyClass = WKPreferences.self

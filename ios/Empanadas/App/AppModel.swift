@@ -495,9 +495,12 @@ final class AppModel {
     }
 
     func openPopup(_ url: URL) {
-        let page = WebPage(popupWith: WebEnvironment.makeConfiguration(), app: self)
-        page.load(url)
-        presentPopup(page)
+        // Asked from WebPage's async navigation delegate, too.
+        WebEnvironment.outsideTask {
+            let page = WebPage(popupWith: WebEnvironment.makeConfiguration(), app: self)
+            page.load(url)
+            self.presentPopup(page)
+        }
     }
 
     func dismissPopup(_ page: WebPage) {
@@ -597,7 +600,9 @@ final class AppModel {
             // The first dashboard must be this account's (DashboardModel.expect).
             dashboard.expect(username: username)
             setSession(.signedIn)
-            runInBackground(makePage(SiteURLs.signedInHandoff, pullToRefresh: false))
+            WebEnvironment.outsideTask {
+                self.runInBackground(self.makePage(SiteURLs.signedInHandoff, pullToRefresh: false))
+            }
         }
     }
 
