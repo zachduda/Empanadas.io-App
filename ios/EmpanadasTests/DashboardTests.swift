@@ -350,9 +350,35 @@ final class DashboardTests: XCTestCase {
         XCTAssertNil(exempt.ownRow(for: .spin, dashboard: dashboard), "an exempt player gets no row")
     }
 
+    func testReadsTodaysDailyTowerBoard() throws {
+        let board = try decode(Leaderboard.self, #"""
+            {"tower_daily":[{"rank":1,"id":"gh78","username":"stack","private":false,"score":64}],
+             "daily_day":20261216,"daily_best":41,"you":"ab12","places":{"tower_daily":"9"}}
+            """#)
+        let top = try XCTUnwrap(board.rows(for: .towerDaily).first)
+        XCTAssertEqual(top.score, 64)
+        XCTAssertEqual(top.detail(for: .towerDaily), "", "a day's best has no last run")
+        XCTAssertEqual(board.dailyDay, 20_261_216)
+        XCTAssertEqual(board.place(on: .towerDaily), 9)
+        XCTAssertEqual(Leaderboard.unit(for: .towerDaily), "Floors")
+        XCTAssertEqual(Leaderboard.Board.towerDaily.game, .tower, "in Tower's colours")
+        XCTAssertEqual(Leaderboard.Board.allCases.map(\.title), ["Spin", "Flappy", "Tower", "Daily"])
+        XCTAssertEqual(Leaderboard.Board(.flappy), .flappy)
+
+        let dashboard = try decode(Dashboard.self, #"{"account":{"username":"me","uuid":"ab12"}}"#)
+        let own = try XCTUnwrap(board.ownRow(for: .towerDaily, dashboard: dashboard))
+        XCTAssertEqual(own.rank, 9)
+        XCTAssertEqual(own.score, 41, "today's best, from the boards: the dashboard has none")
+        XCTAssertNil(own.recent)
+        let noBest = try decode(Leaderboard.self, #"{"you":"ab12","places":{"tower_daily":9}}"#)
+        XCTAssertNil(noBest.ownRow(for: .towerDaily, dashboard: dashboard), "no row without a score to show")
+    }
+
     func testAnEmptyBoardIsNotAnError() throws {
         let board = try decode(Leaderboard.self, #"{"ok":true}"#)
         XCTAssertEqual(board.rows(for: .tower), [])
+        XCTAssertEqual(board.rows(for: .towerDaily), [], "a site from before the Daily Tower's board")
+        XCTAssertNil(board.dailyBest)
         XCTAssertNil(board.generatedAt)
         XCTAssertFalse(board.isYou(Leaderboard.Row()), "no player, no match")
     }

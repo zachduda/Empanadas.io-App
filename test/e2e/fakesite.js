@@ -134,9 +134,9 @@ function createFakeSite({ siteDir, certDir }) {
 			const id = username === 'Empanadero' ? ME : 'ab12cd34-' + String(i).padStart(4, '0') + '-4000-8000-000000000000';
 			const row = { rank: i + 1, id, username, pfp: pfp(username), default_pfp: false, private: i === 7 };
 			if (!row.private) {
-				row.score = game === 'spin' ? 2900000 - i * 210000 : game === 'flappy' ? 140 - i * 9 : 260 - i * 15;
+				row.score = game === 'spin' ? 2900000 - i * 210000 : game === 'flappy' ? 140 - i * 9 : game === 'tower_daily' ? 64 - i * 4 : 260 - i * 15;
 				if (game === 'spin') Object.assign(row, { ascends: 9 - Math.floor(i / 2), prestige: 40 - i * 2 });
-				else row.recent = Math.max(1, row.score - 20);
+				else if (game !== 'tower_daily') row.recent = Math.max(1, row.score - 20);
 			}
 			return row;
 		});
@@ -392,7 +392,7 @@ function createFakeSite({ siteDir, certDir }) {
 			}
 			switch (p) {
 			case '/v2/app/dashboard.php': return send(res, 200, dashboard());
-			case '/v2/app/leaderboard.php': return send(res, 200, { ok: true, api: 1, spin: board('spin'), flappy: board('flappy'), tower: board('tower'), you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45 });
+			case '/v2/app/leaderboard.php': return send(res, 200, { ok: true, api: 1, spin: board('spin'), flappy: board('flappy'), tower: board('tower'), tower_daily: board('tower_daily'), daily_day: Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')), daily_best: 60, you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45 });
 			case '/v2/app/profile.php': return send(res, 200, profile((url.searchParams.get('id') || '').toLowerCase()));
 			case '/v2/app/account.php': return send(res, 200, {
 				ok: true, api: 1,

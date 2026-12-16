@@ -363,7 +363,8 @@ private enum Fixtures {
             }
         }
         var board: [String: Any] = ["ok": true, "api": 1, "you": "0003", "age": 5, "ttl": 45,
-                                    "places": ["spin": 3, "flappy": 3, "tower": 3]]
+                                    "places": ["spin": 3, "flappy": 3, "tower": 3, "tower_daily": 3],
+                                    "daily_best": 38]
         board["spin"] = rows(900_000, 70_000) { index in
             let ascends = 5 - index / 2
             let prestige = 90 - index * 7
@@ -371,6 +372,7 @@ private enum Fixtures {
         }
         board["flappy"] = rows(120, 9) { index in ["recent": 30 - index] }
         board["tower"] = rows(60, 4) { index in ["recent": 20 - index] }
+        board["tower_daily"] = rows(46, 4) { _ in [:] }
         board["generated"] = Int(Date().timeIntervalSince1970)
         return board
     }

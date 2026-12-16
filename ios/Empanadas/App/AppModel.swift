@@ -42,7 +42,7 @@ final class AppModel {
     /// The Games tab's "Played 2 hours ago" and last-played pill.
     private(set) var lastPlayed: [Game: Date]
     /// Here so another tab can open it on a game's board (showLeaderboard).
-    var leaderboardGame: Game = .spin
+    var leaderboardBoard: Leaderboard.Board = .spin
     var popup: WebPage?
     var webSheet: WebLink?
     /// Presented over the game player, which sits over everything else, so it needs a sheet of its own.
@@ -238,7 +238,7 @@ final class AppModel {
             homePath = NavigationPath()
             gamesPath = NavigationPath()
             messagesPath = NavigationPath()
-            leaderboardGame = .spin
+            leaderboardBoard = .spin
             account.forgetToken()
             account.forgetMessages()
             UnsentMessages.clear()
@@ -442,7 +442,7 @@ final class AppModel {
     }
 
     func showLeaderboard(for game: Game) {
-        leaderboardGame = game
+        leaderboardBoard = Leaderboard.Board(game)
         navigate(to: .leaderboard)
     }
 
