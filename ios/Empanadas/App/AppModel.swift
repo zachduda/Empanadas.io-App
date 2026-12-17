@@ -741,8 +741,12 @@ final class AppModel {
 
     /// Saves each game's page and everything it loads into WebKit's cache, so a game opened offline starts from it without ever having been opened online. Asked on coming to the front, sign-in, and connection changes. Not in Low Data Mode: the first save is several megabytes, mostly sound.
     func saveGamesForOffline() {
-        guard session == .signedIn, knowsConnection, isOnline, !isLowDataMode else { return }
+        guard session == .signedIn, canSaveGamesForOffline else { return }
         offlineGames.saveIfDue()
+    }
+
+    var canSaveGamesForOffline: Bool {
+        knowsConnection && isOnline && !isLowDataMode
     }
 
     /// Clear Cache emptied the saved games too: they are saved again.

@@ -536,6 +536,10 @@ final class ConversationModel {
 
     var nextPoll: Duration { Self.pollInterval(quietFor: Date().timeIntervalSince(activeAt)) }
 
+    func nextPoll(lowData: Bool) -> Duration {
+        lowData ? Self.pollInterval(quietFor: .infinity) : nextPoll
+    }
+
     func noteActivity() {
         activeAt = Date()
     }

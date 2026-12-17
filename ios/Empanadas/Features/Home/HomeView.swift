@@ -178,7 +178,8 @@ private struct DashboardContent: View {
             DailyRewardCard(daily: daily,
                             asOf: model.dashboard.updatedAt,
                             isOnline: model.isOnline,
-                            isClaiming: model.dashboard.isClaimingDaily) {
+                            isClaiming: model.dashboard.isClaimingDaily,
+                            isCovered: model.activeGame != nil) {
                 claimDaily()
             }
         }

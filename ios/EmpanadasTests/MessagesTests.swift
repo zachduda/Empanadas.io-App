@@ -14,9 +14,15 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(ConversationModel.pollInterval(quietFor: 600), .seconds(15))
     }
 
+    func testLowDataModeAsksAtTheQuietPace() {
+        let conversation = ConversationModel(playerID: player, name: "pal")
+        conversation.noteActivity()
+        XCTAssertEqual(conversation.nextPoll(lowData: false), .seconds(4))
+        XCTAssertEqual(conversation.nextPoll(lowData: true), .seconds(15))
+    }
+
     private func json(_ string: String) -> Data { Data(string.utf8) }
 
-    // MARK: - Reading
 
     func testReadsTheInbox() throws {
         let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""

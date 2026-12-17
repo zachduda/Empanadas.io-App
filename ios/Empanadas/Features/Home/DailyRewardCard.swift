@@ -8,6 +8,7 @@ struct DailyRewardCard: View {
     let asOf: Date?
     let isOnline: Bool
     let isClaiming: Bool
+    var isCovered = false
     let claim: () -> Void
 
     @ScaledMetric(relativeTo: .headline) private var badgeSize: CGFloat = 36
@@ -17,11 +18,16 @@ struct DailyRewardCard: View {
     @State private var lowPower = PowerMode.isLow
     @State private var shower: Date?
     @State private var claims = 0
+    
+    @State private var isScrolledAway = false
 
     private var calm: Bool { reduceMotion || lowPower || scenePhase != .active }
 
+    /// The flames redraw 30 times a second: not while nobody can see them.
+    private var hidden: Bool { isCovered || isScrolledAway }
+
     private var flamesStill: Bool {
-        calm || !daily.week.contains { $0.done || $0.today }
+        calm || hidden || !daily.week.contains { $0.done || $0.today }
     }
 
     private func heat(_ day: Int) -> Double {
@@ -88,6 +94,7 @@ struct DailyRewardCard: View {
             }
         }
         .animation(.smooth, value: daily)
+        .modifier(ScrollVisibility(isScrolledAway: $isScrolledAway))
         .onChange(of: daily.claimed) { was, now in
             guard now, !was, isClaiming else { return }
             claims += 1
@@ -143,9 +150,10 @@ struct DailyRewardCard: View {
     private var streakChip: some View {
         let lit = daily.streak > 0 && !lapsed
         return HStack(spacing: 4) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: calm || !lit)) { context in
+            let still = calm || hidden || !lit
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
                 FlameView(lit: lit, size: chipFlame, heat: max(cardHeat, 0.3), phase: 2.1,
-                          time: calm || !lit ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
+                          time: still ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
             }
             .frame(width: chipFlame * 0.8, height: chipFlame)
             Text(verbatim: streakText)
@@ -477,6 +485,21 @@ struct FlameView: View {
             let distance = size * (0.45 + 0.55 * Fire.noise(i, 8)) * eased
             let point = CGPoint(x: center.x + cos(angle) * distance, y: center.y + sin(angle) * distance)
             Fire.ember(&context, at: point, radius: max(1, r * 0.26) * (1 - p), age: p * 0.8, opacity: 1 - p)
+        }
+    }
+}
+
+/// Whether the card has scrolled out of sight, where iOS can say (18 and later). Before that it counts as in sight.
+private struct ScrollVisibility: ViewModifier {
+    @Binding var isScrolledAway: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollVisibilityChange(threshold: 0.01) { visible in
+                isScrolledAway = !visible
+            }
+        } else {
+            content
         }
     }
 }

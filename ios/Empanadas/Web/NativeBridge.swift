@@ -72,8 +72,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (["ok": result.ok, "status": result.status, "pong": result.pong], nil)
 
         case "clearCache":
+            guard app.canSaveGamesForOffline || !app.offlineGames.isSaved else {
+                return (["ok": false, "reason": "offline"], nil)
+            }
             await WebEnvironment.clearCache()
-            // As Settings' Clear Cache: the saved offline games went with it and are saved again.
             app.cacheCleared()
             return (["ok": true], nil)
 

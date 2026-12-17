@@ -118,16 +118,18 @@ final class MessageSearchModel {
         guard walking == nil else { return }
         let generation = MessageSearchIndex.generation
         walking = Task { [weak self] in
-            while !Task.isCancelled, let player = self?.nextToWalk() {
+            while !Task.isCancelled, Self.mayWalk(app), let player = self?.nextToWalk() {
                 var at = MessageSearchIndex.progress(player: player)
-                while !Task.isCancelled, generation == MessageSearchIndex.generation, app.isOnline {
+                var finished = false
+                while !Task.isCancelled, generation == MessageSearchIndex.generation, Self.mayWalk(app) {
                     if self?.indexing == false { self?.indexing = true }
                     if at.done {
                         let newest = MessageSearchIndex.newest(player: player)
                         if newest > 0 { _ = try? await app.account.thread(with: player, after: newest, peek: true) }
+                        finished = true
                         break
                     }
-                    // peek: walked to search, not opened, so a conversation taken out of the inbox stays out.
+                    
                     guard let thread = try? await app.account.thread(with: player, before: at.before, peek: true) else { break }
                     guard generation == MessageSearchIndex.generation else { break }
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
@@ -136,13 +138,22 @@ final class MessageSearchModel {
                     await self?.merge()
                     try? await Task.sleep(for: Self.walkPause)
                 }
+                
+                if !finished, !Task.isCancelled, generation == MessageSearchIndex.generation, !Self.mayWalk(app) {
+                    self?.toWalk.insert(player, at: 0)
+                    break
+                }
             }
-            // A stopped walk: stop() has already let go of it, and `walking` may be a newer one by now.
+            
             guard !Task.isCancelled else { return }
             self?.indexing = false
             self?.walking = nil
             await self?.merge()
         }
+    }
+
+    private static func mayWalk(_ app: AppModel) -> Bool {
+        app.isOnline && !app.isLowDataMode
     }
 
     private func nextToWalk() -> String? {

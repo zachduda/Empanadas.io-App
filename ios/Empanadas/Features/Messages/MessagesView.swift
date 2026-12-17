@@ -1232,7 +1232,7 @@ struct ConversationView: View {
                 } else {
                     await conversation.load(app: model)
                 }
-                try? await Task.sleep(for: PowerMode.paced(conversation.nextPoll))
+                try? await Task.sleep(for: PowerMode.paced(conversation.nextPoll(lowData: model.isLowDataMode)))
             }
         }
         .onChange(of: model.activeGame == nil) { _, closed in

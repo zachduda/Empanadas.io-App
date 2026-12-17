@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var deletingAccount = false
     @State private var clearingCache = false
     @State private var cacheCleared = false
+    @State private var confirmingClearCache = false
     @State private var pulling = false
     @State private var cacheSize: Int64?
 
@@ -349,7 +350,7 @@ struct SettingsView: View {
                     Text("\(fps) FPS").tag(fps)
                 }
             }
-            Button(action: clearCache) {
+            Button(action: askToClearCache) {
                 LabeledContent("Clear Cache") {
                     HStack(spacing: 6) {
                         if clearingCache {
@@ -367,6 +368,13 @@ struct SettingsView: View {
             }
             .foregroundStyle(.primary)
             .disabled(clearingCache)
+            .confirmationDialog("Clear Cache?", isPresented: $confirmingClearCache, titleVisibility: .visible) {
+                Button("Clear Cache", role: .destructive, action: clearCache)
+            } message: {
+                Text(model.isOnline && model.isLowDataMode
+                     ? "Games are available offline, however, you may be playing outdated versions while in Low Power Mode."
+                     : "Device Offline: Games are available to play still, but game data may be out of sync.")
+            }
             .task { cacheSize = await WebEnvironment.cacheSize() }
             // Wait for the saved games so the size shows what the clear left, not halfway.
             .onChange(of: model.offlineGames.isSaving) { _, saving in
@@ -382,7 +390,15 @@ struct SettingsView: View {
         }
     }
 
-    /// The size is read before the games start coming back, so it shows what the clear left rather than a download under way.
+
+    private func askToClearCache() {
+        if model.offlineGames.isSaved, !model.canSaveGamesForOffline {
+            confirmingClearCache = true
+        } else {
+            clearCache()
+        }
+    }
+
     private func clearCache() {
         guard !clearingCache else { return }
         clearingCache = true
