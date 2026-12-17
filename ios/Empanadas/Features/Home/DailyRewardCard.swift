@@ -347,7 +347,7 @@ struct FlameView: View {
         let amp = 0.4 + h
 
         let wave = 0.6 * sin(t * 3.1) + 0.4 * sin(t * 7.7 + 1.3)
-        let sway = r * ((moving ? 0 : 0.12) + m * 0.3 * amp * wave)
+        let sway = r * m * 0.22 * amp * wave
         let jitter = 0.6 * sin(t * 5.3 + 0.7) + 0.4 * sin(t * 11.9)
         let flick = 1 + m * 0.1 * amp * jitter
         let tip = CGPoint(x: cx + sway, y: cy - size * 0.66 * flick)
@@ -357,8 +357,8 @@ struct FlameView: View {
             let grey = Color(uiColor: .tertiaryLabel)
             context.drawLayer { layer in
                 var outline = Fire.drop(cx: cx, cy: cy, r: r, tip: tip)
-                outline.addPath(tongue(-1, reach: 0.6, cx: cx, cy: cy, r: r))
-                outline.addPath(tongue(1, reach: 0.35, cx: cx, cy: cy, r: r))
+                outline.addPath(tongue(-1, reach: 0.45, cx: cx, cy: cy, r: r))
+                outline.addPath(tongue(1, reach: 0.45, cx: cx, cy: cy, r: r))
                 layer.fill(outline, with: .color(grey))
                 layer.blendMode = .destinationOut
                 layer.opacity = 0.45
@@ -410,14 +410,9 @@ struct FlameView: View {
         let outer = GraphicsContext.Shading.linearGradient(Fire.outer, startPoint: CGPoint(x: cx, y: cy + r),
                                                            endPoint: CGPoint(x: cx, y: tip.y))
         for (i, side) in [CGFloat(-1), 1].enumerated() {
-            let v: CGFloat
-            if moving {
-                let cycle = Fire.fract(clock * (0.7 + 0.4 * h) + CGFloat(i) * 0.5 + CGFloat(phase) * 0.37)
-                v = sin(cycle * .pi)
-            } else {
-                v = i == 0 ? 0.6 : 0.35
-            }
-            guard v > 0.02 else { continue }
+            // Both sides stay lit around the same reach, each wavering on its own beat.
+            let speed = clock * (1.6 + 0.8 * h) + CGFloat(phase)
+            let v = 0.45 + m * 0.2 * amp * sin(speed * (i == 0 ? 1 : 1.13) + CGFloat(i) * 2.1)
             var lick = flame
             lick.opacity = Double(min(1, v * 2))
             lick.fill(tongue(side, reach: v, cx: cx, cy: cy, r: r), with: outer)
@@ -442,8 +437,8 @@ struct FlameView: View {
 
         guard sparks else { return }
         guard moving else {
-            Fire.ember(&context, at: CGPoint(x: cx + r * 0.75, y: tip.y + r * 0.05), radius: max(1.3, r * 0.17), age: 0.2, opacity: 0.9)
-            Fire.ember(&context, at: CGPoint(x: cx - r * 0.4, y: tip.y - r * 0.6), radius: max(1.1, r * 0.13), age: 0.6, opacity: 0.75)
+            Fire.ember(&context, at: CGPoint(x: cx + r * 0.55, y: tip.y - r * 0.15), radius: max(1.3, r * 0.15), age: 0.2, opacity: 0.85)
+            Fire.ember(&context, at: CGPoint(x: cx - r * 0.5, y: tip.y - r * 0.55), radius: max(1.1, r * 0.13), age: 0.6, opacity: 0.75)
             return
         }
         let count = Int((3 + 4 * h).rounded())
@@ -466,10 +461,10 @@ struct FlameView: View {
     }
 
     private func tongue(_ side: CGFloat, reach v: CGFloat, cx: CGFloat, cy: CGFloat, r: CGFloat) -> Path {
-        let tr = r * 0.5
-        let tcx = cx + side * r * 0.48
-        let tcy = cy + r * 0.28
-        return Fire.drop(cx: tcx, cy: tcy, r: tr, tip: CGPoint(x: tcx + side * r * 0.45 * v, y: tcy - tr * (0.9 + 1.4 * v)))
+        let tr = r * 0.4
+        let tcx = cx + side * r * 0.62
+        let tcy = cy + r * 0.1
+        return Fire.drop(cx: tcx, cy: tcy, r: tr, tip: CGPoint(x: tcx + side * r * (0.18 + 0.4 * v), y: tcy - tr * (1.2 + 1.4 * v)))
     }
 
     private func burst(_ context: inout GraphicsContext, progress p: CGFloat, center: CGPoint, r: CGFloat) {
