@@ -28,7 +28,6 @@ struct ProfileView: View {
                     ProfileContent(data: data, profile: profile,
                                    editBio: { editingBio = true },
                                    remove: { removing = $0 })
-                        .disabled(!model.isOnline)
                 } else if profile.isMissing {
                     missing
                 } else if let error = profile.error, !profile.isLoading {
@@ -53,7 +52,7 @@ struct ProfileView: View {
             pulling = true
             defer { pulling = false }
             await profile.load(app: model)
-            Haptics.play("light")
+            Haptics.play(profile.error == nil ? "light" : "error")
         }
         // Each time it comes back on screen, unless fresh. Someone else's, read earlier this session, shows at once and is good for a minute.
         .task { await profile.load(app: model, maxAge: profile.id == nil ? 15 : CacheAge.profile) }
@@ -108,7 +107,8 @@ struct ProfileView: View {
             }
             if let url = data.webURL {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: url) {
+                    ShareLink(item: url, preview: SharePreview("\(data.player.username) on Empanadas.io",
+                                                               image: Image("LaunchLogo"))) {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share Profile")
@@ -166,11 +166,45 @@ struct Removal: Identifiable {
     var detail: String {
         isRequest
             ? "You can send another one later."
-            : "You'll no longer be able to see parts of their profile. They won't be notified. This can't be undone."
+            : "You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request."
     }
 }
 
 // MARK: - Content
+
+fileprivate struct ProfileHighlight: Identifiable {
+    enum Kind { case friends, xp, peppers }
+    let kind: Kind
+    let value: Int
+    let label: String
+    let spoken: String
+    var id: Kind { kind }
+}
+
+fileprivate extension PlayerProfile {
+    /// Under the name, if two or more. The cards leave out what it already shows.
+    var highlights: [ProfileHighlight] {
+        var items: [ProfileHighlight] = []
+        if let friends {
+            let total = friends.total
+            items.append(ProfileHighlight(kind: .friends, value: total, label: total == 1 ? "Friend" : "Friends",
+                                          spoken: "\(total.formatted()) friend\(total == 1 ? "" : "s")"))
+        }
+        if let xp {
+            items.append(ProfileHighlight(kind: .xp, value: xp.total, label: "XP",
+                                          spoken: "\(xp.total.formatted()) XP"))
+        }
+        if let peppers = stats?.peppers.current {
+            items.append(ProfileHighlight(kind: .peppers, value: peppers, label: peppers == 1 ? "Pepper" : "Peppers",
+                                          spoken: "\(peppers.formatted()) pepper\(peppers == 1 ? "" : "s")"))
+        }
+        return items.count >= 2 ? items : []
+    }
+
+    func showsHighlight(_ kind: ProfileHighlight.Kind) -> Bool {
+        highlights.contains { $0.kind == kind }
+    }
+}
 
 private struct ProfileContent: View {
     let data: PlayerProfile
@@ -187,7 +221,8 @@ private struct ProfileContent: View {
                     ProfileFriendsCard(data: data, friends: friends, profile: profile, remove: remove)
                 }
                 if let xp = data.xp {
-                    ProfileExperienceCard(xp: xp, days: data.player.days)
+                    ProfileExperienceCard(xp: xp, showsTotal: !data.showsHighlight(.xp),
+                                          days: data.player.memberSinceMonth == nil ? data.player.days : nil)
                 }
                 if data.player.isPrivate {
                     PrivateCard(data: data)
@@ -204,6 +239,7 @@ private struct ProfileContent: View {
 
 /// On the site's wave banner: centred on a phone, as the site's profile is, the picture beside the name once there is room. Under it, on someone else's, Add Friend or where the two stand; then friends, experience and peppers at a glance; then the status line.
 private struct ProfileHero: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     let data: PlayerProfile
     let profile: ProfileModel
@@ -250,6 +286,7 @@ private struct ProfileHero: View {
         if data.isSelf {
             NavigationLink {
                 WebDestination(url: SiteURLs.profilePicture, title: "Profile Picture")
+                    .onAppear { profile.invalidate() }
             } label: {
                 avatar
                     .overlay(alignment: .bottomTrailing) {
@@ -262,6 +299,7 @@ private struct ProfileHero: View {
                     }
             }
             .buttonStyle(.plain)
+            .disabled(!model.isOnline)
             .accessibilityLabel("Change profile picture")
         } else {
             avatar
@@ -321,31 +359,7 @@ private struct ProfileHero: View {
 
     // MARK: Highlights
 
-    private struct Highlight: Identifiable {
-        let value: Int
-        let label: String
-        let spoken: String
-        var id: String { label }
-    }
-
-    /// If two or more.
-    private var highlights: [Highlight] {
-        var items: [Highlight] = []
-        if let friends = data.friends {
-            let total = friends.total
-            items.append(Highlight(value: total, label: total == 1 ? "Friend" : "Friends",
-                                   spoken: "\(total.formatted()) friend\(total == 1 ? "" : "s")"))
-        }
-        if let xp = data.xp {
-            items.append(Highlight(value: xp.total, label: "XP", spoken: "\(xp.total.formatted()) XP"))
-        }
-        // The cards below already say how long they've been here and the rest of their experience.
-        if let peppers = data.stats?.peppers.lifetime {
-            items.append(Highlight(value: peppers, label: peppers == 1 ? "Pepper" : "Peppers",
-                                   spoken: "\(peppers.formatted()) pepper\(peppers == 1 ? "" : "s") earned"))
-        }
-        return items.count >= 2 ? items : []
-    }
+    private var highlights: [ProfileHighlight] { data.highlights }
 
     private var highlightStrip: some View {
         HStack(spacing: 0) {
@@ -390,6 +404,7 @@ private struct ProfileHero: View {
                         .font(.subheadline)
                     NavigationLink {
                         WebDestination(url: SiteURLs.verifyEmail, title: "Verify Email")
+                            .onAppear { profile.invalidate() }
                     } label: {
                         Label("Verify Email", systemImage: "envelope.fill")
                             .font(.subheadline.weight(.bold))
@@ -399,6 +414,7 @@ private struct ProfileHero: View {
                             .background(.white, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .disabled(!model.isOnline)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
@@ -424,6 +440,7 @@ private struct ProfileHero: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(!model.isOnline)
                 .accessibilityLabel(player.bio.map { "Status: \($0)" } ?? "Set your status")
                 .accessibilityHint("Edits your status")
             }
@@ -484,13 +501,16 @@ private struct BannerFriendActions: View {
     let remove: (Removal) -> Void
     let centred: Bool
 
+    /// Which of Accept and Decline was pressed, so only it spins.
+    @State private var accepting = true
+
     private var player: PlayerProfile.Player { data.player }
     private var working: Bool { profile.working == player.id }
 
     var body: some View {
         VStack(alignment: centred ? .center : .leading, spacing: 8) {
             buttons
-                .disabled(profile.working != nil)
+                .disabled(profile.working != nil || !model.isOnline)
             if let message {
                 Text(message)
                     .font(.footnote)
@@ -528,25 +548,30 @@ private struct BannerFriendActions: View {
     private var buttons: some View {
         switch data.relationship {
         case .friends:
-            // Challenge goes down to its icon where the three don't fit across.
+            // One row; then Challenge drops to its own row with Friends as an icon; then a full stack.
             ViewThatFits(in: .horizontal) {
-                friendButtons(compact: false)
-                friendButtons(compact: true)
+                HStack(spacing: 10) {
+                    messageButton
+                    challengeButton
+                    friendsMenu(compact: false)
+                }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        messageButton
+                        friendsMenu(compact: true)
+                    }
+                    challengeButton
+                }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) {
+                    messageButton
+                    challengeButton
+                    friendsMenu(compact: false)
+                }
             }
         case .incoming:
-            HStack(spacing: 10) {
-                Button {
-                    Task { await profile.answer(player.id, accept: true, app: model) }
-                } label: {
-                    filled("Accept", systemImage: "checkmark")
-                }
-                .buttonStyle(.plain)
-                Button {
-                    Task { await profile.answer(player.id, accept: false, app: model) }
-                } label: {
-                    outlined("Decline", systemImage: "xmark")
-                }
-                .buttonStyle(.plain)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { answerButtons }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) { answerButtons }
             }
         case .outgoing:
             Menu {
@@ -556,7 +581,7 @@ private struct BannerFriendActions: View {
                     Label("Cancel Request", systemImage: "xmark")
                 }
             } label: {
-                outlined("Request Sent", systemImage: "paperplane.fill", more: true)
+                outlined("Request Sent", systemImage: "paperplane.fill", more: true, spinning: working)
             }
             .accessibilityHint("Offers to cancel the request")
         case .me, .stranger:
@@ -564,51 +589,68 @@ private struct BannerFriendActions: View {
                 Button {
                     Task { await profile.addFriend(player.id, app: model) }
                 } label: {
-                    filled("Add Friend", systemImage: "person.badge.plus")
+                    filled("Add Friend", systemImage: "person.badge.plus", spinning: working)
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
-    private func friendButtons(compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
-                filled("Message", systemImage: "bubble.left.fill")
-            }
-            .buttonStyle(.plain)
-            .disabled(player.id.isEmpty)
-            .accessibilityLabel("Message \(player.username)")
-            Button {
-                if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
-            } label: {
-                if compact {
-                    Image(systemName: "bolt.fill")
-                        .foregroundStyle(.white)
-                        .bannerCapsule()
-                } else {
-                    outlined("Challenge", systemImage: "bolt.fill")
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(!PlayerID.isValid(player.id))
-            .accessibilityLabel("Challenge \(player.username) to Tower Versus")
-            Menu {
-                Button(role: .destructive) {
-                    remove(Removal(playerID: player.id, username: player.username, isRequest: false))
-                } label: {
-                    Label("Unfriend", systemImage: "person.badge.minus")
-                }
-            } label: {
-                outlined("Friends", systemImage: "person.2.fill", more: true)
-            }
-            .accessibilityLabel("Friends with \(player.username)")
-            .accessibilityHint("Offers to unfriend them")
+    @ViewBuilder
+    private var answerButtons: some View {
+        Button {
+            accepting = true
+            Task { await profile.answer(player.id, accept: true, app: model) }
+        } label: {
+            filled("Accept", systemImage: "checkmark", spinning: working && accepting)
         }
+        .buttonStyle(.plain)
+        Button {
+            accepting = false
+            Task { await profile.answer(player.id, accept: false, app: model) }
+        } label: {
+            outlined("Decline", systemImage: "xmark", spinning: working && !accepting)
+        }
+        .buttonStyle(.plain)
     }
 
-    private func filled(_ title: String, systemImage: String) -> some View {
-        label(title, systemImage: systemImage, more: false, spinner: Palette.bannerTop)
+    private var messageButton: some View {
+        NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
+            filled("Message", systemImage: "bubble.left.fill")
+        }
+        .buttonStyle(.plain)
+        .disabled(player.id.isEmpty)
+        .accessibilityLabel("Message \(player.username)")
+    }
+
+    private var challengeButton: some View {
+        Button {
+            if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
+        } label: {
+            outlined("Challenge", systemImage: "bolt.fill")
+        }
+        .buttonStyle(.plain)
+        .disabled(!PlayerID.isValid(player.id))
+        .accessibilityLabel("Challenge \(player.username) to Tower Versus")
+    }
+
+    private func friendsMenu(compact: Bool) -> some View {
+        Menu {
+            Button(role: .destructive) {
+                remove(Removal(playerID: player.id, username: player.username, isRequest: false))
+            } label: {
+                Label("Unfriend", systemImage: "person.badge.minus")
+            }
+        } label: {
+            outlined("Friends", systemImage: "person.2.fill", more: true, iconOnly: compact, spinning: working)
+        }
+        .accessibilityLabel("Friends with \(player.username)")
+        .accessibilityHint("Offers to unfriend them")
+    }
+
+    private func filled(_ title: String, systemImage: String, spinning: Bool = false) -> some View {
+        label(title, systemImage: systemImage, more: false, iconOnly: false, spinning: spinning,
+              spinner: Palette.bannerTop)
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Palette.bannerTop)
             .padding(.horizontal, 18)
@@ -617,26 +659,36 @@ private struct BannerFriendActions: View {
             .contentShape(Capsule())
     }
 
-    private func outlined(_ title: String, systemImage: String, more: Bool = false) -> some View {
-        label(title, systemImage: systemImage, more: more, spinner: .white)
+    private func outlined(_ title: String, systemImage: String, more: Bool = false, iconOnly: Bool = false,
+                          spinning: Bool = false) -> some View {
+        label(title, systemImage: systemImage, more: more, iconOnly: iconOnly, spinning: spinning, spinner: .white)
             .foregroundStyle(.white)
             .bannerCapsule()
     }
 
-    @ViewBuilder
-    private func label(_ title: String, systemImage: String, more: Bool, spinner: Color) -> some View {
-        if working {
-            ProgressView()
-                .tint(spinner)
-                .accessibilityLabel("Working")
-        } else {
-            HStack(spacing: 6) {
+    /// The spinner sits over the label rather than in its place, so the button keeps its size.
+    private func label(_ title: String, systemImage: String, more: Bool, iconOnly: Bool, spinning: Bool,
+                       spinner: Color) -> some View {
+        HStack(spacing: 6) {
+            if iconOnly {
+                Label(title, systemImage: systemImage).labelStyle(.iconOnly)
+            } else {
                 Label(title, systemImage: systemImage)
-                if more {
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.bold))
-                        .accessibilityHidden(true)
-                }
+            }
+            if more {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .opacity(spinning ? 0 : 1)
+        .overlay {
+            if spinning {
+                ProgressView()
+                    .tint(spinner)
+                    .accessibilityLabel("Working")
             }
         }
     }
@@ -666,8 +718,9 @@ private struct ProfileFriendsCard: View {
     let profile: ProfileModel
     let remove: (Removal) -> Void
 
-    private var aside: String {
-        "\(friends.total.formatted()) friend\(friends.total == 1 ? "" : "s")"
+    private var aside: String? {
+        if data.showsHighlight(.friends) { return nil }
+        return "\(friends.total.formatted()) friend\(friends.total == 1 ? "" : "s")"
     }
 
     var body: some View {
@@ -734,7 +787,7 @@ private struct ProfileFriendsCard: View {
 
             if data.isSelf {
                 actions(friend)
-                    .disabled(profile.working != nil)
+                    .disabled(profile.working != nil || !model.isOnline)
             }
         }
         .padding(.vertical, 4)
@@ -779,9 +832,16 @@ private struct ProfileFriendsCard: View {
                     remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: true))
                 } label: {
                     Text("Cancel")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.friends)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Palette.friends.opacity(0.15), in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel request to \(friend.username)")
             case .friends, .me, .stranger:
                 Menu {
                     Button(role: .destructive) {
@@ -851,6 +911,8 @@ private struct FriendIdentity: View {
 
 private struct ProfileExperienceCard: View {
     let xp: PlayerProfile.Experience
+    /// Unless the banner already does.
+    let showsTotal: Bool
     let days: Int?
 
     @State private var showsBreakdown = false
@@ -876,20 +938,23 @@ private struct ProfileExperienceCard: View {
                     }
                 }
                 Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(xp.total, format: .number)
-                        .font(.brand(.title2, .extraBold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .contentTransition(.numericText(value: Double(xp.total)))
-                    Text("Total XP")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                if showsTotal {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(xp.total, format: .number)
+                            .font(.brand(.title2, .extraBold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .contentTransition(.numericText(value: Double(xp.total)))
+                        Text("Total XP")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .accessibilityElement(children: .combine)
 
-            Meter(value: xp.progress, tint: Palette.experience)
+            Meter(value: xp.progress, tint: Palette.experience,
+                  label: xp.nextRank.map { "Progress to \($0)" } ?? "Rank progress")
 
             HStack {
                 if let next = xp.next, let nextRank = xp.nextRank {
@@ -971,12 +1036,13 @@ private struct ProfileStatsCard: View {
                          Row(label: "Rounds played", value: $0.played),
                          Row(label: "Most recent", value: $0.recent)]
                     })
-                    game(.tower, stats.tower.map {
-                        [Row(label: "Tallest tower", value: $0.high),
-                         Row(label: "Runs played", value: $0.played),
-                         Row(label: "Most recent", value: $0.recent),
-                         Row(label: "Best perfect streak", value: $0.bestStreak ?? 0),
-                         Row(label: "Perfect drops", value: $0.perfects ?? 0)]
+                    game(.tower, stats.tower.map { tower in
+                        var rows = [Row(label: "Tallest tower", value: tower.high),
+                                    Row(label: "Runs played", value: tower.played),
+                                    Row(label: "Most recent", value: tower.recent)]
+                        if let streak = tower.bestStreak { rows.append(Row(label: "Best perfect streak", value: streak)) }
+                        if let perfects = tower.perfects { rows.append(Row(label: "Perfect drops", value: perfects)) }
+                        return rows
                     })
                     section("Peppers", systemImage: "flame.fill", tint: Palette.peppers, rows: [
                         Row(label: "Current peppers", value: stats.peppers.current),
@@ -1098,6 +1164,7 @@ private struct BioEditor: View {
     let profile: ProfileModel
 
     @State private var text: String
+    private let original: String
     @FocusState private var focused: Bool
 
     /// Counted as PHP's mb_strlen does: Unicode scalars, not Swift characters.
@@ -1106,10 +1173,15 @@ private struct BioEditor: View {
     init(profile: ProfileModel, current: String?) {
         self.profile = profile
         _text = State(initialValue: current ?? "")
+        original = AccountAPI.bioLine(current ?? "")
     }
 
     private var saving: Bool { profile.working == "bio" }
     private var length: Int { AccountAPI.bioLine(text).unicodeScalars.count }
+    private var tooLong: Bool { length > Self.limit }
+    private var canSave: Bool {
+        !saving && !tooLong && model.isOnline && AccountAPI.bioLine(text) != original
+    }
 
     var body: some View {
         NavigationStack {
@@ -1131,7 +1203,10 @@ private struct BioEditor: View {
                         Spacer()
                         Text("\(length)/\(Self.limit)")
                             .monospacedDigit()
-                            .foregroundStyle(length > Self.limit ? Color.red : Color.secondary)
+                            .foregroundStyle(tooLong ? Color.red : Color.secondary)
+                            .accessibilityLabel(tooLong
+                                ? "\(length - Self.limit) characters over the \(Self.limit) limit"
+                                : "\(length) of \(Self.limit) characters")
                     }
                 }
             }
@@ -1147,11 +1222,16 @@ private struct BioEditor: View {
                         ProgressView()
                     } else {
                         Button("Save", action: save)
-                            .disabled(length > Self.limit || !model.isOnline)
+                            .disabled(!canSave)
                     }
                 }
             }
             .interactiveDismissDisabled(saving)
+            .onChange(of: tooLong) { _, over in
+                AccessibilityNotification.Announcement(
+                    over ? "Over the \(Self.limit) character limit" : "Within the character limit"
+                ).post()
+            }
             .onAppear { focused = true }
             .alert("Couldn't Save", isPresented: Binding(
                 get: { profile.actionError != nil },
@@ -1165,7 +1245,11 @@ private struct BioEditor: View {
     }
 
     private func save() {
-        guard !saving, length <= Self.limit else { return }
+        if !saving, AccountAPI.bioLine(text) == original {
+            dismiss()
+            return
+        }
+        guard canSave else { return }
         Task {
             if await profile.saveBio(text, app: model) {
                 dismiss()

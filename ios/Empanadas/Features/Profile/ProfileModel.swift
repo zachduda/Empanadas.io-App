@@ -33,6 +33,7 @@ final class ProfileModel {
     var actionError: String?
     var needsCaptcha = false
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var stale = false
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }
 
@@ -54,8 +55,13 @@ final class ProfileModel {
         error == .unavailable("not_found")
     }
 
+    /// The next load asks again however fresh: the player went to change something on the site.
+    func invalidate() {
+        stale = true
+    }
+
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
-        if error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
+        if !stale, error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
         guard !isLoading else { return }
         await fetch(app: app)
     }
@@ -63,6 +69,7 @@ final class ProfileModel {
     /// Asks even while a request is under way, whose answer is then dropped: a load started as the screen opened (My Profile opens with the saved copy, so its buttons work at once) was sent before a change.
     private func fetch(app: AppModel) async {
         generation += 1
+        stale = false
         let generation = self.generation
         isLoading = true
         slow.begin()
@@ -109,9 +116,21 @@ final class ProfileModel {
         }
     }
 
+    /// Shows the new status at once and reads the profile again behind it, so the editor closes as soon as it is saved.
     func saveBio(_ text: String, app: AppModel) async -> Bool {
-        await perform("bio", app: app, haptic: "success") {
+        guard working == nil else { return false }
+        working = "bio"
+        defer { working = nil }
+        do {
             try await app.account.updateBio(text)
+            Haptics.play("success")
+            let line = AccountAPI.bioLine(text)
+            profile?.player.bio = line.isEmpty ? nil : line
+            Task { await fetch(app: app) }
+            return true
+        } catch {
+            report(error, app: app)
+            return false
         }
     }
 
