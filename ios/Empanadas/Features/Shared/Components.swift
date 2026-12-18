@@ -286,6 +286,7 @@ struct Card<Content: View>: View {
 struct Meter: View {
     let value: Double
     var tint: Color = .accentColor
+    var label: String = "Progress"
 
     private var fraction: Double { min(max(value, 0), 100) / 100 }
 
@@ -303,6 +304,7 @@ struct Meter: View {
         .frame(height: 8)
         .animation(.smooth, value: fraction)
         .accessibilityElement()
+        .accessibilityLabel(label)
         .accessibilityValue("\(Int((fraction * 100).rounded())) percent")
     }
 }
