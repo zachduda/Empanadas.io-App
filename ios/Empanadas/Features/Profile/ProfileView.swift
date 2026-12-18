@@ -528,25 +528,30 @@ private struct BannerFriendActions: View {
     private var buttons: some View {
         switch data.relationship {
         case .friends:
-            // Challenge goes down to its icon where the three don't fit across.
+            // One row; then Challenge drops to its own row with Friends as an icon; then a full stack.
             ViewThatFits(in: .horizontal) {
-                friendButtons(compact: false)
-                friendButtons(compact: true)
+                HStack(spacing: 10) {
+                    messageButton
+                    challengeButton
+                    friendsMenu(compact: false)
+                }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        messageButton
+                        friendsMenu(compact: true)
+                    }
+                    challengeButton
+                }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) {
+                    messageButton
+                    challengeButton
+                    friendsMenu(compact: false)
+                }
             }
         case .incoming:
-            HStack(spacing: 10) {
-                Button {
-                    Task { await profile.answer(player.id, accept: true, app: model) }
-                } label: {
-                    filled("Accept", systemImage: "checkmark")
-                }
-                .buttonStyle(.plain)
-                Button {
-                    Task { await profile.answer(player.id, accept: false, app: model) }
-                } label: {
-                    outlined("Decline", systemImage: "xmark")
-                }
-                .buttonStyle(.plain)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { answerButtons }
+                VStack(alignment: centred ? .center : .leading, spacing: 10) { answerButtons }
             }
         case .outgoing:
             Menu {
@@ -571,40 +576,54 @@ private struct BannerFriendActions: View {
         }
     }
 
-    private func friendButtons(compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
-                filled("Message", systemImage: "bubble.left.fill")
-            }
-            .buttonStyle(.plain)
-            .disabled(player.id.isEmpty)
-            .accessibilityLabel("Message \(player.username)")
-            Button {
-                if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
-            } label: {
-                if compact {
-                    Image(systemName: "bolt.fill")
-                        .foregroundStyle(.white)
-                        .bannerCapsule()
-                } else {
-                    outlined("Challenge", systemImage: "bolt.fill")
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(!PlayerID.isValid(player.id))
-            .accessibilityLabel("Challenge \(player.username) to Tower Versus")
-            Menu {
-                Button(role: .destructive) {
-                    remove(Removal(playerID: player.id, username: player.username, isRequest: false))
-                } label: {
-                    Label("Unfriend", systemImage: "person.badge.minus")
-                }
-            } label: {
-                outlined("Friends", systemImage: "person.2.fill", more: true)
-            }
-            .accessibilityLabel("Friends with \(player.username)")
-            .accessibilityHint("Offers to unfriend them")
+    @ViewBuilder
+    private var answerButtons: some View {
+        Button {
+            Task { await profile.answer(player.id, accept: true, app: model) }
+        } label: {
+            filled("Accept", systemImage: "checkmark")
         }
+        .buttonStyle(.plain)
+        Button {
+            Task { await profile.answer(player.id, accept: false, app: model) }
+        } label: {
+            outlined("Decline", systemImage: "xmark")
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var messageButton: some View {
+        NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
+            filled("Message", systemImage: "bubble.left.fill")
+        }
+        .buttonStyle(.plain)
+        .disabled(player.id.isEmpty)
+        .accessibilityLabel("Message \(player.username)")
+    }
+
+    private var challengeButton: some View {
+        Button {
+            if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
+        } label: {
+            outlined("Challenge", systemImage: "bolt.fill")
+        }
+        .buttonStyle(.plain)
+        .disabled(!PlayerID.isValid(player.id))
+        .accessibilityLabel("Challenge \(player.username) to Tower Versus")
+    }
+
+    private func friendsMenu(compact: Bool) -> some View {
+        Menu {
+            Button(role: .destructive) {
+                remove(Removal(playerID: player.id, username: player.username, isRequest: false))
+            } label: {
+                Label("Unfriend", systemImage: "person.badge.minus")
+            }
+        } label: {
+            outlined("Friends", systemImage: "person.2.fill", more: true, iconOnly: compact)
+        }
+        .accessibilityLabel("Friends with \(player.username)")
+        .accessibilityHint("Offers to unfriend them")
     }
 
     private func filled(_ title: String, systemImage: String) -> some View {
@@ -617,27 +636,34 @@ private struct BannerFriendActions: View {
             .contentShape(Capsule())
     }
 
-    private func outlined(_ title: String, systemImage: String, more: Bool = false) -> some View {
-        label(title, systemImage: systemImage, more: more, spinner: .white)
+    private func outlined(_ title: String, systemImage: String, more: Bool = false, iconOnly: Bool = false) -> some View {
+        label(title, systemImage: systemImage, more: more, iconOnly: iconOnly, spinner: .white)
             .foregroundStyle(.white)
             .bannerCapsule()
     }
 
     @ViewBuilder
-    private func label(_ title: String, systemImage: String, more: Bool, spinner: Color) -> some View {
+    private func label(_ title: String, systemImage: String, more: Bool, iconOnly: Bool = false,
+                       spinner: Color) -> some View {
         if working {
             ProgressView()
                 .tint(spinner)
                 .accessibilityLabel("Working")
         } else {
             HStack(spacing: 6) {
-                Label(title, systemImage: systemImage)
+                if iconOnly {
+                    Label(title, systemImage: systemImage).labelStyle(.iconOnly)
+                } else {
+                    Label(title, systemImage: systemImage)
+                }
                 if more {
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.bold))
                         .accessibilityHidden(true)
                 }
             }
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 }
