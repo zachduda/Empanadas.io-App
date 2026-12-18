@@ -120,8 +120,8 @@ struct LeaderboardView: View {
             }
         } footer: {
             Text(selection == .towerDaily
-                 ? "The same empanadas for everyone, with no toothpicks or recalls. A new one starts at midnight UTC. Private profiles keep their place, but not their scores."
-                 : "Private profiles keep their place, but not their scores.")
+                 ? "The same empanadas, wind gusts, and challeneges, resetting every day at 3AM EDT."
+                 : "Private profiles will keep their ranks but will not appear on the leaderboard.")
         }
 
         if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
