@@ -6,6 +6,7 @@ struct AdvancedSettingsView: View {
     @AppStorage(Preferences.frameRateKey) private var frameRate = 0
     @State private var cacheSize: Int64?
     @State private var copied = false
+    @State private var warningBeforeRecording = false
 
     private var log: NetworkLog { NetworkLog.shared }
 
@@ -35,8 +36,21 @@ struct AdvancedSettingsView: View {
             Section {
                 Toggle("Record Network Requests", isOn: Binding(
                     get: { log.isEnabled },
-                    set: { log.isEnabled = $0 }
+                    set: { on in
+                        if on {
+                            Haptics.play("warning")
+                            warningBeforeRecording = true
+                        } else {
+                            log.isEnabled = false
+                        }
+                    }
                 ))
+                .alert(ScamWarning.title, isPresented: $warningBeforeRecording) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Turn On") { log.isEnabled = true }
+                } message: {
+                    Text(ScamWarning.message)
+                }
                 if log.isEnabled {
                     NavigationLink {
                         NetworkLogView()
@@ -47,7 +61,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Network")
             } footer: {
-                Text("Kept on this \(AccountAPI.deviceLabel) only while the app is open, and cleared when turned off or you sign out. Tokens, keys, emails and message contents are hidden, but only share a log with people you trust.")
+                Text("Kept on this \(AccountAPI.deviceLabel) only while the app is open, and cleared when turned off or you sign out. Tokens, keys, emails and message contents are hidden, and details are left out of screenshots and recordings.")
             }
         }
         .readableListWidth()
@@ -115,11 +129,12 @@ struct NetworkLogView: View {
                 NavigationLink {
                     NetworkLogDetailView(entry: entry)
                 } label: {
-                    NetworkLogRow(entry: entry)
+                    ScreenshotProtected { NetworkLogRow(entry: entry) }
                 }
             }
         }
         .searchable(text: $filter, prompt: "Filter by endpoint")
+        .captureGuard()
         .navigationTitle("Network Log")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -164,13 +179,17 @@ private struct NetworkLogRow: View {
 
 private struct NetworkLogDetailView: View {
     let entry: NetworkLog.Entry
+    @State private var warningBeforeSharing = false
+    @State private var sharing = false
 
     var body: some View {
         List {
             Section {
                 LabeledContent("Method", value: entry.method)
                 LabeledContent("Endpoint") {
-                    Text(entry.endpoint).font(.footnote.monospaced()).textSelection(.enabled)
+                    ScreenshotProtected(interactive: true) {
+                        Text(entry.endpoint).font(.footnote.monospaced()).textSelection(.enabled)
+                    }
                 }
                 LabeledContent("Status", value: entry.status.map(String.init) ?? "None")
                 if let error = entry.error {
@@ -187,22 +206,41 @@ private struct NetworkLogDetailView: View {
                 jsonSection("Response", response)
             }
         }
+        .captureGuard()
         .navigationTitle(entry.method)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
+                Button {
+                    Haptics.play("warning")
+                    warningBeforeSharing = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share")
             }
+        }
+        .alert(ScamWarning.title, isPresented: $warningBeforeSharing) {
+            Button("Cancel", role: .cancel) {}
+            Button("Share Anyway") { sharing = true }
+        } message: {
+            Text(ScamWarning.message)
+        }
+        .sheet(isPresented: $sharing) {
+            ShareSheet(text: shareText)
+                .presentationDetents([.medium, .large])
         }
     }
 
     private func jsonSection(_ title: String, _ text: String) -> some View {
         Section(title) {
             ScrollView(.horizontal) {
-                Text(text)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: true, vertical: false)
+                ScreenshotProtected(interactive: true) {
+                    Text(text)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
             }
         }
     }
@@ -213,4 +251,14 @@ private struct NetworkLogDetailView: View {
         if let body = entry.responseBody { lines += ["", "Response:", body] }
         return lines.joined(separator: "\n")
     }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
