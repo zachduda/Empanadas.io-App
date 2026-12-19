@@ -81,6 +81,16 @@ disabled at runtime with `--no-update` or `EMPANADAS_NO_UPDATE=1`.
   drive the window chrome or trigger the updater.
 - The renderer is sandboxed with context isolation on and node integration off.
 
+## App Attest (iOS)
+
+`ios/Empanadas/Auth/AppAttest.swift` registers a Secure Enclave key with the
+site once per install (Apple attests it), then signs each sign-in redeem over
+`empanadas-signin:<code>`, sent as `X-App-Attest-Key` and
+`X-App-Attest-Assertion`. The site verifies both (`docs/APP-ATTEST.md` in the
+site's repository) and, in `enforce` mode, refuses an iOS sign-in without a
+valid one. On the Simulator or a device without App Attest no headers are sent.
+Not yet run on a real device.
+
 ## What the app stores
 
 | Where | What | Cleared on uninstall? |

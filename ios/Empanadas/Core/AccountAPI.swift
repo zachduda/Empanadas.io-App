@@ -153,6 +153,7 @@ struct SignInError: LocalizedError, Equatable {
         case "deactivated": "That account was deleted. Contact us if you'd like it back."
         case "unavailable": "Accounts are switched off right now. Try again later."
         case "rate_limited": "That's a lot of tries. Wait a minute and try again."
+        case "attestation_required": "We couldn't confirm this is the Empanadas app on a real device. Try again!"
         default: "Something went wrong on our end (\(reason)). Try again!"
         }
     }
@@ -1721,15 +1722,51 @@ final class AccountAPI {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.formBody([("code", code), ("verifier", verifier)])
+        if let proof = await AppAttest.proof(for: AppAttest.signInData(code: code),
+                                             challenge: { try await self.attestChallenge() },
+                                             register: { try await self.registerAttestKey(keyID: $0, attestation: $1, challenge: $2) }) {
+            request.setValue(proof.keyID, forHTTPHeaderField: AppAttest.keyHeader)
+            request.setValue(proof.assertion, forHTTPHeaderField: AppAttest.assertionHeader)
+        }
 
         let (data, response) = try await sendNative(request)
         if response.statusCode == 429 { throw SignInError(reason: "rate_limited") }
         guard let reply = Self.nativeReply(data) else {
             throw SignInError(reason: "HTTP \(response.statusCode)")
         }
+        if reply.reason == "attestation_required" || Self.attestStatus(data) == "unknown_key" {
+            AppAttest.forget()
+        }
         guard reply.ok else { throw SignInError(reason: reply.reason ?? "HTTP \(response.statusCode)") }
         token = nil
         return Self.signedInUsername(data)
+    }
+
+    /// What the site made of the sign-in's App Attest assertion: valid, invalid, none or unknown_key.
+    nonisolated static func attestStatus(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["attest"] as? String
+    }
+
+    private func attestChallenge() async throws -> String {
+        let (data, response) = try await send(URLRequest(url: SiteURLs.appAttest))
+        guard response.statusCode == 200,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let challenge = object["challenge"] as? String, !challenge.isEmpty else {
+            throw SignInError(reason: "HTTP \(response.statusCode)")
+        }
+        return challenge
+    }
+
+    private func registerAttestKey(keyID: String, attestation: Data, challenge: String) async throws {
+        var request = URLRequest(url: SiteURLs.appAttest)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.formBody([("key_id", keyID), ("attestation", attestation.base64EncodedString()),
+                                          ("challenge", challenge)])
+        let (data, response) = try await send(request)
+        guard Self.nativeReply(data)?.ok == true else {
+            throw SignInError(reason: Self.nativeReply(data)?.reason ?? "HTTP \(response.statusCode)")
+        }
     }
 
     nonisolated static func signedInUsername(_ data: Data) -> String? {
