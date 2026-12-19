@@ -251,11 +251,21 @@ struct MessagesView: View {
                     inboxHistoryStart = .menu
                     showingHistory = true
                 } label: {
-                    Label("Message Security", systemImage: "lock")
+                    Label {
+                        Text("Message\nSecurity")
+                    } icon: {
+                        Image(systemName: "lock")
+                    }
+                    .accessibilityLabel("Message Security")
                 }
                 .disabled(!model.isOnline || inbox.inbox == nil)
                 Button { showingAbout = true } label: {
-                    Label("About Messages", systemImage: "info.circle")
+                    Label {
+                        Text("About\nMessages")
+                    } icon: {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel("About Messages")
                 }
             }
         } label: {
