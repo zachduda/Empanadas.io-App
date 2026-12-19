@@ -6,6 +6,7 @@ struct AdvancedSettingsView: View {
     @AppStorage(Preferences.frameRateKey) private var frameRate = 0
     @AppStorage(Preferences.showZachKey) private var showZach = false
     @State private var cacheSize: Int64?
+    @State private var testingPing = false
     @State private var copied = false
     @State private var warningBeforeRecording = false
 
@@ -13,6 +14,38 @@ struct AdvancedSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker("Game Frame Rate", selection: Binding(
+                    get: { FrameRate.supportedChoices.contains(frameRate) ? frameRate : 0 },
+                    set: { frameRate = $0 }
+                )) {
+                    Text("Auto (\(FrameRate.screenMaximum) FPS)").tag(0)
+                    ForEach(FrameRate.supportedChoices, id: \.self) { fps in
+                        Text("\(fps) FPS").tag(fps)
+                    }
+                }
+                LabeledContent("Cache Size", value: cacheSize.map { $0.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)) } ?? "…")
+                LabeledContent("Offline Games", value: offlineGamesStatus)
+                LabeledContent("Average Ping", value: log.averagePing.map { "\($0) ms" } ?? "No data")
+                Button {
+                    testingPing = true
+                    Task {
+                        _ = await model.account.ping()
+                        testingPing = false
+                    }
+                } label: {
+                    HStack {
+                        Text("Test Connection")
+                        if testingPing { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(testingPing || !model.isOnline)
+            } header: {
+                Text("Performance")
+            } footer: {
+                Text("Ping is the average response time of the last \(log.latencyCount) requests to empanadas.io this session.")
+            }
+
             Section {
                 ForEach(debugRows, id: \.0) { row in
                     LabeledContent(row.0, value: row.1)
@@ -81,6 +114,16 @@ struct AdvancedSettingsView: View {
         .navigationTitle("Advanced")
         .glassNavigationBar()
         .task { cacheSize = await WebEnvironment.cacheSize() }
+        .onChange(of: model.offlineGames.isSaving) { _, saving in
+            guard !saving else { return }
+            Task { cacheSize = await WebEnvironment.cacheSize() }
+        }
+    }
+
+    private var offlineGamesStatus: String {
+        let offline = model.offlineGames
+        if offline.isSaving { return "Saving…" }
+        return offline.isSaved ? "Saved" : "Waiting for Download..."
     }
 
     private var debugRows: [(String, String)] {
