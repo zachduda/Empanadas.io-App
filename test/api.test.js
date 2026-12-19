@@ -918,6 +918,24 @@ check('a conversation says which device sealed each message, and every device se
 	assert.strictEqual(body.keys, undefined, 'the keys themselves stay in the main process');
 });
 
+check('a reply before the key is loaded still refuses plain text where it was encrypted', async () => {
+	const book = new Map([['42' + THEM, { encrypted: true }]]);
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	const posted = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => {
+			if (init.body) { posted.push(String(init.body)); return json({ ok: true, api: 1, message: { id: 9, from_me: true, text: 'hi' } }); }
+			return json({ ok: true, api: 1, me: ME, messages: [], keys: { mine: [], theirs: [] }, e2ee: { on: false }, csrf: 't' });
+		}]
+	]);
+	const client = api.createApi({ fetch: site.fetch, deviceBook });
+	await assert.rejects(client.sendMessage(THEM, 'hi', 'a'.repeat(32)), (err) => err.code === 'encryption_off');
+	assert.ok(!posted.some((b) => b.includes('action=send')), 'nothing was sent');
+	await client.sendMessage(THEM, 'hi', 'a'.repeat(32), undefined, true);
+	assert.ok(posted.some((b) => b.includes('action=send') && b.includes('text=hi')), 'sent once the player agreed');
+});
+
 check('the first inbox of a launch hands the key over', async () => {
 	let registered = 0;
 	const site = fakeFetch([
@@ -1005,7 +1023,7 @@ check('passkey links: only well-formed ones for the passkey host', () => {
 
 async function passkeySite() {
 	const pin = '123456';
-	const made = await dme2ee.newRecovery(pin, 1000);
+	const made = await dme2ee.newRecovery(pin, 100000);
 	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
 	const recovery = await dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: made.request.sealed }, asked.wrap, true);
 	const credential = 'cred-' + 'k'.repeat(20);
@@ -1069,7 +1087,7 @@ check('a passkey on the Mac itself: no browser; cancelling there is cancelled, a
 
 check('add a passkey with the PIN: the shaped state still has the salt and iterations the PIN needs', async () => {
 	const pin = '123456';
-	const made = await dme2ee.newRecovery(pin, 1000);
+	const made = await dme2ee.newRecovery(pin, 100000);
 	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
 	const credential = 'cred-' + 'k'.repeat(20);
 	const prf = new Uint8Array(32).fill(7);
@@ -1158,7 +1176,7 @@ check('a passkey kept on one device does not turn on Message Backup by itself', 
 
 check('a synced passkey added to a PIN backup turns the PIN off; one on a single device leaves it on', async () => {
 	const pin = '123456';
-	const made = await dme2ee.newRecovery(pin, 1000);
+	const made = await dme2ee.newRecovery(pin, 100000);
 	const asked = await dme2ee.recoveryAuth(pin, made.request.salt, made.request.iterations);
 	const credential = 'cred-' + 'r'.repeat(20);
 	let synced = true;

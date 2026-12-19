@@ -18,7 +18,7 @@ function check(what, fn) {
 const ME = '11112222333344445555666677778888';
 const THEM = 'ab12cd34000011112222333344445555';
 const ctx = { sender: ME, recipient: THEM, nonce: 'nonce-grant1' };
-const ITER = 1000;
+const ITER = 100000;
 const listed = (k) => ({ device: k.device, key: k.publicKey });
 const withGrant = (cipher, device, g) => {
 	const data = JSON.parse(cipher);
@@ -163,6 +163,7 @@ check('a wrong PIN gives another auth key, and opens nothing', async () => {
 	await assert.rejects(dme2ee.openRecovery({ device: made.key.device, key: made.request.public_key, sealed: made.request.sealed }, wrong.wrap),
 		(e) => e.message === 'bad_payload');
 	await assert.rejects(dme2ee.newRecovery('12', ITER), (e) => e.message === 'bad_pin');
+	await assert.rejects(dme2ee.recoveryAuth('4829', 'AAAAAAAAAAAAAAAAAAAAAA', 1), (e) => e.message === 'bad_iterations', 'too few iterations from the site');
 });
 
 check('a recovery key the site swapped doesn\'t open', async () => {

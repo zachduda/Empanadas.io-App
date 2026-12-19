@@ -475,12 +475,12 @@ final class MessagesTests: XCTestCase {
     /// Made with PIN 482913.
     func testOpensARecoveryKeyTheWebsiteMade() throws {
         let salt = try XCTUnwrap(MessageCrypto.data(base64URL: "DWJTutDtxGLgm4f0lsmVKw"))
-        let keys = try MessageCrypto.pinKeys("482 913", salt: salt, iterations: 1000)
+        let keys = try MessageCrypto.pinKeys("482 913", salt: salt, iterations: 100_000)
         XCTAssertEqual(MessageCrypto.base64URL(keys.auth), "Z4RntvSwXB01TPBd2lr-UYgQ6Tj2TNgTb-Yw8FBSy9c")
         let key = try MessageCrypto.openRecovery(device: "3af8b9933db5e94d1647d01c7444be5a", key: "BDEZbkdfsXx1WNZ4mhdEhguAyHsY3f7-OhUNyIsDZ9A38IFlN_XBpB6LbKfzc1mSzyXfz_VdEWC7VvmCDqqN8Yo",
                                                  sealed: "fUcMUI-bqz4JRRwj3tadqCOM1PK2l2_oQtuc1oYVYKxjyHPt3G1WqwnWRqvzfGJmWgX_R4xHKsiOZnmW", wrap: keys.wrap)
         XCTAssertEqual(key.device, "3af8b9933db5e94d1647d01c7444be5a")
-        let wrong = try MessageCrypto.pinKeys("482914", salt: salt, iterations: 1000)
+        let wrong = try MessageCrypto.pinKeys("482914", salt: salt, iterations: 100_000)
         XCTAssertNotEqual(wrong.auth, keys.auth)
         XCTAssertThrowsError(try MessageCrypto.openRecovery(device: "3af8b9933db5e94d1647d01c7444be5a", key: "BDEZbkdfsXx1WNZ4mhdEhguAyHsY3f7-OhUNyIsDZ9A38IFlN_XBpB6LbKfzc1mSzyXfz_VdEWC7VvmCDqqN8Yo",
                                                             sealed: "fUcMUI-bqz4JRRwj3tadqCOM1PK2l2_oQtuc1oYVYKxjyHPt3G1WqwnWRqvzfGJmWgX_R4xHKsiOZnmW", wrap: wrong.wrap))
@@ -489,19 +489,20 @@ final class MessagesTests: XCTestCase {
     }
 
     func testARecoveryKeyMadeHereComesBackWithItsPIN() throws {
-        let made = try MessageCrypto.newRecovery("4829", iterations: 1000)
+        let made = try MessageCrypto.newRecovery("4829", iterations: 100_000)
         let fields = Dictionary(uniqueKeysWithValues: made.request)
         XCTAssertEqual(fields["iterations"], "1000")
         XCTAssertEqual(MessageCrypto.data(base64URL: fields["salt"])?.count, 16)
-        let keys = try MessageCrypto.pinKeys("4829", salt: try XCTUnwrap(MessageCrypto.data(base64URL: fields["salt"])), iterations: 1000)
+        let keys = try MessageCrypto.pinKeys("4829", salt: try XCTUnwrap(MessageCrypto.data(base64URL: fields["salt"])), iterations: 100_000)
         XCTAssertEqual(MessageCrypto.base64URL(keys.auth), fields["auth"])
         let back = try MessageCrypto.openRecovery(device: made.key.device, key: try XCTUnwrap(fields["public_key"]), sealed: try XCTUnwrap(fields["sealed"]), wrap: keys.wrap)
         XCTAssertEqual(back.privateKey.rawRepresentation, made.key.privateKey.rawRepresentation)
-        XCTAssertThrowsError(try MessageCrypto.newRecovery("12", iterations: 1000))
+        XCTAssertThrowsError(try MessageCrypto.newRecovery("12", iterations: 100_000))
+        XCTAssertThrowsError(try MessageCrypto.pinKeys("4829", salt: Data(count: 16), iterations: 1), "too few iterations from the site")
     }
 
     func testARecoveryKeyComesBackWithItsICloudSecret() throws {
-        let made = try MessageCrypto.newRecovery("482913", iterations: 1000)
+        let made = try MessageCrypto.newRecovery("482913", iterations: 100_000)
         let secret = MessageCrypto.newCloudSecret()
         XCTAssertEqual(secret.count, 32)
         let fields = Dictionary(uniqueKeysWithValues: try MessageCrypto.cloudFields(made.key, secret: secret))
@@ -611,13 +612,13 @@ final class MessagesTests: XCTestCase {
     }
 
     func testANewPINSealsTheSameRecoveryKey() throws {
-        let made = try MessageCrypto.newRecovery("482913", iterations: 1000)
-        let again = Dictionary(uniqueKeysWithValues: try MessageCrypto.rewrapRecovery(made.key, code: "771204", iterations: 1000))
+        let made = try MessageCrypto.newRecovery("482913", iterations: 100_000)
+        let again = Dictionary(uniqueKeysWithValues: try MessageCrypto.rewrapRecovery(made.key, code: "771204", iterations: 100_000))
         let first = Dictionary(uniqueKeysWithValues: made.request)
         XCTAssertEqual(again["public_key"], first["public_key"])
         XCTAssertNotEqual(again["salt"], first["salt"])
         let salt = try XCTUnwrap(MessageCrypto.data(base64URL: try XCTUnwrap(again["salt"])))
-        let keys = try MessageCrypto.pinKeys("771204", salt: salt, iterations: 1000)
+        let keys = try MessageCrypto.pinKeys("771204", salt: salt, iterations: 100_000)
         XCTAssertEqual(again["auth"], MessageCrypto.base64URL(keys.auth))
         let back = try MessageCrypto.openRecovery(device: made.key.device, key: made.key.publicKey, sealed: try XCTUnwrap(again["sealed"]), wrap: keys.wrap)
         XCTAssertEqual(back.privateKey.rawRepresentation, made.key.privateKey.rawRepresentation)
