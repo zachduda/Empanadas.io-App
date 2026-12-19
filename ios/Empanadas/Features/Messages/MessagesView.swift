@@ -251,16 +251,28 @@ struct MessagesView: View {
                     inboxHistoryStart = .menu
                     showingHistory = true
                 } label: {
-                    Label("Message Security", systemImage: "lock")
+                    Label {
+                        Text("Security")
+                    } icon: {
+                        Image(systemName: "lock")
+                    }
+                    .accessibilityLabel("Message Security")
                 }
                 .disabled(!model.isOnline || inbox.inbox == nil)
                 Button { showingAbout = true } label: {
-                    Label("About Messages", systemImage: "info.circle")
+                    Label {
+                        Text("About")
+                    } icon: {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityLabel("About Messages")
                 }
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
+        .font(.subheadline)
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityLabel("Message Settings")
     }
 
