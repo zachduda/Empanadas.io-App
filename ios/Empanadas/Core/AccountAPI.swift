@@ -239,7 +239,9 @@ final class AccountAPI {
     }
 
     func leaderboard() async throws -> Leaderboard {
-        try await nativeGet(SiteURLs.appLeaderboard, as: Leaderboard.self, keep: .leaderboard)
+        let showZach = UserDefaults.standard.bool(forKey: Preferences.showZachKey)
+        let url = showZach ? SiteURLs.appLeaderboard.appending(queryItems: [URLQueryItem(name: "show_zach", value: "1")]) : SiteURLs.appLeaderboard
+        return try await nativeGet(url, as: Leaderboard.self, keep: .leaderboard)
     }
 
 
@@ -1868,11 +1870,15 @@ final class AccountAPI {
         var attempt = 0
         while true {
             let canRetry = attempt < min(retries, Self.retryDelays.count)
+            let started = ContinuousClock.now
             do {
                 let result = try await session.data(for: request)
+                NetworkLog.shared.record(request, response: result.1, data: result.0, error: nil, started: started)
                 guard canRetry, !Task.isCancelled, Self.isWorthRetrying(result.1, request) else { return result }
             } catch let error where canRetry && Self.isWorthRetrying(error, request) && !Task.isCancelled {
+                NetworkLog.shared.record(request, response: nil, data: nil, error: error, started: started)
             } catch {
+                NetworkLog.shared.record(request, response: nil, data: nil, error: error, started: started)
                 throw Self.failure(error)
             }
             try? await Task.sleep(for: Self.retryDelays[attempt])

@@ -1,0 +1,277 @@
+import SwiftUI
+import UIKit
+
+struct AdvancedSettingsView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(Preferences.frameRateKey) private var frameRate = 0
+    @AppStorage(Preferences.showZachKey) private var showZach = false
+    @State private var cacheSize: Int64?
+    @State private var copied = false
+    @State private var warningBeforeRecording = false
+
+    private var log: NetworkLog { NetworkLog.shared }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(debugRows, id: \.0) { row in
+                    LabeledContent(row.0, value: row.1)
+                }
+                Button {
+                    UIPasteboard.general.string = debugReport
+                    Haptics.play("success")
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        copied = false
+                    }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Debug Info", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+            } header: {
+                Text("Debugging")
+            } footer: {
+                Text("Nothing here identifies your account.")
+            }
+
+            Section {
+                Toggle("Show Zach on Leaderboards", isOn: $showZach)
+                    .onChange(of: showZach) { _, _ in
+                        Haptics.play("selection")
+                        Task { await model.leaderboard.load(app: model) }
+                    }
+            } header: {
+                Text("Leaderboards")
+            } footer: {
+                Text("Zach made Empanadas.io, so he's left off the leaderboards by default. Turn this on to rank him with everyone else.")
+            }
+
+            Section {
+                Toggle("Record Network Requests", isOn: Binding(
+                    get: { log.isEnabled },
+                    set: { on in
+                        if on {
+                            Haptics.play("warning")
+                            warningBeforeRecording = true
+                        } else {
+                            log.isEnabled = false
+                        }
+                    }
+                ))
+                .alert(ScamWarning.title, isPresented: $warningBeforeRecording) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Turn On") { log.isEnabled = true }
+                } message: {
+                    Text(ScamWarning.message)
+                }
+                if log.isEnabled {
+                    NavigationLink {
+                        NetworkLogView()
+                    } label: {
+                        LabeledContent("Network Log", value: "\(log.entries.count)")
+                    }
+                }
+            } header: {
+                Text("Network")
+            } footer: {
+                Text("Kept on this \(AccountAPI.deviceLabel) only while the app is open, and cleared when turned off or you sign out. Tokens, keys, emails and message contents are hidden, and details are left out of screenshots and recordings.")
+            }
+        }
+        .readableListWidth()
+        .navigationTitle("Advanced")
+        .glassNavigationBar()
+        .task { cacheSize = await WebEnvironment.cacheSize() }
+    }
+
+    private var debugRows: [(String, String)] {
+        let push = switch PushNotifications.shared.permission {
+        case .notAsked: "Not Asked"
+        case .on: "On"
+        case .off: "Off"
+        }
+        return [
+            ("App Version", "\(AppConfig.version) (\(AppConfig.build))"),
+            ("System", "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"),
+            ("Device", Self.deviceModel),
+            ("Locale", Locale.current.identifier),
+            ("Signed In", model.session == .signedIn ? "Yes" : "No"),
+            ("Connection", model.isOnline ? (model.isLowDataMode ? "Online (Low Data)" : "Online") : "Offline"),
+            ("Server Status", model.isOnline ? model.serverStatus.level.title : "Unknown"),
+            ("Low Power Mode", model.isSystemLowPowerMode ? "System" : (model.lowPowerChosen ? "On" : "Off")),
+            ("Frame Rate", frameRate == 0 ? "Auto (\(FrameRate.screenMaximum))" : "\(frameRate)"),
+            ("Offline Games", model.offlineGames.isSaving ? "Saving" : (model.offlineGames.isSaved ? "Saved" : "Not Saved")),
+            ("Cache", cacheSize.map { $0.formatted(.byteCount(style: .file)) } ?? "…"),
+            ("Notifications", push),
+            ("Game Center", model.gameCenter.isSignedIn ? "Signed In" : "Not Signed In"),
+        ]
+    }
+
+    private var debugReport: String {
+        debugRows.map { "\($0.0): \($0.1)" }.joined(separator: "\n")
+    }
+
+    private static var deviceModel: String {
+        var info = utsname()
+        uname(&info)
+        return withUnsafeBytes(of: &info.machine) { buffer in
+            String(decoding: buffer.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+    }
+}
+
+struct NetworkLogView: View {
+    @State private var filter = ""
+    @State private var failuresOnly = false
+
+    private var log: NetworkLog { NetworkLog.shared }
+
+    private var entries: [NetworkLog.Entry] {
+        log.entries.filter { entry in
+            (!failuresOnly || !entry.succeeded)
+                && (filter.isEmpty || entry.endpoint.localizedCaseInsensitiveContains(filter))
+        }
+    }
+
+    var body: some View {
+        List {
+            if log.entries.isEmpty {
+                ContentUnavailableView("No Requests Yet", systemImage: "network",
+                                       description: Text("Use the app and requests will show up here."))
+            }
+            ForEach(entries) { entry in
+                NavigationLink {
+                    NetworkLogDetailView(entry: entry)
+                } label: {
+                    ScreenshotProtected { NetworkLogRow(entry: entry) }
+                }
+            }
+        }
+        .searchable(text: $filter, prompt: "Filter by endpoint")
+        .captureGuard()
+        .navigationTitle("Network Log")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Toggle("Failures Only", isOn: $failuresOnly)
+                    Button("Clear", role: .destructive) { log.clear() }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease.circle")
+                }
+            }
+        }
+    }
+}
+
+private struct NetworkLogRow: View {
+    let entry: NetworkLog.Entry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(entry.method)
+                    .font(.caption.monospaced().weight(.semibold))
+                Text(entry.status.map(String.init) ?? (entry.error ?? "Failed"))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(entry.succeeded ? Palette.successText : .red)
+                Spacer()
+                Text(entry.date, format: .dateTime.hour().minute().second())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(entry.endpoint)
+                .font(.footnote.monospaced())
+                .lineLimit(2)
+            Text("\(entry.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))) · \(Int64(entry.responseBytes).formatted(.byteCount(style: .file)))")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private struct NetworkLogDetailView: View {
+    let entry: NetworkLog.Entry
+    @State private var warningBeforeSharing = false
+    @State private var sharing = false
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Method", value: entry.method)
+                LabeledContent("Endpoint") {
+                    ScreenshotProtected(interactive: true) {
+                        Text(entry.endpoint).font(.footnote.monospaced()).textSelection(.enabled)
+                    }
+                }
+                LabeledContent("Status", value: entry.status.map(String.init) ?? "None")
+                if let error = entry.error {
+                    LabeledContent("Error", value: error)
+                }
+                LabeledContent("Time", value: entry.date.formatted(date: .omitted, time: .standard))
+                LabeledContent("Duration", value: entry.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated)))
+                LabeledContent("Size", value: Int64(entry.responseBytes).formatted(.byteCount(style: .file)))
+            }
+            if let request = entry.requestBody {
+                jsonSection("Request", request)
+            }
+            if let response = entry.responseBody {
+                jsonSection("Response", response)
+            }
+        }
+        .captureGuard()
+        .navigationTitle(entry.method)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Haptics.play("warning")
+                    warningBeforeSharing = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share")
+            }
+        }
+        .alert(ScamWarning.title, isPresented: $warningBeforeSharing) {
+            Button("Cancel", role: .cancel) {}
+            Button("Share Anyway") { sharing = true }
+        } message: {
+            Text(ScamWarning.message)
+        }
+        .sheet(isPresented: $sharing) {
+            ShareSheet(text: shareText)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func jsonSection(_ title: String, _ text: String) -> some View {
+        Section(title) {
+            ScrollView(.horizontal) {
+                ScreenshotProtected(interactive: true) {
+                    Text(text)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        }
+    }
+
+    private var shareText: String {
+        var lines = ["\(entry.method) \(entry.endpoint)", "Status: \(entry.status.map(String.init) ?? entry.error ?? "None")"]
+        if let body = entry.requestBody { lines += ["", "Request:", body] }
+        if let body = entry.responseBody { lines += ["", "Response:", body] }
+        return lines.joined(separator: "\n")
+    }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

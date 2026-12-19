@@ -1,0 +1,96 @@
+import SwiftUI
+import UIKit
+
+/// Drawn inside a secure text field's canvas, which iOS leaves out of screenshots and recordings. Undocumented, so it falls back to showing the content normally if the canvas isn't there.
+struct ScreenshotProtected<Content: View>: UIViewRepresentable {
+    var interactive = false
+    @ViewBuilder let content: Content
+
+    @MainActor
+    final class Coordinator {
+        let field = UITextField()
+        var host: UIHostingController<Content>?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        context.coordinator.host = host
+
+        let field = context.coordinator.field
+        field.isSecureTextEntry = true
+        let container = field.subviews.first ?? UIView()
+        container.subviews.forEach { $0.removeFromSuperview() }
+        container.isUserInteractionEnabled = interactive
+        container.backgroundColor = .clear
+        container.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.topAnchor.constraint(equalTo: container.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            host.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        ])
+        return container
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.host?.rootView = content
+        uiView.isUserInteractionEnabled = interactive
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
+        context.coordinator.host?.sizeThatFits(in: CGSize(
+            width: proposal.width ?? .greatestFiniteMagnitude,
+            height: proposal.height ?? .greatestFiniteMagnitude
+        ))
+    }
+}
+
+/// Covers the content while the screen is recorded, mirrored or AirPlayed, and warns after a screenshot.
+struct CaptureGuard: ViewModifier {
+    @State private var isCaptured = false
+    @State private var screenshotTaken = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isCaptured {
+                    ContentUnavailableView("Hidden While Recording", systemImage: "eye.slash",
+                                           description: Text("Network details are hidden while your screen is recorded or shared."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.background)
+                }
+            }
+            .onAppear { isCaptured = Self.screenIsCaptured }
+            .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+                isCaptured = Self.screenIsCaptured
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+                Haptics.play("warning")
+                screenshotTaken = true
+            }
+            .alert("Screenshot Taken", isPresented: $screenshotTaken) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Network details are left out of screenshots. If someone asked you to send this, stop: it's likely a scam. Empanadas.io will never ask for it.")
+            }
+    }
+
+    private static var screenIsCaptured: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .contains(where: \.isCaptured)
+    }
+}
+
+extension View {
+    func captureGuard() -> some View { modifier(CaptureGuard()) }
+}
+
+enum ScamWarning {
+    static let title = "Beware of Scams"
+    static let message = "Empanadas.io will never ask you to turn this on, send screenshots or share network details. Anyone who does, even claiming to be support, may be trying to take over your account."
+}

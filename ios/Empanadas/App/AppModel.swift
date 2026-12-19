@@ -250,6 +250,7 @@ final class AppModel {
             leaderboardDaily = false
             account.forgetToken()
             account.forgetMessages()
+            NetworkLog.shared.isEnabled = false
             UnsentMessages.clear()
             MessageDrafts.clear()
             // The next account must not open on this one's saved data.

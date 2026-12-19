@@ -199,6 +199,8 @@ enum Preferences {
     static let updatesSeenKey = "updates.lastSeen"
     static let playHistoryKey = "games.lastPlayed"
     static let serverStatusDismissedKey = "serverStatus.dismissed"
+    /// Advanced settings: ask the leaderboard for the normally excluded account.
+    static let showZachKey = "leaderboard.showZach"
     /// AppAlert keys (AlertCenter).
     static let alertsDismissedKey = "alerts.dismissed"
     static let statusPageColorKey = "statusPage.background"
