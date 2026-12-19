@@ -37,9 +37,11 @@
     }).observe(document, { childList: true });
   }
 
-  // WebKit on iOS lacks navigator.vibrate(), which the games already call, so it is filled in with haptics. Vibration API contract: a number or on/off pattern in ms, a new call cancels the previous pattern, 0 or [] cancels. Each "on" is one tap, firmer the longer it asks for. The Haptics setting turns these off.
+  // WebKit on iOS lacks navigator.vibrate(), which the games already call, so it is filled in with haptics. Vibration API contract: a number or on/off pattern in ms, a new call cancels the previous pattern, 0 or [] cancels. Each "on" is one tap, firmer the longer it asks for, and one over RUMBLE_MIN ms is a continuous rumble that long. The Haptics setting turns these off.
   var buzzTimers = [];
   var MAX_PATTERN = 20;
+  var RUMBLE_MIN = 150;
+  var rumbling = false;
 
   function strength(ms) {
     if (ms <= 10) return 'light';
@@ -51,18 +53,26 @@
     call('haptic', { style: style }).catch(function () { /* the buzz is optional */ });
   }
 
+  function rumble(ms) {
+    rumbling = ms > 0;
+    call('rumble', { ms: ms }).catch(function () { /* the buzz is optional */ });
+  }
+
   function vibrate(pattern) {
     buzzTimers.forEach(clearTimeout);
     buzzTimers = [];
+    if (rumbling) rumble(0);
     var steps = Array.isArray(pattern) ? pattern : [pattern];
     var at = 0;
     for (var i = 0; i < steps.length && i < MAX_PATTERN; i++) {
       var ms = Math.min(Math.max(Number(steps[i]) || 0, 0), 10000);
       if (i % 2 === 0 && ms > 0) {
+        var play = ms > RUMBLE_MIN ? rumble : buzz;
+        var arg = ms > RUMBLE_MIN ? ms : strength(ms);
         if (at === 0) {
-          buzz(strength(ms));
+          play(arg);
         } else {
-          buzzTimers.push(setTimeout(buzz, at, strength(ms)));
+          buzzTimers.push(setTimeout(play, at, arg));
         }
       }
       at += ms;
