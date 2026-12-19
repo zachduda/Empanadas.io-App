@@ -107,6 +107,14 @@ final class LocalCacheTests: XCTestCase {
 
     // MARK: - The dashboard's pace
 
+    func testAFailedRefreshIsAskedAgainSoonerThanAMinute() {
+        XCTAssertEqual(DashboardPace.retry(failures: 1), 5)
+        XCTAssertEqual(DashboardPace.retry(failures: 2), 15)
+        XCTAssertEqual(DashboardPace.retry(failures: 3), 30)
+        XCTAssertEqual(DashboardPace.retry(failures: 4), DashboardPace.base)
+        XCTAssertEqual(DashboardPace.retry(failures: 40), DashboardPace.base)
+    }
+
     func testTheDashboardSlowsDownWhileNothingChanges() {
         XCTAssertEqual(DashboardPace.interval(unchanged: 0), 60, "something just changed")
         XCTAssertEqual(DashboardPace.interval(unchanged: 1), 60)

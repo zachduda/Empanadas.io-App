@@ -360,7 +360,8 @@ struct StatTile: View {
 @MainActor
 @Observable
 final class SlowRefresh {
-    static let delay: Duration = .seconds(10)
+    /// Early enough to say something is happening, with what was saved still on screen.
+    static let delay: Duration = .seconds(4)
     private(set) var isSlow = false
     @ObservationIgnored private var timer: Task<Void, Never>?
 

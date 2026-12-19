@@ -29,7 +29,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             return (true, nil)
 
         case "rumble":
-            Haptics.rumble(ms: args["ms"] as? Int ?? 0)
+            Haptics.rumble(ms: (args["ms"] as? NSNumber)?.intValue ?? 0)
             return (true, nil)
 
         case "openSettings":
@@ -137,6 +137,8 @@ enum Haptics {
         do {
             if engine == nil {
                 let created = try CHHapticEngine()
+                // Stopped by itself once a rumble ends, rather than kept running for the rest of the game.
+                created.isAutoShutdownEnabled = true
                 created.stoppedHandler = { _ in Task { @MainActor in engine = nil } }
                 created.resetHandler = { Task { @MainActor in engine = nil } }
                 engine = created

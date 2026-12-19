@@ -104,4 +104,14 @@ enum DashboardPace {
         let doublings = min(unchanged - 2, 8)
         return min(longest, base * pow(2, Double(doublings)))
     }
+
+    /// After `failures` failed refreshes in a row: 5 seconds, 15, 30, then the usual minute. A failure at launch (a VPN still coming up) clears itself rather than sitting under Couldn't Refresh for a minute.
+    static func retry(failures: Int) -> TimeInterval {
+        switch failures {
+        case ...1: 5
+        case 2: 15
+        case 3: 30
+        default: base
+        }
+    }
 }

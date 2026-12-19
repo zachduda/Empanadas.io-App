@@ -516,6 +516,8 @@ final class DashboardTests: XCTestCase {
     func testWhichFailuresMeanNoConnection() {
         XCTAssertTrue(WebPage.isConnectionError(NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)))
         XCTAssertTrue(WebPage.isConnectionError(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)))
+        XCTAssertTrue(WebPage.isConnectionError(NSError(domain: NSURLErrorDomain, code: NSURLErrorSecureConnectionFailed)),
+                      "a VPN or captive portal in the way")
         XCTAssertFalse(WebPage.isConnectionError(NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse)))
         XCTAssertFalse(WebPage.isConnectionError(NSError(domain: "WebKitErrorDomain", code: 102)))
     }

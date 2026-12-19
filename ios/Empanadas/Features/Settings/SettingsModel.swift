@@ -8,7 +8,10 @@ final class SettingsModel {
     private(set) var isLoading = false
     private(set) var loadError: AccountError?
 
-    private(set) var savingField: String?
+    /// Each field being saved: only its own row waits, and a change to another goes at once.
+    private(set) var savingFields: Set<String> = []
+    var isSaving: Bool { !savingFields.isEmpty }
+    func isSaving(_ field: String) -> Bool { savingFields.contains(field) }
     var saveError: String?
     var needsCaptcha = false
 
@@ -61,7 +64,7 @@ final class SettingsModel {
 
     /// An answer the app read for itself (AppModel.refreshTheme): the screen takes it rather than ask again.
     func adopt(_ fresh: AccountSnapshot) {
-        guard savingField == nil else { return }
+        guard savingFields.isEmpty else { return }
         snapshot = fresh
         updatedAt = Date()
         loadError = nil
@@ -74,7 +77,7 @@ final class SettingsModel {
         isLoading = false
         slow.end()
         loadError = nil
-        savingField = nil
+        savingFields = []
         saveError = nil
         needsCaptcha = false
     }
@@ -84,10 +87,10 @@ final class SettingsModel {
     }
 
     func set(_ keyPath: WritableKeyPath<AccountSettings, Int>, field: String, to value: Int, app: AppModel) async {
-        guard let current = snapshot?.settings[keyPath: keyPath], current != value, savingField == nil else { return }
+        guard let current = snapshot?.settings[keyPath: keyPath], current != value, !savingFields.contains(field) else { return }
         snapshot?.settings[keyPath: keyPath] = value
-        savingField = field
-        defer { savingField = nil }
+        savingFields.insert(field)
+        defer { savingFields.remove(field) }
 
         do {
             try await withFreshToken(app) { csrf in
@@ -100,10 +103,12 @@ final class SettingsModel {
         }
     }
 
+    static let deleteField = "delete_account"
+
     func deleteAccount(confirmation: String, app: AppModel) async -> Bool {
-        guard savingField == nil else { return false }
-        savingField = "delete_account"
-        defer { savingField = nil }
+        guard savingFields.isEmpty else { return false }
+        savingFields.insert(Self.deleteField)
+        defer { savingFields.remove(Self.deleteField) }
         do {
             try await withFreshToken(app) { csrf in
                 try await app.account.deleteAccount(confirmation: confirmation, csrf: csrf)

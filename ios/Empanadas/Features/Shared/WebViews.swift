@@ -57,6 +57,9 @@ struct WebScreen: View {
         .onChange(of: model.isOnline) { _, online in
             if online && (page.loadError != nil || !page.hasLoaded) { page.reload() }
         }
+        .onChange(of: model.connectionChanges) { _, _ in
+            if let error = page.loadError, WebPage.isConnectionError(error) { page.reload() }
+        }
         // A popup is "Sign In" whichever provider page it is on.
         .navigationTitle((page.isPopup || page.isOnFirstPage ? title : nil) ?? Self.displayTitle(page.title))
         .navigationBarTitleDisplayMode(.inline)
@@ -70,7 +73,8 @@ struct WebScreen: View {
             return ConnectionErrorView(
                 title: "Server Error",
                 message: "There was an issue connecting to the server. Try again? (\(server.status))",
-                systemImage: "exclamationmark.icloud"
+                systemImage: "exclamationmark.icloud",
+                offersStatus: true
             ) { page.reload() }
         }
         if error is WebPage.ProcessCrashed {
@@ -89,7 +93,7 @@ struct WebScreen: View {
         }
         guard let error else { return nil }
         if WebPage.isConnectionError(error) {
-            return ConnectionErrorView { page.reload() }
+            return ConnectionErrorView(offersStatus: true) { page.reload() }
         }
         // Its code, so a report says what.
         return ConnectionErrorView(
@@ -152,7 +156,11 @@ struct ConnectionErrorView: View {
     var systemImage = "wifi.exclamationmark"
     /// Opaque, to cover the page that failed. The grouped background on a native form (Send Feedback), so it matches.
     var background = Color(uiColor: .systemBackground)
+    /// A way to see whether it is the site rather than the connection.
+    var offersStatus = false
     let retry: () -> Void
+
+    @State private var showingStatus = false
 
     var body: some View {
         ContentUnavailableView {
@@ -162,8 +170,13 @@ struct ConnectionErrorView: View {
         } actions: {
             Button("Try Again", action: retry)
                 .buttonStyle(.borderedProminent)
+            if offersStatus {
+                Button("Check Server Status") { showingStatus = true }
+                    .font(.subheadline)
+            }
         }
         .background(background)
+        .sheet(isPresented: $showingStatus) { StatusPageView() }
     }
 }
 

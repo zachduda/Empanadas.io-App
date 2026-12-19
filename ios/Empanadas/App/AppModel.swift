@@ -53,6 +53,8 @@ final class AppModel {
     /// Presented over the game player, which sits over everything else, so it needs a sheet of its own.
     var gameSheet: WebLink?
     private(set) var isOnline = true
+    /// Bumped when the network changes under a connection that stays up (a VPN coming up, Wi-Fi to cellular): pages that failed to load try again.
+    private(set) var connectionChanges = 0
 
     /// Here rather than in the views so they outlive a tab switch, go with the session, and are made once: a model made as a view's @State is rebuilt (and rereads its saved copy) whenever the view is.
     let dashboard: DashboardModel
@@ -137,6 +139,7 @@ final class AppModel {
         offlineGames = OfflineGames()
         serverStatus = ServerStatus()
         alerts = AlertCenter()
+        self.account.reached = { [weak self] in self?.siteAnswered() }
 
         // A sign-out the site never heard about (no connection, and the app closed before there was one).
         if session == .signedOut && defaults.bool(forKey: Preferences.signOutPendingKey) {
@@ -799,9 +802,11 @@ final class AppModel {
 
     private func monitorConnection() {
         pathMonitor.pathUpdateHandler = { [weak self] path in
-            let online = path.status == .satisfied
+            // .requiresConnection is a VPN on demand or a sleeping cellular link: the first request brings it up, so it is not offline.
+            let online = path.status != .unsatisfied
             let lowData = path.isConstrained
-            Task { @MainActor in self?.pathChanged(online: online, lowData: lowData) }
+            // Already on the main queue; a Task each could run out of order and leave the older answer standing.
+            MainActor.assumeIsolated { self?.pathChanged(online: online, lowData: lowData) }
         }
         pathMonitor.start(queue: .main)
     }
@@ -815,19 +820,45 @@ final class AppModel {
         if online {
             if !isOnline {
                 setOnline(true, haptic: !firstAnswer)
-            } else if firstAnswer {
-                // isOnline was a guess until now, and a right one, so the screens see no change to retry on.
+            } else {
+                // The first answer: isOnline was a guess until now, and a right one, so the screens see no change to retry on. Later ones: the network changed under the app, and what failed on the old one is asked again.
                 retryLaunchFailures()
+                if !firstAnswer { connectionChanges += 1 }
             }
             saveGamesForOffline()
-        } else if isOnline {
+        } else {
+            let haptic = !firstAnswer
             offlineCheck = Task { [weak self] in
-                try? await Task.sleep(for: Self.offlineGrace)
-                guard let self, !Task.isCancelled, self.pathMonitor.currentPath.status != .satisfied else { return }
-                self.offlineCheck = nil
-                self.setOnline(false, haptic: !firstAnswer)
+                guard let self else { return }
+                await self.confirmOffline(haptic: haptic)
             }
         }
+    }
+
+    static let offlineProbeLongest: TimeInterval = 30
+
+    /// The system's word that there is no network is a hint: with some VPNs the first answer at launch says so while requests go through, and no second answer comes. The site is asked, and asked again for as long as the system says no, so the app is offline only while nothing answers and is back as soon as something does.
+    private func confirmOffline(haptic: Bool) async {
+        if isOnline { try? await Task.sleep(for: Self.offlineGrace) }
+        var wait: TimeInterval = 5
+        while !Task.isCancelled {
+            let reached = await account.reachesSite()
+            guard !Task.isCancelled else { return }
+            if reached {
+                if !isOnline { setOnline(true, haptic: haptic) }
+                wait = Self.offlineProbeLongest
+            } else if isOnline {
+                setOnline(false, haptic: haptic)
+            }
+            try? await Task.sleep(for: .seconds(wait))
+            if !reached { wait = min(wait * 2, Self.offlineProbeLongest) }
+        }
+    }
+
+    /// Any answer from the site (AccountAPI.reached) means there is a connection, whatever the system said.
+    private func siteAnswered() {
+        guard !isOnline else { return }
+        setOnline(true, haptic: false)
     }
 
     private func setOnline(_ online: Bool, haptic: Bool) {

@@ -36,7 +36,7 @@ struct GamesView: View {
                 case .feedback(let reason): FeedbackView(reason: reason)
                 }
             }
-            .refreshable { await refresh(maxAge: 0) }
+            .refreshable { await refresh(maxAge: 0, asked: true) }
             // Brought up to date if whatever Home and the Leaderboard tab last read was a while ago.
             .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
             .animation(.smooth, value: model.isOnline)
@@ -135,8 +135,9 @@ struct GamesView: View {
     }
 
     /// `boards`: how old the leaderboards may be. Only the player's place on each is shown here, which moves slowly.
-    private func refresh(maxAge: TimeInterval, boards: TimeInterval? = nil) async {
-        guard model.isOnline else { return }
+    /// `asked`: pulled down, which tries whatever the app thinks of the connection.
+    private func refresh(maxAge: TimeInterval, boards: TimeInterval? = nil, asked: Bool = false) async {
+        guard model.isOnline || asked else { return }
         await model.dashboard.load(app: model, maxAge: maxAge)
         await model.leaderboard.load(app: model, maxAge: boards ?? maxAge)
     }
@@ -358,7 +359,7 @@ struct GamePlayerView: View {
                             systemImage: "exclamationmark.triangle"
                         ) { page.reload() }
                     } else {
-                        ConnectionErrorView { page.reload() }
+                        ConnectionErrorView(offersStatus: true) { page.reload() }
                     }
                 }
             }
@@ -383,6 +384,13 @@ struct GamePlayerView: View {
             page.load(game.url(request.query))
         }
         .onChange(of: model.isLowPowerMode) { _, _ in page?.updatePowerMode() }
+        // A game that failed to load starts once there is a connection to load it over.
+        .onChange(of: model.isOnline) { _, online in
+            if online, let page, let error = page.loadError, WebPage.isConnectionError(error) { page.reload() }
+        }
+        .onChange(of: model.connectionChanges) { _, _ in
+            if let page, let error = page.loadError, WebPage.isConnectionError(error) { page.reload() }
+        }
     }
 
     private var asked: GameRequest? {
