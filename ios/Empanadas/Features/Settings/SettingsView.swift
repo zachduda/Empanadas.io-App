@@ -120,7 +120,6 @@ struct SettingsView: View {
                 Text("Deleting removes everything. It can't be undone.")
             }
         }
-        .disabled(settings.savingField != nil)
         .readableListWidth()
         .animation(.smooth, value: showsAlerts)
         .animation(.smooth, value: showsOfflineNotice)
@@ -223,6 +222,7 @@ struct SettingsView: View {
                 Text("Light").tag(1)
                 Text("Dark").tag(2)
             }
+            .disabled(settings.isSaving("theme"))
         }
     }
 
@@ -232,10 +232,13 @@ struct SettingsView: View {
                 Text("Public").tag(1)
                 Text("Friends Only").tag(0)
             }
+            .disabled(settings.isSaving("publicaccount"))
             if settings.snapshot?.hasBirthday == true {
                 Toggle("Show Star Sign", isOn: toggle(\.starsign, "starsign"))
+                    .disabled(settings.isSaving("starsign"))
             }
             Toggle("Allow Friend Requests", isOn: toggle(\.allownf, "allownf"))
+                .disabled(settings.isSaving("allownf"))
             Toggle("Usage Analytics", isOn: Binding(
                 get: { settings.value(\.analytics) == 1 },
                 set: { on in
@@ -247,6 +250,7 @@ struct SettingsView: View {
                     }
                 }
             ))
+            .disabled(settings.isSaving("analytics"))
             .confirmationDialog("Opt out of analytics?", isPresented: $confirmingAnalyticsOptOut, titleVisibility: .visible) {
                 Button("Opt Out & Delete", role: .destructive) {
                     Task { await settings.set(\.analytics, field: "analytics", to: 0, app: model) }
@@ -264,9 +268,13 @@ struct SettingsView: View {
     private var emailSection: some View {
         Section {
             Toggle("New Sign-In Alerts", isOn: toggle(\.newsignins, "newsignins"))
+                .disabled(settings.isSaving("newsignins"))
             Toggle("Game Recaps", isOn: toggle(\.recapemails, "recapemails"))
+                .disabled(settings.isSaving("recapemails"))
             Toggle("News & Offers", isOn: toggle(\.promoemails, "promoemails"))
+                .disabled(settings.isSaving("promoemails"))
             Toggle("Everything Else", isOn: toggle(\.otheremails, "otheremails"))
+                .disabled(settings.isSaving("otheremails"))
         } header: {
             Text("Email")
         } footer: {
@@ -561,7 +569,7 @@ private struct DeleteAccountView: View {
         phrase.trimmingCharacters(in: .whitespacesAndNewlines) == Self.confirmationPhrase
     }
 
-    private var deleting: Bool { settings.savingField == "delete_account" }
+    private var deleting: Bool { settings.isSaving(SettingsModel.deleteField) }
 
     var body: some View {
         NavigationStack {
@@ -598,7 +606,7 @@ private struct DeleteAccountView: View {
                             }
                         }
                     }
-                    .disabled(!confirmed || settings.savingField != nil)
+                    .disabled(!confirmed || settings.isSaving)
                 }
             }
             .navigationTitle("Delete Account")
@@ -623,7 +631,7 @@ private struct DeleteAccountView: View {
     }
 
     private func delete() {
-        guard confirmed, settings.savingField == nil else { return }
+        guard confirmed, !settings.isSaving else { return }
         Haptics.play("warning")
         Task {
             if await settings.deleteAccount(confirmation: Self.confirmationPhrase, app: model) {

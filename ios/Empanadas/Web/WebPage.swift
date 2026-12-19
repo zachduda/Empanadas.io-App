@@ -245,11 +245,12 @@ final class WebPage: NSObject, Identifiable {
         connectionRetries = 0
     }
 
-    /// A page that never got its first document for want of a connection is asked for again, twice, before it says so: a new connection through a VPN at launch often fails once (as AccountAPI.transfer retries reads). Not after a timeout, which was a long enough wait, nor a game, which starts from its saved copy instead.
+    /// A page that never got its first document for want of a connection is asked for again, twice, before it says so: a new connection through a VPN at launch often fails once (as AccountAPI.transfer retries reads). Not after a timeout, which was a long enough wait. A game gets one try more before it starts from its saved copy, which it would otherwise keep for the whole session over a passing blip.
     private func retriesConnection(after error: NSError) -> Bool {
-        guard !hasContent, !isPopup, options?.loadsFromCacheOffline != true, app?.isOnline != false,
+        let tries = options?.loadsFromCacheOffline == true ? 1 : Self.connectionRetryDelays.count
+        guard !hasContent, !isPopup, !isOfflineCopy, app?.isOnline != false,
               Self.isConnectionError(error), error.code != NSURLErrorTimedOut,
-              connectionRetries < Self.connectionRetryDelays.count, let url = lastRequestedURL else { return false }
+              connectionRetries < tries, let url = lastRequestedURL else { return false }
         let delay = Self.connectionRetryDelays[connectionRetries]
         connectionRetries += 1
         connectionRetry?.cancel()
@@ -304,6 +305,7 @@ final class WebPage: NSObject, Identifiable {
         if error.domain == NSURLErrorDomain, let failing = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
             lastRequestedURL = failing
         }
+        if retriesConnection(after: error) { return }
         if options?.loadsFromCacheOffline == true, Self.isConnectionError(error), let url = lastRequestedURL {
             if !triedCache {
                 loadFromCache(url)
@@ -311,7 +313,6 @@ final class WebPage: NSObject, Identifiable {
             }
             offlineCopyMissing = true
         }
-        if retriesConnection(after: error) { return }
         loadError = error
     }
 

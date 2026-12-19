@@ -359,7 +359,7 @@ struct GamePlayerView: View {
                             systemImage: "exclamationmark.triangle"
                         ) { page.reload() }
                     } else {
-                        ConnectionErrorView { page.reload() }
+                        ConnectionErrorView(offersStatus: true) { page.reload() }
                     }
                 }
             }

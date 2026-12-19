@@ -202,7 +202,8 @@ final class AccountAPI {
         configuration.httpShouldSetCookies = false
         configuration.httpCookieAcceptPolicy = .never
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForRequest = 15
+        // Silence between bytes, not the whole request: with the two retries a dead connection says so in about half a minute rather than nearly a whole one.
+        configuration.timeoutIntervalForRequest = 10
         configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? [])
         session = URLSession(configuration: configuration)
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
@@ -1830,9 +1831,24 @@ final class AccountAPI {
     private func siteCookies() async -> [HTTPCookie] {
         if let jar = cookieJar, Date().timeIntervalSince(jar.at) < 60 { return jar.cookies }
         let epoch = cookieEpoch
-        let fetched = await cookieStore.allCookies()
+        // WebKit's process may not answer at once in a launch for a notification's button, and the system gives that only so long: the last copy rather than nothing at all.
+        guard let fetched = await Self.cookies(from: cookieStore, timeout: .seconds(4)) else {
+            return cookieJar?.cookies ?? []
+        }
         if epoch == cookieEpoch { cookieJar = (fetched, Date()) }
         return fetched
+    }
+
+    /// Nil if the store didn't answer in time.
+    private static func cookies(from store: WKHTTPCookieStore, timeout: Duration) async -> [HTTPCookie]? {
+        await withCheckedContinuation { continuation in
+            let once = ResumeOnce(continuation)
+            Task { @MainActor in once.resume(await store.allCookies()) }
+            Task { @MainActor in
+                try? await Task.sleep(for: timeout)
+                once.resume(nil)
+            }
+        }
     }
 
     /// The same cookie with the same value and expiry: setting it again would change nothing.
@@ -1928,6 +1944,20 @@ final class AccountAPI {
         html.replacingOccurrences(of: "<br>", with: "\n", options: .caseInsensitive)
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+@MainActor
+private final class ResumeOnce<Value: Sendable> {
+    private var continuation: CheckedContinuation<Value, Never>?
+
+    init(_ continuation: CheckedContinuation<Value, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: Value) {
+        continuation?.resume(returning: value)
+        continuation = nil
     }
 }
 
