@@ -240,6 +240,14 @@ struct Dashboard: Decodable, Equatable {
         /// Past the first week every day pays the bigger reward.
         var isOnFire: Bool { streak >= streakDays }
 
+        /// The days the card has room for: today, at most one day before it until the window reaches the end of `week`, and the rest ahead.
+        func shownDays(_ count: Int = 5) -> [Day] {
+            guard week.count > count else { return week }
+            let today = week.firstIndex(where: \.today) ?? week.count - 1
+            let start = min(max(today - 1, 0), week.count - count)
+            return Array(week[start..<start + count])
+        }
+
         /// Claimed, but the site's day has turned over since `asOf`: today is claimable again. Home asks the site once a minute anyway; this keeps the card from saying "come back tomorrow" past midnight meanwhile.
         func isDueAgain(asOf: Date?, now: Date = Date()) -> Bool {
             guard claimed, let nextIn, let asOf else { return false }

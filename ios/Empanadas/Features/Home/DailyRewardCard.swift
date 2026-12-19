@@ -44,7 +44,7 @@ struct DailyRewardCard: View {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flamesStill)) { context in
                 let time = flamesStill ? nil : context.date.timeIntervalSinceReferenceDate
                 HStack(spacing: 6) {
-                    ForEach(Array(daily.week.enumerated()), id: \.element.id) { index, day in
+                    ForEach(Array(daily.shownDays().enumerated()), id: \.element.id) { index, day in
                         DayTile(day: day, isBig: day.reward >= daily.streakReward, heat: heat(day.day),
                                 phase: Double(index) * 0.7, time: day.done || day.today ? time : nil)
                     }
