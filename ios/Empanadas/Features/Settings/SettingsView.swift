@@ -462,6 +462,7 @@ struct SettingsView: View {
             NavigationLink("Send Feedback") { FeedbackView() }
             sheetRow("Privacy Policy", url: SiteURLs.privacy)
             sheetRow("Terms of Service", url: SiteURLs.terms, title: "Terms")
+            NavigationLink("Advanced") { AdvancedSettingsView() }
         }
     }
 

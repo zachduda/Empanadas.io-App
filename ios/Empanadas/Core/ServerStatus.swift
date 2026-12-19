@@ -64,7 +64,9 @@ final class ServerStatus {
         do {
             var request = URLRequest(url: Self.api, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let started = ContinuousClock.now
             let (data, response) = try await URLSession.shared.data(for: request)
+            NetworkLog.shared.record(request, response: response, data: data, error: nil, started: started)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 update(.unknown)
                 return
