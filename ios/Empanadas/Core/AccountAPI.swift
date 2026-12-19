@@ -239,7 +239,9 @@ final class AccountAPI {
     }
 
     func leaderboard() async throws -> Leaderboard {
-        try await nativeGet(SiteURLs.appLeaderboard, as: Leaderboard.self, keep: .leaderboard)
+        let showZach = UserDefaults.standard.bool(forKey: Preferences.showZachKey)
+        let url = showZach ? SiteURLs.appLeaderboard.appending(queryItems: [URLQueryItem(name: "show_zach", value: "1")]) : SiteURLs.appLeaderboard
+        return try await nativeGet(url, as: Leaderboard.self, keep: .leaderboard)
     }
 
 

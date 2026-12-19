@@ -4,6 +4,7 @@ import UIKit
 struct AdvancedSettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.frameRateKey) private var frameRate = 0
+    @AppStorage(Preferences.showZachKey) private var showZach = false
     @State private var cacheSize: Int64?
     @State private var copied = false
     @State private var warningBeforeRecording = false
@@ -31,6 +32,18 @@ struct AdvancedSettingsView: View {
                 Text("Debugging")
             } footer: {
                 Text("Nothing here identifies your account.")
+            }
+
+            Section {
+                Toggle("Show Zach on Leaderboards", isOn: $showZach)
+                    .onChange(of: showZach) { _, _ in
+                        Haptics.play("selection")
+                        Task { await model.leaderboard.load(app: model) }
+                    }
+            } header: {
+                Text("Leaderboards")
+            } footer: {
+                Text("Zach made Empanadas.io, so he's left off the leaderboards by default. Turn this on to rank him with everyone else.")
             }
 
             Section {
