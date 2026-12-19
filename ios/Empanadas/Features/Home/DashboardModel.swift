@@ -20,8 +20,11 @@ final class DashboardModel {
     /// Asked a second more apart each time, before it is given up as an error.
     static let mismatchRetries = 3
 
+    /// Refreshes that failed in a row: the next comes sooner than a minute (DashboardPace.retry).
+    @ObservationIgnored private var failures = 0
+
     var pollInterval: TimeInterval {
-        DashboardPace.interval(unchanged: unchanged)
+        failures > 0 ? DashboardPace.retry(failures: failures) : DashboardPace.interval(unchanged: unchanged)
     }
 
     init() {
@@ -96,6 +99,7 @@ final class DashboardModel {
             MessageStore.noteOwner(fresh.account.uuid)
             updatedAt = Date()
             error = nil
+            failures = 0
             app.gameCenter.report(fresh)
             app.dashboardUpdated()
         } catch let failure as AccountError {
@@ -103,9 +107,11 @@ final class DashboardModel {
             guard generation == self.generation, !Task.isCancelled else { return }
             if failure == .signedOut { app.observe(.unsure) }
             error = failure
+            failures += 1
         } catch {
             guard generation == self.generation, !Task.isCancelled else { return }
             self.error = .network
+            failures += 1
         }
     }
 
@@ -137,6 +143,7 @@ final class DashboardModel {
     func reset() {
         generation += 1
         unchanged = 0
+        failures = 0
         expectedUsername = nil
         isLoading = false
         slow.end()

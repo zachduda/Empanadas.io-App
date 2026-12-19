@@ -328,7 +328,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Get notified when friends add you, challenege you, or message in addition to occasional updates.")
+            Text("Get notified when friends add you, challenge you or message you, plus the occasional update.")
         }
     }
 

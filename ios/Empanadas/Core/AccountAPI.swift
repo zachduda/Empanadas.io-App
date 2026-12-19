@@ -194,6 +194,9 @@ final class AccountAPI {
 
     private var conversationAsks: [String: MessageRestore.Theirs] = [:]
 
+    /// The site answered a request, with anything at all (AppModel.siteAnswered).
+    var reached: (() -> Void)?
+
     init(protocolClasses: [AnyClass] = []) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
@@ -1759,6 +1762,13 @@ final class AccountAPI {
         return Ping(ok: ok, status: response.statusCode, pong: ok && plainText(data) == "Pong!")
     }
 
+    /// Whether anything answers there, whatever it says: one try, for AppModel.confirmOffline.
+    func reachesSite() async -> Bool {
+        var request = URLRequest(url: SiteURLs.page("/v2/ping.php"))
+        request.timeoutInterval = 8
+        return (try? await send(request, retries: 0)) != nil
+    }
+
     // MARK: - Plumbing
 
     private func getDataURL(_ type: String) -> URL {
@@ -1801,6 +1811,7 @@ final class AccountAPI {
 
         let (data, response) = try await transfer(request, retries: retries)
         guard let http = response as? HTTPURLResponse else { throw AccountError.network }
+        reached?()
 
         if let fields = http.allHeaderFields as? [String: String], let responseURL = http.url {
             // Only what changes: most replies send back the cookies they were sent.

@@ -57,6 +57,9 @@ struct WebScreen: View {
         .onChange(of: model.isOnline) { _, online in
             if online && (page.loadError != nil || !page.hasLoaded) { page.reload() }
         }
+        .onChange(of: model.connectionChanges) { _, _ in
+            if let error = page.loadError, WebPage.isConnectionError(error) { page.reload() }
+        }
         // A popup is "Sign In" whichever provider page it is on.
         .navigationTitle((page.isPopup || page.isOnFirstPage ? title : nil) ?? Self.displayTitle(page.title))
         .navigationBarTitleDisplayMode(.inline)

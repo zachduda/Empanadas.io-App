@@ -120,7 +120,7 @@ struct LeaderboardView: View {
             }
         } footer: {
             Text(selection == .towerDaily
-                 ? "The same empanadas, wind gusts, and challeneges, resetting every day at 3AM EDT."
+                 ? "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern."
                  : "Private profiles will keep their ranks but will not appear on the leaderboard.")
         }
 

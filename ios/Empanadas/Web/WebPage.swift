@@ -57,6 +57,8 @@ final class WebPage: NSObject, Identifiable {
     private(set) var offlineCopyMissing = false
     @ObservationIgnored private var triedCache = false
     @ObservationIgnored private var crashes: [Date] = []
+    @ObservationIgnored private var connectionRetries = 0
+    @ObservationIgnored private var connectionRetry: Task<Void, Never>?
 
     /// Out of memory, usually. Shown rather than reloaded, which only went round and round.
     struct ProcessCrashed: LocalizedError, Equatable {
@@ -163,6 +165,7 @@ final class WebPage: NSObject, Identifiable {
 
     func load(_ url: URL) {
         lastRequestedURL = url
+        forgetConnectionRetries()
         loadError = nil
         triedCache = false
         offlineCopyMissing = false
@@ -183,6 +186,7 @@ final class WebPage: NSObject, Identifiable {
 
     func reload() {
         let failedOnServer = loadError is ServerError
+        forgetConnectionRetries()
         loadError = nil
         triedCache = false
         offlineCopyMissing = false
@@ -221,7 +225,7 @@ final class WebPage: NSObject, Identifiable {
         webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad))
     }
 
-    /// As opposed to an error the site gave.
+    /// As opposed to an error the site gave. A failed TLS handshake is one too: a VPN or captive portal in the way far more often than the site's certificate.
     nonisolated static func isConnectionError(_ error: Error) -> Bool {
         let error = error as NSError
         guard error.domain == NSURLErrorDomain else { return false }
@@ -229,7 +233,33 @@ final class WebPage: NSObject, Identifiable {
             NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost,
             NSURLErrorCannotConnectToHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed,
             NSURLErrorInternationalRoamingOff, NSURLErrorDataNotAllowed, NSURLErrorCallIsActive,
+            NSURLErrorSecureConnectionFailed,
         ].contains(error.code)
+    }
+
+    nonisolated static let connectionRetryDelays: [Duration] = [.seconds(1), .seconds(2.5)]
+
+    private func forgetConnectionRetries() {
+        connectionRetry?.cancel()
+        connectionRetry = nil
+        connectionRetries = 0
+    }
+
+    /// A page that never got its first document for want of a connection is asked for again, twice, before it says so: a new connection through a VPN at launch often fails once (as AccountAPI.transfer retries reads). Not after a timeout, which was a long enough wait, nor a game, which starts from its saved copy instead.
+    private func retriesConnection(after error: NSError) -> Bool {
+        guard !hasContent, !isPopup, options?.loadsFromCacheOffline != true, app?.isOnline != false,
+              Self.isConnectionError(error), error.code != NSURLErrorTimedOut,
+              connectionRetries < Self.connectionRetryDelays.count, let url = lastRequestedURL else { return false }
+        let delay = Self.connectionRetryDelays[connectionRetries]
+        connectionRetries += 1
+        connectionRetry?.cancel()
+        connectionRetry = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.loadError == nil, !self.hasContent,
+                  !self.webView.isLoading, self.lastRequestedURL == url else { return }
+            self.webView.load(URLRequest(url: url, timeoutInterval: WebPage.timeout))
+        }
+        return true
     }
 
     /// A title the screen gave only fits that page: a profile opened as "pal" is someone else's once a link on it is followed.
@@ -281,6 +311,7 @@ final class WebPage: NSObject, Identifiable {
             }
             offlineCopyMissing = true
         }
+        if retriesConnection(after: error) { return }
         loadError = error
     }
 
