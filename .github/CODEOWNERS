@@ -1,0 +1,12 @@
+# Files that decide what code reaches users. Pair with branch protection:
+# "Require review from Code Owners".
+/updater.js @zachduda
+/release-keys.json @zachduda
+/lib/pgp.js @zachduda
+/main.js @zachduda
+/Content/JS/ @zachduda
+/build/ @zachduda
+/dist/ @zachduda
+/.github/ @zachduda
+/SECURITY.md @zachduda
+/docs/RELEASING.md @zachduda
