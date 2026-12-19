@@ -13,7 +13,9 @@ contextBridge.exposeInMainWorld('electronWindow', {
 	background: {
 		status: () => ipcRenderer.invoke('background-status'),
 		set: (enabled) => ipcRenderer.invoke('background-set', enabled === true)
-	}
+	},
+	// Tower Versus on a version mismatch: the app updates its copy of the game and opens it again to query ('vs=<match>'). Resolves { ok, reason } (offline, too_soon); on ok the page is replaced.
+	refreshGame: (query) => ipcRenderer.invoke('game:refresh', query === undefined ? '' : String(query))
 });
 
 // Settings' Game Frame Rate (main.js passes --empanadas-fps; 0 is Auto). Same as FrameRate.shim in the iOS app.

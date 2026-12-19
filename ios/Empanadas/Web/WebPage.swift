@@ -34,6 +34,7 @@ final class WebPage: NSObject, Identifiable {
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var lastRequestedURL: URL?
     @ObservationIgnored private var refreshTimeout: Task<Void, Never>?
+    @ObservationIgnored private var gameRefreshedAt: Date?
 
     private(set) var title = ""
     /// pushState included.
@@ -171,6 +172,13 @@ final class WebPage: NSObject, Identifiable {
             isOfflineCopy = false
             webView.load(URLRequest(url: url, timeoutInterval: Self.timeout))
         }
+    }
+
+    /// A game asking for a fresh copy of itself (NativeBridge's refreshGame): at most every 15 seconds, so a page still behind after one cannot reload over and over.
+    func mayRefreshGame(now: Date = Date()) -> Bool {
+        if let gameRefreshedAt, now.timeIntervalSince(gameRefreshedAt) < 15 { return false }
+        gameRefreshedAt = now
+        return true
     }
 
     func reload() {

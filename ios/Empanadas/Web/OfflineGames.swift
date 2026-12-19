@@ -71,6 +71,16 @@ final class OfflineGames {
         fetcher = nil
     }
 
+    /// Tower Versus found its page older than the match server: asks the site whether the game's page and what it names changed, so WebKit's cache holds the current ones, and empties the memory cache, which a web view would otherwise keep using. False if the site could not be reached.
+    func refresh(_ game: Game) async -> Bool {
+        let fetcher = await withCheckedContinuation { continuation in
+            WebEnvironment.outsideTask { continuation.resume(returning: GameFileFetcher(pages: [game.url], extras: [])) }
+        }
+        let complete = await fetcher.fetchAll()
+        await WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeMemoryCache], modifiedSince: .distantPast)
+        return complete
+    }
+
     func forget() {
         stop()
         savedAt = nil
@@ -104,13 +114,17 @@ enum OfflineGamesRecord {
 @MainActor
 private final class GameFileFetcher: NSObject, WKNavigationDelegate {
     private let webView: WKWebView
+    private let pages: [URL]
+    private let extras: [URL]
     private var opening: CheckedContinuation<Bool, Never>?
     private var stopped = false
 
     /// Each round's files are read for the files they name, up to this many rounds: pages, then their stylesheets and scripts, then the fonts in those (Google Fonts' stylesheet, then its font files).
     private static let rounds = 4
 
-    override init() {
+    init(pages: [URL] = OfflineAssets.pages, extras: [URL] = OfflineAssets.builtInScript) {
+        self.pages = pages
+        self.extras = extras
         webView = WKWebView(frame: .zero, configuration: WebEnvironment.makeConfiguration(bridge: false))
         super.init()
         webView.navigationDelegate = self
@@ -120,10 +134,10 @@ private final class GameFileFetcher: NSObject, WKNavigationDelegate {
     func fetchAll() async -> Bool {
         guard !stopped, await open() else { return false }
 
-        let pages = Set(OfflineAssets.pages)
+        let pages = Set(self.pages)
         var seen = Set<URL>()
         var complete = true
-        var next = OfflineAssets.pages + OfflineAssets.builtInScript
+        var next = self.pages + extras
 
         for _ in 0..<Self.rounds {
             let batch = next.filter { seen.insert($0).inserted }

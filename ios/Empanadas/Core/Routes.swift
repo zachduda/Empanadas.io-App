@@ -80,6 +80,13 @@ enum GameQuery: Hashable {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         return items.contains { $0.name == "versus" } ? .friends : nil
     }
+
+    /// From a query string as a page passes it: "vs=<match>".
+    static func of(query: String, for game: Game) -> GameQuery? {
+        var components = URLComponents(url: game.url, resolvingAgainstBaseURL: false)
+        components?.percentEncodedQuery = query.hasPrefix("?") ? String(query.dropFirst()) : query
+        return components?.url.flatMap { of($0, for: game) }
+    }
 }
 
 struct GameRequest: Equatable {

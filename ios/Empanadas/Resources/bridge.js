@@ -158,6 +158,8 @@
       return call('achievement', { id: String(id), quiet: quiet === true });
     },
     share: function (url) { return call('share', { url: String(url) }); },
+    // Tower Versus on a version mismatch, as in the desktop app: the current copy of Tower, opened again to query ('vs=<match>'). Resolves { ok, reason } (offline, too_soon); on ok the page is replaced.
+    refreshGame: function (query) { return call('refreshGame', { query: query === undefined ? '' : String(query) }); },
     // Resolves { ok, status, pong }, as in the desktop app.
     ping: function () { return call('ping'); },
     clearCache: function () { return call('clearCache'); },
