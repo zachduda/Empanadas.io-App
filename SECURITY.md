@@ -8,8 +8,23 @@ a certificate — see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Reporting a vulnerability
 
-Open an issue at <https://github.com/zachduda/Empanadas.io-App/issues>, or email
-the address on <https://zachduda.com> if it should not be public first.
+Please do not open a public issue for a security problem.
+
+Report it privately at
+<https://github.com/zachduda/Empanadas.io-App/security/advisories/new>, or email
+the address on <https://zachduda.com>. Include what you found, how to reproduce
+it, and which platform and version it affects. Expect a first reply within a few
+days. Please give a reasonable window to ship a fix before disclosing publicly.
+
+Problems with the empanadas.io server itself (rate limits, scores, rewards,
+messaging) belong in the same private channel, not in an issue.
+
+## Official downloads
+
+Only install the app from <https://empanadas.io/download>, this repository's
+Releases page, or the App Store listing linked from empanadas.io. Builds from
+anywhere else are not ours, and the in-app updater will only ever accept
+releases signed with the key in `release-keys.json`.
 
 ## The update channel
 
