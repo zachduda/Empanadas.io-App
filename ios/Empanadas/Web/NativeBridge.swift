@@ -1,3 +1,4 @@
+import CoreHaptics
 import UIKit
 import WebKit
 
@@ -25,6 +26,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
         switch command {
         case "haptic":
             Haptics.play(args["style"] as? String ?? "light")
+            return (true, nil)
+
+        case "rumble":
+            Haptics.rumble(ms: args["ms"] as? Int ?? 0)
             return (true, nil)
 
         case "openSettings":
@@ -116,6 +121,49 @@ enum Haptics {
     @MainActor private static let heavy = UIImpactFeedbackGenerator(style: .heavy)
     @MainActor private static let selection = UISelectionFeedbackGenerator()
     @MainActor private static let notification = UINotificationFeedbackGenerator()
+
+    @MainActor private static var engine: CHHapticEngine?
+    @MainActor private static var rumblePlayer: CHHapticAdvancedPatternPlayer?
+
+    /// A continuous buzz of `ms` (capped at 10 s); 0 stops one. Falls back to a single heavy tap without Core Haptics.
+    @MainActor
+    static func rumble(ms: Int) {
+        stopRumble()
+        guard ms > 0, isEnabled else { return }
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+            heavy.impactOccurred()
+            return
+        }
+        do {
+            if engine == nil {
+                let created = try CHHapticEngine()
+                created.stoppedHandler = { _ in Task { @MainActor in engine = nil } }
+                created.resetHandler = { Task { @MainActor in engine = nil } }
+                engine = created
+            }
+            guard let engine else { return }
+            try engine.start()
+            let event = CHHapticEvent(
+                eventType: .hapticContinuous,
+                parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.4)
+                ],
+                relativeTime: 0,
+                duration: Double(min(ms, 10_000)) / 1000)
+            let player = try engine.makeAdvancedPlayer(with: CHHapticPattern(events: [event], parameters: []))
+            try player.start(atTime: CHHapticTimeImmediate)
+            rumblePlayer = player
+        } catch {
+            heavy.impactOccurred()
+        }
+    }
+
+    @MainActor
+    private static func stopRumble() {
+        try? rumblePlayer?.stop(atTime: CHHapticTimeImmediate)
+        rumblePlayer = nil
+    }
 
     @MainActor
     static func play(_ style: String) {

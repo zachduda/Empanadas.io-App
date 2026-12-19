@@ -76,6 +76,7 @@ function page(options) {
 	return {
 		window: sandbox,
 		sent,
+		rumbles: () => sent.filter((m) => m.cmd === 'rumble').map((m) => m.args.ms),
 		haptics: () => sent.filter((m) => m.cmd === 'haptic').map((m) => m.args.style),
 		advance(ms) {
 			now += ms;
@@ -89,6 +90,16 @@ function page(options) {
 		pending: () => timers.size
 	};
 }
+
+check('a long vibrate is one continuous rumble, and the next call stops it', () => {
+	const p = page();
+	p.window.navigator.vibrate(900);
+	assert.deepStrictEqual(p.rumbles(), [900]);
+	assert.deepStrictEqual(p.haptics(), []);
+	p.window.navigator.vibrate(5);
+	assert.deepStrictEqual(p.rumbles(), [900, 0]);
+	assert.deepStrictEqual(p.haptics(), ['light']);
+});
 
 check('fills in navigator.vibrate, which WebKit on iOS lacks', () => {
 	const p = page();
