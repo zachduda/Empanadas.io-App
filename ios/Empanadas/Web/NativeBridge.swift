@@ -67,6 +67,16 @@ final class NativeBridge: NSObject, WKScriptMessageHandlerWithReply {
             app.share(url)
             return (true, nil)
 
+        case "refreshGame":
+            // Tower Versus on a version mismatch: the current copy of the game, opened again to the match.
+            guard case .game(let game, _)? = page.ownRoute, game == .tower else { return (false, nil) }
+            guard app.isOnline else { return (["ok": false, "reason": "offline"], nil) }
+            guard page.mayRefreshGame() else { return (["ok": false, "reason": "too_soon"], nil) }
+            let query = (args["query"] as? String).flatMap { GameQuery.of(query: $0, for: game) }
+            let synced = await app.offlineGames.refresh(game)
+            page.load(game.url(query))
+            return (["ok": true, "synced": synced], nil)
+
         case "ping":
             let result = await app.account.ping()
             return (["ok": result.ok, "status": result.status, "pong": result.pong], nil)

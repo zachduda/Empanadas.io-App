@@ -196,6 +196,14 @@ check('passes a Spin achievement on to the app, quiet only when asked', () => {
 		[['first_spin', false], ['ten_burnt', true], ['42', false]]);
 });
 
+check('asks the app for a fresh copy of Tower on a Versus version mismatch', () => {
+	const p = page();
+	p.window.empanadasApp.refreshGame('vs=abcdefgh12345678');
+	p.window.empanadasApp.refreshGame();
+	assert.deepStrictEqual(p.sent.filter((m) => m.cmd === 'refreshGame').map((m) => m.args.query),
+		['vs=abcdefgh12345678', '']);
+});
+
 if (failures.length) {
 	console.error('\n' + failures.length + ' failed');
 	process.exit(1);

@@ -325,6 +325,16 @@ async function main() {
 		const asked = await until('the challenge in the address', () => electronApp.evaluate(() => globalThis.e2eNavigations)
 			.then((urls) => urls.find((u) => u.startsWith('https://empanadas.io/tower'))));
 		assert.match(asked, /^https:\/\/empanadas\.io\/tower\?challenge=[0-9a-f]{32}$/);
+		const refresh = () => electronApp.evaluate(async ({ webContents }) => {
+			const tower = webContents.getAllWebContents().find((c) => c.getURL().startsWith('https://empanadas.io/tower') && !c.isLoading());
+			return tower ? tower.executeJavaScript("window.electronWindow && window.electronWindow.refreshGame('vs=abcdefgh12345678')") : null;
+		});
+		const refreshed = await until('Tower to ask for a fresh copy of itself', refresh);
+		assert.strictEqual(refreshed && refreshed.ok, true, 'Tower could not ask for a fresh copy of itself: ' + JSON.stringify(refreshed));
+		await until('Tower to reopen on the match', () => electronApp.evaluate(() => globalThis.e2eNavigations)
+			.then((urls) => urls.includes('https://empanadas.io/tower?vs=abcdefgh12345678')));
+		const again = await until('Tower to load again', refresh);
+		assert.strictEqual(again && again.reason, 'too_soon', 'a second refresh straight after went ahead');
 		await win.click('.titlebar button:has-text("Home")');
 		await until('Tower to close', () => win.evaluate(() => window.native.games.state()).then((s) => s === null));
 	});

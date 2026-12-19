@@ -92,6 +92,9 @@ const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
 // Sync interval of the kept games, and how old a copy may be before a game starts without checking for a newer version.
 const BUNDLE_RESYNC = 6 * 60 * 60 * 1000;
 const BUNDLE_FRESH_FOR_PLAY = 30 * 60 * 1000;
+// A game asking for a fresh copy of itself (Tower Versus on a version mismatch): at most this often, waiting this long for the site.
+const GAME_REFRESH_EVERY = 15 * 1000;
+const GAME_REFRESH_TIMEOUT = 8000;
 const DASHBOARD_POLL = 3 * 60 * 1000;
 // As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
@@ -1497,6 +1500,22 @@ function showGame() {
 	sendGameState();
 }
 
+// Tower Versus found its page older than the match server: bring the local copy up to date and open it again on the match.
+async function refreshGame(query) {
+	if (!game || game.closing) return { ok: false };
+	const g = game;
+	if (!net.isOnline()) return { ok: false, reason: 'offline' };
+	if (Date.now() - (g.refreshedAt || 0) < GAME_REFRESH_EVERY) return { ok: false, reason: 'too_soon' };
+	g.refreshedAt = Date.now();
+	query = routes.gameQuery(g.name, query);
+	if (bundle.syncing) await withTimeout(bundle.syncing.catch(() => {}), GAME_REFRESH_TIMEOUT);
+	const synced = (await withTimeout(bundle.sync(), GAME_REFRESH_TIMEOUT)) !== null;
+	await play.clearStorageData({ origin: SITE, storages: ['serviceworkers'] }).catch(() => {});
+	if (game !== g || g.closing || g.view.webContents.isDestroyed()) return { ok: false };
+	g.view.webContents.loadURL(gameUrl(g.name, query)).catch(() => {});
+	return { ok: true, synced };
+}
+
 async function closeGame() {
 	if (!game || game.closing) return;
 	const g = game;
@@ -2892,6 +2911,7 @@ function registerIpcHandlers() {
 	handle('game:close', () => closeGame());
 	handle('game:show', () => showGame());
 	handle('game:state', () => gameState());
+	handle('game:refresh', (query) => refreshGame(typeof query === 'string' ? query : ''), isGameSender);
 	handle('games:status', () => gamesStatus());
 	handle('games:update', () => bundle.sync().then(() => gamesStatus()));
 	handle('games:clear', async () => {
