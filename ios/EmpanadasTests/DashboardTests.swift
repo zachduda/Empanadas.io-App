@@ -75,6 +75,19 @@ final class DashboardTests: XCTestCase {
         XCTAssertTrue(daily.isOnFire, "a week in, every day pays the streak reward")
     }
 
+    func testTheCardShowsFiveDaysAroundToday() {
+        func shown(first: Int, today: Int) -> [Int] {
+            var daily = Dashboard.Daily()
+            daily.week = (first..<first + 7).map { .init(day: $0, reward: 10, done: $0 < today, today: $0 == today) }
+            return daily.shownDays().map(\.day)
+        }
+        XCTAssertEqual(shown(first: 1, today: 1), [1, 2, 3, 4, 5])
+        XCTAssertEqual(shown(first: 1, today: 3), [2, 3, 4, 5, 6])
+        XCTAssertEqual(shown(first: 1, today: 4), [3, 4, 5, 6, 7])
+        XCTAssertEqual(shown(first: 1, today: 7), [3, 4, 5, 6, 7])
+        XCTAssertEqual(shown(first: 15, today: 21), [17, 18, 19, 20, 21])
+    }
+
     func testADashboardWithoutTheDailyRewardHasNoCard() throws {
         let dashboard = try decode(Dashboard.self, #"{"ok":true,"account":{"username":"new"},"daily":null}"#)
         XCTAssertNil(dashboard.daily)
