@@ -252,7 +252,7 @@ struct MessagesView: View {
                     showingHistory = true
                 } label: {
                     Label {
-                        Text("Message\nSecurity")
+                        Text("Security")
                     } icon: {
                         Image(systemName: "lock")
                     }
@@ -261,7 +261,7 @@ struct MessagesView: View {
                 .disabled(!model.isOnline || inbox.inbox == nil)
                 Button { showingAbout = true } label: {
                     Label {
-                        Text("About\nMessages")
+                        Text("About")
                     } icon: {
                         Image(systemName: "info.circle")
                     }
@@ -271,6 +271,8 @@ struct MessagesView: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
+        .font(.subheadline)
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityLabel("Message Settings")
     }
 
