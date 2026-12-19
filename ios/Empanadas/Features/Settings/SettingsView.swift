@@ -14,7 +14,6 @@ extension View {
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(Preferences.hapticsKey) private var haptics = true
-    @AppStorage(Preferences.frameRateKey) private var frameRate = 0
 
     @State private var confirmingSignOut = false
     @State private var confirmingAnalyticsOptOut = false
@@ -23,7 +22,6 @@ struct SettingsView: View {
     @State private var cacheCleared = false
     @State private var confirmingClearCache = false
     @State private var pulling = false
-    @State private var cacheSize: Int64?
 
     /// So it is made once (see AppModel.settings).
     private var settings: SettingsModel { model.settings }
@@ -349,15 +347,6 @@ struct SettingsView: View {
                 set: { model.lowPowerChosen = $0 }
             ))
             .disabled(model.isSystemLowPowerMode)
-            Picker("Game Frame Rate", selection: Binding(
-                get: { FrameRate.supportedChoices.contains(frameRate) ? frameRate : 0 },
-                set: { frameRate = $0 }
-            )) {
-                Text("Auto (\(FrameRate.screenMaximum) FPS)").tag(0)
-                ForEach(FrameRate.supportedChoices, id: \.self) { fps in
-                    Text("\(fps) FPS").tag(fps)
-                }
-            }
             Button(action: askToClearCache) {
                 LabeledContent("Clear Cache") {
                     HStack(spacing: 6) {
@@ -367,8 +356,6 @@ struct SettingsView: View {
                             Image(systemName: "checkmark")
                                 .foregroundStyle(Palette.successText)
                                 .transition(.opacity)
-                        } else if let cacheSize {
-                            Text(cacheSize.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)))
                         }
                     }
                     .animation(.easeOut(duration: 0.15), value: cacheCleared)
@@ -383,14 +370,6 @@ struct SettingsView: View {
                      ? "Games are available offline, however, you may be playing outdated versions while in Low Power Mode."
                      : "Device Offline: Games are available to play still, but game data may be out of sync.")
             }
-            .task { cacheSize = await WebEnvironment.cacheSize() }
-            // Wait for the saved games so the size shows what the clear left, not halfway.
-            .onChange(of: model.offlineGames.isSaving) { _, saving in
-                guard !saving else { return }
-                Task { cacheSize = await WebEnvironment.cacheSize() }
-            }
-            LabeledContent("Offline Games", value: offlineGamesStatus)
-            LabeledContent("Version", value: "\(AppConfig.version) (\(AppConfig.build))")
         } header: {
             Text("App")
         } footer: {
@@ -412,7 +391,6 @@ struct SettingsView: View {
         clearingCache = true
         Task {
             await WebEnvironment.clearCache()
-            cacheSize = await WebEnvironment.cacheSize()
             clearingCache = false
             cacheCleared = true
             model.cacheCleared()
@@ -420,12 +398,6 @@ struct SettingsView: View {
             try? await Task.sleep(for: .seconds(2))
             cacheCleared = false
         }
-    }
-
-    private var offlineGamesStatus: String {
-        let offline = model.offlineGames
-        if offline.isSaving { return "Saving…" }
-        return offline.isSaved ? "Saved" : "Waiting for Download..."
     }
 
     private var gameCenterSection: some View {

@@ -34,9 +34,28 @@ final class NetworkLog {
 
     func clear() { entries = [] }
 
+    private var latencies: [Double] = []
+    private(set) var latencyCount = 0
+
+    /// Milliseconds, averaged over the last 50 answered requests to the site this session.
+    var averagePing: Int? {
+        latencies.isEmpty ? nil : Int((latencies.reduce(0, +) / Double(latencies.count)).rounded())
+    }
+
+    private func recordLatency(_ url: URL, _ http: HTTPURLResponse?, _ duration: Duration) {
+        guard http != nil, let host = url.host(percentEncoded: false)?.lowercased(),
+              host == SiteURLs.appHost || host.hasSuffix("." + SiteURLs.appHost) else { return }
+        let parts = duration.components
+        latencies.append(Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15)
+        if latencies.count > 50 { latencies.removeFirst() }
+        latencyCount = latencies.count
+    }
+
     func record(_ request: URLRequest, response: URLResponse?, data: Data?, error: Error?, started: ContinuousClock.Instant) {
-        guard isEnabled, let url = request.url else { return }
+        guard let url = request.url else { return }
         let http = response as? HTTPURLResponse
+        recordLatency(url, http, ContinuousClock.now - started)
+        guard isEnabled else { return }
         let entry = Entry(
             date: Date(),
             method: request.httpMethod ?? "GET",
