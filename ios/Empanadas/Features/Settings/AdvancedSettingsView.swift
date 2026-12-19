@@ -240,7 +240,7 @@ private struct NetworkLogDetailView: View {
             Text(ScamWarning.message)
         }
         .sheet(isPresented: $sharing) {
-            ShareSheet(text: shareText)
+            TextShareSheet(text: shareText)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -266,7 +266,7 @@ private struct NetworkLogDetailView: View {
     }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
+private struct TextShareSheet: UIViewControllerRepresentable {
     let text: String
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
