@@ -83,6 +83,8 @@ enum SiteURLs {
     static let messagesPaths: Set<String> = ["/v2/messages", "/v2/messages.php"]
     /// SignInRequest.
     static let appSignIn = page(nativeAPIPath + "signin.php")
+    /// AppAttest key registration. Only ever here, never at the old address.
+    static let appAttest = page(nativeAPIPath + "attest.php")
     /// Also used by the site's "Manage game data" dialog.
     static let gameHistory = page("/v2/gamehistory.php")
     /// v2/dashboard.php's footer links a bare "feedback". The app's Send Feedback screen stands in for it.

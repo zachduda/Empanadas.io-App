@@ -22,6 +22,26 @@ final class AppSignInTests: XCTestCase {
         XCTAssertEqual(Set(verifiers).count, verifiers.count)
     }
 
+    func testTheAttestedSignInIsBoundToItsCode() {
+        // The site rebuilds the same bytes: appAttestSigninData() in _appattest.php.
+        XCTAssertEqual(AppAttest.signInData(code: "abc"), Data("empanadas-signin:abc".utf8))
+        XCTAssertNotEqual(AppAttest.signInData(code: "abc"), AppAttest.signInData(code: "abd"))
+        XCTAssertEqual(AppAttest.hash(Data("abc".utf8)).map { String(format: "%02x", $0) }.joined(),
+                       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
+
+    func testTheSiteSaysWhatItMadeOfTheAssertion() {
+        XCTAssertEqual(AccountAPI.attestStatus(Data(#"{"ok":true,"api":1,"attest":"valid"}"#.utf8)), "valid")
+        XCTAssertEqual(AccountAPI.attestStatus(Data(#"{"ok":true,"api":1,"attest":"unknown_key"}"#.utf8)), "unknown_key")
+        XCTAssertNil(AccountAPI.attestStatus(Data(#"{"ok":true,"api":1}"#.utf8)), "a site from before App Attest")
+        XCTAssertNil(AccountAPI.attestStatus(Data("not json".utf8)))
+    }
+
+    func testARefusedAttestationSaysSo() {
+        XCTAssertNotNil(SignInError(reason: "attestation_required").errorDescription)
+        XCTAssertFalse(SignInError(reason: "attestation_required").errorDescription!.contains("attestation_required"))
+    }
+
     func testARequestSendsTheChallengeOfTheVerifierItKeeps() throws {
         let request = SignInRequest(mode: .create)
         XCTAssertEqual(request.challenge, SignInRequest.challenge(for: request.verifier))
