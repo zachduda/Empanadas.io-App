@@ -9,6 +9,7 @@ enum MessageCrypto {
     static let keyInfoV3 = Data("empanadas-dm/v3/key".utf8)
     static let grantInfo = Data("empanadas-dm/grant".utf8)
     static let recoveryIterations = 600_000
+    static let recoveryIterationsRange = 100_000...10_000_000
     static let pinMin = 4
     static let pinMax = 32
     /// A new Backup PIN; one set before it still unlocks.
@@ -273,7 +274,8 @@ enum MessageCrypto {
     }
 
     static func pinKeys(_ code: String, salt: Data, iterations: Int) throws -> (auth: Data, wrap: SymmetricKey) {
-        guard let typed = pin(code), iterations > 0 else { throw Failure.badPin }
+        // The site's word on iterations is checked: too few would let it guess the PIN cheaply.
+        guard let typed = pin(code), recoveryIterationsRange.contains(iterations) else { throw Failure.badPin }
         let password = Data(typed.utf8)
         var master = Data(count: 32)
         let status = master.withUnsafeMutableBytes { out in

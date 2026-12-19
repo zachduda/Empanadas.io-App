@@ -338,7 +338,7 @@ final class AccountAPI {
         noteMe(thread.me)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
-        if thread.e2ee.on, let account = messageKey?.account { MessageDeviceBook.setEncrypted(true, account: account, player: raw) }
+        if thread.e2ee.on, let account = bookAccount { MessageDeviceBook.setEncrypted(true, account: account, player: raw) }
         if let restore = thread.restore { conversationAsks[raw] = restore.theirs }
         // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
         if let own = messageKey, thread.deviceKnown == false
@@ -422,6 +422,9 @@ final class AccountAPI {
         if let account = messageKey?.account { return account }
         return try await snapshot().account.id
     }
+
+    /// Whose device book to ask: known before the key is loaded (a reply from a notification).
+    private var bookAccount: Int? { messageKey?.account ?? MessageKeychain.sessionAccount }
 
     /// Which a v2 envelope must have been sealed as.
     private func context(fromMe: Bool, partner: String, nonce: String?) -> MessageCrypto.Context? {
@@ -1114,6 +1117,8 @@ final class AccountAPI {
         conversationKeys = [:]
         conversationE2ee = [:]
         conversationAsks = [:]
+        historyJob = nil
+        ownRecovery = []
         opened = [:]
         lateSlots = []
         frankedBySlot = [:]
@@ -1225,7 +1230,7 @@ final class AccountAPI {
                 form = fields + [("cipher", cipher)]
             }
             let plain = !(seal || conversationE2ee[playerID] == true)
-            let account = messageKey?.account
+            let account = bookAccount
             if plain, !plainOk, let account, MessageDeviceBook.wasEncrypted(account: account, player: playerID) {
                 throw MessageRefusal(reason: "encryption_off")
             }
