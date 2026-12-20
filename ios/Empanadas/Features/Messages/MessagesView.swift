@@ -1663,7 +1663,7 @@ struct ConversationView: View {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? "Waiting for a connection" : message.failed == nil ? "Sending" : "Not sent",
+                       status: message.waiting == true ? "Reconnecing..." : message.failed == nil ? "Sending" : "Not Sent",
                        failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
@@ -1944,19 +1944,21 @@ struct ConversationView: View {
     /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
     private func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
-        if fresh.theirs > 0 {
-            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
-        }
-        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
-        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
+        return parts.joined();
+        // Disable this for now, not sure it's that serious we need device notifications like this.
+//        if fresh.theirs > 0 {
+//            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
+//        }
+//        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
+//        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
     }
 
     private func eventText(_ message: DirectMessage) -> String {
         if message.auto { return "Messages here are end-to-end encrypted." }
         let who = message.fromMe ? "You" : name
         return message.kind == "e2ee_on"
-            ? "\(who) turned on end-to-end encryption. New messages are encrypted."
-            : "\(who) turned off end-to-end encryption. New messages aren't encrypted."
+            ? "\(who) turned on end-to-end encryption."
+            : "\(who) turned off end-to-end encryption."
     }
 
     private var encryptionNote: String {
@@ -1991,7 +1993,7 @@ struct ConversationView: View {
             }
         } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
             ContentUnavailableView {
-                Label(conversation.canMessage ? "Say hi to \(name)!" : "No Messages Yet", systemImage: "hand.wave")
+                Label(conversation.canMessage ? "Say Hi to \(name)" : "Don't be a shy!", systemImage: "hand.wave")
             }
         }
     }

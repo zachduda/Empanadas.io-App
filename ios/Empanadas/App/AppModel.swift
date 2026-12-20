@@ -838,7 +838,6 @@ final class AppModel {
 
     static let offlineProbeLongest: TimeInterval = 30
 
-    /// The system's word that there is no network is a hint: with some VPNs the first answer at launch says so while requests go through, and no second answer comes. The site is asked, and asked again for as long as the system says no, so the app is offline only while nothing answers and is back as soon as something does.
     private func confirmOffline(haptic: Bool) async {
         if isOnline { try? await Task.sleep(for: Self.offlineGrace) }
         var wait: TimeInterval = 5

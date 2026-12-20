@@ -46,8 +46,8 @@ struct LaunchAnimation: View {
 
 /// Seconds from the start.
 enum LaunchTiming {
-    static let name: TimeInterval = 0.18
-    static let nameDuration: TimeInterval = 0.4
+    static let name: TimeInterval = 0.4
+    static let nameDuration: TimeInterval = 0.6
 
     /// When it all starts to fade into the app.
     static func leave(reduceMotion: Bool) -> TimeInterval {
@@ -55,7 +55,7 @@ enum LaunchTiming {
     }
 
     /// What a LaunchScene drawn by itself goes by (the screenshot tests' frames).
-    static let played: TimeInterval = 1.0
+    static let played: TimeInterval = 1.15
 
     static let exit: TimeInterval = 0.25
 }
@@ -90,16 +90,16 @@ struct LaunchScene: View {
     }
 
     private static let sparks: [Spark] = [
-        Spark(angle: -100, reach: 0.42, delay: 0.01, size: 10, gold: true),
-        Spark(angle: -62, reach: 0.50, delay: 0.04, size: 8, gold: false),
-        Spark(angle: -28, reach: 0.44, delay: 0.06, size: 12, gold: true),
-        Spark(angle: -12, reach: 0.56, delay: 0.02, size: 9, gold: false),
-        Spark(angle: -168, reach: 0.46, delay: 0.05, size: 8, gold: true),
-        Spark(angle: -140, reach: 0.52, delay: 0.08, size: 6, gold: false),
-        Spark(angle: -82, reach: 0.60, delay: 0.10, size: 6, gold: true),
+        Spark(angle: -100, reach: 0.52, delay: 0.04, size: 10, gold: true),
+        Spark(angle: -62, reach: 0.60, delay: 0.035, size: 8, gold: false),
+        Spark(angle: -28, reach: 0.54, delay: 0.05, size: 12, gold: true),
+        Spark(angle: -12, reach: 0.66, delay: 0.03, size: 9, gold: false),
+        Spark(angle: -168, reach: 0.56, delay: 0.08, size: 8, gold: true),
+        Spark(angle: -140, reach: 0.62, delay: 0.10, size: 6, gold: false),
+        Spark(angle: -82, reach: 0.70, delay: 0.13, size: 6, gold: true),
     ]
 
-    private static let sparkLife: TimeInterval = 0.6
+    private static let sparkLife: TimeInterval = 0.85
     
     private func progress(_ start: TimeInterval, _ duration: TimeInterval, _ curve: UnitCurve = .linear) -> Double {
         let linear = min(max((elapsed - start) / duration, 0), 1)
@@ -158,9 +158,9 @@ struct LaunchScene: View {
 
         return Ellipse()
             .fill(RadialGradient(stops: [
-                .init(color: gold.opacity(0.32), location: 0),
-                .init(color: gold.opacity(0.1), location: 0.38),
-                .init(color: gold.opacity(0), location: 0.66),
+                .init(color: gold.opacity(0.9), location: 0),
+                .init(color: gold.opacity(0.2), location: 0.38),
+                .init(color: gold.opacity(0.005), location: 0.66),
             ], center: .center, startRadius: 0, endRadius: logo.width))
             .frame(width: logo.width * 1.9, height: logo.height * 1.9)
             .opacity(progress(0.1, 0.5, .easeOut))

@@ -72,10 +72,10 @@ struct CaptureGuard: ViewModifier {
                 Haptics.play("warning")
                 screenshotTaken = true
             }
-            .alert("Screenshot Taken", isPresented: $screenshotTaken) {
+            .alert("Don't Get Scammed!", isPresented: $screenshotTaken) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Network details are left out of screenshots. If someone asked you to send this, stop: it's likely a scam. Empanadas.io will never ask for it.")
+                Text("These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to takeover your account.")
             }
     }
 
@@ -91,6 +91,6 @@ extension View {
 }
 
 enum ScamWarning {
-    static let title = "Beware of Scams"
-    static let message = "Empanadas.io will never ask you to turn this on, send screenshots or share network details. Anyone who does, even claiming to be support, may be trying to take over your account."
+    static let title = "Security Warning"
+    static let message = "Turning this feture on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!"
 }

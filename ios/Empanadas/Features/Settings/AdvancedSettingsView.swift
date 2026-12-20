@@ -35,7 +35,7 @@ struct AdvancedSettingsView: View {
                     }
                 } label: {
                     HStack {
-                        Text("Test Connection")
+                        Text("Refresh Ping")
                         if testingPing { Spacer(); ProgressView() }
                     }
                 }
@@ -43,7 +43,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Performance")
             } footer: {
-                Text("Ping is the average response time of the last \(log.latencyCount) requests to empanadas.io this session.")
+                Text("\(log.latencyCount) Requests\nAverage time each request took to get a response.")
             }
 
             Section {
@@ -63,8 +63,6 @@ struct AdvancedSettingsView: View {
                 }
             } header: {
                 Text("Debugging")
-            } footer: {
-                Text("Nothing here identifies your account.")
             }
 
             Section {
@@ -76,7 +74,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Leaderboards")
             } footer: {
-                Text("Zach made Empanadas.io, so he's left off the leaderboards by default. Turn this on to rank him with everyone else.")
+                Text("Zach has been doing this a while, so he's hidden from leaderboards to give others hope.")
             }
 
             Section {
@@ -107,7 +105,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Network")
             } footer: {
-                Text("Kept on this \(AccountAPI.deviceLabel) only while the app is open, and cleared when turned off or you sign out. Tokens, keys, emails and message contents are hidden, and details are left out of screenshots and recordings.")
+                Text("Kept locally on your \(AccountAPI.deviceLabel) while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent.")
             }
         }
         .readableListWidth()
@@ -122,7 +120,7 @@ struct AdvancedSettingsView: View {
 
     private var offlineGamesStatus: String {
         let offline = model.offlineGames
-        if offline.isSaving { return "Saving…" }
+        if offline.isSaving { return "Saving..." }
         return offline.isSaved ? "Saved" : "Waiting for Download..."
     }
 
@@ -141,7 +139,6 @@ struct AdvancedSettingsView: View {
             ("Connection", model.isOnline ? (model.isLowDataMode ? "Online (Low Data)" : "Online") : "Offline"),
             ("Server Status", model.isOnline ? model.serverStatus.level.title : "Unknown"),
             ("Low Power Mode", model.isSystemLowPowerMode ? "System" : (model.lowPowerChosen ? "On" : "Off")),
-            ("Frame Rate", frameRate == 0 ? "Auto (\(FrameRate.screenMaximum))" : "\(frameRate)"),
             ("Offline Games", model.offlineGames.isSaving ? "Saving" : (model.offlineGames.isSaved ? "Saved" : "Not Saved")),
             ("Cache", cacheSize.map { $0.formatted(.byteCount(style: .file)) } ?? "…"),
             ("Notifications", push),
@@ -189,7 +186,7 @@ struct NetworkLogView: View {
                 }
             }
         }
-        .searchable(text: $filter, prompt: "Filter by endpoint")
+        .searchable(text: $filter, prompt: "Filter by Endpoint")
         .captureGuard()
         .navigationTitle("Network Log")
         .navigationBarTitleDisplayMode(.inline)
