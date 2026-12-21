@@ -95,12 +95,12 @@ export function dailyCard({ claim, toast, stale }) {
 		el.style.setProperty('--heat', (d.streak > 0 ? heatOf(d.streak, d) : 0).toFixed(3));
 		replace(el,
 			h('div', { class: 'daily-head' },
-				h('span', { class: 'daily-badge', 'aria-hidden': 'true' }, icon('gift')),
+				h('span', { class: 'daily-badge', 'aria-hidden': 'true' }, icon('giftFill')),
 				h('div', { class: 'daily-heading' },
 					h('div', { class: 'daily-title' }, 'Daily Reward'),
 					h('div', { class: 'daily-sub' }, subtitle(d, now))),
 				h('span', { class: 'daily-streak' + (d.streak > 0 && now !== 'lapsed' ? '' : ' is-out') },
-					icon('bolt'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-day streak' : 'No streak yet')),
+					icon('pepper'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-day streak' : 'No streak yet')),
 			h('ol', { class: 'daily-week', 'aria-label': 'This week of your streak' }, week.map((day) => {
 				const big = day.reward >= d.streak_reward;
 				return h('li', {
@@ -108,9 +108,10 @@ export function dailyCard({ claim, toast, stale }) {
 						(lit && day.today ? ' is-lit-now' : ''),
 					'aria-label': 'Day ' + day.day + ', ' + num(day.reward) + ' peppers' + (day.done ? ', claimed' : day.today ? ', today' : '')
 				},
-				h('span', { class: 'daily-day-label' }, 'Day ' + day.day),
+				h('span', { class: 'daily-day-label' }, day.today ? 'Today' : 'Day ' + day.day),
+				day.done ? h('span', { class: 'daily-day-check' }, icon('check')) : null,
 				flame(day.done, heatOf(day.day, d)),
-				h('span', { class: 'daily-day-reward' }, icon('pepper'), num(day.reward)));
+				h('span', { class: 'daily-day-reward' }, num(day.reward)));
 			})),
 			h('div', { class: 'daily-foot' }, h('div', { class: 'daily-hint' }, hint(d, asOf)), footer(now)));
 		if (refocus) {

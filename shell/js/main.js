@@ -21,12 +21,12 @@ const SCREENS = { home, games, leaderboard, friends, messages, profile, settings
 
 // In the Go menu's order (⌘1 to ⌘6); Your account, at the bottom, is Settings.
 const SECTIONS = [
-	{ screen: 'home', label: 'Home', icon: 'home' },
-	{ screen: 'games', label: 'Games', icon: 'games' },
-	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophy' },
-	{ screen: 'friends', label: 'Friends', icon: 'users' },
-	{ screen: 'messages', label: 'Messages', icon: 'message' },
-	{ screen: 'profile', label: 'My Profile', icon: 'user' }
+	{ screen: 'home', label: 'Home', icon: 'homeFill' },
+	{ screen: 'games', label: 'Games', icon: 'gamesFill' },
+	{ screen: 'leaderboard', label: 'Leaderboards', icon: 'trophyFill' },
+	{ screen: 'friends', label: 'Friends', icon: 'usersFill' },
+	{ screen: 'messages', label: 'Messages', icon: 'messageFill' },
+	{ screen: 'profile', label: 'My Profile', icon: 'userFill' }
 ];
 
 // App Settings is the app's part of Settings now (empanadas-io://appsettings and older apps' menu item).
@@ -322,7 +322,7 @@ function navRecent() {
 		navLabel('Jump Back In'),
 		h('div', { class: 'nav-games' }, order.map((name) => {
 			const b = h('button', { type: 'button', class: 'nav-game', title: 'Play ' + GAMES[name].full + (history[name] ? ' (played ' + ago(history[name]) + ')' : '') },
-				gameArt(name, { compact: true }), h('span', null, GAMES[name].name));
+				gameArt(name), h('span', null, GAMES[name].name));
 			b.addEventListener('click', () => app.play(name));
 			return b;
 		})));
@@ -332,7 +332,7 @@ function navRecent() {
 function navDaily(daily) {
 	if (!daily || daily.claimed) return null;
 	const b = h('button', { type: 'button', class: 'nav-daily ready', title: 'Claim it on Home' },
-		h('span', { class: 'nav-ic' }, icon('gift')),
+		h('span', { class: 'nav-ic' }, icon('giftFill')),
 		h('span', { class: 'who' }, h('span', { class: 'name' }, 'Daily reward ready'),
 			h('span', { class: 'sub' }, 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers')));
 	b.addEventListener('click', () => app.navigate({ screen: 'home' }));

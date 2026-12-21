@@ -66,7 +66,7 @@ export function mount(container, { app, params }) {
 			return;
 		}
 		replace(results, h('div', { class: 'card flush', style: { marginBottom: '20px' } },
-			h('div', { class: 'card-title', style: { padding: '14px 16px 4px' } }, 'Results for “' + query + '”'),
+			h('div', { class: 'card-title' }, 'Results for “' + query + '”'),
 			found.length ? h('div', { class: 'list' }, found.map((p) => playerRow(p, {
 				subtitle: p.private && p.relation !== 'friends' ? 'Private profile' : RELATION_LABEL[p.relation] || null,
 				trail: [badges(p), relationButtons(app, { id: p.id, username: p.username, relation: p.relation, acceptsRequests: p.accepts_requests !== false }, () => {
@@ -81,7 +81,7 @@ export function mount(container, { app, params }) {
 
 	function section(title, rows, empty) {
 		return h('div', { class: 'card flush', style: { marginBottom: '16px' } },
-			h('div', { class: 'card-title', style: { padding: '14px 16px 4px' } }, title, h('span', { class: 'aside' }, num(rows.length))),
+			h('div', { class: 'card-title' }, title, h('span', { class: 'aside' }, num(rows.length))),
 			rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'list-empty' }, empty));
 	}
 

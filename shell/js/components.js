@@ -1,6 +1,6 @@
 
 import { h, svg, avatar, picture, icon } from './dom.js';
-import { num, short, GAMES } from './format.js';
+import { num, short } from './format.js';
 
 // Solid white symbols on a 24-unit grid over each game's colour (app.css .game-art), as the iOS app shows games.
 const SOLID = { stroke: 'currentColor', 'stroke-linejoin': 'round' };
@@ -35,14 +35,17 @@ export function gameGlyph(name) {
 		(GLYPHS[name] || []).map(([tag, attrs]) => svg(tag, attrs)));
 }
 
-// compact is the symbol alone, for Home's small cards; otherwise big, with the name (and badge).
-export function gameArt(name, { label = true, badge = null, compact = false } = {}) {
-	if (compact) return h('div', { class: 'game-art compact ' + name }, gameGlyph(name));
-	return h('div', { class: 'game-art ' + name },
-		h('div', { class: 'art-watermark' }, gameGlyph(name)),
-		h('div', { class: 'art-tile' }, gameGlyph(name)),
-		label ? h('div', { class: 'art-label' }, GAMES[name] ? GAMES[name].name : name) : null,
-		badge ? h('div', { class: 'art-badge' }, badge) : null);
+export function gameArt(name) {
+	return h('div', { class: 'game-art ' + name }, gameGlyph(name));
+}
+
+// A white symbol on its colour (app.css .t-*); a game's name draws its glyph.
+export function symbolTile(name, tint, size = '') {
+	return h('span', { class: 'symbol-tile ' + tint + (size ? ' ' + size : ''), 'aria-hidden': 'true' }, GLYPHS[name] ? gameGlyph(name) : icon(name));
+}
+
+export function cardTitle(symbol, tint, title, aside) {
+	return h('div', { class: 'card-title' }, symbolTile(symbol, tint), title, aside ? h('span', { class: 'aside' }, aside) : null);
 }
 
 // [{ label, xp, percent }], as the profile gives it.
@@ -61,14 +64,12 @@ export function presenceOf(state) {
 	return 'offline';
 }
 
-export function tile(label, value, { iconName, title } = {}) {
-	return h('div', { class: 'tile', title: title || null },
-		h('div', { class: 'label' }, iconName ? icon(iconName) : null, label),
-		h('div', { class: 'value num' }, value));
-}
-
-export function numberTile(label, value, iconName) {
-	return tile(label, short(value), { iconName, title: num(value) });
+export function numberTile(label, value, symbol, tint) {
+	return h('div', { class: 'tile', title: num(value) },
+		symbolTile(symbol, tint, 'large'),
+		h('div', { class: 'main' },
+			h('div', { class: 'value num' }, short(value)),
+			h('div', { class: 'label' }, label)));
 }
 
 export function playerRow(player, { subtitle, trail, onOpen, me = false } = {}) {
@@ -91,7 +92,7 @@ export function playerRow(player, { subtitle, trail, onOpen, me = false } = {}) 
 export function badges(profile) {
 	return [
 		profile.admin ? h('span', { class: 'badge accent', title: 'Empanadas.io staff' }, icon('shield'), 'Staff') : null,
-		profile.supporter ? h('span', { class: 'badge gold', title: 'Supports Empanadas.io' }, icon('star'), 'Supporter') : null,
+		profile.supporter ? h('span', { class: 'badge gold', title: 'Supports Empanadas.io' }, icon('starFill'), 'Supporter') : null,
 		profile.vip ? h('span', { class: 'badge gold' }, 'VIP') : null
 	];
 }

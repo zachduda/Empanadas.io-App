@@ -63,14 +63,6 @@ export function dayLabel(day, opts = { month: 'short', day: 'numeric' }) {
 	return d ? d.toLocaleDateString(undefined, opts) : '';
 }
 
-export function greeting(now = new Date()) {
-	const hour = now.getHours();
-	if (hour < 5) return 'Up late';
-	if (hour < 12) return 'Good morning';
-	if (hour < 18) return 'Good afternoon';
-	return 'Good evening';
-}
-
 export const GAMES = {
 	spin: { name: 'Spin', full: 'The Spin Game', blurb: 'Spin the empanada, buy upgrades, prestige and ascend.' },
 	flappy: { name: 'Flappy', full: 'Flappy Empanada', blurb: 'Flap through the gaps for as long as you can.' },
