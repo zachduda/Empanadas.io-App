@@ -267,7 +267,7 @@ private struct ResultRow: View {
                     Label("Add", systemImage: "person.badge.plus")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Palette.flappy)
+                .tint(Game.flappy.deepTint)
                 .controlSize(.small)
                 .accessibilityLabel("Add \(result.username) as a friend")
             case .incoming:
@@ -277,7 +277,7 @@ private struct ResultRow: View {
                     Label("Accept", systemImage: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Palette.flappy)
+                .tint(Game.flappy.deepTint)
                 .controlSize(.small)
                 .accessibilityLabel("Accept \(result.username)'s friend request")
             case .friends:

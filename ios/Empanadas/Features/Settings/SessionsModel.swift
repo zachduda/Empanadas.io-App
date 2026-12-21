@@ -38,9 +38,15 @@ final class SessionsModel {
         let trusted = data?.trustedBrowsers ?? 0
         let done = await perform(app) { try await app.account.signOutEverywhere(includingApps: apps) }
         guard done else { return }
-        var message = "Every other device will be signed out within the next 30 minutes."
+        notice = Self.signedOutNotice(includingApps: apps, keptApps: data?.hasOtherApps == true, trusted: trusted)
+    }
+
+    nonisolated static func signedOutNotice(includingApps apps: Bool, keptApps: Bool, trusted: Int) -> (title: String, message: String) {
+        var message = apps ? "Every other device will be signed out within the next 30 minutes."
+            : "Every other browser will be signed out within the next 30 minutes."
+        if !apps && keptApps { message += " Your Empanadas.io apps are still signed in." }
         if trusted > 0 { message += " Browsers that skipped your 2FA code will ask for it again." }
-        notice = ("Signed Out Everywhere", message)
+        return (apps ? "Signed Out Everywhere" : "Browsers Signed Out", message)
     }
 
     @discardableResult

@@ -405,6 +405,10 @@ final class DashboardTests: XCTestCase {
         XCTAssertThrowsError(try AccountAPI.nativeBody(signedOut, reply: AccountAPI.nativeReply(signedOut), status: 401)) {
             XCTAssertEqual($0 as? AccountError, .signedOut)
         }
+        let busy = Data(#"{"ok":false,"api":1,"reason":"rate_limited"}"#.utf8)
+        XCTAssertThrowsError(try AccountAPI.nativeBody(busy, reply: AccountAPI.nativeReply(busy), status: 429)) {
+            XCTAssertEqual($0 as? AccountError, .rateLimited)
+        }
         let broken = Data(#"{"ok":false,"api":1,"reason":"server_error"}"#.utf8)
         XCTAssertThrowsError(try AccountAPI.nativeBody(broken, reply: AccountAPI.nativeReply(broken), status: 500)) {
             XCTAssertEqual($0 as? AccountError, .unavailable("server_error"))

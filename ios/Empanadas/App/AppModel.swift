@@ -69,6 +69,13 @@ final class AppModel {
     /// Which of the dashboard's alert banners were dismissed here (AlertBanners).
     let alerts: AlertCenter
     var showingStatusPage = false
+    /// Bumped to close the sheets the screens put up themselves (closesOnNavigation).
+    private(set) var sheetsClosed = 0
+    /// Work a sheet must finish (sending message history): it stays up.
+    @ObservationIgnored var sheetIsBusy = false
+    @ObservationIgnored private var gameAfterSheets: Task<Void, Never>?
+    /// A link or notification opened while signed out, for after the sign-in.
+    @ObservationIgnored private var heldRoute: (route: NativeRoute, at: Date)?
 
     /// 0 follows the device, 1 light, 2 dark.
     var theme: Int {
@@ -234,7 +241,11 @@ final class AppModel {
             PushNotifications.shared.signedIn()
             Task { await self.refreshTheme() }
             Task { try? await self.account.ownMessageKey() }
+            openHeldRoute()
         case .signedOut:
+            heldRoute = nil
+            gameAfterSheets?.cancel()
+            showingStatusPage = false
             sessionCheckDeferred = false
             activeGame = nil
             popup = nil
@@ -336,9 +347,10 @@ final class AppModel {
     func refreshTheme(maxAge: TimeInterval = 0) async {
         guard session == .signedIn, isOnline, !settings.isFresh(maxAge) else { return }
         let generation = OfflineStore.generation
+        let changes = settings.changes
         guard let snapshot = try? await account.snapshot(),
               session == .signedIn, generation == OfflineStore.generation else { return }
-        settings.adopt(snapshot)
+        guard settings.adopt(snapshot, since: changes) else { return }
         if theme != snapshot.settings.theme { theme = snapshot.settings.theme }
     }
 
@@ -364,8 +376,8 @@ final class AppModel {
     // MARK: - Navigation
 
     func navigate(to route: NativeRoute) {
-        // A link followed in the web sheet goes to a screen under the sheet, or a game player that can't be presented while the sheet is: the sheet goes.
-        webSheet = nil
+        // It goes to a screen under any sheet, or a game player that can't be presented while one is up: the sheets go.
+        closeSheets()
         switch route {
         case .home:
             activeGame = nil
@@ -385,8 +397,7 @@ final class AppModel {
             homePath.append(SettingsRoute.main)
         case .game(let game, let query):
             guard session == .signedIn else { return }
-            activeGame = game
-            gameRequest = query.map { GameRequest(game: game, query: $0) }
+            openGame(game, query: query)
         case .profile(let id):
             show(.player(id: id, name: nil))
         case .findFriends:
@@ -415,8 +426,48 @@ final class AppModel {
         }
     }
 
+    private func closeSheets() {
+        gameAfterSheets?.cancel()
+        webSheet = nil
+        popup = nil
+        gameSheet = nil
+        showingStatusPage = false
+        if !sheetIsBusy { sheetsClosed += 1 }
+    }
+
+    private func openGame(_ game: Game, query: GameQuery?) {
+        guard activeGame == nil, Dialogs.isPresenting else {
+            showGame(game, query: query)
+            return
+        }
+        gameAfterSheets = Task {
+            for _ in 0..<15 where Dialogs.isPresenting {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard !Task.isCancelled, !Dialogs.isPresenting, session == .signedIn else { return }
+            showGame(game, query: query)
+        }
+    }
+
+    private func showGame(_ game: Game, query: GameQuery?) {
+        activeGame = game
+        gameRequest = query.map { GameRequest(game: game, query: $0) }
+    }
+
+    static let heldRouteLife: TimeInterval = 10 * 60
+
+    private func openHeldRoute() {
+        guard let held = heldRoute else { return }
+        heldRoute = nil
+        if Date().timeIntervalSince(held.at) < Self.heldRouteLife { navigateFromOutside(to: held.route) }
+    }
+
     /// From outside the app (a link, a notification's tap): Home starts over from its first screen, as Settings and Messages already do, so the same link opened twice doesn't stack two copies and Back doesn't wade through whatever was left open.
     func navigateFromOutside(to route: NativeRoute) {
+        guard session == .signedIn else {
+            heldRoute = (route, Date())
+            return
+        }
         switch route {
         case .profile, .findFriends, .updates:
             homePath = NavigationPath()
@@ -664,7 +715,12 @@ final class AppModel {
     // MARK: - Deep links and quick actions
 
     func open(_ url: URL) {
-        guard url.scheme?.lowercased() == AppConfig.urlScheme, url.absoluteString.count <= 2048 else { return }
+        guard url.absoluteString.count <= 2048 else { return }
+        if SiteURLs.isAppURL(url) {
+            openSiteLink(url)
+            return
+        }
+        guard url.scheme?.lowercased() == AppConfig.urlScheme else { return }
 
         if SiteURLs.isAuthDeepLink(url) {
             finishBrowserSignIn(url)
@@ -672,6 +728,16 @@ final class AppModel {
             finishSignIn(url)
         } else if let route = NativeRoute.of(deepLink: url) {
             navigateFromOutside(to: route)
+        }
+    }
+
+    /// A universal link (the site's apple-app-site-association).
+    private func openSiteLink(_ url: URL) {
+        if let route = NativeRoute.of(url) {
+            navigateFromOutside(to: route)
+        } else if session == .signedIn, !SiteURLs.isPath(url, in: SiteURLs.loginPaths) {
+            closeSheets()
+            openWeb(url)
         }
     }
 

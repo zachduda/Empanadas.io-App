@@ -132,7 +132,7 @@ enum AccountError: LocalizedError, Equatable {
         switch self {
         case .signedOut: "You've been signed out."
         case .needsCaptcha: "Please complete a quick check first."
-        case .rateLimited: "That's a lot of changes at once. Try again in a minute."
+        case .rateLimited: "That's a lot at once. Try again in a minute."
         case .staleToken: "Your session needs refreshing. Try again."
         case .unavailable(let detail): detail.isEmpty
             ? "Your account couldn't be loaded."
@@ -554,7 +554,13 @@ final class AccountAPI {
             throw HistoryFailure("This \(Self.deviceLabel)'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out.")
         }
         if let device = messageKey?.key.device ?? MessageKeychain.existing(for: account)?.device {
-            _ = try? await messagesPost([("action", "forget_key"), ("device", device)])
+            do {
+                _ = try await messagesPost([("action", "forget_key"), ("device", device)])
+            } catch AccountError.signedOut {
+                // No session left to ask with, and this device's copy still goes.
+            } catch {
+                throw HistoryFailure("Empanadas.io couldn't be told to forget this \(Self.deviceLabel)'s message key. Try again, or choose Sign Out.")
+            }
         }
         MessageKeychain.forget(account)
         dropMessageKey()
@@ -1333,14 +1339,15 @@ final class AccountAPI {
     /// A token another account had here becomes this one's.
     /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder.
     func registerPush(token: String, environment: String, timeZone: String = TimeZone.current.identifier,
-                      broadcast: Bool = true) async throws {
+                      broadcast: Bool = true, reminders: Bool = true) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
                                               ("environment", environment), ("timezone", timeZone),
-                                              ("broadcast", broadcast ? "1" : "0"), ("csrf", csrf)])
+                                              ("broadcast", broadcast ? "1" : "0"),
+                                              ("reminders", reminders ? "1" : "0"), ("csrf", csrf)])
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
         }
@@ -1395,7 +1402,7 @@ final class AccountAPI {
         try await sessionsPost([("action", "sign_out"), ("session", String(id))])
     }
 
-    /// This device keeps its push token and message key; every other one loses theirs, as on the web.
+    /// This device keeps its push token and message key; every one signed out loses theirs.
     func signOutEverywhere(includingApps apps: Bool) async throws -> AccountSessions {
         let device = await ownMessageDevice() ?? ""
         return try await sessionsPost([("action", "sign_out_all"), ("apps", apps ? "1" : "0"),
@@ -1616,6 +1623,7 @@ final class AccountAPI {
         if reply.ok { return data }
         switch reply.reason {
         case "no_session": throw AccountError.signedOut
+        case "rate_limited": throw AccountError.rateLimited
         default: throw AccountError.unavailable(reply.reason ?? "HTTP \(status)")
         }
     }

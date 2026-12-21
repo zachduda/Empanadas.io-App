@@ -43,12 +43,19 @@ enum Dialogs {
         return true
     }
 
-    static func frontmost() -> UIViewController? {
-        guard var top = UIApplication.shared.connectedScenes
+    /// A sheet, cover or alert is up over the app, or on its way off.
+    static var isPresenting: Bool { root?.presentedViewController != nil }
+
+    private static var root: UIViewController? {
+        UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)?
-            .rootViewController else { return nil }
+            .rootViewController
+    }
+
+    static func frontmost() -> UIViewController? {
+        guard var top = root else { return nil }
         while let presented = top.presentedViewController, !presented.isBeingDismissed {
             top = presented
         }

@@ -642,6 +642,8 @@ final class ConversationModel {
             offline = false
             apply(thread)
             replaceAll(thread.changed)
+            // The site answered, though the system may never have said the connection went or came back.
+            sendWaiting(app: app)
             await watchCopy(app: app)
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }

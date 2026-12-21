@@ -77,8 +77,8 @@ struct LeaderboardView: View {
             .toolbar {
                 if selection != .towerDaily && (model.gameCenter.isSignedIn || model.gameCenter.canSignIn) {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {model.gameCenter.showLeaderboard(for: game)} label: {
-                            Label("", systemImage: "info.circle")
+                        Button { model.gameCenter.showLeaderboard(for: game) } label: {
+                            Label("Game Center", systemImage: "gamecontroller")
                         }
                         .accessibilityHint("Shows this board in Game Center")
                     }
@@ -121,7 +121,7 @@ struct LeaderboardView: View {
         } footer: {
             Text(selection == .towerDaily
                  ? "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern."
-                 : "Private profiles will keep their ranks but will not appear on the leaderboard.")
+                 : "Private profiles keep their place, but their scores are hidden.")
         }
 
         if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
@@ -294,7 +294,7 @@ private struct LeaderboardRow: View {
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .foregroundStyle(medal == nil ? Color.secondary : Color.white)
+                .foregroundStyle(medal == nil ? Color.secondary : Color.black)
                 .scaledSquare(30, relativeTo: .subheadline)
                 .background {
                     if let medal {

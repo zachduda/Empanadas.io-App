@@ -480,7 +480,7 @@ enum SpinHistory {
 // MARK: - Leaderboard
 
 struct Leaderboard: Decodable, Equatable {
-    /// One board per game, and today's Daily Tower under Tower: the site's tower_daily, each player's best run on today's UTC seed.
+    /// One board per game, and today's Daily Tower under Tower: the site's tower_daily, each player's best run today (the day turns at 3 AM Eastern).
     enum Board: String, CaseIterable, Identifiable {
         case spin, flappy, tower
         case towerDaily = "tower_daily"
@@ -572,7 +572,7 @@ struct Leaderboard: Decodable, Equatable {
     var flappy: [Row] = []
     var tower: [Row] = []
     var towerDaily: [Row] = []
-    /// The UTC day towerDaily is for (20261216), and the player's best on it: nil when they haven't played it today.
+    /// The day towerDaily is for (20261216), and the player's best on it: nil when they haven't played it today.
     var dailyDay = 0
     var dailyBest: Int?
     /// To mark their row.

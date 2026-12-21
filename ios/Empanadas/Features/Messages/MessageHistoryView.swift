@@ -734,6 +734,7 @@ struct MessageHistoryView: View {
                     await history.begin(start, app: app)
                 }
         }
+        .closesOnNavigation($scanning)
         .sheet(isPresented: $scanning) {
             PairScannerSheet { code in
                 history.code = MessageCrypto.formatPairCode(code)
@@ -741,6 +742,8 @@ struct MessageHistoryView: View {
             }
         }
         .interactiveDismissDisabled(isWorking)
+        .onChange(of: isWorking, initial: true) { _, working in app.sheetIsBusy = working }
+        .onDisappear { app.sheetIsBusy = false }
         .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

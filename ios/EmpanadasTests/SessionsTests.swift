@@ -35,6 +35,17 @@ final class SessionsTests: XCTestCase {
         XCTAssertTrue(data.activity.isEmpty)
     }
 
+    func testSaysWhoWasSignedOut() {
+        let all = SessionsModel.signedOutNotice(includingApps: true, keptApps: true, trusted: 1)
+        XCTAssertEqual(all.title, "Signed Out Everywhere")
+        XCTAssertTrue(all.message.contains("Every other device"))
+        XCTAssertTrue(all.message.contains("2FA"))
+        let web = SessionsModel.signedOutNotice(includingApps: false, keptApps: true, trusted: 0)
+        XCTAssertEqual(web.title, "Browsers Signed Out")
+        XCTAssertTrue(web.message.contains("apps are still signed in"))
+        XCTAssertFalse(web.message.contains("device"))
+    }
+
     func testFriendlyFailures() {
         XCTAssertEqual(SessionsModel.message(for: .unavailable("not_found")), "That session has already signed out.")
         XCTAssertEqual(SessionsModel.message(for: .unavailable("current")), "To sign out this device, use Sign Out in Settings.")
