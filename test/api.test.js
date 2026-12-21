@@ -888,6 +888,89 @@ check('a device that appears in an encrypted conversation is said once', async (
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'a new device of the player\'s own is not said');
 });
 
+check('a device added while encryption is off is said once it is on again', async () => {
+	const book = new Map();
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	let theirs = [{ device: 'a'.repeat(32), key: 'x' }], on = true;
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => init.body ? json({ ok: true, api: 1 })
+			: json({ ok: true, api: 1, me: ME, messages: [], keys: { mine: [], theirs }, e2ee: { on }, csrf: 't' })]
+	]);
+	const store = new Map();
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	await client.prepareMessages();
+	await client.thread(THEM);
+	on = false;
+	theirs = theirs.concat([{ device: 'b'.repeat(32), key: 'y' }]);
+	assert.strictEqual((await client.thread(THEM)).new_devices, undefined);
+	on = true;
+	assert.strictEqual((await client.thread(THEM)).new_devices.theirs, 1);
+});
+
+check('the inbox doesn\'t show words said to be theirs from a device never seen', async () => {
+	const friend = await dme2ee.newDeviceKey(true);
+	const impostor = await dme2ee.newDeviceKey(true);
+	const book = new Map([['42' + THEM, { theirs: [friend.device], mine: [] }]]);
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	const store = new Map();
+	let last = null;
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => init.body ? json({ ok: true, api: 1 })
+			: json({ ok: true, api: 1, me: ME, conversations: [{ with: { id: THEM }, last }], csrf: 't' })]
+	]);
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	await client.prepareMessages();
+	const mine = store.get('42');
+	const from = async (key, id, nonce) => ({ id, from_me: false, nonce,
+		cipher: await dme2ee.seal('hello', [{ device: mine.device, key: mine.publicKey }], { from: key, sender: THEM, recipient: ME, nonce }) });
+	last = await from(friend, 1, 'nonce-friend1');
+	assert.strictEqual((await client.conversations()).conversations[0].last.preview, 'hello');
+	last = await from(impostor, 2, 'nonce-other12');
+	assert.match((await client.conversations()).conversations[0].last.preview, /Encrypted message$/);
+});
+
+check('a backup that stopped part way says so and is finished later', async () => {
+	const book = new Map();
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	const recovery = { available: true, set: false, passkeys: [] };
+	const asked = [];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) {
+				const q = new URL(url).searchParams;
+				if (!q.get('grants')) return json({ ok: true, api: 1, csrf: 'token1', recovery });
+				asked.push(q.get('for'));
+				return json({ ok: true, api: 1, items: [], next: q.get('before') ? 0 : 50, done: !!q.get('before'), read: 1, total: 2, unopenable: 0 });
+			}
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			if (form.action === 'recovery_set') Object.assign(recovery, { set: true, pin: true, device: await dme2ee.deviceId(form.public_key) });
+			return json({ ok: true, api: 1, recovery });
+		}]
+	]);
+	const store = new Map();
+	const start = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	const first = start();
+	await first.setUpRecovery('482913');
+	assert.strictEqual((await first.historyStep()).done, false);
+	const next = start();
+	assert.strictEqual((await next.recoveryState()).unfinished, true, 'after the app was closed');
+	await next.finishBackup();
+	await next.historyStep();
+	assert.strictEqual((await next.historyStep()).done, true);
+	assert.deepStrictEqual([...new Set(asked)], [recovery.device]);
+	assert.strictEqual((await next.recoveryState()).unfinished, false);
+	await assert.rejects(next.finishBackup(), (e) => e.code === 'not_found');
+
+	await next.setUpRecovery('482913');
+	recovery.device = 'f'.repeat(32);
+	const other = start();
+	assert.strictEqual((await other.recoveryState()).unfinished, false, 'another device made a new backup');
+	await assert.rejects(other.finishBackup(), (e) => e.code === 'not_found', 'never a key the site names');
+});
+
 check('a conversation says which device sealed each message, and every device seen for each side', async () => {
 	const friend = await dme2ee.newDeviceKey(true);
 	const impostor = await dme2ee.newDeviceKey(true);
@@ -945,7 +1028,7 @@ check('the first inbox of a launch hands the key over', async () => {
 	const store = new Map();
 	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
 	await client.conversations();
-	await new Promise((r) => setTimeout(r, 50));
+	for (let i = 0; i < 100 && !registered; i++) await new Promise((r) => setTimeout(r, 50));
 	await client.conversations();
 	assert.strictEqual(registered, 1);
 });

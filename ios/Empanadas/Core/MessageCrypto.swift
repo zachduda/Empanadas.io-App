@@ -8,6 +8,7 @@ enum MessageCrypto {
     static let keyInfoV2 = Data("empanadas-dm/v2/key".utf8)
     static let keyInfoV3 = Data("empanadas-dm/v3/key".utf8)
     static let grantInfo = Data("empanadas-dm/grant".utf8)
+    static let grantBind = Data("empanadas-dm/grant/sealer".utf8)
     static let recoveryIterations = 600_000
     static let recoveryIterationsRange = 100_000...10_000_000
     static let pinMin = 4
@@ -16,6 +17,9 @@ enum MessageCrypto {
     static let newPinMin = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
+    /// Clients from before pairSlowTag only match the quick one, so askers switch once those are gone.
+    static let pairAskSlow = false
+    static let pairIterations = 600_000
     /// A device's code (80 bits): too long to find another key that shows the same.
     static let deviceCodeLength = 16
     /// DM_PAD on the site.
@@ -166,7 +170,7 @@ enum MessageCrypto {
         guard reaches(object, key.device) else { throw Failure.notForDevice }
         do {
             guard let body = data(base64URL: object["c"] as? String) else { throw Failure.badPayload }
-            let keyBytes = try messageKey(object, version: version, key: key, body: body)
+            let keyBytes = try messageKey(object, version: version, key: key, body: body).bytes
             if version >= 2 {
                 guard let context, context.isValid else { throw Failure.badPayload }
                 let m = version == 3 ? data(base64URL: object["m"] as? String) : nil
@@ -220,7 +224,8 @@ enum MessageCrypto {
         return reaches(parsed.0, device)
     }
 
-    private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> Data {
+    /// `sure`: it vouches for spk (every way but a grant from before grantNonce).
+    private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> (bytes: Data, sure: Bool) {
         let bound = Data(SHA256.hash(data: body))
         if let sealedKey = (object["k"] as? [String: Any])?[key.device] as? String {
             guard let epk = data(base64URL: object["epk"] as? String), let wrapped = data(base64URL: sealedKey) else { throw Failure.badPayload }
@@ -230,17 +235,35 @@ enum MessageCrypto {
                 let spk = try P256.KeyAgreement.PublicKey(x963Representation: spkRaw)
                 let wrap = try wrapKeyV2(key.privateKey, other, key.privateKey, spk, salt: epk + spkRaw + key.rawPublicKey,
                                          info: version == 3 ? keyInfoV3 : keyInfoV2)
-                return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
+                return (try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound), true)
             }
-            return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: try wrapKey(key.privateKey, other, salt: epk + key.rawPublicKey))
+            return (try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: try wrapKey(key.privateKey, other, salt: epk + key.rawPublicKey)), true)
         }
         guard let g = grant(of: object, key.device) else { throw Failure.notForDevice }
         guard let eRaw = data(base64URL: g.e), let sRaw = data(base64URL: g.s), let wrapped = data(base64URL: g.k),
               eRaw.count == 65, eRaw.first == 4, sRaw.count == 65, sRaw.first == 4 else { throw Failure.badPayload }
         let e = try P256.KeyAgreement.PublicKey(x963Representation: eRaw)
         let s = try P256.KeyAgreement.PublicKey(x963Representation: sRaw)
-        let wrap = try wrapKeyV2(key.privateKey, e, key.privateKey, s, salt: eRaw + sRaw + key.rawPublicKey, info: grantInfo)
-        return try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
+        let salt = eRaw + sRaw + key.rawPublicKey
+        let wrap = try wrapKeyV2(key.privateKey, e, key.privateKey, s, salt: salt, info: grantInfo)
+        let bytes = try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: wrap, authenticating: bound)
+        let bind = try wrapKeyV2(key.privateKey, e, key.privateKey, s, salt: salt, info: grantBind)
+        let expected = try grantNonce(bind, object, version: version)
+        let sure = wrapped.prefix(4) == expected.prefix(4)
+        if sure, wrapped.prefix(12) != expected { throw Failure.badPayload }
+        return (bytes, sure)
+    }
+
+    /// A grant's nonce names who sealed the envelope: 4 bytes that say so, then 8 of a MAC over spk. The site can change neither without the grant failing to open, and older clients read it as any nonce. The wrap key is used once, so it needn't be random.
+    private static func grantNonce(_ bind: SymmetricKey, _ object: [String: Any], version: Int) throws -> Data {
+        var spk = Data()
+        if version >= 2 {
+            guard let raw = data(base64URL: object["spk"] as? String) else { throw Failure.badPayload }
+            spk = raw
+        }
+        let mark = Data(HMAC<SHA256>.authenticationCode(for: Data("bound".utf8), using: bind))
+        let sealer = Data(HMAC<SHA256>.authenticationCode(for: Data("sealer\n".utf8) + spk, using: bind))
+        return Data(mark.prefix(4)) + Data(sealer.prefix(8))
     }
 
     /// When that is how it opens there (not sealed for it in k): one of the player's own, or the site could have made it.
@@ -257,11 +280,18 @@ enum MessageCrypto {
         guard let raw = data(base64URL: target.key), raw.count == 65, raw.first == 4, deviceID(raw) == target.device,
               let to = try? P256.KeyAgreement.PublicKey(x963Representation: raw) else { throw Failure.badKey }
         guard let body = data(base64URL: object["c"] as? String),
-              let keyBytes = try? messageKey(object, version: version, key: granter, body: body) else { throw Failure.badPayload }
+              let opened = try? messageKey(object, version: version, key: granter, body: body) else { throw Failure.badPayload }
         let once = P256.KeyAgreement.PrivateKey()
         let e = once.publicKey.x963Representation
-        let wrap = try wrapKeyV2(once, to, granter.privateKey, to, salt: e + granter.rawPublicKey + raw, info: grantInfo)
-        guard let sealed = try AES.GCM.seal(keyBytes, using: wrap, authenticating: Data(SHA256.hash(data: body))).combined else { throw Failure.badPayload }
+        let salt = e + granter.rawPublicKey + raw
+        let wrap = try wrapKeyV2(once, to, granter.privateKey, to, salt: salt, info: grantInfo)
+        var nonce = AES.GCM.Nonce()
+        if opened.sure {
+            let bind = try wrapKeyV2(once, to, granter.privateKey, to, salt: salt, info: grantBind)
+            nonce = try AES.GCM.Nonce(data: grantNonce(bind, object, version: version))
+        }
+        guard let sealed = try AES.GCM.seal(opened.bytes, using: wrap, nonce: nonce,
+                                            authenticating: Data(SHA256.hash(data: body))).combined else { throw Failure.badPayload }
         return ["e": base64URL(e), "s": granter.publicKey, "k": base64URL(sealed)]
     }
 
@@ -421,8 +451,26 @@ enum MessageCrypto {
         return pairCode(text)
     }
 
-    static func pairTag(_ code: String, publicKey: String) -> String? {
+    /// The site holds the tag, so a slow one keeps it from trying every code while the ask is open.
+    private static func pairSlowTag(_ typed: String, publicKey: String) -> Data? {
+        let password = Data(typed.utf8), salt = Data(("empanadas-dm/pair/2\n" + publicKey).utf8)
+        var out = Data(count: 32)
+        let status = out.withUnsafeMutableBytes { bytes in
+            salt.withUnsafeBytes { saltBytes in
+                password.withUnsafeBytes { pw in
+                    CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), pw.baseAddress?.assumingMemoryBound(to: CChar.self), password.count,
+                                         saltBytes.baseAddress?.assumingMemoryBound(to: UInt8.self), salt.count,
+                                         CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(pairIterations),
+                                         bytes.baseAddress?.assumingMemoryBound(to: UInt8.self), 32)
+                }
+            }
+        }
+        return status == Int32(kCCSuccess) ? out : nil
+    }
+
+    static func pairTag(_ code: String, publicKey: String, slow: Bool = pairAskSlow) -> String? {
         guard let typed = pairCode(code) else { return nil }
+        if slow { return pairSlowTag(typed, publicKey: publicKey).map(base64URL) }
         return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))
     }
 
@@ -431,6 +479,7 @@ enum MessageCrypto {
               deviceID(raw) == device, let mac = data(base64URL: tag) else { return false }
         return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: Data(("empanadas-dm/pair\n" + publicKey).utf8),
                                                       using: SymmetricKey(data: Data(typed.utf8)))
+            || pairSlowTag(typed, publicKey: publicKey) == mac
     }
 
     /// Nil for v1 and anything else. Only meaningful once opened: an envelope that opens was sealed on that device.

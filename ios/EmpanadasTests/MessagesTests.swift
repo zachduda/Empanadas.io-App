@@ -441,6 +441,38 @@ final class MessagesTests: XCTestCase {
         }
     }
 
+    /// The second had its sealing key changed to that of the first's sender after it was granted.
+    func testAGrantTheWebsiteMadeNamesTheSealer() throws {
+        let raw = try XCTUnwrap(Data(base64Encoded: "y3JWD4s7wVqy8q1QF0ZINA6DTMp4O8fYC6RzQ754pyY="))
+        let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
+        let real = #"{"v":3,"epk":"BEjv4lD5XeHdOT5IyEuoGvQLCGxSQgWn01PxR2wReIl1Q7cNFC3YyxxWbuqlvibwWyl1cNnIw2_yuvMVUmOS-as","spk":"BHslJrbod8tt8YQMIMRt5cVpdi7H_oqpYLfw4ns8axOzvNZuxaLXVV0jDxh33EKlBd7RXCcjJU-MVp-ZAiGRJmc","c":"8-YsACrDbmwtkePT0W3GthEaMOctqBCcrYcvRIaTtL0IUXNOT0xDyfrkejfGD04hV44zrppzQaJmCMT7T1jclzywVTy-w9IGJZxPU_8oPDa8F7cjtiwXPKnG3TQNXV4RItQozBQXKUIRmmlAJiNTCWQS0S4rissxaeFmdiFU4etO603SK6Zcs720jOPfGmQ_rGut0rJWUsIJ2aHrCa_B4Bp6BZ4V4woEUd3dccx4yGA-aU-NCCXC1IEt5Bya6HPls4Nd7EJ09rW64JaD2GpvT-7ZggCoTiHYdYw4Vdc-J3c3J0hRITS-_pmkfpSiIXtD5V0hS90-igw-O8e777qlMCORi_LT0robz_xmhUl-uWFewMAYvHVEunammpU","k":{"6c0c9d18abd2199193f5d533104f71f0":"tByqwPZZH7DBx0U-u27Jjh8oFjNNHhtCiNBKW8bxHVM-E-Dtxct2N9djM945qxc-3o894SuIspKowpaR","420bd8887d922a4270db0184d300bf4f":"oacryBTTM__4_QnLOdga78lF506P2NPc4nob79pup2loyBDAyzpsRvJLNMAqcQdUTeTz3BZVCPGa1_yw"},"m":"KnsFkaNwp1UX8rnbp6knDCfbE-wTG7iLXrZtjoPESOo","g":{"40af3336d8bcbedff74727cdc356a2c0":{"e":"BOWjIbq6QnI9gi5kvri4MVwLSAci5b3t3FVpkunIypyXsNOvAqEQ3-VC_6ReShCYpKv7GbHxno15waaTLFPj8yI","s":"BBbkFGS3zqO_tdipOWlCw9IopVOjxmmM4ISFHqpPYzhIxy3IeZ-6One5sAuCMmrxN-LWTq9XOFbWk9v2ME01ZMQ","k":"rJy1jhAijRefVMzEOVpt7bpEljZgxEs6xB4pzDO6XyKy0nLrtUQTc0s4qkcqvsE6rfmYnAP9nJdvRTL7"}}}"#
+        let forged = #"{"v":3,"epk":"BCULL5Ym6H_9NCw5foEa_vyhda8qaKUs_9EtefRr8OcoSn_iZww5ieGAGHM8VNcjFI8Oj5Z0rub-7vLDvMtXzN4","spk":"BHslJrbod8tt8YQMIMRt5cVpdi7H_oqpYLfw4ns8axOzvNZuxaLXVV0jDxh33EKlBd7RXCcjJU-MVp-ZAiGRJmc","c":"-c3V-sgAY03hZkgINfionO8P-zb7QufkSwTgivRUQFfL-hXutXb_rzJ0dbXUwx04UwpTB0j27wuxouPFFJRGDRFW7UoirLfybBkOkbahrXQkjMc9EWBXAvy1Z_EilCqM_6VCXJkXC28VN9WBjDOscEEcLM5MIZuzEMN6XhX8UwQjlWrJgWfKcUxT3Ur9sWRFZ_4pwaBBjc0uNFSh5pHbHw2hZ1WRpCo_SfiU-5LClwMANq4QOXn-N4NiLJLV3EpqT8biJlvwghKIY4x5HNJgEPO4p3GX1P0m-EDjkzM5IognCyKDaqb_gAI1E0Qt3xTiIeF2mQSCceQmT1lDOOxvmw_J5awRB15kyk-RnP7NkDbruXlM2HqyKxuveNo","k":{"420bd8887d922a4270db0184d300bf4f":"AdOV4nL0QrXeo0Y6nFRGA1vDCciJbiGLirMO1zlXe_IVhSFwvTBBe1dJeXIvyCKQhwvqHz9NcCN4f6E3"},"m":"SB4CS7uA8aFg2OuApU3y1zUegISFoIVcBnUArdUo_Lg","g":{"40af3336d8bcbedff74727cdc356a2c0":{"e":"BJRurplzXhN_eU3UCydHH6GdICx5ly38YGOYtRG8_skyuTymKOKigQ9UrmTkqYgvYXnXpB57CFbVjVzTd7T3d1M","s":"BBbkFGS3zqO_tdipOWlCw9IopVOjxmmM4ISFHqpPYzhIxy3IeZ-6One5sAuCMmrxN-LWTq9XOFbWk9v2ME01ZMQ","k":"ye8-fvDjUD_jsPiEWPcmG3uhtTaxtmpCYFSEx4X2QVdmM1JpWXR9GV085Y17IPbpJvUo4RjMldd6r2IH"}}}"#
+        let context = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "nonce-grant2")
+        XCTAssertEqual(try MessageCrypto.open(real, with: key, context: context), "bound ✓")
+        XCTAssertEqual(MessageCrypto.sealedBy(forged), MessageCrypto.sealedBy(real))
+        XCTAssertThrowsError(try MessageCrypto.open(forged, with: key, context: context)) {
+            XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload)
+        }
+
+        let next = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(real.utf8)) as? [String: Any])
+        object["g"] = [next.device: try MessageCrypto.grant(real, from: key, to: MessageKeys.Device(device: next.device, key: next.publicKey))]
+        XCTAssertEqual(try MessageCrypto.open(String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), with: next, context: context), "bound ✓")
+        object["spk"] = key.publicKey
+        XCTAssertThrowsError(try MessageCrypto.open(String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), with: next, context: context))
+    }
+
+    func testAnUnfinishedBackupIsKeptPerAccount() {
+        let target = MessageKeys.Device(device: String(repeating: "a", count: 32), key: "BOEY")
+        defer { UnfinishedBackup.set(nil, account: -1) }
+        UnfinishedBackup.set(target, account: -1)
+        XCTAssertEqual(UnfinishedBackup.target(account: -1)?.device, target.device)
+        XCTAssertEqual(UnfinishedBackup.target(account: -1)?.key, "BOEY")
+        XCTAssertNil(UnfinishedBackup.target(account: -2))
+        UnfinishedBackup.set(nil, account: -1)
+        XCTAssertNil(UnfinishedBackup.target(account: -1))
+    }
+
     func testAGrantMadeHereOpensOnlyForItsDevice() throws {
         let old = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
         let theirs = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
@@ -694,6 +726,13 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageCrypto.formatPairCode("ABCDE12345"), "ABCDE-12345")
         let code = MessageCrypto.newPairCode()
         XCTAssertEqual(MessageCrypto.pairCode(code), code)
+    }
+
+    func testTheSlowPairingTagMatchesTheWebsites() {
+        let key = "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", device = "40af3336d8bcbedff74727cdc356a2c0"
+        XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: key, slow: true), "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM")
+        XCTAssertTrue(MessageCrypto.pairMatches("ABCDE12345", device: device, key: key, tag: "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM"))
+        XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12346", device: device, key: key, tag: "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM"))
     }
 
     func testAPairingQRCodeHoldsTheCodeAfterTheHash() throws {

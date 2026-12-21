@@ -305,9 +305,11 @@ struct Conversation: Decodable, Equatable, Identifiable {
         /// What the envelope is bound to, with who sent it.
         var nonce: String?
         var deleted = false
+        /// Sealed later than it was sent.
+        var resealed = false
 
         enum CodingKeys: String, CodingKey {
-            case id, preview, sent, read, cipher, deleted, nonce
+            case id, preview, sent, read, cipher, deleted, nonce, resealed
             case fromMe = "from_me"
         }
 
@@ -323,6 +325,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
             cipher = (try? c.decodeIfPresent(String.self, forKey: .cipher)) ?? nil
             nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
             deleted = c.lenient(.deleted, false)
+            resealed = c.lenient(.resealed, false)
             if deleted { preview = "Message deleted" }
         }
     }

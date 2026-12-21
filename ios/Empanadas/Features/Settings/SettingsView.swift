@@ -552,7 +552,7 @@ private struct DeleteAccountView: View {
             Form {
                 Section {
                     Label {
-                        Text("Your profile, friends and game stats will be removed. This can't be undone.")
+                        Text("This deactivates your account right away. Your friends and messages are removed now, and everything else, game stats included, is erased within 90 days.")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     }
@@ -568,7 +568,7 @@ private struct DeleteAccountView: View {
                 } header: {
                     Text("Type \(Self.confirmationPhrase) to confirm")
                 } footer: {
-                    Text("Account Recovery may be possible, but is not a promise. Be careful!")
+                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.")
                 }
                 Section {
                     Button(role: .destructive) {

@@ -99,6 +99,52 @@ check('a damaged grant doesn\'t open', async () => {
 	await assert.rejects(dme2ee.open(withGrant(cipher, fresh.device, { ...g, s: listed(fresh).key }), fresh, ctx), (e) => e.message === 'bad_payload');
 });
 
+check('a grant opens only while the envelope names the device that sealed it', async () => {
+	const { old, theirs, fresh } = await setup();
+	const site = await dme2ee.newDeviceKey(true);
+	const forged = await dme2ee.seal('not from them', [listed(old)], { from: site, ...ctx });
+	const swapped = (g) => {
+		const data = JSON.parse(withGrant(forged, fresh.device, g));
+		data.spk = theirs.publicKey;
+		data.k = { [theirs.device]: data.k[old.device] };
+		return JSON.stringify(data);
+	};
+	const g = await dme2ee.grant(forged, old, listed(fresh));
+	assert.strictEqual(await dme2ee.open(withGrant(forged, fresh.device, g), fresh, ctx), 'not from them', 'as it was sealed, it opens');
+	assert.strictEqual(await dme2ee.sealedBy(swapped(g)), theirs.device, 'said to be theirs');
+	await assert.rejects(dme2ee.open(swapped(g), fresh, ctx), (e) => e.message === 'bad_payload');
+	const onward = await dme2ee.grant(withGrant(forged, fresh.device, g), fresh, listed(old));
+	const again = JSON.parse(withGrant(forged, old.device, onward));
+	again.spk = theirs.publicKey;
+	again.k = {};
+	await assert.rejects(dme2ee.open(JSON.stringify(again), old, ctx), (e) => e.message === 'bad_payload', 'nor through one granted on');
+});
+
+// Made before grants named the sealer.
+const UNMARKED = '{"v":3,"epk":"BFsskjYgNlhlDBx5iqdLliYGyX3bNMrZfsVCC9DmC97YwoFsu51dEW_uQMOxzoSWcmTdrsZcUSE4btsKXc3v5fw","spk":"BLtpB907CqiincGiyxvy4T1nszxWzedgSWy2_aZEUveXVhSW_93GPdmvVs9XVKnRZdgr2Q687fJbyCEeK7ASh2M","c":"WfQcTl8N6KVXOgkAh3IgLpBkAYKdcVyAbJWIuQ0rttdHWv7MUmQxdbnHQCvD3yqgf08ukIhbUtvSVugzHIW2AulC-hRRQBreTAZ0uS4XHAQvNPrq_gTWRy6z5Cnmvh9Sb8uXfGIrWZpp-ulQsBWjQdHW8ANujWcukdT0AnYPtvG_iTnlj67iSYHdZJlqPpb_KL8fD5kX6DxryQzFxRv3zpoM8D7GbY5m75VoH8WGDSMKVQNnuYVetriRrd_Ih8dhXhC1OIKOEMJA0HDxPJQz0VxQCTlbDOJxWaQKVP47EqaMHpjtD97uUhR_iA6npRqS6u0t5cDvAlcHIdToOZutXi5zbwJHQ-3pj6iHGOWA6nBpKdVcV_CjlcExtcM","k":{"4c99760dc7df6106d5b10563e72f429e":"-XBvLS6TbZIj3pZCzSzEoj3IC05_duJ8qxEI1GIoVYVV0ru5Rr520yx6MqGyVQqfqawg4oBuhV4nFqwy","4fc2b2a343a91cebd683c607bcd1fc8a":"WT6GBzWomnyK0W1m0eLHvfFiFhxjDAjChaELM0dO5TnJOfm08XZOAxc7-m4l_hDyT-PYccrUiqeehQvP"},"m":"XR2DwaDqPsrQP3eOjwdeNGmoZ-pfYB-ZGsXYb5q6dkE","g":{"40af3336d8bcbedff74727cdc356a2c0":{"e":"BPDkxzDBZUD6WI-NrOUAUeeo2SWxcCOEjNuYwLeQSHcylx0l5L2OztJJK54pYTiP_X4KS6ELMmrsDRKDPqd3OWo","s":"BHnj9UbqOCk4OpDOaiFiYpyZbvCozjXxzb2o0zSiO_IYP1Q4SyNyMuhrqMjAMQYDazoAqs6mPCM7Ph-dGodQPtI","k":"syTxQVDFb3M8IYbocV3mM2JDZSxSSXMXPaRt8U4TpTV9xmoO9PYXda3Rcd53Y6KTN-QN1-hK676_K9T5"}}}';
+
+check('a grant from before still opens, and one made through it doesn\'t vouch for the sealer', async () => {
+	const made = { sender: THEM, recipient: '0123456789abcdef0123456789abcdef', nonce: 'nonce-grant1' };
+	const ec = crypto.createECDH('prime256v1');
+	ec.setPrivateKey(Buffer.from('y3JWD4s7wVqy8q1QF0ZINA6DTMp4O8fYC6RzQ754pyY=', 'base64'));
+	const pub = ec.getPublicKey();
+	const b64u = (b) => dme2ee.toB64u(new Uint8Array(b));
+	const publicKey = b64u(pub);
+	const key = { publicKey, device: await dme2ee.deviceId(publicKey), privateKey: await dme2ee.importPrivate({ kty: 'EC', crv: 'P-256', ext: true,
+		d: b64u(ec.getPrivateKey()), x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)) }) };
+	assert.strictEqual(await dme2ee.open(UNMARKED, key, made), 'granted ✓');
+	const next = await dme2ee.newDeviceKey(true);
+	const ivs = [];
+	for (let i = 0; i < 2; i++) {
+		const g = await dme2ee.grant(UNMARKED, key, listed(next));
+		assert.strictEqual(await dme2ee.open(withGrant(UNMARKED, next.device, g), next, made), 'granted ✓');
+		const data = JSON.parse(withGrant(UNMARKED, next.device, g));
+		data.spk = key.publicKey;
+		ivs.push(await dme2ee.open(JSON.stringify(data), next, made).then(() => 'opened', (e) => e.message));
+	}
+	assert.deepStrictEqual(ivs, ['opened', 'opened'], 'known limit: nothing in it names the sealer');
+});
+
 check('only a device that opens it can grant it', async () => {
 	const { fresh, cipher } = await setup();
 	const stranger = await dme2ee.newDeviceKey(true);
@@ -218,6 +264,17 @@ check('a typed code finds the device showing it, and no other', async () => {
 	assert.strictEqual(await dme2ee.pairMatch(dme2ee.newPairCode(), [ask]), null);
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ device: other.device, key: other.publicKey, tag: ask.tag }]), null);
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ ...ask, device: other.device }]), null);
+});
+
+check('a slow tag, which apps will switch to, finds the device too', async () => {
+	const fresh = await dme2ee.newDeviceKey(true);
+	const tag = await dme2ee.pairTag('ABCDE12345', fresh.publicKey, true);
+	assert.notStrictEqual(tag, await dme2ee.pairTag('ABCDE12345', fresh.publicKey, false));
+	assert.strictEqual(tag, dme2ee.toB64u(new Uint8Array(crypto.pbkdf2Sync('ABCDE12345', 'empanadas-dm/pair/2\n' + fresh.publicKey, 600000, 32, 'sha256'))));
+	const ask = { device: fresh.device, key: fresh.publicKey, tag };
+	assert.strictEqual((await dme2ee.pairMatch('abcde-12345', [ask])).device, fresh.device);
+	assert.strictEqual(await dme2ee.pairMatch('ABCDE12346', [ask]), null);
+	assert.strictEqual(await dme2ee.pairTag('ABCDE12345', fresh.publicKey), await dme2ee.pairTag('ABCDE12345', fresh.publicKey, false), 'the quick one is still what is asked with');
 });
 
 check('the other player\'s device can send its copy, which opens as sealed and names that device', async () => {

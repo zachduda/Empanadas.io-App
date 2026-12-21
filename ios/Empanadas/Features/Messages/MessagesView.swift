@@ -206,7 +206,7 @@ struct MessagesView: View {
                             titleVisibility: .visible, presenting: confirmingNotMe) { ask in
             Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
         } message: { _ in
-            Text("It won't get your messages. If you didn't try to add a device, change your password: someone may be signed in to your account.")
+            Text("It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it.")
         }
         .alert("Removed", isPresented: Binding(get: { inbox.removedNote != nil }, set: { if !$0 { inbox.removedNote = nil } })) {
             Button("OK", role: .cancel) {}
