@@ -92,5 +92,5 @@ extension View {
 
 enum ScamWarning {
     static let title = "Security Warning"
-    static let message = "Turning this feture on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!"
+    static let message = "Turning this feature on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!"
 }

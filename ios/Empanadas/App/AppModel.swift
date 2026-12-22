@@ -799,12 +799,12 @@ final class AppModel {
     var pairAsked = 0
 
     /// Set by a tap on the app's "didn't send" notification.
-    @ObservationIgnored var unsentReply: (playerID: String, text: String)?
+    @ObservationIgnored var unsentReply: (playerID: String, text: String, nonce: String?)?
 
-    func takeUnsentReply(for playerID: String) -> String? {
+    func takeUnsentReply(for playerID: String) -> (text: String, nonce: String?)? {
         guard let reply = unsentReply, PlayerID.same(reply.playerID, playerID) else { return nil }
         unsentReply = nil
-        return reply.text
+        return (reply.text, reply.nonce)
     }
 
     // MARK: - Offline games

@@ -73,6 +73,7 @@ final class MessagesTests: XCTestCase {
         message.replyTo = 3
         message.reactions = MessageReactions(mine: "\u{1F525}")
         message.untraced = true
+        message.auto = true
         var sealed = DirectMessage(id: 8, fromMe: false, text: "", sent: nil)
         sealed.sealed = true
         var person = MessagePerson(playerID: player, username: "SpinQueen", pfp: "/pfp/sm/a.png")
@@ -1065,6 +1066,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(UnsentMessages.load(player), [])
     }
 
+    func testADamagedFileOfKeptMessagesStartsOver() throws {
+        MessageStore.forget()
+        defer { MessageStore.forget() }
+        let file = OfflineStore.directory.appending(path: "messages-kept.json", directoryHint: .notDirectory)
+        try FileManager.default.createDirectory(at: OfflineStore.directory, withIntermediateDirectories: true)
+        MessageKeptFile.reread()
+        try Data("{not json".utf8).write(to: file)
+        MessageDrafts.save("still here", for: player)
+        MessageKeptFile.reread()
+        XCTAssertEqual(MessageDrafts.load(player), "still here", "kept on disk, over the damaged one")
+    }
+
     // MARK: - Writing
 
     func testAMessageIsTidiedAsTheSiteTidiesIt() {
@@ -1166,6 +1179,113 @@ final class MessagesTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ConversationTests: XCTestCase {
+    private let player = "ab12cd34-0000-1111-2222-333344445555"
+
+    private func start() async -> (AppModel, ConversationModel) {
+        MessageKeychain.inMemory = [:]
+        OfflineStore.clear()
+        MessageStore.forget()
+        CrossingSite.reset()
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        let app = AppModel(account: AccountAPI(protocolClasses: [CrossingSite.self]))
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        return (app, conversation)
+    }
+
+    override func tearDown() async throws {
+        MessageKeychain.inMemory = nil
+        UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+        OfflineStore.clear()
+        MessageStore.forget()
+    }
+
+    private func sent(_ conversation: ConversationModel) async throws {
+        for _ in 0..<100 where !conversation.pending.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(conversation.pending.isEmpty)
+    }
+
+    func testAMessageThatCrossedOneBeingSentStillShows() async throws {
+        let (app, conversation) = await start()
+        XCTAssertEqual(conversation.messages.map(\.id), [1])
+        conversation.draft = "mine"
+        conversation.send(app: app)
+        try await sent(conversation)
+        XCTAssertEqual(conversation.messages.map(\.id), [1, 3], "theirs, 2, reached the site just before it")
+        await conversation.poll(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), [1, 2, 3])
+        await conversation.poll(app: app)
+        XCTAssertEqual(CrossingSite.asked.suffix(2), ["1", "3"])
+    }
+
+    func testAFailedReplySentAgainUnchangedKeepsItsNonce() async throws {
+        let (app, conversation) = await start()
+        conversation.restoreDraft("on my way", nonce: "nonce-reply12")
+        conversation.send(app: app)
+        try await sent(conversation)
+        XCTAssertEqual(CrossingSite.nonces, ["nonce-reply12"])
+        conversation.restoreDraft("on my way", nonce: "nonce-reply34")
+        conversation.draft = "on my way now"
+        conversation.send(app: app)
+        try await sent(conversation)
+        XCTAssertEqual(CrossingSite.nonces.count, 2)
+        XCTAssertNotEqual(CrossingSite.nonces.last, "nonce-reply34", "other words are another message")
+    }
+}
+
+/// A conversation with one message, where another of theirs always lands just before the viewer's.
+private final class CrossingSite: URLProtocol {
+    nonisolated(unsafe) static var last = 1
+    nonisolated(unsafe) static var mine: Set<Int> = []
+    nonisolated(unsafe) static var asked: [String] = []
+    nonisolated(unsafe) static var nonces: [String] = []
+
+    static func reset() {
+        last = 1
+        mine = []
+        asked = []
+        nonces = []
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let form = request.httpMethod == "POST" ? MessagesSite.form(request) : [:]
+        let body: String
+        if url.path().hasSuffix("/account.php") {
+            body = #"{"ok":true,"api":1,"account":{"id":4343,"username":"me"},"settings":{"publicaccount":1,"starsign":1,"allownf":1,"analytics":1,"theme":0,"promoemails":0,"otheremails":0,"recapemails":0,"newsignins":1},"csrf":"t"}"#
+        } else if form["action"] == "send" {
+            Self.last += 2
+            Self.mine.insert(Self.last)
+            Self.nonces.append(form["nonce"] ?? "")
+            body = #"{"ok":true,"api":1,"message":{"id":\#(Self.last),"from_me":true,"text":"locked","cipher":"{}","sent":1764147600,"read":false},"duplicate":false}"#
+        } else if request.httpMethod == "POST" {
+            body = #"{"ok":true,"api":1}"#
+        } else if SiteURLs.queryValue("with", in: url) != nil {
+            let after = SiteURLs.queryValue("after", in: url)
+            Self.asked.append(after ?? "")
+            let from = Int(after ?? "") ?? 0
+            let messages = (1...Self.last).filter { $0 > from }.map {
+                #"{"id":\#($0),"from_me":\#(Self.mine.contains($0)),"text":"message \#($0)","sent":1764147600,"read":true}"#
+            }
+            body = #"{"ok":true,"api":1,"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"keys":{"mine":[],"theirs":[{"device":"\#(MessagesSite.theirs.device)","key":"\#(MessagesSite.theirs.publicKey)"}]},"e2ee":{"on":true,"by":"them"},"plain_left":0,"now":1764147600,"me":"\#(MessagesSite.me)","csrf":"t"}"#
+        } else {
+            body = #"{"ok":true,"api":1,"conversations":[],"unread":0,"blocked":[],"max_length":1000,"me":"\#(MessagesSite.me)","csrf":"t"}"#
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 /// Takes a message unless it says "refuse me" (sealed for that device), and records what each POST carried.
 private final class MessagesSite: URLProtocol {
     nonisolated(unsafe) static var posted: [[String: String]] = []
@@ -1212,7 +1332,7 @@ private final class MessagesSite: URLProtocol {
     override func stopLoading() {}
 
     /// URLSession hands a protocol the body as a stream, not as httpBody.
-    private static func form(_ request: URLRequest) -> [String: String] {
+    fileprivate static func form(_ request: URLRequest) -> [String: String] {
         var data = request.httpBody ?? Data()
         if data.isEmpty, let stream = request.httpBodyStream {
             stream.open()

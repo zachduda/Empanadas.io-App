@@ -695,6 +695,7 @@ final class MessageHistoryModel {
     func find(app: AppModel) async {
         do {
             found = try await app.account.pairFind(code: code)
+        } catch is CancellationError {
         } catch { self.error = error.localizedDescription }
     }
 

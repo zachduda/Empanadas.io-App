@@ -97,8 +97,9 @@ final class PushTests: XCTestCase {
 
     func testTheAppsOwnNotificationReadsBackAsTheSites() {
         // A reply that didn't go: its notification opens the conversation with the reply in the box.
-        let unsent = MessageNotification(from: player, messageID: 7, name: "SpinQueen", draft: "on my way")
+        let unsent = MessageNotification(from: player, messageID: 7, name: "SpinQueen", draft: "on my way", nonce: "nonce-reply12")
         XCTAssertEqual(MessageNotification(userInfo: unsent.userInfo), unsent)
+        XCTAssertEqual(MessageNotification(userInfo: unsent.userInfo)?.nonce, "nonce-reply12", "tried again under the same id")
         let friend = FriendNotification(from: player, name: "SpinQueen", kind: .request)
         XCTAssertEqual(FriendNotification(userInfo: friend.userInfo), friend)
     }

@@ -114,6 +114,8 @@ final class AccountAPITests: XCTestCase {
                        "a host-only cookie stays on its host")
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "example.com"]), appliesTo: site))
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .path: "/admin"]), appliesTo: site))
+        XCTAssertTrue(AccountAPI.cookie(cookie([.domain: "empanadas.io", .path: "/v2"]), appliesTo: SiteURLs.appAccount))
+        XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .path: "/v2/ap"]), appliesTo: SiteURLs.appAccount))
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .expires: Date.distantPast]), appliesTo: site))
     }
 

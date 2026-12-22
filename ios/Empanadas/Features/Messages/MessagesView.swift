@@ -1167,7 +1167,7 @@ struct ConversationView: View {
             model.openConversation = conversation.playerID
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
             if let reply = model.takeUnsentReply(for: conversation.playerID), conversation.draft.isEmpty {
-                conversation.restoreDraft(reply)
+                conversation.restoreDraft(reply.text, nonce: reply.nonce)
             }
         }
         .onDisappear {
@@ -1363,9 +1363,11 @@ struct ConversationView: View {
         )) {
             Button("OK", role: .cancel) {}
         }
-        .onChange(of: conversation.copyArrived) { _, _ in
+        .onChange(of: conversation.copyArrived) { before, now in
+            // Back to 0 is the new one taking the old one's place.
+            guard now > before else { return }
             let old = conversation
-            conversation = ConversationModel(playerID: old.playerID, name: old.with?.username)
+            conversation = old.reopened(app: model)
             conversation.carry(from: old)
             Task { await conversation.load(app: model) }
         }
@@ -1409,7 +1411,7 @@ struct ConversationView: View {
             }) {
                 gettingHistory = false
                 historyHintSeen = true
-                conversation = ConversationModel(playerID: conversation.playerID, name: conversation.with?.username)
+                conversation = conversation.reopened(app: model)
                 Task { await conversation.load(app: model) }
             }
         }

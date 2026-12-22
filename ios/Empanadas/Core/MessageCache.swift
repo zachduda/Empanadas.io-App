@@ -239,6 +239,7 @@ extension DirectMessage: Encodable {
         try c.encode(deleted, forKey: .deleted)
         try c.encodeIfPresent(editableUntil?.timeIntervalSince1970, forKey: .editableUntil)
         try c.encodeIfPresent(kind, forKey: .kind)
+        if auto { try c.encode(auto, forKey: .auto) }
         try c.encodeIfPresent(replyTo, forKey: .replyTo)
         try c.encode(reactions, forKey: .reactions)
         try c.encodeIfPresent(nonce, forKey: .nonce)

@@ -276,12 +276,13 @@ enum MessageKeptFile {
 
     private static func load() -> [String: Data] {
         if let memory { return memory }
-        guard FileManager.default.fileExists(atPath: url.path()) else {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return adopt([:])
         }
         // There but unreadable now (before the first unlock after a restart): asked again next time, and nothing written over it meanwhile (set() holds on to what it is given).
-        guard let raw = try? Data(contentsOf: url), let all = try? JSONDecoder().decode([String: Data].self, from: raw) else { return [:] }
-        return adopt(all)
+        guard let raw = try? Data(contentsOf: url) else { return [:] }
+        // Read but damaged: started over, or nothing would be kept again until a sign-out.
+        return adopt((try? JSONDecoder().decode([String: Data].self, from: raw)) ?? [:])
     }
 
     /// The file's contents, with what was set while it couldn't be read on top.
@@ -336,6 +337,9 @@ enum MessageKeptFile {
         all[key] = data
         write(all)
     }
+
+    /// From the disk the next time, as after a launch (the tests).
+    static func reread() { memory = nil }
 
     /// Including what UserDefaults still held.
     static func removeAll() {
@@ -518,6 +522,10 @@ final class ConversationModel {
     @ObservationIgnored private var skew: TimeInterval = 0
     /// A poll asks what changed since.
     @ObservationIgnored private var since: Date?
+    /// How far the site's answers reach, which a poll asks from. Not the newest held: a message just sent can be newer than one of theirs that hasn't come yet.
+    @ObservationIgnored private var reached: Int?
+    /// A failed reply from a notification, put back in the box: sent unchanged it keeps its nonce, so one the site did get isn't stored twice.
+    @ObservationIgnored private var unsentReply: (text: String, nonce: String)?
 
     /// When an edit is still allowed.
     var serverNow: Date { Date().addingTimeInterval(skew) }
@@ -609,12 +617,13 @@ final class ConversationModel {
             error = nil
             if kept, let catchUp = cachedSince {
                 // Kept until the site answers: a failed ask is made again by the next poll, from the same time.
-                if let changes = try? await app.account.thread(with: playerID, after: messages.last?.id, since: catchUp) {
+                if let changes = try? await app.account.thread(with: playerID, after: reached, since: catchUp) {
                     cachedSince = nil
                     replaceAll(changes.changed)
                     let known = Set(messages.map(\.id))
                     let newer = changes.messages.filter { !known.contains($0.id) }
                     if !newer.isEmpty { messages = (messages + newer).sorted { $0.id < $1.id } }
+                    noteReached(changes.messages)
                 }
             }
             scheduleSave()
@@ -636,7 +645,11 @@ final class ConversationModel {
         guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
         do {
             let asked = cachedSince ?? since
-            let thread = try await app.account.thread(with: playerID, after: messages.last?.id, since: asked)
+            let from = reached
+            let thread = try await app.account.thread(with: playerID, after: from, since: asked)
+            // Answered from somewhere else since (another poll, or a jump): this one's messages may not meet what shows.
+            guard reached == from else { return }
+            noteReached(thread.messages)
             cachedSince = nil
             let fillingIn = hasNewer
             offline = false
@@ -662,6 +675,11 @@ final class ConversationModel {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if (error as? AccountError) == .network { offline = true }
         }
+    }
+
+    private func noteReached(_ page: [DirectMessage]) {
+        guard let newest = page.last?.id else { return }
+        reached = max(reached ?? 0, newest)
     }
 
     func loadOlder(app: AppModel) async {
@@ -708,6 +726,7 @@ final class ConversationModel {
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
         olderFailed = false
+        reached = thread.messages.last?.id
         apply(thread)
         return true
     }
@@ -721,6 +740,7 @@ final class ConversationModel {
         messages = thread.messages
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
+        reached = thread.messages.last?.id
         apply(thread)
         scheduleSave()
         await markRead(app: app)
@@ -757,6 +777,7 @@ final class ConversationModel {
     /// The kept ones older than it stay when the two meet, else only the page. Returns whether any kept ones stayed.
     private func merge(_ thread: MessageThread) -> Bool {
         let fresh = thread.messages
+        reached = fresh.last?.id
         let known = stored + messages
         if let oldest = fresh.first?.id, let first = known.first?.id, let last = known.last?.id,
            first <= oldest, oldest <= last {
@@ -878,7 +899,10 @@ final class ConversationModel {
             Task { await saveEdit(editing, text: text, app: app) }
             return
         }
-        let message = PendingMessage(nonce: MessageText.nonce(), text: MessageText.cleaned(draft), at: Date(), replyTo: replying?.id)
+        let text = MessageText.cleaned(draft)
+        let nonce = replying == nil && unsentReply?.text == text ? unsentReply?.nonce : nil
+        unsentReply = nil
+        let message = PendingMessage(nonce: nonce ?? MessageText.nonce(), text: text, at: Date(), replyTo: replying?.id)
         draft = ""
         composerEpoch += 1
         replying = nil
@@ -910,7 +934,18 @@ final class ConversationModel {
         laterCopies.insert(device)
     }
 
-    /// Opened again from the start: what was put off and the note to show stay.
+    /// The same conversation opened again from the start, in this one's place: on screen if this is.
+    func reopened(app: AppModel) -> ConversationModel {
+        let visible = isVisible
+        disappeared(app: app)
+        let next = ConversationModel(playerID: playerID, name: with?.username)
+        next.isVisible = visible
+        next.replying = replying
+        next.unsentReply = unsentReply
+        return next
+    }
+
+    /// What was put off and the note to show stay.
     func carry(from old: ConversationModel) {
         laterCopies = old.laterCopies
         copyNote = old.copyNote
@@ -1008,12 +1043,12 @@ final class ConversationModel {
         }
     }
 
-    private func enqueue(_ message: PendingMessage, app: AppModel, showLatestFirst: Bool = false) {
+    private func enqueue(_ message: PendingMessage, app: AppModel, showLatestFirst: Bool = false, plainOk: Bool = false) {
         let previous = sending
         sending = Task { [weak self] in
             await previous?.value
             if showLatestFirst, self?.hasNewer == true { await self?.showLatest(app: app) }
-            await self?.deliver(message, app: app)
+            await self?.deliver(message, app: app, plainOk: plainOk)
         }
     }
 
@@ -1022,8 +1057,9 @@ final class ConversationModel {
         plainAsk = nil
         switch ask {
         case .send(let message):
+            if let index = pending.firstIndex(where: { $0.id == message.id }) { pending[index].failed = nil }
+            enqueue(message, app: app, plainOk: true)
             await sending?.value
-            await deliver(message, app: app, plainOk: true)
         case .edit(let message, let text):
             if editing?.id == message.id {
                 stopEditing()
@@ -1247,7 +1283,8 @@ final class ConversationModel {
         draft = message.text
     }
 
-    func restoreDraft(_ text: String) {
+    func restoreDraft(_ text: String, nonce: String? = nil) {
+        unsentReply = nonce.map { (text, $0) }
         quietDraft = text
         draft = text
     }

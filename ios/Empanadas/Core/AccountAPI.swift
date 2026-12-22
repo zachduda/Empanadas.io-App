@@ -181,6 +181,8 @@ final class AccountAPI {
     private var cookieJar: (cookies: [HTTPCookie], at: Date)?
 
     private var cookieEpoch = 0
+    /// Counts sessions forgotten.
+    private var sessionEpoch = 0
     private let cookieWatch = CookieWatch()
     private var lateSlots = Set<String>()
 
@@ -304,12 +306,18 @@ final class AccountAPI {
 
     func conversations(before: Int? = nil) async throws -> Inbox {
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
-        var inbox = try Self.decode(Inbox.self, Self.messagesBody(data, status: response.statusCode))
+        var inbox = try await Self.decodeOffMain(Inbox.self, Self.messagesBody(data, status: response.statusCode))
         remember(inbox.csrf)
         noteMe(inbox.me)
         if inbox.deviceKnown == false { await registerAgain() }
         var key: MessageCrypto.DeviceKey?
         if inbox.conversations.contains(where: { $0.last.cipher != nil }) { key = try? await ownMessageKey() }
+        await preopen(inbox.conversations.compactMap { conversation in
+            guard !conversation.last.deleted, let cipher = conversation.last.cipher,
+                  let ctx = context(fromMe: conversation.last.fromMe, partner: PlayerID.raw(conversation.with.playerID) ?? "",
+                                    nonce: conversation.last.nonce) else { return nil }
+            return (cipher, ctx)
+        }, key: key)
         for index in inbox.conversations.indices {
             let last = inbox.conversations[index].last
             guard !last.deleted, let cipher = last.cipher else { continue }
@@ -510,17 +518,24 @@ final class AccountAPI {
         guard batch.e2ee.on, let last = batch.plain.last?.id else {
             return HistorySealing(plainLeft: batch.plainLeft, after: after, done: true)
         }
-        let own = MessageKeys.Device(device: key.device, key: key.publicKey)
+        let recipients = batch.keys.all + [MessageKeys.Device(device: key.device, key: key.publicKey)]
+        let work = batch.plain.compactMap { message -> (id: Int, text: String, context: MessageCrypto.Context)? in
+            guard message.fromMe, let ctx = context(fromMe: true, partner: raw, nonce: message.nonce) else { return nil }
+            return (message.id, message.text, ctx)
+        }
+        let epoch = keyEpoch
+        let resealed = await Task.detached(priority: .utility) {
+            work.compactMap { item -> (id: Int, cipher: String, key: String, context: MessageCrypto.Context, got: MessageCrypto.Opened)? in
+                guard let made = try? MessageCrypto.reseal(item.text, for: recipients, from: key, context: item.context),
+                      let got = try? MessageCrypto.opening(made.cipher, with: key, context: item.context), got.franking != nil else { return nil }
+                return (item.id, made.cipher, made.key, item.context, got)
+            }
+        }.value
+        guard epoch == keyEpoch, !Task.isCancelled else { throw CancellationError() }
         var items: [[String: Any]] = []
-        for message in batch.plain where message.fromMe {
-            guard let ctx = context(fromMe: true, partner: raw, nonce: message.nonce),
-                  let made = try? MessageCrypto.reseal(message.text, for: batch.keys.all + [own], from: key, context: ctx),
-                  let got = try? MessageCrypto.opening(made.cipher, with: key, context: ctx), let franking = got.franking else { continue }
-            let slot = Self.openedKey(made.cipher, ctx)
-            opened[slot] = got.text
-            frankedBySlot[slot] = (got.words, franking)
-            lateSlots.insert(slot)
-            items.append(["id": message.id, "cipher": made.cipher, "key": made.key])
+        for made in resealed {
+            keep(made.got, in: Self.openedKey(made.cipher, made.context))
+            items.append(["id": made.id, "cipher": made.cipher, "key": made.key])
         }
         guard !items.isEmpty else { return HistorySealing(plainLeft: batch.plainLeft, after: last, done: false) }
         let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
@@ -1050,11 +1065,20 @@ final class AccountAPI {
         guard MessageCrypto.pairCode(code) != nil else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
         let asks = try await messagesGet([("pairing", "1")])["pairing"] as? [[String: Any]] ?? []
-        for ask in asks {
+        let waiting = asks.compactMap { ask -> (ask: PairAsk, tag: String)? in
             guard let device = ask["device"] as? String, device != key.device, let publicKey = ask["key"] as? String,
-                  let tag = ask["tag"] as? String, MessageCrypto.pairMatches(code, device: device, key: publicKey, tag: tag) else { continue }
-            historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: device, key: publicKey), pair: device)
-            return PairAsk(device: device, key: publicKey, label: ask["label"] as? String ?? "")
+                  let tag = ask["tag"] as? String else { return nil }
+            return (PairAsk(device: device, key: publicKey, label: ask["label"] as? String ?? ""), tag)
+        }
+        // Slow by design for each one the code isn't for.
+        let epoch = keyEpoch
+        let found = await Task.detached(priority: .userInitiated) {
+            waiting.first { MessageCrypto.pairMatches(code, device: $0.ask.device, key: $0.ask.key, tag: $0.tag) }?.ask
+        }.value
+        guard epoch == keyEpoch, !Task.isCancelled else { throw CancellationError() }
+        if let found {
+            historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: found.device, key: found.key), pair: found.device)
+            return found
         }
         throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
     }
@@ -1099,12 +1123,21 @@ final class AccountAPI {
         if let total = Self.intValue(todo["total"]) { job.total = total }
         job.walked += Self.intValue(todo["read"]) ?? 0
         job.unopenable += Self.intValue(todo["unopenable"]) ?? 0
-        var items: [[String: Any]] = []
-        for item in todo["items"] as? [[String: Any]] ?? [] {
-            guard let id = Self.intValue(item["id"]), let cipher = item["cipher"] as? String,
-                  let grant = try? MessageCrypto.grant(cipher, from: job.granter, to: job.target) else { job.unopenable += 1; continue }
-            items.append(["id": id, "grant": grant])
+        let listed = todo["items"] as? [[String: Any]] ?? []
+        let sealed = listed.compactMap { item -> (id: Int, cipher: String)? in
+            guard let id = Self.intValue(item["id"]), let cipher = item["cipher"] as? String else { return nil }
+            return (id, cipher)
         }
+        let granter = job.granter, target = job.target
+        let grants = await Task.detached(priority: .userInitiated) {
+            sealed.compactMap { item -> (id: Int, grant: [String: String])? in
+                guard let grant = try? MessageCrypto.grant(item.cipher, from: granter, to: target) else { return nil }
+                return (item.id, grant)
+            }
+        }.value
+        guard historyJob?.id == job.id else { throw CancellationError() }
+        job.unopenable += listed.count - grants.count
+        let items: [[String: Any]] = grants.map { ["id": $0.id, "grant": $0.grant] }
         if let other = job.restore {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: items), as: UTF8.self)
             let reply = Self.object(try await messagesPost([("action", "restore_grant"), ("with", other), ("for", job.target.device), ("items", json),
@@ -1215,12 +1248,19 @@ final class AccountAPI {
 
     /// A page of encrypted messages is opened off the main thread, so a first load doesn't hold up scrolling and taps; what `reveal` then asks for is already in `opened`. A few are not worth the hop.
     private func preopen(_ messages: [DirectMessage], key: MessageCrypto.DeviceKey?, partner: String) async {
+        await preopen(messages.compactMap { message in
+            guard !message.deleted, let cipher = message.cipher,
+                  let ctx = context(fromMe: message.fromMe, partner: partner, nonce: message.nonce) else { return nil }
+            return (cipher, ctx)
+        }, key: key)
+    }
+
+    private func preopen(_ envelopes: [(cipher: String, context: MessageCrypto.Context)], key: MessageCrypto.DeviceKey?) async {
         guard let key else { return }
+        let epoch = keyEpoch
         var seen = Set<String>()
         var work: [(slot: String, cipher: String, context: MessageCrypto.Context)] = []
-        for message in messages where !message.deleted {
-            guard let cipher = message.cipher,
-                  let ctx = context(fromMe: message.fromMe, partner: partner, nonce: message.nonce) else { continue }
+        for (cipher, ctx) in envelopes {
             let slot = Self.openedKey(cipher, ctx)
             if opened[slot] == nil, seen.insert(slot).inserted { work.append((slot, cipher, ctx)) }
         }
@@ -1233,6 +1273,8 @@ final class AccountAPI {
                 return (item.slot, got, MessageCrypto.signers(item.cipher, device: device))
             }
         }.value
+        // Signed out meanwhile: none of it is kept.
+        guard epoch == keyEpoch else { return }
         // Made room for the whole page at once, so none of it is let go of before it is shown (and opened again on the main thread).
         if opened.count + results.count > Self.openedLimit { letGoOfOpened() }
         for (slot, got, who) in results {
@@ -1615,6 +1657,7 @@ final class AccountAPI {
         keptForm = nil
         cookieJar = nil
         cookieEpoch += 1
+        sessionEpoch += 1
         forgetMessages()
         for cookie in await cookieStore.allCookies() where Self.isAccountCookie(cookie) {
             await cookieStore.deleteCookie(cookie)
@@ -1900,6 +1943,7 @@ final class AccountAPI {
     private func send(_ request: URLRequest, retries: Int = AccountAPI.retryDelays.count) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url else { throw AccountError.network }
         var request = request
+        let epoch = sessionEpoch
         let cookies = await siteCookies().filter { Self.cookie($0, appliesTo: url) }
         for (name, value) in HTTPCookie.requestHeaderFields(with: cookies) {
             request.setValue(value, forHTTPHeaderField: name)
@@ -1910,7 +1954,8 @@ final class AccountAPI {
         guard let http = response as? HTTPURLResponse else { throw AccountError.network }
         reached?()
 
-        if let fields = http.allHeaderFields as? [String: String], let responseURL = http.url {
+        // Not one from before a sign-out: its cookies would put the old session back.
+        if epoch == sessionEpoch, let fields = http.allHeaderFields as? [String: String], let responseURL = http.url {
             // Only what changes: most replies send back the cookies they were sent.
             let jar = cookieJar?.cookies ?? []
             for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: responseURL)
@@ -2013,7 +2058,8 @@ final class AccountAPI {
         let domainMatches = hostOnly ? host == domain : (host == domain || host.hasSuffix("." + domain))
 
         let path = url.path(percentEncoded: true).isEmpty ? "/" : url.path(percentEncoded: true)
-        return domainMatches && path.hasPrefix(cookie.path)
+        let folder = cookie.path.hasSuffix("/") ? cookie.path : cookie.path + "/"
+        return domainMatches && (path == cookie.path || path.hasPrefix(folder))
     }
 
     nonisolated static func formBody(_ fields: [(String, String)]) -> Data {

@@ -1889,6 +1889,8 @@ export function mount(container, { app, params, onClose }) {
 			current.messages = incoming;
 			current.hasMore = !!data.has_more;
 		}
+		// How far the site's answers reach, which a poll asks from. Not the newest held: a message just sent can be newer than one of theirs that hasn't come yet.
+		current.reached = incoming.reduce((most, m) => Math.max(most, m.id || 0), appendOnly ? current.reached || 0 : 0);
 		// Newer ones the site has that aren't here: below a jump back, or a poll past its most.
 		if (!appendOnly || data.has_newer !== undefined) current.hasNewer = !!data.has_newer;
 	}
@@ -2676,9 +2678,10 @@ export function mount(container, { app, params, onClose }) {
 		if (destroyed || !current || !current.loaded || document.hidden) return;
 		const convo = current;
 		if (convo.cached) return fetchThread(convo, null);
-		const last = convo.messages.reduce((most, m) => Math.max(most, m.id || 0), 0);
+		const last = convo.reached || 0;
 		const result = await window.native.data.load('messages', { id: convo.raw, after: last, since: convo.since || undefined });
-		if (destroyed || current !== convo) return;
+		// Answered from somewhere else since (another poll, or a jump).
+		if (destroyed || current !== convo || (convo.reached || 0) !== last) return;
 		if (!result.ok) {
 			if (result.error && result.error.code === 'network') setOffline(convo, true);
 			return;

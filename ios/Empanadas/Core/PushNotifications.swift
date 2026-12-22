@@ -42,14 +42,18 @@ struct MessageNotification: Equatable, Sendable {
     let unread: Int?
     /// The app's own "didn't go" notification carries it, for the conversation's box.
     let draft: String?
+    /// The draft's, from when it was first tried.
+    let nonce: String?
     let edited: Bool
 
-    init(from: String, messageID: Int, name: String? = nil, unread: Int? = nil, draft: String? = nil, edited: Bool = false) {
+    init(from: String, messageID: Int, name: String? = nil, unread: Int? = nil, draft: String? = nil, nonce: String? = nil,
+         edited: Bool = false) {
         self.from = from
         self.messageID = messageID
         self.name = name
         self.unread = unread
         self.draft = draft
+        self.nonce = nonce
         self.edited = edited
     }
 
@@ -61,6 +65,7 @@ struct MessageNotification: Equatable, Sendable {
         name = (dm["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         unread = (dm["unread"] as? NSNumber)?.intValue
         draft = (dm["draft"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        nonce = (dm["nonce"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         edited = ((dm["edited"] as? NSNumber)?.intValue ?? 0) == 1
     }
 
@@ -68,6 +73,7 @@ struct MessageNotification: Equatable, Sendable {
         var dm: [String: Any] = ["from": from, "message": messageID]
         if let name { dm["name"] = name }
         if let draft { dm["draft"] = draft }
+        if let nonce { dm["nonce"] = nonce }
         return ["dm": dm]
     }
 
@@ -395,6 +401,8 @@ final class PushNotifications: NSObject {
     /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in.
     private static let sentVersionKey = "push.sentVersion"
     private static let version = 2
+    /// Counts sign-ins and sign-outs.
+    @ObservationIgnored private var signInEpoch = 0
     /// The sign-out couldn't reach the site.
     private static let unregisterKey = "push.unregisterPending"
     /// So the site's copy is kept up to date (and back if it was lost).
@@ -471,10 +479,12 @@ final class PushNotifications: NSObject {
            Date().timeIntervalSince(at) < Self.resendAfter {
             return
         }
+        let epoch = signInEpoch
         Task {
             do {
                 try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone,
                                                  broadcast: broadcast, reminders: remind)
+                guard epoch == signInEpoch else { return await registeredLate(token) }
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
                     defaults.removeObject(forKey: Self.unregisterKey)
@@ -486,18 +496,32 @@ final class PushNotifications: NSObject {
                 defaults.set(Self.version, forKey: Self.sentVersionKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
             } catch {
-                // Tried again at the next launch or return to the front.
+                // Tried again at the next launch or return to the front. It may have got there all the same.
+                if epoch != signInEpoch { await registeredLate(token) }
             }
         }
     }
 
+    /// The account signed out while the site was being given its token: taken back, or given to the account signed in now.
+    private func registeredLate(_ token: String) async {
+        if app?.session == .signedIn {
+            defaults.removeObject(forKey: Self.sentTokenKey)
+            await refresh()
+        } else {
+            defaults.set(token, forKey: Self.unregisterKey)
+            await retryUnregister()
+        }
+    }
+
     func signedIn() {
+        signInEpoch += 1
         defaults.removeObject(forKey: Self.sentTokenKey)
         defaults.removeObject(forKey: Self.sentAtKey)
         Task { await refresh() }
     }
 
     func signedOut() {
+        signInEpoch += 1
         defaults.removeObject(forKey: Self.sentTokenKey)
         defaults.removeObject(forKey: Self.sentAtKey)
         if let token = defaults.string(forKey: Self.tokenKey) {
@@ -564,7 +588,7 @@ final class PushNotifications: NSObject {
         guard let notice = pendingTap, let app else { return }
         pendingTap = nil
         if case .message(let message) = notice {
-            if let draft = message.draft { app.unsentReply = (message.from, draft) }
+            if let draft = message.draft { app.unsentReply = (message.from, draft, message.nonce) }
             if let open = app.visibleConversation, PlayerID.same(open, message.from) { return }
         }
         app.navigateFromOutside(to: notice.route)
@@ -654,7 +678,7 @@ final class PushNotifications: NSObject {
         let name = message.name ?? "them"
         let why = (failure as? MessageRefusal).map { MessageRefusal.text($0.reason, name: name, maxLength: MessageText.maxLength) }
             ?? failure.localizedDescription
-        let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text)
+        let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text, nonce: nonce)
         await Self.post(title: "Your reply to \(name) wasn't sent", body: why + " Tap to try again.", about: .message(unsent))
     }
 
