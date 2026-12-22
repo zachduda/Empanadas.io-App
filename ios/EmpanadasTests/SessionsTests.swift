@@ -49,6 +49,7 @@ final class SessionsTests: XCTestCase {
     func testFriendlyFailures() {
         XCTAssertEqual(SessionsModel.message(for: .unavailable("not_found")), "That session has already signed out.")
         XCTAssertEqual(SessionsModel.message(for: .unavailable("current")), "To sign out this device, use Sign Out in Settings.")
+        XCTAssertTrue(SessionsModel.message(for: .unavailable("tfa_required")).contains("Two-Factor Authentication"))
         XCTAssertEqual(SessionTime.ago(5), "Just now")
         XCTAssertEqual(SessionTime.ago(nil), "")
     }
