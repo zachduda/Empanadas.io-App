@@ -279,6 +279,7 @@ private struct NetworkLogDetailView: View {
         } message: {
             Text(ScamWarning.message)
         }
+        .closesOnNavigation($sharing)
         .sheet(isPresented: $sharing) {
             TextShareSheet(text: shareText)
                 .presentationDetents([.medium, .large])

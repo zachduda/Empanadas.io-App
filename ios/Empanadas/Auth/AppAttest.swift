@@ -28,17 +28,19 @@ enum AppAttest {
                       challenge: () async throws -> String,
                       register: (_ keyID: String, _ attestation: Data, _ challenge: String) async throws -> Void) async -> Proof? {
         guard DCAppAttestService.shared.isSupported else { return nil }
-        do {
-            let keyID = try await registeredKey(challenge: challenge, register: register)
-            let assertion = try await generateAssertion(keyID, clientDataHash: hash(clientData))
-            return Proof(keyID: keyID, assertion: assertion.base64EncodedString())
-        } catch let error as DCError where error.code == .invalidKey {
-            // Restored from another device's backup, or reinstalled: a new key next time.
-            forget()
-            return nil
-        } catch {
-            return nil
+        for _ in 0..<2 {
+            do {
+                let keyID = try await registeredKey(challenge: challenge, register: register)
+                let assertion = try await generateAssertion(keyID, clientDataHash: hash(clientData))
+                return Proof(keyID: keyID, assertion: assertion.base64EncodedString())
+            } catch let error as DCError where error.code == .invalidKey {
+                // Restored from another device's backup, or reinstalled: once more with a new key.
+                forget()
+            } catch {
+                return nil
+            }
         }
+        return nil
     }
 
     /// The site no longer knows the key: it is registered again on the next sign-in.

@@ -887,6 +887,14 @@ export function mount(container, { app, params, onClose }) {
 		return backupDone('Message Backup is on', 'Your passkey restores them on a new phone or computer.');
 	}
 
+	async function finishBackup() {
+		if (historyBusy) return;
+		const ready = await window.native.data.act('finishBackup', {});
+		if (destroyed) return;
+		if (!ready.ok) { app.toast(errorText(ready, "Couldn't finish that. Try again."), 'error'); return; }
+		return backupDone('Message Backup is finished', '');
+	}
+
 	async function backupWithPin() {
 		const pin = await askNewPin('Set a Backup PIN',
 			'Choose a PIN of ' + NEW_PIN_MIN + " or more digits. You'll need it to restore your messages on a new device. We can't see it or reset it.", 'Turn On');
@@ -1106,6 +1114,7 @@ export function mount(container, { app, params, onClose }) {
 					kit.button('Turn On', turnOnBackup, 'primary'))
 				: lost ? kit.row("Message Backup can't be opened", 'Its passkey was removed from your account. Turn it on again to make a new backup.',
 					kit.button('Turn On Again', turnOnBackup, 'primary'))
+				: state.unfinished ? kit.row('Message Backup: Not Finished', 'It stopped before all your earlier messages were backed up.', kit.button('Finish', finishBackup, 'primary'))
 				: kit.row('Message Backup: On', backupText(state) + (canKey ? ' A passkey is easier and safer.' : ''),
 					canKey ? kit.button('Use a Passkey', () => addBackupPasskey(state, encryptedMessages), 'primary') : null));
 		}
@@ -1196,9 +1205,9 @@ export function mount(container, { app, params, onClose }) {
 	async function removeDevice(d) {
 		const name = d.label || 'this device';
 		if (!(await app.confirm({ title: 'Remove ' + name + '?', danger: true, confirm: 'Remove',
-			message: "It stops getting new encrypted messages. If it's still signed in, it will be added again the next time it opens Messages, so sign out on it first or change your password." }))) return advancedPanel();
+			message: "It's signed out and stops getting your encrypted messages. If you don't recognize it, change your password too." }))) return advancedPanel();
 		const gone = await window.native.data.act('forgetDevice', { device: d.device });
-		app.toast(gone.ok ? name + ' was removed.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
+		app.toast(gone.ok ? name + (gone.data && gone.data.signed_out ? ' was removed and signed out.' : " was removed. If it's still signed in, sign out on it too.") : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 		return advancedPanel();
 	}
 
@@ -1572,7 +1581,7 @@ export function mount(container, { app, params, onClose }) {
 				input: { placeholder: 'XXXXX-XXXXX' } });
 			if (code === 'other') {
 				if (!(await app.confirm({ title: 'Remove ' + (ask.label || 'this device') + '?', confirm: 'Remove It', danger: true,
-					message: "It won't get your messages. If you didn't try to add a device, change your password: someone may be signed in to your account." }))) {
+					message: "It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it." }))) {
 					approvalsLater.add(ask.device);
 					return;
 				}

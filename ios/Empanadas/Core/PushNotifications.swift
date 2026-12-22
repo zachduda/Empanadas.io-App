@@ -390,6 +390,11 @@ final class PushNotifications: NSObject {
     /// Whether the site sends this device its broadcasts; on unless turned off.
     private static let broadcastKey = "push.broadcast"
     private static let sentBroadcastKey = "push.sentBroadcast"
+    private static let remindersKey = "push.reminders"
+    private static let sentRemindersKey = "push.sentReminders"
+    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in.
+    private static let sentVersionKey = "push.sentVersion"
+    private static let version = 2
     /// The sign-out couldn't reach the site.
     private static let unregisterKey = "push.unregisterPending"
     /// So the site's copy is kept up to date (and back if it was lost).
@@ -403,6 +408,15 @@ final class PushNotifications: NSObject {
     var broadcasts = UserDefaults.standard.object(forKey: PushNotifications.broadcastKey) as? Bool ?? true {
         didSet {
             defaults.set(broadcasts, forKey: Self.broadcastKey)
+            Task { await refresh() }
+        }
+    }
+
+    /// The 8PM daily reward reminder.
+    var reminders = UserDefaults.standard.object(forKey: PushNotifications.remindersKey) as? Bool ?? true {
+        didSet {
+            defaults.set(reminders, forKey: Self.remindersKey)
+            if !reminders { dailyClaimed() }
             Task { await refresh() }
         }
     }
@@ -447,9 +461,12 @@ final class PushNotifications: NSObject {
         guard let app, app.session == .signedIn else { return }
         let zone = TimeZone.current.identifier
         let broadcast = broadcasts
+        let remind = reminders
         if defaults.string(forKey: Self.sentTokenKey) == token,
            defaults.string(forKey: Self.sentZoneKey) == zone,
            (defaults.object(forKey: Self.sentBroadcastKey) as? Bool ?? true) == broadcast,
+           (defaults.object(forKey: Self.sentRemindersKey) as? Bool ?? true) == remind,
+           defaults.integer(forKey: Self.sentVersionKey) == Self.version,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
            Date().timeIntervalSince(at) < Self.resendAfter {
             return
@@ -457,7 +474,7 @@ final class PushNotifications: NSObject {
         Task {
             do {
                 try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone,
-                                                 broadcast: broadcast)
+                                                 broadcast: broadcast, reminders: remind)
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
                     defaults.removeObject(forKey: Self.unregisterKey)
@@ -465,6 +482,8 @@ final class PushNotifications: NSObject {
                 defaults.set(token, forKey: Self.sentTokenKey)
                 defaults.set(zone, forKey: Self.sentZoneKey)
                 defaults.set(broadcast, forKey: Self.sentBroadcastKey)
+                defaults.set(remind, forKey: Self.sentRemindersKey)
+                defaults.set(Self.version, forKey: Self.sentVersionKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
             } catch {
                 // Tried again at the next launch or return to the front.

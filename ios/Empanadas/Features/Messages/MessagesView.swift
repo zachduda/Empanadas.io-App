@@ -166,6 +166,9 @@ struct MessagesView: View {
             inbox.askAgain()
             Task { await inbox.load(app: model) }
         }
+        .closesOnNavigation($showingHistory)
+        .closesOnNavigation($showingAbout)
+        .closesOnNavigation($composing)
         .sheet(isPresented: $showingHistory) {
             MessageHistoryView(start: inboxHistoryStart) { showingHistory = false; Task { await inbox.load(app: model) } }
         }
@@ -203,7 +206,7 @@ struct MessagesView: View {
                             titleVisibility: .visible, presenting: confirmingNotMe) { ask in
             Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
         } message: { _ in
-            Text("It won't get your messages. If you didn't try to add a device, change your password: someone may be signed in to your account.")
+            Text("It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it.")
         }
         .alert("Removed", isPresented: Binding(get: { inbox.removedNote != nil }, set: { if !$0 { inbox.removedNote = nil } })) {
             Button("OK", role: .cancel) {}
@@ -311,7 +314,7 @@ struct MessagesView: View {
         if let data = inbox.inbox {
             if inbox.error != nil {
                 Section {
-                    Label(model.isOnline ? "Weak Connection" : "Unable to fetch new messages, here's whats available on \(AccountAPI.deviceLabel).",
+                    Label(model.isOnline ? "Weak Connection" : "Unable to fetch new messages, here's what's available on this \(AccountAPI.deviceLabel).",
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -672,6 +675,11 @@ private struct NotificationsCard: View {
     }
 }
 
+private struct ReplySwipe: Equatable {
+    var id: Int?
+    var offset: CGFloat = 0
+}
+
 // MARK: - New message
 
 /// Friends first; under them, public-profile players who aren't friends, which open the profile (only friends can be messaged).
@@ -782,8 +790,14 @@ private struct NewMessageSheet: View {
             }
             .overlay {
                 if friends == nil, let error {
-                    ContentUnavailableView("Couldn't Load Your Friends", systemImage: "exclamationmark.triangle",
-                                           description: Text(error.localizedDescription))
+                    ContentUnavailableView {
+                        Label("Couldn't Load Your Friends", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(error.localizedDescription)
+                    } actions: {
+                        Button("Try Again") { Task { await loadFriends() } }
+                            .buttonStyle(.borderedProminent)
+                    }
                 } else if friends == nil {
                     ProgressView()
                 } else if friends?.isEmpty == true && filter.isEmpty {
@@ -801,15 +815,19 @@ private struct NewMessageSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .task {
-                do {
-                    let own = try await model.account.profile()
-                    friends = (own.friends?.accepted ?? [])
-                        .sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
-                } catch {
-                    self.error = error
-                }
-            }
+            .task { await loadFriends() }
+        }
+    }
+
+    private func loadFriends() async {
+        error = nil
+        do {
+            let own = try await model.account.profile()
+            friends = (own.friends?.accepted ?? [])
+                .sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error
         }
     }
 
@@ -868,8 +886,8 @@ struct ConversationView: View {
     /// The pill that goes down to it says how many.
     @State private var newBelow = 0
     @State private var revealed: Int?
-    @State private var swipingID: Int?
-    @State private var swipeOffset: CGFloat = 0
+    /// Lets go by itself when the system takes the touch, which never reaches onEnded.
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var swipe = ReplySwipe()
     @State private var jumpTo: Int?
     /// The message to walk back to once it loads.
     @State private var focus: Int?
@@ -1380,6 +1398,7 @@ struct ConversationView: View {
         } message: {
             Text("Do you want to block \(name) too? You won't be able to message each other.")
         }
+        .closesOnNavigation($gettingHistory)
         .sheet(isPresented: $gettingHistory) {
             MessageHistoryView(start: historyStart, friend: conversation.canMessage && hasSealed ? name : nil, onAskFriend: {
                 gettingHistory = false
@@ -1646,12 +1665,12 @@ struct ConversationView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
-            .offset(x: swipingID == message.id ? swipeOffset : 0)
+            .offset(x: swipe.id == message.id ? swipe.offset : 0)
             .overlay(alignment: message.fromMe ? .trailing : .leading) {
-                if swipingID == message.id && abs(swipeOffset) > 12 {
+                if swipe.id == message.id && abs(swipe.offset) > 12 {
                     Image(systemName: "arrowshape.turn.up.left.fill")
                         .foregroundStyle(.secondary)
-                        .opacity(min(1, abs(swipeOffset) / Self.swipeToReply))
+                        .opacity(min(1, abs(swipe.offset) / Self.swipeToReply))
                         .accessibilityHidden(true)
                 }
             }
@@ -1663,7 +1682,7 @@ struct ConversationView: View {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? "Reconnecing..." : message.failed == nil ? "Sending" : "Not Sent",
+                       status: message.waiting == true ? "Reconnecting..." : message.failed == nil ? "Sending" : "Not Sent",
                        failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
@@ -1720,24 +1739,24 @@ struct ConversationView: View {
 
     private func replySwipe(_ message: DirectMessage) -> some Gesture {
         DragGesture(minimumDistance: 16)
-            .onChanged { value in
-                // Theirs to the right, the viewer's to the left.
-                let toward = message.fromMe ? -value.translation.width : value.translation.width
-                guard conversation.canMessage, message.id > 0, !message.deleted,
-                      toward > 0, abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                swipingID = message.id
-                let reach = min(72, toward)
-                if abs(swipeOffset) < Self.swipeToReply && reach >= Self.swipeToReply { Haptics.play("light") }
-                swipeOffset = message.fromMe ? -reach : reach
+            .updating($swipe) { value, swipe, _ in
+                guard let reach = replyReach(message, value.translation) else { return }
+                if abs(swipe.offset) < Self.swipeToReply && reach >= Self.swipeToReply { Haptics.play("light") }
+                swipe = ReplySwipe(id: message.id, offset: message.fromMe ? -reach : reach)
             }
-            .onEnded { _ in
-                guard swipingID == message.id else { return }
-                if abs(swipeOffset) >= Self.swipeToReply {
-                    conversation.startReplying(message)
-                    typing = true
-                }
-                withAnimation(.snappy) { swipeOffset = 0 }
+            .onEnded { value in
+                guard let reach = replyReach(message, value.translation), reach >= Self.swipeToReply else { return }
+                conversation.startReplying(message)
+                typing = true
             }
+    }
+
+    /// Theirs to the right, the viewer's to the left. Nil for a scroll, or a message that can't be replied to.
+    private func replyReach(_ message: DirectMessage, _ translation: CGSize) -> CGFloat? {
+        let toward = message.fromMe ? -translation.width : translation.width
+        guard conversation.canMessage, message.id > 0, !message.deleted,
+              toward > 0, abs(translation.width) > abs(translation.height) * 1.5 else { return nil }
+        return min(72, toward)
     }
 
     private func heart(_ message: DirectMessage) {
@@ -1944,13 +1963,11 @@ struct ConversationView: View {
     /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
     private func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
-        return parts.joined();
-        // Disable this for now, not sure it's that serious we need device notifications like this.
-//        if fresh.theirs > 0 {
-//            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
-//        }
-//        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
-//        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
+        if fresh.theirs > 0 {
+            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
+        }
+        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
+        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
     }
 
     private func eventText(_ message: DirectMessage) -> String {

@@ -436,7 +436,7 @@ private struct FriendsCard: View {
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }
                     .font(.subheadline)
-                    .foregroundStyle(Palette.friends)
+                    .foregroundStyle(Palette.friendsText)
                     .padding(12)
                     .background(Palette.friends.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }

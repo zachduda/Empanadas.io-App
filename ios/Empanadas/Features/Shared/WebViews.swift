@@ -176,6 +176,7 @@ struct ConnectionErrorView: View {
             }
         }
         .background(background)
+        .closesOnNavigation($showingStatus)
         .sheet(isPresented: $showingStatus) { StatusPageView() }
     }
 }

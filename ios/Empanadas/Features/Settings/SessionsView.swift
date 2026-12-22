@@ -139,8 +139,8 @@ struct SessionsView: View {
     }
 
     private func everywhereMessage(_ data: AccountSessions) -> String {
-        var text = "Every other device will be signed out, and other devices stop getting notifications and new encrypted messages until they sign in again."
-        if data.hasOtherApps { text += " Sign out the Empanadas.io apps too, or only browsers?" }
+        var text = "Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again."
+        if data.hasOtherApps { text += " Web Only signs out browsers and leaves your Empanadas.io apps as they are." }
         return text
     }
 }

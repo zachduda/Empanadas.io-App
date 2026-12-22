@@ -36,6 +36,8 @@ enum Palette {
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
 
+    static let friendsText = adaptive(light: 0x7952B3, dark: Color(hex: 0xB79AE6))
+
     private static func adaptive(light: UInt32, dark: Color) -> Color {
         let light = UIColor(Color(hex: light))
         let dark = UIColor(dark)
@@ -75,7 +77,23 @@ extension Game {
     }
 }
 
+private struct ClosesOnNavigation: ViewModifier {
+    @Environment(AppModel.self) private var model: AppModel?
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model?.sheetsClosed) { _, _ in
+            if isPresented { isPresented = false }
+        }
+    }
+}
+
 extension View {
+    /// For a sheet the screen puts up itself: it goes when a link or notification opens something else (AppModel.navigate).
+    func closesOnNavigation(_ isPresented: Binding<Bool>) -> some View {
+        modifier(ClosesOnNavigation(isPresented: isPresented))
+    }
+
     func haptic<V: Equatable>(_ style: String = "selection", on value: V) -> some View {
         onChange(of: value) { _, _ in Haptics.play(style) }
     }

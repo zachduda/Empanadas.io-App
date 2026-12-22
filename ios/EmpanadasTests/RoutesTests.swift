@@ -23,6 +23,10 @@ final class RoutesTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/leaderboard")), .leaderboard)
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/leaderboard.php")), .leaderboard)
         XCTAssertNil(NativeRoute.of(url("https://example.com/leaderboard")))
+        // Each path the site's apple-app-site-association hands to the app.
+        for path in ["spin", "flappy", "tower", "leaderboard", "updates", "v2/messages", "v2/profile"] {
+            XCTAssertNotNil(NativeRoute.of(url("https://empanadas.io/" + path)), path)
+        }
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/profile/abc")), "not a profile id (ProfileTests)")
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/account_2fa")))
     }

@@ -111,7 +111,7 @@ final class InboxModel {
         do {
             try await app.account.forgetDevice(ask.device)
             Haptics.play("success")
-            removedNote = "If that wasn't you, change your password: someone may be signed in to your account."
+            removedNote = "If that wasn't you, change your password: someone may have it."
         } catch {
             Haptics.play("error")
             actionError = error.localizedDescription
@@ -642,6 +642,8 @@ final class ConversationModel {
             offline = false
             apply(thread)
             replaceAll(thread.changed)
+            // The site answered, though the system may never have said the connection went or came back.
+            sendWaiting(app: app)
             await watchCopy(app: app)
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
@@ -998,6 +1000,7 @@ final class ConversationModel {
                 }
             }
             if app.account.historyRestoring == raw { app.account.cancelHistory() }
+        } catch is CancellationError {
         } catch {
             if app.account.historyRestoring == PlayerID.raw(playerID) { app.account.cancelHistory() }
             Haptics.play("error")

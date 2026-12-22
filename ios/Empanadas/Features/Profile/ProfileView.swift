@@ -80,6 +80,7 @@ struct ProfileView: View {
         } message: { target in
             Text(target.detail)
         }
+        .closesOnNavigation($editingBio)
         .sheet(isPresented: $editingBio) {
             BioEditor(profile: profile, current: profile.profile?.player.bio)
                 .presentationDetents([.medium, .large])
@@ -833,7 +834,7 @@ private struct ProfileFriendsCard: View {
                 } label: {
                     Text("Cancel")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.friends)
+                        .foregroundStyle(Palette.friendsText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(Palette.friends.opacity(0.15), in: Capsule())

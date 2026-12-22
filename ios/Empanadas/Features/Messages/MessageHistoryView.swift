@@ -174,6 +174,13 @@ final class MessageHistoryModel {
         if case .showCode = step, receiving == nil { Task { await app.account.pairCancel() } }
         app.account.cancelHistory()
         reset()
+        Task { await refresh(app: app) }
+    }
+
+    /// The sheet went away: a code nobody has used is taken back, and what is already arriving keeps arriving.
+    func closed(app: AppModel) {
+        guard case .showCode = step else { return }
+        if receiving != nil { startReading(app: app) } else { stopAsking(app: app) }
     }
 
     func reset() {
@@ -300,13 +307,40 @@ final class MessageHistoryModel {
                 try? await Task.sleep(for: .seconds(20))
             } catch let refusal as MessageRefusal where refusal.reason == "rate_limited" {
                 try? await Task.sleep(for: .seconds(20))
+            } catch is CancellationError {
+                if !Task.isCancelled, case .working = step { step = .menu }
+                return nil
             } catch {
+                guard !Task.isCancelled else { return nil }
+                app.account.cancelHistory()
                 self.error = error.localizedDescription
                 step = .menu
+                await refresh(app: app)
                 return nil
             }
         }
         return nil
+    }
+
+    /// The backup's state, for the menu: a run that stopped part way leaves it unfinished.
+    private func refresh(app: AppModel) async {
+        if let now = try? await app.account.recoveryState() { state = now }
+    }
+
+    func finishBackup(app: AppModel) async {
+        step = .working("Starting…")
+        do {
+            try await app.account.finishBackup()
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = error.localizedDescription
+            step = .menu
+            await refresh(app: app)
+            return
+        }
+        guard let done = await run("Backed up", app: app) else { return }
+        await load(app: app)
+        step = .finished(Self.backedUp(done))
     }
 
     func turnOff(app: AppModel) async {
@@ -603,12 +637,16 @@ final class MessageHistoryModel {
         job = Task {
             do {
                 let asked = try await app.account.pairRequest()
+                let ask = app.account.pairAsked
+                guard !Task.isCancelled else { return }
                 step = .showCode(asked.code)
                 var until = Date().addingTimeInterval(TimeInterval(asked.seconds))
                 var seen = -1
                 while !Task.isCancelled, Date() < until {
                     try await Task.sleep(for: .seconds(readingNow ? 5 : 3))
+                    guard app.account.pairAsked == ask else { return }
                     guard let now = try? await app.account.pairState() else { continue }
+                    guard !Task.isCancelled, app.account.pairAsked == ask else { return }
                     if now.state == "sending" {
                         until = Date().addingTimeInterval(TimeInterval(asked.seconds))
                         receiving = Self.progress("Received", walked: now.done, total: now.total)
@@ -625,7 +663,7 @@ final class MessageHistoryModel {
                     }
                     if now.state != "waiting" { break }
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, app.account.pairAsked == ask else { return }
                 await app.account.pairCancel()
                 receiving = nil
                 error = readingNow ? "Your other device stopped sending messages. Restore again to get the rest." : "That code expired. Try again."
@@ -734,6 +772,7 @@ struct MessageHistoryView: View {
                     await history.begin(start, app: app)
                 }
         }
+        .closesOnNavigation($scanning)
         .sheet(isPresented: $scanning) {
             PairScannerSheet { code in
                 history.code = MessageCrypto.formatPairCode(code)
@@ -741,6 +780,11 @@ struct MessageHistoryView: View {
             }
         }
         .interactiveDismissDisabled(isWorking)
+        .onChange(of: isWorking, initial: true) { _, working in app.sheetIsBusy = working }
+        .onDisappear {
+            app.sheetIsBusy = false
+            history.closed(app: app)
+        }
         .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -773,7 +817,7 @@ struct MessageHistoryView: View {
                             titleVisibility: .visible, presenting: removing) { device in
             Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
         } message: { _ in
-            Text("It stops getting your encrypted messages. If you didn't add it, change your password: someone may be signed in to your account.")
+            Text("It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it.")
         }
         .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
                             isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
@@ -842,15 +886,18 @@ struct MessageHistoryView: View {
         let state = history.state
         if let state, state.available {
             let lost = state.set && state.restoresText.isEmpty
-            let note: String = !state.set ? "Turn it on to keep your messages if you get a new phone or computer."
+            let unfinished = state.unfinished && !lost
+            let note: String = unfinished ? "It stopped before all your earlier messages were backed up." : !state.set ? "Turn it on to keep your messages if you get a new phone or computer."
                 : lost ? "Its passkey was removed from your account. Turn it on again to make a new backup."
                 : state.restoresText + (history.canUsePasskeyInstead ? " A passkey is easier and safer." : "")
             Section {
-                LabeledContent("Message Backup", value: !state.set ? "Off" : lost ? "Can't Be Opened" : "On")
+                LabeledContent("Message Backup", value: !state.set ? "Off" : lost ? "Can't Be Opened" : unfinished ? "Not Finished" : "On")
                 if !state.set {
                     Button("Turn On Message Backup") { history.turnOn() }
                 } else if lost {
                     Button("Turn On Again") { history.turnOn() }
+                } else if unfinished {
+                    Button("Finish Backup") { history.perform { await history.finishBackup(app: app) } }
                 } else if history.canUsePasskeyInstead {
                     Button("Use a Passkey Instead") { history.startAddPasskey(app: app) }
                 }

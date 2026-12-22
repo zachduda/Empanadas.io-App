@@ -154,6 +154,7 @@ struct SettingsView: View {
         } message: {
             Text(model.signOutError ?? "")
         }
+        .closesOnNavigation($deletingAccount)
         .sheet(isPresented: $deletingAccount) {
             DeleteAccountView(settings: settings)
                 .presentationDetents([.medium, .large])
@@ -325,6 +326,7 @@ struct SettingsView: View {
                 }
             case .on:
                 LabeledContent("Notifications", value: "On")
+                Toggle("Daily Reward Reminder", isOn: Bindable(push).reminders)
                 Toggle("Announcements", isOn: Bindable(push).broadcasts)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
@@ -334,7 +336,8 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Get notified when friends add you, challenge you or message you, plus the occasional update.")
+            Text("Get notified when friends add you, challenge you or message you, plus the occasional update."
+                + (push.permission == .on ? " The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim." : ""))
         }
     }
 
@@ -366,9 +369,9 @@ struct SettingsView: View {
             .confirmationDialog("Clear Cache?", isPresented: $confirmingClearCache, titleVisibility: .visible) {
                 Button("Clear Cache", role: .destructive, action: clearCache)
             } message: {
-                Text(model.isOnline && model.isLowDataMode
-                     ? "Games are available offline, however, you may be playing outdated versions while in Low Power Mode."
-                     : "Device Offline: Games are available to play still, but game data may be out of sync.")
+                Text(model.isOnline
+                     ? "This removes the games saved for offline play. They won't be saved again until Low Data Mode is off."
+                     : "This removes the games saved for offline play. You won't be able to play until you're back online.")
             }
         } header: {
             Text("App")
@@ -379,7 +382,7 @@ struct SettingsView: View {
 
 
     private func askToClearCache() {
-        if model.offlineGames.isSaved, !model.canSaveGamesForOffline {
+        if model.offlineGames.isSaved, !model.isOnline || model.isLowDataMode {
             confirmingClearCache = true
         } else {
             clearCache()
@@ -420,7 +423,7 @@ struct SettingsView: View {
             Text("Game Center")
         } footer: {
             if !gameCenter.isSignedIn && !gameCenter.canSignIn {
-                Text("Keep the compeition going with your friends by syncing your progress with Game Center.")
+                Text("Keep the competition going with your friends by syncing your progress with Game Center.")
             } else if gameCenter.postsScores {
                 Text("Your best scores are synced as well as your leaderboard placements.")
             } else {
@@ -549,7 +552,7 @@ private struct DeleteAccountView: View {
             Form {
                 Section {
                     Label {
-                        Text("Your profile, friends and game stats will be removed. This can't be undone.")
+                        Text("This deactivates your account right away. Your friends and messages are removed now, and everything else, game stats included, is erased within 90 days.")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     }
@@ -565,7 +568,7 @@ private struct DeleteAccountView: View {
                 } header: {
                     Text("Type \(Self.confirmationPhrase) to confirm")
                 } footer: {
-                    Text("Account Recovery may be possible, but is not a promise. Be careful!")
+                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.")
                 }
                 Section {
                     Button(role: .destructive) {
@@ -591,6 +594,8 @@ private struct DeleteAccountView: View {
                 }
             }
             .interactiveDismissDisabled(deleting)
+            .onChange(of: deleting) { _, deleting in model.sheetIsBusy = deleting }
+            .onDisappear { model.sheetIsBusy = false }
             .onAppear { phraseFocused = true }
             .alert("Couldn't Delete", isPresented: Binding(
                 get: { settings.saveError != nil },

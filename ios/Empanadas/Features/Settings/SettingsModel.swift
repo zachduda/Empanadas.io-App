@@ -16,6 +16,8 @@ final class SettingsModel {
     var needsCaptcha = false
 
     @ObservationIgnored private var generation = 0
+    /// Moves as each save starts and ends: an answer asked for before may not have it.
+    @ObservationIgnored private(set) var changes = 0
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }
 
@@ -32,6 +34,7 @@ final class SettingsModel {
         // One at a time: a second would end the first's spinner when it finished first.
         guard !isLoading else { return }
         let generation = self.generation
+        let changes = self.changes
         isLoading = true
         slow.begin()
         defer {
@@ -43,10 +46,13 @@ final class SettingsModel {
         do {
             let fresh = try await app.account.snapshot()
             guard generation == self.generation, app.session == .signedIn else { return }
-            snapshot = fresh
+            var next = fresh
+            let overtaken = changes != self.changes || isSaving
+            if overtaken, let current = snapshot { next.settings = current.settings }
+            snapshot = next
             updatedAt = Date()
             loadError = nil
-            app.theme = fresh.settings.theme
+            if !overtaken { app.theme = fresh.settings.theme }
         } catch let error as AccountError {
             guard generation == self.generation, !Task.isCancelled else { return }
             if error == .signedOut { app.observe(.unsure) }
@@ -63,11 +69,14 @@ final class SettingsModel {
     }
 
     /// An answer the app read for itself (AppModel.refreshTheme): the screen takes it rather than ask again.
-    func adopt(_ fresh: AccountSnapshot) {
-        guard savingFields.isEmpty else { return }
+    /// False when a save overtook it.
+    @discardableResult
+    func adopt(_ fresh: AccountSnapshot, since changes: Int? = nil) -> Bool {
+        guard savingFields.isEmpty, changes == nil || changes == self.changes else { return false }
         snapshot = fresh
         updatedAt = Date()
         loadError = nil
+        return true
     }
 
     func reset() {
@@ -90,7 +99,11 @@ final class SettingsModel {
         guard let current = snapshot?.settings[keyPath: keyPath], current != value, !savingFields.contains(field) else { return }
         snapshot?.settings[keyPath: keyPath] = value
         savingFields.insert(field)
-        defer { savingFields.remove(field) }
+        changes += 1
+        defer {
+            savingFields.remove(field)
+            changes += 1
+        }
 
         do {
             try await withFreshToken(app) { csrf in

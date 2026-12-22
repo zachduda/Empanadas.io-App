@@ -887,6 +887,7 @@ const ACTIONS = {
 	recoveryState: () => api.recoveryState(),
 	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
 	changeRecoveryPin: (p) => api.changeRecoveryPin(p.passkey === true ? { passkey: true } : { pin: String(p.old || '') }, String(p.pin || '')),
+	finishBackup: () => api.finishBackup(),
 	recoveryOff: () => api.recoveryOff(),
 	recoveryCloudOff: () => api.recoveryCloudOff(),
 	setUpPasskeyRecovery: () => api.setUpPasskeyRecovery(),

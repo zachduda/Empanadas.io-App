@@ -132,7 +132,7 @@ enum AccountError: LocalizedError, Equatable {
         switch self {
         case .signedOut: "You've been signed out."
         case .needsCaptcha: "Please complete a quick check first."
-        case .rateLimited: "That's a lot of changes at once. Try again in a minute."
+        case .rateLimited: "That's a lot at once. Try again in a minute."
         case .staleToken: "Your session needs refreshing. Try again."
         case .unavailable(let detail): detail.isEmpty
             ? "Your account couldn't be loaded."
@@ -192,6 +192,9 @@ final class AccountAPI {
     private var ownRecovery = Set<String>()
     private var cloudReadyCache: (account: Int, ready: Bool)?
     private var historyJob: HistoryJob?
+    /// Counts this device's asks, so a loop waiting on an earlier one leaves a newer one alone.
+    private(set) var pairAsked = 0
+    private var pairCancelling: Task<Void, Never>?
 
     private var conversationAsks: [String: MessageRestore.Theirs] = [:]
 
@@ -311,7 +314,9 @@ final class AccountAPI {
             let last = inbox.conversations[index].last
             guard !last.deleted, let cipher = last.cipher else { continue }
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
-            if let opened = openMessage(cipher, key: key, context: context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)) {
+            let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)
+            if let opened = openMessage(cipher, key: key, context: ctx),
+               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.late, resealed: last.resealed, partner: partner) {
                 inbox.conversations[index].last.preview = opened.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
                 inbox.conversations[index].last.preview = "\u{1F512} Encrypted message"
@@ -349,10 +354,10 @@ final class AccountAPI {
             if thread.deviceKnown != false { lastUnlistedRegister = Date() }
             await registerAgain()
         }
-        if let account = messageKey?.account {
-            let fresh = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device,
-                                                     ownRecovery: ownRecovery)
-            if thread.e2ee.on { thread.newDevices = fresh }
+        // Only while encryption is on, so a device added while it was off is said once it is on again.
+        if thread.e2ee.on, let account = messageKey?.account {
+            thread.newDevices = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device,
+                                                             ownRecovery: ownRecovery)
         }
         var key: MessageCrypto.DeviceKey?
         if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
@@ -382,6 +387,16 @@ final class AccountAPI {
         var mine = Set(keys.mine.map(\.device) + (book?.mine ?? []))
         if let own = messageKey?.key.device { mine.insert(own) }
         return (mine, Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
+    }
+
+    /// Words said to be theirs but sealed on a device this one hasn't seen aren't shown in the inbox; the conversation says why.
+    private func untracedPreview(_ cipher: String, slot: String, late: Bool, resealed: Bool, partner: String) -> Bool {
+        let known = knownDevices(player: partner, keys: MessageKeys())
+        guard !known.theirs.isEmpty else { return false }
+        let who = signersOf(cipher, slot: slot)
+        if let granter = who.granter, !known.mine.contains(granter), !known.theirs.contains(granter) { return true }
+        guard let sealer = who.sealer else { return true }
+        return !(known.theirs.contains(sealer) || (resealed && !late && known.mine.contains(sealer)))
     }
 
     /// Sealed on a device that isn't one of its sender's (or a v1 envelope, which doesn't say) is untraced.
@@ -554,7 +569,13 @@ final class AccountAPI {
             throw HistoryFailure("This \(Self.deviceLabel)'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out.")
         }
         if let device = messageKey?.key.device ?? MessageKeychain.existing(for: account)?.device {
-            _ = try? await messagesPost([("action", "forget_key"), ("device", device)])
+            do {
+                _ = try await messagesPost([("action", "forget_key"), ("device", device)])
+            } catch AccountError.signedOut {
+                // No session left to ask with, and this device's copy still goes.
+            } catch {
+                throw HistoryFailure("Empanadas.io couldn't be told to forget this \(Self.deviceLabel)'s message key. Try again, or choose Sign Out.")
+            }
         }
         MessageKeychain.forget(account)
         dropMessageKey()
@@ -593,11 +614,14 @@ final class AccountAPI {
     }
 
     struct HistoryJob {
+        let id = UUID()
         var granter: MessageCrypto.DeviceKey
         var target: MessageKeys.Device
         var pair: String?
         /// The other player whose device asked for this player's copy of their conversation (restore_grants).
         var restore: String?
+        /// Fills a backup this device made.
+        var backup = false
         var before = 0
         var walked = 0
         var total = 0
@@ -641,6 +665,8 @@ final class AccountAPI {
         var pinOff = false
         /// The account's passkeys (credential ids) that can be added.
         var accountPasskeys: [String] = []
+        /// This device made it and stopped before all its messages were in it.
+        var unfinished = false
 
         init(available: Bool = false, set: Bool = false, attemptsLeft: Int? = nil, salt: String? = nil, iterations: Int? = nil,
              cloud: Bool = false, device: String? = nil, passkeys: [BackupPasskey] = [], pin: Bool? = nil, pinOff: Bool = false, accountPasskeys: [String] = []) {
@@ -725,7 +751,22 @@ final class AccountAPI {
     func recoveryState() async throws -> RecoveryState {
         try await ownMessageKey()
         let r = try await messagesGet([("recovery", "1")])["recovery"] as? [String: Any] ?? [:]
-        return RecoveryState(r)
+        var state = RecoveryState(r)
+        if state.set, let account = messageKey?.account, let left = UnfinishedBackup.target(account: account) { state.unfinished = left.device == state.device }
+        return state
+    }
+
+    private func startBackup(_ granter: MessageCrypto.DeviceKey, _ target: MessageKeys.Device) {
+        if let account = messageKey?.account { UnfinishedBackup.set(target, account: account) }
+        historyJob = HistoryJob(granter: granter, target: target, backup: true)
+    }
+
+    /// Carries on with a backup that stopped part way: historyStep() seals what it doesn't have yet.
+    func finishBackup() async throws {
+        let key = try await ownMessageKey()
+        guard try await recoveryState().unfinished, let account = messageKey?.account, let target = UnfinishedBackup.target(account: account)
+        else { throw HistoryFailure("Your backup changed on another device.") }
+        startBackup(key, target)
     }
 
     /// The player's devices that get encrypted messages, this one first.
@@ -766,7 +807,7 @@ final class AccountAPI {
         _ = try await messagesPost([("action", "recovery_set")] + made.2)
         if secret == nil { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(made.0)
-        historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: made.0, key: made.1))
+        startBackup(key, MessageKeys.Device(device: made.0, key: made.1))
         return secret != nil || !iCloud
     }
 
@@ -872,7 +913,7 @@ final class AccountAPI {
                                     ("passkey_auth", sealed["auth"] ?? ""), ("passkey_sealed", sealed["sealed"] ?? "")])
         if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(key.device)
-        historyJob = HistoryJob(granter: own, target: MessageKeys.Device(device: key.device, key: key.publicKey))
+        startBackup(own, MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
     func recoveryPinOff() async throws {
@@ -967,6 +1008,9 @@ final class AccountAPI {
         let key = try await ownMessageKey()
         let code = MessageCrypto.newPairCode()
         guard let tag = MessageCrypto.pairTag(code, publicKey: key.publicKey) else { throw MessageRefusal(reason: "invalid") }
+        // An earlier ask's cancel arriving after this would take this one back.
+        await pairCancelling?.value
+        pairAsked += 1
         _ = try await messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
         let reply = Self.object(try await messagesPost([("action", "pair_request"), ("device", key.device), ("tag", tag)]))
         return (MessageCrypto.formatPairCode(code), Self.intValue(reply["pair_seconds"]) ?? 900)
@@ -982,8 +1026,12 @@ final class AccountAPI {
     }
 
     func pairCancel() async {
-        guard let key = try? await ownMessageKey() else { return }
-        _ = try? await messagesPost([("action", "pair_cancel"), ("device", key.device)])
+        let task = Task {
+            guard let key = try? await ownMessageKey() else { return }
+            _ = try? await messagesPost([("action", "pair_cancel"), ("device", key.device)])
+        }
+        pairCancelling = task
+        await task.value
     }
 
     /// Other devices of the player's waiting for one to approve them, newest first.
@@ -1041,9 +1089,9 @@ final class AccountAPI {
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), restore: raw)
     }
 
-    /// Asked again until done. Newest first, so recent conversations open first on the other end; a device that asked (pair) is told how far it has got.
+    /// Asked again until done; CancellationError once cancelled, or another job took its place. Newest first, so recent conversations open first on the other end; a device that asked (pair) is told how far it has got.
     func historyStep() async throws -> HistoryProgress {
-        guard var job = historyJob else { return HistoryProgress(done: true) }
+        guard var job = historyJob else { throw CancellationError() }
         var query: [(String, String)] = job.restore.map { [("restore_grants", "1"), ("with", $0)] } ?? [("grants", "1"), ("newest", "1")]
         query += [("for", job.target.device), ("from", job.granter.device)]
         if job.before > 0 { query.append(("before", String(job.before))) }
@@ -1069,6 +1117,7 @@ final class AccountAPI {
             let reply = Self.object(try await messagesPost(fields))
             job.granted += (reply["granted"] as? [Any])?.count ?? 0
         }
+        guard historyJob?.id == job.id else { throw CancellationError() }
         let next = Self.intValue(todo["next"]) ?? 0
         let done = (todo["done"] as? Bool ?? false) || next == 0 || (job.before > 0 && next >= job.before)
         job.before = next
@@ -1077,6 +1126,7 @@ final class AccountAPI {
             return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total)
         }
         historyJob = nil
+        if job.backup, let account = messageKey?.account { UnfinishedBackup.set(nil, account: account) }
         if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair), ("unopenable", String(job.unopenable))]) }
         if let other = job.restore {
             _ = try await messagesPost([("action", "restore_done"), ("with", other), ("device", job.target.device)])
@@ -1333,14 +1383,15 @@ final class AccountAPI {
     /// A token another account had here becomes this one's.
     /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder.
     func registerPush(token: String, environment: String, timeZone: String = TimeZone.current.identifier,
-                      broadcast: Bool = true) async throws {
+                      broadcast: Bool = true, reminders: Bool = true) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
                                               ("environment", environment), ("timezone", timeZone),
-                                              ("broadcast", broadcast ? "1" : "0"), ("csrf", csrf)])
+                                              ("broadcast", broadcast ? "1" : "0"),
+                                              ("reminders", reminders ? "1" : "0"), ("csrf", csrf)])
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
         }
@@ -1395,7 +1446,7 @@ final class AccountAPI {
         try await sessionsPost([("action", "sign_out"), ("session", String(id))])
     }
 
-    /// This device keeps its push token and message key; every other one loses theirs, as on the web.
+    /// This device keeps its push token and message key; every one signed out loses theirs.
     func signOutEverywhere(includingApps apps: Bool) async throws -> AccountSessions {
         let device = await ownMessageDevice() ?? ""
         return try await sessionsPost([("action", "sign_out_all"), ("apps", apps ? "1" : "0"),
@@ -1616,6 +1667,7 @@ final class AccountAPI {
         if reply.ok { return data }
         switch reply.reason {
         case "no_session": throw AccountError.signedOut
+        case "rate_limited": throw AccountError.rateLimited
         default: throw AccountError.unavailable(reply.reason ?? "HTTP \(status)")
         }
     }
@@ -2102,6 +2154,22 @@ enum MessageDeviceBook {
                                mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
         // Only the other player's: the player's own devices and backup are in Encrypted Messages.
         return fresh.theirs > 0 || fresh.theirsRecovery ? fresh : nil
+    }
+}
+
+/// The backup key this device made and is still filling, by account. Never one the site names: it would be given every message.
+enum UnfinishedBackup {
+    private static let key = "messageBackupUnfinished"
+
+    static func target(account: Int) -> MessageKeys.Device? {
+        guard let left = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String]])?[String(account)], left.count == 2 else { return nil }
+        return MessageKeys.Device(device: left[0], key: left[1])
+    }
+
+    static func set(_ target: MessageKeys.Device?, account: Int) {
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [String]] ?? [:]
+        all[String(account)] = target.map { [$0.device, $0.key] }
+        UserDefaults.standard.set(all, forKey: key)
     }
 }
 

@@ -38,6 +38,7 @@ struct SavePointsView: View {
         .onChange(of: model.isOnline) { _, online in
             if online, saves.error != nil { Task { await saves.refresh(app: model) } }
         }
+        .closesOnNavigation(Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }))
         .sheet(item: $picked) { point in
             RestoreSheet(point: point, now: saves.current ?? SaveStats(), saves: saves)
         }

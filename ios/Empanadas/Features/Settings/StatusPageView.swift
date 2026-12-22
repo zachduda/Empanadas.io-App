@@ -260,7 +260,7 @@ final class StatusPage: NSObject {
               viewport.name = 'viewport';
               (document.head || document.documentElement).appendChild(viewport);
             }
-            viewport.content = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
+            viewport.content = 'width=device-width, initial-scale=1';
           }
           if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', fitWidth);
