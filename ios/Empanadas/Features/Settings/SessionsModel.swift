@@ -73,6 +73,7 @@ final class SessionsModel {
         case .network: "Couldn't reach Empanadas.io. Check your connection and try again."
         case .unavailable("not_found"): "That session has already signed out."
         case .unavailable("current"): "To sign out this device, use Sign Out in Settings."
+        case .unavailable("tfa_required"): "Open Two-Factor Authentication in Settings and enter your code, then try again."
         default: failure.localizedDescription
         }
     }
