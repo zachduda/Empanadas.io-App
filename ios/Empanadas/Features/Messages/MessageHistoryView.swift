@@ -71,6 +71,10 @@ final class MessageHistoryModel {
         }
     }
     var state: AccountAPI.RecoveryState?
+    /// The state couldn't be read as the screen opened: Try Again instead of a spinner.
+    var loadFailed = false
+    /// Something arrived that the screen behind hasn't read yet.
+    var needsReload = false
     var saveToICloud = true
     /// The backup is in iCloud Keychain and this device has the secret.
     var cloudReady = false
@@ -90,12 +94,26 @@ final class MessageHistoryModel {
     var offerBackup = false
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var readingNow = false
+    @ObservationIgnored private var begun = false
+
+    /// As the screen opens, and after a failure. `start` waits for the state, which says which way to restore; approving another device doesn't need it.
+    func open(_ start: Start, app: AppModel) async {
+        await load(app: app)
+        guard !begun, !Task.isCancelled else { return }
+        if state == nil {
+            guard case .approve = start else { return }
+        }
+        begun = true
+        await begin(start, app: app)
+    }
 
     func load(app: AppModel) async {
+        loadFailed = false
         do {
             state = try await app.account.recoveryState()
         } catch {
-            self.error = error.localizedDescription
+            guard !Task.isCancelled else { return }
+            if state == nil { loadFailed = true } else { self.error = error.localizedDescription }
             return
         }
         cloudReady = state?.cloud == true ? await app.account.cloudRestoreReady() : false
@@ -191,6 +209,7 @@ final class MessageHistoryModel {
         code = ""
         found = nil
         receiving = nil
+        offerBackup = false
         step = .menu
     }
 
@@ -530,11 +549,13 @@ final class MessageHistoryModel {
         do {
             try await app.account.openCloudRecovery()
         } catch let refusal as MessageRefusal where refusal.reason == "wrong_key" || refusal.reason == "not_found" {
+            guard !Task.isCancelled else { return }
             cloudReady = false
             error = "The copy in iCloud Keychain is out of date."
             restoreMessages(app: app)
             return
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
             step = .menu
             return
@@ -612,13 +633,16 @@ final class MessageHistoryModel {
         do {
             try await app.account.openRecovery(pin: typed)
         } catch let refusal as MessageRefusal where refusal.reason == "wrong_pin" {
+            guard !Task.isCancelled else { return }
             wrongPin(refusal, back: .enterPin)
             return
         } catch let refusal as MessageRefusal where refusal.reason == "locked" {
+            guard !Task.isCancelled else { return }
             await locked(refusal, app: app, gone: "That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can turn on Message Backup again.")
             if refusal.kept { restoreMessages(app: app) }
             return
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = error.localizedDescription
             step = .enterPin
             return
@@ -712,6 +736,7 @@ final class MessageHistoryModel {
     private func received(app: AppModel) {
         app.account.historyReceived()
         MessageCache.forgetAccount()
+        needsReload = true
     }
 }
 
@@ -749,8 +774,8 @@ struct MessageHistoryView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(history.step == .menu ? "Done" : "Cancel") {
-                            if history.step == .menu { dismiss() } else { history.cancel(app: app) }
+                        Button(history.step == .menu || isFinished ? "Done" : "Cancel") {
+                            if isFinished { finish() } else if history.step == .menu { dismiss() } else { history.cancel(app: app) }
                         }
                     }
                 }
@@ -761,7 +786,9 @@ struct MessageHistoryView: View {
                         .navigationBarBackButtonHidden(history.step != .menu)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                if history.step != .menu {
+                                if isFinished {
+                                    Button("Done") { finish() }
+                                } else if history.step != .menu {
                                     Button("Cancel") { history.cancel(app: app) }
                                 }
                             }
@@ -769,8 +796,7 @@ struct MessageHistoryView: View {
                 }
                 .task {
                     encrypt = MessageSettings.known.encrypt
-                    await history.load(app: app)
-                    await history.begin(start, app: app)
+                    await history.open(start, app: app)
                 }
         }
         .closesOnNavigation($scanning)
@@ -782,9 +808,21 @@ struct MessageHistoryView: View {
         }
         .interactiveDismissDisabled(isWorking)
         .onChange(of: isWorking, initial: true) { _, working in app.sheetIsBusy = working }
+        .onChange(of: staysAwake, initial: true) { _, awake in
+            UIApplication.shared.isIdleTimerDisabled = awake || app.activeGame != nil
+        }
+        .onChange(of: app.isOnline) { _, online in
+            if online, history.loadFailed { Task { await history.open(start, app: app) } }
+        }
         .onDisappear {
             app.sheetIsBusy = false
+            UIApplication.shared.isIdleTimerDisabled = app.activeGame != nil
             history.closed(app: app)
+            // Swiped away rather than Done.
+            if history.needsReload {
+                history.needsReload = false
+                onReceived()
+            }
         }
         .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -823,7 +861,7 @@ struct MessageHistoryView: View {
         .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
                             isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
                             titleVisibility: .visible) {
-            Button("Approve") { Task { await history.send(app: app) } }
+            Button("Approve") { history.perform { await history.send(app: app) } }
             Button("Cancel", role: .cancel) { app.account.cancelHistory() }
         } message: {
             Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
@@ -833,6 +871,24 @@ struct MessageHistoryView: View {
     private var isWorking: Bool {
         if case .working = history.step { return true }
         return false
+    }
+
+    private var isFinished: Bool {
+        if case .finished = history.step { return true }
+        return false
+    }
+
+    /// A locked phone would stop what is being sent or received.
+    private var staysAwake: Bool {
+        if case .showCode = history.step { return true }
+        return isWorking
+    }
+
+    private func finish() {
+        if history.offerBackup { BackupAsk.declined() }
+        history.needsReload = false
+        history.reset()
+        onReceived()
     }
 
     /// main: the first page; else Advanced. A step other than the menu shows on the page it started from.
@@ -874,11 +930,7 @@ struct MessageHistoryView: View {
                 }
             }
             Section {
-                Button("Done") {
-                    if history.offerBackup { BackupAsk.declined() }
-                    history.reset()
-                    onReceived()
-                }
+                Button("Done") { finish() }
             }
         }
     }
@@ -907,6 +959,14 @@ struct MessageHistoryView: View {
             }
         } else if state != nil {
             Section { Text("Message Backup isn't available right now.").foregroundStyle(.secondary) }
+        } else if history.loadFailed {
+            Section {
+                Text(app.isOnline ? "Message Backup couldn't be checked." : "You're offline. Message Backup can be checked once you're back online.")
+                    .foregroundStyle(.secondary)
+                if app.isOnline {
+                    Button("Try Again") { Task { await history.open(start, app: app) } }
+                }
+            }
         } else {
             Section { ProgressView() }
         }
@@ -1124,7 +1184,7 @@ struct MessageHistoryView: View {
             }
         }
         Section {
-            Button("Restore") { Task { await history.restore(app: app) } }
+            Button("Restore") { history.perform { await history.restore(app: app) } }
                 .disabled(MessageCrypto.pin(history.pin) == nil)
             Button("Use Another Device") { history.askForHistory(app: app) }
         }

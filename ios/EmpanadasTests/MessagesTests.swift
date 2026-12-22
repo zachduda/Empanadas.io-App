@@ -1180,6 +1180,66 @@ final class MessagesTests: XCTestCase {
 }
 
 @MainActor
+final class MessageHistoryTests: XCTestCase {
+    override func setUp() async throws {
+        MessageKeychain.inMemory = [:]
+        SilentSite.fails = false
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+    }
+
+    override func tearDown() async throws {
+        MessageKeychain.inMemory = nil
+        UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+    }
+
+    func testCancelStopsARestoreWhileThePinIsChecked() async throws {
+        let app = AppModel(account: AccountAPI(protocolClasses: [SilentSite.self]))
+        let history = MessageHistoryModel()
+        history.step = .enterPin
+        history.pin = "123456"
+        history.perform { await history.restore(app: app) }
+        for _ in 0..<100 where history.step == .enterPin { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(history.step, .working("Checking your PIN…"))
+        history.cancel(app: app)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(history.step, .menu)
+        XCTAssertNil(history.error)
+        XCTAssertFalse(app.account.historyBusy)
+    }
+
+    func testAFailedFirstLoadOffersTryAgainRatherThanAnotherDevice() async {
+        SilentSite.fails = true
+        let app = AppModel(account: AccountAPI(protocolClasses: [SilentSite.self]))
+        let history = MessageHistoryModel()
+        await history.open(.restore, app: app)
+        XCTAssertTrue(history.loadFailed)
+        XCTAssertEqual(history.step, .menu)
+        XCTAssertNil(history.error)
+    }
+
+    func testTheBackupOfferIsForThatApprovalOnly() {
+        let history = MessageHistoryModel()
+        history.offerBackup = true
+        history.reset()
+        XCTAssertFalse(history.offerBackup)
+    }
+}
+
+/// Never answers, or can't be reached.
+private final class SilentSite: URLProtocol {
+    nonisolated(unsafe) static var fails = false
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        if Self.fails { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    }
+
+    override func stopLoading() {}
+}
+
+@MainActor
 final class ConversationTests: XCTestCase {
     private let player = "ab12cd34-0000-1111-2222-333344445555"
 

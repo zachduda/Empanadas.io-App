@@ -910,6 +910,7 @@ final class AccountAPI {
         guard let opened = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
         else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        try Task.checkCancellation()
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
@@ -973,6 +974,7 @@ final class AccountAPI {
     func openPasskeyRecovery() async throws {
         let key = try await ownMessageKey()
         let recovery = try await passkeyRecovery(try await recoveryState())
+        try Task.checkCancellation()
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
@@ -998,6 +1000,7 @@ final class AccountAPI {
     func openRecovery(pin: String) async throws {
         let key = try await ownMessageKey()
         let recovery = try await unlockRecovery(pin: pin)
+        try Task.checkCancellation()
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 

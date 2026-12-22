@@ -460,7 +460,7 @@ struct LowPowerNotice: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Conserving Battery")
                     .font(.subheadline.weight(.semibold))
-                Text("Empanadas shouldn't drain your phone: We're reducing effects and gameplay to save power.")
+                Text("Empanadas shouldn't drain your \(AccountAPI.deviceLabel): We're reducing effects and gameplay to save power.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -479,7 +479,7 @@ struct LowPowerNotice: View {
             }
         }
         .padding(.leading, 12)
-        .padding(.vertical, dismiss == nil ? 12 : 12)
+        .padding(.vertical, 12)
         .padding(.trailing, dismiss == nil ? 10 : 0)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -644,7 +644,14 @@ struct RemoteImage<Placeholder: View>: View {
     var pixels: CGFloat?
     let placeholder: Placeholder
 
+    @Environment(AppModel.self) private var app: AppModel?
     @State private var loaded: (url: URL, image: UIImage)?
+    @State private var retries = 0
+
+    private struct Ask: Equatable {
+        let url: URL?
+        let retries: Int
+    }
 
     init(url: URL?, pixels: CGFloat? = nil, @ViewBuilder placeholder: () -> Placeholder) {
         self.url = url
@@ -671,7 +678,10 @@ struct RemoteImage<Placeholder: View>: View {
                 placeholder
             }
         }
-        .task(id: url) {
+        .onChange(of: app?.isOnline) { _, online in
+            if online == true, url != nil, shown == nil { retries += 1 }
+        }
+        .task(id: Ask(url: url, retries: retries)) {
             guard let url else {
                 loaded = nil
                 return

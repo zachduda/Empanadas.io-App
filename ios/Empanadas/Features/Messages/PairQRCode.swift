@@ -43,17 +43,21 @@ struct PairScannerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var failed = false
 
     var body: some View {
         NavigationStack {
             Group {
                 switch access {
+                case .authorized where failed:
+                    ContentUnavailableView("Camera Not Working", systemImage: "camera",
+                                           description: Text("The camera couldn't be started. Type the code instead."))
                 case .authorized:
-                    QRScannerView(accept: { MessageCrypto.pairCode(scanned: $0) != nil }) { text in
+                    QRScannerView(accept: { MessageCrypto.pairCode(scanned: $0) != nil }, found: { text in
                         guard let code = MessageCrypto.pairCode(scanned: text) else { return }
                         dismiss()
                         found(code)
-                    }
+                    }, failed: { failed = true })
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
                         Text("Point your camera at the QR code your new device shows.")
@@ -97,9 +101,10 @@ struct PairScannerSheet: View {
 private struct QRScannerView: UIViewControllerRepresentable {
     let accept: @MainActor (String) -> Bool
     let found: @MainActor (String) -> Void
+    let failed: @MainActor () -> Void
 
     func makeUIViewController(context: Context) -> QRScannerController {
-        QRScannerController(accept: accept, found: found)
+        QRScannerController(accept: accept, found: found, failed: failed)
     }
 
     func updateUIViewController(_ controller: QRScannerController, context: Context) {}
@@ -125,12 +130,17 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
     private let capture = CaptureSession()
     private let accept: @MainActor (String) -> Bool
     private let found: @MainActor (String) -> Void
+    private let failed: @MainActor () -> Void
     private var preview: AVCaptureVideoPreviewLayer?
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var rotated: NSKeyValueObservation?
     private var done = false
 
-    init(accept: @escaping @MainActor (String) -> Bool, found: @escaping @MainActor (String) -> Void) {
+    init(accept: @escaping @MainActor (String) -> Bool, found: @escaping @MainActor (String) -> Void,
+         failed: @escaping @MainActor () -> Void) {
         self.accept = accept
         self.found = found
+        self.failed = failed
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -141,10 +151,10 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
         view.backgroundColor = .black
         let session = capture.session
         guard let device = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
+              let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return fail() }
         session.addInput(input)
         let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else { return }
+        guard session.canAddOutput(output) else { return fail() }
         session.addOutput(output)
         output.setMetadataObjectsDelegate(self, queue: .main)
         output.metadataObjectTypes = [.qr]
@@ -152,6 +162,28 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
         layer.videoGravity = .resizeAspectFill
         view.layer.addSublayer(layer)
         preview = layer
+        NotificationCenter.default.addObserver(self, selector: #selector(sessionFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
+
+        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
+        self.rotation = rotation
+        rotated = rotation.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.turnPreview() }
+        }
+    }
+
+    private func turnPreview() {
+        guard let angle = rotation?.videoRotationAngleForHorizonLevelPreview, let connection = preview?.connection,
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
+    }
+
+    /// After this pass: SwiftUI may still be making the view.
+    private func fail() {
+        Task { failed() }
+    }
+
+    @objc nonisolated private func sessionFailed() {
+        Task { @MainActor in failed() }
     }
 
     override func viewDidLayoutSubviews() {

@@ -80,7 +80,7 @@ struct UpdatesView: View {
         .refreshable { await updates.refresh(app: model, fresh: true) }
         .task { await updates.open(app: model) }
         .onChange(of: model.isOnline) { _, online in
-            if online, updates.posts.isEmpty { Task { await updates.refresh(app: model) } }
+            if online, updates.posts.isEmpty || updates.error != nil { retry(updates) }
         }
         .postLinks()
     }
@@ -92,16 +92,10 @@ struct UpdatesView: View {
                 Text(model.isOnline ? "Couldn't load the rest." : "You're offline.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button("Try Again") {
-                    Task {
-                        if updates.hasMore {
-                            await updates.loadMore(app: model)
-                        } else {
-                            await updates.refresh(app: model)
-                        }
-                    }
+                if model.isOnline {
+                    Button("Try Again") { retry(updates) }
+                        .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -117,6 +111,16 @@ struct UpdatesView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+        }
+    }
+
+    private func retry(_ updates: UpdatesModel) {
+        Task {
+            if updates.hasMore {
+                await updates.loadMore(app: model)
+            } else {
+                await updates.refresh(app: model)
+            }
         }
     }
 
@@ -197,15 +201,18 @@ struct AnnouncementView: View {
         .task {
             if post == nil { await load() }
         }
+        .onChange(of: model.isOnline) { _, online in
+            if online, failed { Task { await load() } }
+        }
         .postLinks()
     }
 
     private func load() async {
+        failed = false
         do {
             let reply = try await model.account.announcement(id: id)
             post = reply.post
             isMissing = reply.post == nil
-            failed = false
         } catch {
             guard !Task.isCancelled else { return }
             failed = post == nil
@@ -402,6 +409,7 @@ struct PostBody: View {
 
 /// Left out if it won't load.
 private struct PostImage: View {
+    @Environment(AppModel.self) private var app: AppModel?
     let url: URL
     let alt: String
 
@@ -423,12 +431,21 @@ private struct PostImage: View {
                     .fill(Color.primary.opacity(0.06))
                     .frame(height: 160)
                     .overlay { ProgressView() }
+            } else {
+                // Something for the modifiers below to stay on.
+                Color.clear.frame(height: 0)
             }
         }
-        .task(id: url) {
-            image = await ImageStore.shared.image(for: url)
-            failed = image == nil
+        .task(id: url) { await load() }
+        .onChange(of: app?.isOnline) { _, online in
+            if online == true, failed { Task { await load() } }
         }
+    }
+
+    private func load() async {
+        failed = false
+        image = await ImageStore.shared.image(for: url)
+        failed = image == nil
     }
 }
 

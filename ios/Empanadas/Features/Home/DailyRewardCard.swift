@@ -18,7 +18,6 @@ struct DailyRewardCard: View {
     @State private var lowPower = PowerMode.isLow
     @State private var shower: Date?
     @State private var claims = 0
-    
     @State private var isScrolledAway = false
 
     private var calm: Bool { reduceMotion || lowPower || scenePhase != .active }
@@ -35,11 +34,20 @@ struct DailyRewardCard: View {
         return Double(min(max(day, 1), days)) / Double(days)
     }
 
-    private var cardHeat: Double { daily.streak > 0 ? heat(daily.streak) : 0 }
+    private func streak(_ now: Date) -> Int { daily.isLapsed(asOf: asOf, now: now) ? 0 : daily.streak }
+
+    private func cardHeat(_ now: Date) -> Double { streak(now) > 0 ? heat(streak(now)) : 0 }
 
     var body: some View {
+        // The day can turn over with the card on screen.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            card(now: context.date)
+        }
+    }
+
+    private func card(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            header
+            header(now: now)
 
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: flamesStill)) { context in
                 let time = flamesStill ? nil : context.date.timeIntervalSinceReferenceDate
@@ -59,16 +67,12 @@ struct DailyRewardCard: View {
             .accessibilityLabel("This week of your streak")
 
             VStack(alignment: .leading, spacing: 12) {
-                if let hint {
-                    Text(hint)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(hint(now: now))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    claimButton(now: context.date)
-                }
+                claimButton(now: now)
             }
         }
         .padding(16)
@@ -77,9 +81,9 @@ struct DailyRewardCard: View {
             let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
             ZStack {
                 shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
-                shape.fill(EllipticalGradient(colors: [DailyColors.ember.opacity(0.05 + 0.13 * cardHeat), DailyColors.ember.opacity(0)],
+                shape.fill(EllipticalGradient(colors: [DailyColors.ember.opacity(0.05 + 0.13 * cardHeat(now)), DailyColors.ember.opacity(0)],
                                               center: .topTrailing, startRadiusFraction: 0, endRadiusFraction: 0.8))
-                if daily.isOnFire {
+                if daily.isOnFire, streak(now) > 0 {
                     shape.strokeBorder(DailyColors.ember.opacity(0.35), lineWidth: 1)
                 }
             }
@@ -107,7 +111,7 @@ struct DailyRewardCard: View {
         }
     }
 
-    private var header: some View {
+    private func header(now: Date) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "gift.fill")
                 .font(.system(size: badgeSize * 0.48, weight: .semibold))
@@ -123,14 +127,14 @@ struct DailyRewardCard: View {
                     HStack(alignment: .center, spacing: 8) {
                         title
                         Spacer(minLength: 8)
-                        streakChip
+                        streakChip(now: now)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         title
-                        streakChip
+                        streakChip(now: now)
                     }
                 }
-                Text(subtitle)
+                Text(subtitle(now: now))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -144,19 +148,16 @@ struct DailyRewardCard: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// A whole day went by unclaimed since this answer (a copy kept on disk).
-    private var lapsed: Bool { daily.isLapsed(asOf: asOf) }
-
-    private var streakChip: some View {
-        let lit = daily.streak > 0 && !lapsed
+    private func streakChip(now: Date) -> some View {
+        let lit = streak(now) > 0
         return HStack(spacing: 4) {
             let still = calm || hidden || !lit
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still)) { context in
-                FlameView(lit: lit, size: chipFlame, heat: max(cardHeat, 0.3), phase: 2.1,
+                FlameView(lit: lit, size: chipFlame, heat: max(cardHeat(now), 0.3), phase: 2.1,
                           time: still ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
             }
             .frame(width: chipFlame * 0.8, height: chipFlame)
-            Text(verbatim: streakText)
+            Text(verbatim: lit ? "\(daily.streak.formatted())-day streak" : "No streak yet")
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -170,15 +171,11 @@ struct DailyRewardCard: View {
         .accessibilityLabel(Text(verbatim: lit ? "\(daily.streak) day streak" : "No streak yet"))
     }
 
-    private var streakText: String {
-        daily.streak > 0 && !lapsed ? "\(daily.streak.formatted())-day streak" : "No streak yet"
-    }
-
-    private var subtitle: String {
-        if lapsed {
+    private func subtitle(now: Date) -> String {
+        if daily.isLapsed(asOf: asOf, now: now) {
             return "Your streak went out. Light it back up today!"
         }
-        if daily.isDueAgain(asOf: asOf) {
+        if daily.isDueAgain(asOf: asOf, now: now) {
             return "A new day! Claim today's \(daily.tomorrow.formatted()) peppers to keep your streak going."
         }
         if daily.claimed {
@@ -193,18 +190,19 @@ struct DailyRewardCard: View {
         return "Today's reward is \(daily.reward.formatted()) peppers. Come back every day to build your streak."
     }
 
-    private var hint: String? {
-        let left = daily.streakDays - daily.day
+    private func hint(now: Date) -> String {
+        let day = daily.currentDay(asOf: asOf, now: now)
+        let left = daily.streakDays - day
         let reward = daily.streakReward.formatted()
         var out: String
-        if daily.day >= daily.streakDays {
+        if day >= daily.streakDays {
             out = "You're on fire! Keep the streak going for \(reward) peppers every day."
         } else if left == 1 {
             out = "Tomorrow is day \(daily.streakDays): \(reward) peppers, and every day after it!"
         } else {
             out = "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go."
         }
-        if daily.best > daily.streak {
+        if daily.best > streak(now) {
             out += " Your best streak: \(daily.best.formatted()) \(daily.best == 1 ? "day" : "days")."
         }
         // It is midnight in New York for everyone: said in the player's own time.
@@ -225,7 +223,7 @@ struct DailyRewardCard: View {
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         } else {
-            let amount = lapsed ? daily.baseReward : dueAgain ? daily.tomorrow : daily.reward
+            let amount = daily.isLapsed(asOf: asOf, now: now) ? daily.baseReward : dueAgain ? daily.tomorrow : daily.reward
             Button(action: claim) {
                 HStack(spacing: 8) {
                     if isClaiming {

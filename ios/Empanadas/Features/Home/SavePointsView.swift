@@ -36,7 +36,8 @@ struct SavePointsView: View {
         .glassNavigationBar()
         .task { await saves.refresh(app: model) }
         .onChange(of: model.isOnline) { _, online in
-            if online, saves.error != nil { Task { await saves.refresh(app: model) } }
+            guard online else { return }
+            if saves.error != nil { Task { await saves.refresh(app: model) } } else { saves.retryMore() }
         }
         .closesOnNavigation(Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }))
         .sheet(item: $picked) { point in
@@ -50,7 +51,7 @@ struct SavePointsView: View {
                 header
 
                 if let error = saves.error, !saves.isLoading {
-                    problem(error)
+                    problem(error) { Task { await saves.refresh(app: model) } }
                 }
 
                 Card("Your Current Save", systemImage: "gamecontroller.fill", tint: Palette.spin) {
@@ -66,7 +67,9 @@ struct SavePointsView: View {
                     ForEach(saves.points) { point in
                         SavePointCard(point: point, now: current) { picked = point }
                     }
-                    if saves.hasMore, saves.error == nil {
+                    if let error = saves.moreError {
+                        problem(error) { saves.retryMore() }
+                    } else if saves.hasMore, saves.error == nil {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -143,7 +146,7 @@ struct SavePointsView: View {
         }
     }
 
-    private func problem(_ error: AccountError) -> some View {
+    private func problem(_ error: AccountError, retry: @escaping () -> Void) -> some View {
         Card {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: model.isOnline ? "exclamationmark.triangle.fill" : "wifi.slash")
@@ -157,7 +160,7 @@ struct SavePointsView: View {
                     Text(model.isOnline ? message(error) : "You're offline. Save points load once you're back online.")
                         .font(.subheadline)
                     if model.isOnline {
-                        Button("Try Again") { Task { await saves.refresh(app: model) } }
+                        Button("Try Again", action: retry)
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)

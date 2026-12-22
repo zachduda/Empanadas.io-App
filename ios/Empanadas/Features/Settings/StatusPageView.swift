@@ -1,7 +1,6 @@
 import SwiftUI
 import WebKit
 
-
 struct StatusPageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -98,6 +97,7 @@ final class StatusPage: NSObject {
 
     @ObservationIgnored private var host: String?
     @ObservationIgnored private var observation: NSKeyValueObservation?
+    @ObservationIgnored private var refreshTimeout: Task<Void, Never>?
 
     private static let timeout: TimeInterval = 20
 
@@ -158,8 +158,10 @@ final class StatusPage: NSObject {
 
     @objc private func pulledToRefresh(_ sender: UIRefreshControl) {
         reload()
-        Task { [weak self] in
+        refreshTimeout?.cancel()
+        refreshTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(StatusPage.timeout))
+            guard !Task.isCancelled else { return }
             self?.endRefreshing()
         }
     }
