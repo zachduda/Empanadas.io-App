@@ -5,11 +5,11 @@ import { h, icon, button } from './dom.js';
 const SEEN_KEY = 'messages.aboutSeen';
 
 const POINTS = [
-	['users', '#7952b3', 'Just You and Your Friends',
+	['usersFill', '#7952b3', 'Just You and Your Friends',
 		"Message any player you're friends with. Chats stay between the two of you."],
-	['lock', '#1f9d55', 'Private by Default',
+	['lockFill', '#1f9d55', 'Private by Default',
 		'New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them.'],
-	['key', '#f08000', 'Your Keys Stay With You',
+	['keyFill', '#f08000', 'Your Keys Stay With You',
 		"Each of your devices has its own key, locked by this computer's keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."],
 	['history', '#2e82ef', 'Getting Your Messages Back',
 		'Turn on Message Backup in Encrypted Messages, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have.'],
@@ -65,12 +65,12 @@ export function openAboutMessages({ mandatory = false } = {}) {
 			h('div', { class: 'about-messages-drag' }),
 			h('div', { class: 'about-messages-scroll' },
 				h('div', { class: 'about-messages-body' },
-					h('div', { class: 'about-messages-hero', 'aria-hidden': 'true' }, icon('message'), h('span', { class: 'about-messages-lock' }, icon('lock'))),
+					h('div', { class: 'about-messages-hero', 'aria-hidden': 'true' }, icon('messageFill'), h('span', { class: 'about-messages-lock' }, icon('lockFill'))),
 					h('h2', { id: 'about-messages-title' }, 'About Messages'),
 					h('p', { class: 'about-messages-sub' }, "Chat with friends, privately. Here's how it works."),
 					h('ul', { class: 'about-messages-list' }, POINTS.map(([name, color, title, text]) =>
 						h('li', null,
-							h('span', { class: 'about-messages-icon', style: { background: color } }, icon(name)),
+							h('span', { class: 'about-messages-icon', style: { backgroundColor: color } }, icon(name)),
 							h('div', null, h('h3', null, title), h('p', null, text))))))),
 			h('div', { class: 'about-messages-foot' }, done));
 		document.addEventListener('keydown', onKey, true);

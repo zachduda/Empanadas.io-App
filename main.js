@@ -2264,11 +2264,11 @@ const WINDOW_STATE_FILE = () => path.join(app.getPath('userData'), 'window-state
 
 function titleBarOverlay() {
 	const dark = nativeTheme.shouldUseDarkColors;
-	return { color: dark ? '#17172b' : '#eeeef6', symbolColor: dark ? '#f2f2ff' : '#1b1b3a', height: barHeight() };
+	return { color: dark ? '#000000' : '#f2f2f7', symbolColor: dark ? '#ffffff' : '#1c1c1e', height: barHeight() };
 }
 
 function windowBackground() {
-	return nativeTheme.shouldUseDarkColors ? '#17172b' : '#f6f6fb';
+	return nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7';
 }
 
 // Content/Loading/loading.css --bg, also under the Windows caption buttons.

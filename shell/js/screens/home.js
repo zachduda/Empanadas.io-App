@@ -1,8 +1,8 @@
 
 import { h, replace, button, icon, avatar } from '../dom.js';
-import { num, short, plural, greeting, pumpkinSeason, GAMES, GAME_ORDER } from '../format.js';
+import { num, short, plural, pumpkinSeason, GAMES, GAME_ORDER } from '../format.js';
 import { load, staleBanner, errorState, skeleton, skeletonCards } from '../data.js';
-import { gameArt, numberTile, presenceOf, xpBreakdown } from '../components.js';
+import { cardTitle, gameArt, numberTile, presenceOf, symbolTile, xpBreakdown } from '../components.js';
 import { spinChart } from '../chart.js';
 import { checkForNew } from './updates.js';
 import { dailyCard } from '../daily.js';
@@ -97,91 +97,97 @@ export function mount(container, { app }) {
 		};
 
 		const tileDefs = [
-			['Lifetime Spins', spin.lifetime, 'refresh'],
-			['Prestige', spin.prestige, 'star'],
-			['Ascensions', spin.ascends, 'spark'],
-			['Flappy Best', flappy.high, 'trophy'],
-			['Tower Best', tower.high, 'trophy'],
-			['Peppers', d.peppers, 'pepper']
+			['Peppers', d.peppers, 'pepper', 't-peppers'],
+			['Lifetime Spins', spin.lifetime, 'spin', 't-spin'],
+			['Flappy Best', flappy.high, 'flappy', 't-flappy'],
+			['Tower Best', tower.high, 'tower', 't-tower']
 		];
-		if (pumpkinSeason()) tileDefs.push(['Pumpkins 🎃', d.pumpkins, null]);
-		const tiles = tileDefs.map(([label, value, iconName], i) => {
-			const t = numberTile(label, value, iconName);
-			t.classList.add('bubble-tile', 'hue-' + (i % 3));
+		if (pumpkinSeason()) tileDefs.push(['Pumpkins 🎃', d.pumpkins, 'giftFill', 't-pumpkin']);
+		const tiles = tileDefs.map(([label, value, symbol, tint]) => {
+			const t = numberTile(label, value, symbol, tint);
 			if (entering) countUp(t.querySelector('.value'), value);
 			return t;
 		});
 
-		const gameLine = {
-			spin: ['Prestige ' + num(spin.prestige) + ' · ' + plural(spin.ascends, 'ascension'), spin.progress],
-			flappy: ['Best ' + num(flappy.high) + ' · Last ' + num(flappy.recent), flappy.progress],
-			tower: ['Best ' + num(tower.high) + ' · Last ' + num(tower.recent), tower.progress]
+		const whole = (value) => Math.round(Number(value) || 0) + '%';
+		const gameCards = {
+			spin: { rows: [['Manual spins', spin.lifetime], ['Prestige', spin.prestige], ['Ascensions', spin.ascends]], progress: spin.progress,
+				label: 'Prestige ' + num(spin.prestige) + ' of 100', value: (Number(spin.progress) || 0).toFixed(1) + '% to Ascension' },
+			flappy: { rows: [['Highest score', flappy.high], ['Most recent', flappy.recent], ['Rounds played', flappy.played]], progress: flappy.progress,
+				label: 'Last round vs. your best', value: whole(flappy.progress) },
+			tower: { rows: [['Tallest tower', tower.high], ['Most recent', tower.recent], ['Runs played', tower.played]], progress: tower.progress,
+				label: 'Last tower vs. your best', value: whole(tower.progress) }
 		};
 
 		const miniGames = h('div', { class: 'home-games' }, GAME_ORDER.map((name) => {
-			const [line, progress] = gameLine[name];
-			const play = button('Play', () => app.play(name), { kind: 'play small pill', icon: 'play' });
-			const card = h('div', { class: 'card mini-game ' + name },
-				gameArt(name, { compact: true }),
-				h('div', { class: 'info' },
-					h('div', { class: 'name' }, GAMES[name].full),
-					h('div', { class: 'stat' }, line),
-					h('div', { class: 'meter' + (name === 'spin' ? ' gold' : '') }, h('span', { style: { width: pct(progress) } }))),
-				play);
-			card.addEventListener('dblclick', () => app.play(name));
-			return rise(card);
+			const g = gameCards[name];
+			return rise(h('button', { type: 'button', class: 'card mini-game t-' + name, title: 'Play ' + GAMES[name].full, onclick: () => app.play(name) },
+				h('span', { class: 'mini-head' }, gameArt(name), h('span', { class: 'name' }, GAMES[name].name), h('span', { class: 'go' }, 'Play', icon('chevron'))),
+				g.rows.map(([label, value]) => h('span', { class: 'mini-row' }, h('span', null, label), h('b', { class: 'num' }, num(value)))),
+				h('span', { class: 'meter t-' + name }, h('span', { style: { width: pct(g.progress) } })),
+				h('span', { class: 'mini-foot' }, h('span', null, g.label), h('span', { class: 'num' }, g.value))));
 		}));
 
-		const chartCard = h('div', { class: 'card soft' },
-			h('div', { class: 'card-title' }, h('span', { class: 'title-chip' }, icon('refresh')), 'Spin Progress',
-				h('a', { class: 'aside', href: '#', onclick: (e) => { e.preventDefault(); app.navigate({ screen: 'savepoints' }); } }, 'Missing or overwrote your progress?')));
 		if (chart) chart.destroy();
 		chart = spinChart(d.spin_history || []);
-		chartCard.appendChild(chart.el);
+		const chartCard = h('div', { class: 'card' },
+			cardTitle('chart', 't-chart', 'Spin Progress'),
+			chart.el,
+			h('div', { class: 'card-foot' }, h('span', { class: 'muted' }, 'Missing or overwrote your progress?'),
+				button('Manage Game Data', () => app.navigate({ screen: 'savepoints' }), { kind: 'sky', icon: 'history' })));
 
 		const partsHost = h('div', { class: 'xp-parts' }, partsOf(xp));
 
-		const xpCard = h('div', { class: 'card soft' },
-			h('div', { class: 'card-title' }, h('span', { class: 'title-chip gold' }, icon('star')), 'Experience', h('span', { class: 'aside' }, num(xp.total) + ' XP')),
-			h('div', { class: 'xp-rank' },
-				h('div', { class: 'xp-icon' }, xp.icon || '⭐'),
-				h('div', { style: { flex: '1', minWidth: '0' } },
-					h('div', { style: { fontWeight: '700', fontSize: '15px' } }, xp.rank || 'Rookie'),
-					h('div', { class: 'muted small' }, xp.next_rank && xp.next
-						? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank
-						: 'Top rank. Nicely done.'),
-					h('div', { class: 'meter gold', style: { marginTop: '8px' } }, h('span', { style: { width: pct(xp.progress) } })))),
+		const toNext = xp.next_rank && xp.next;
+		const xpCard = h('div', { class: 'card' },
+			cardTitle('starFill', 't-xp', 'Experience', num(xp.total) + ' XP'),
+			h('div', { class: 'xp-name' }, h('span', { 'aria-hidden': 'true' }, xp.icon || '⭐'), xp.rank || 'Rookie'),
+			h('div', { class: 'meter t-xp' }, h('span', { style: { width: toNext ? pct(xp.progress) : '100%' } })),
+			h('div', { class: 'mini-foot' },
+				h('span', null, toNext ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top rank reached'),
+				h('span', { class: 'num' }, toNext ? whole(xp.progress) : '100%')),
 			partsHost);
 
-		const list = Array.isArray(friends.list) ? friends.list : [];
-		const friendsCard = h('div', { class: 'card soft' },
-			h('div', { class: 'card-title' }, h('span', { class: 'title-chip' }, icon('users')), 'Friends',
-				h('span', { class: 'aside' }, num(friends.online) + ' online · ' + num(friends.total) + ' total')),
+		const list = (Array.isArray(friends.list) ? friends.list : []).slice(0, 5);
+		const friendsCard = h('div', { class: 'card' },
+			cardTitle('usersFill', 't-friends', 'Friends', num(friends.online) + ' online'),
 			friends.pending ? h('div', { class: 'banner', style: { marginBottom: '10px' } },
 				icon('userPlus'), plural(friends.pending, 'friend request') + ' waiting',
 				h('div', { class: 'actions' }, button('Review', () => app.navigate({ screen: 'friends' }), { kind: 'small primary pill' }))) : null,
 			list.length
 				? h('div', null, list.map((f) => {
 					const chip = h('button', { type: 'button', class: 'friend-chip' },
-						avatar(f.pfp, 'sm', presenceOf(f.state)),
-						h('div', { style: { minWidth: '0' } }, h('div', { class: 'name' }, f.username), h('div', { class: 'state' }, f.label || f.state)));
+						avatar(f.pfp, null, presenceOf(f.state)),
+						h('div', { class: 'main' }, h('div', { class: 'name' }, f.username), h('div', { class: 'state' }, f.label || f.state)), icon('chevron'));
 					chip.addEventListener('click', () => app.navigate({ screen: 'profile', id: f.uuid }));
 					return chip;
 				}))
 				: h('div', { class: 'muted', style: { padding: '8px 0' } }, 'No friends yet. Find some!'),
-			h('div', { style: { marginTop: '10px' } }, button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { kind: 'quiet small pill', icon: 'search' })));
+			list.length
+				? button(friends.total > list.length ? 'See all ' + num(friends.total) + ' friends' : 'See Your Friends', () => app.navigate({ screen: 'friends' }), { kind: 'wide' })
+				: button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { kind: 'wide', icon: 'search' }));
 
-		const hero = h('section', { class: 'home-hero greeting' },
+		const peppersCard = h('div', { class: 'card peppers-card' },
+			symbolTile('pepper', 't-peppers', 'large'),
+			h('div', null,
+				h('div', { class: 'title' }, 'You have ' + plural(d.peppers, 'pepper')),
+				h('div', { class: 'muted' }, "As you play games you'll earn peppers. Spend them in the games to unlock neat features.")));
+
+		const days = Number(account.days) || 0;
+		const hero = h('section', { class: 'home-hero wave-banner greeting' },
 			h('div', { class: 'hero-avatar' }, avatar(account.pfp, 'lg')),
 			h('div', { class: 'hero-text' },
-				h('div', { class: 'hero-eyebrow' }, greeting()),
-				h('h1', null, (account.username || 'friend') + '!', h('span', { class: 'wave', 'aria-hidden': 'true' }, '👋')),
-				h('div', { class: 'sub' },
-					xp.rank ? h('span', { class: 'badge gold' }, (xp.icon ? xp.icon + ' ' : '') + xp.rank) : null,
-					account.days !== undefined ? h('span', { class: 'badge sky' }, icon('clock'), 'Playing for ' + plural(account.days, 'day')) : null,
-					h('span', { class: 'badge sky' }, h('span', { class: 'live-dot' }), plural(friends.online, 'friend') + ' online'))),
-			h('div', { class: 'hero-cta' },
-				button('Play Spin', () => app.play('spin'), { kind: 'primary pill large', icon: 'play' })));
+				h('h1', null, 'Hey ' + (account.username || 'friend'), h('span', { class: 'wave', 'aria-hidden': 'true' }, '👋')),
+				h('div', { class: 'sub' }, days < 1
+					? 'Welcome to your very own Empanadas.io account!'
+					: ["You've been an Empanada for ", h('b', null, num(days)), days === 1 ? ' day.' : ' days.'])),
+			h('div', { class: 'hero-actions' },
+				button('My Profile', () => app.navigate({ screen: 'profile' }), { icon: 'user' }),
+				button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { icon: 'search' })));
+
+		const footer = h('div', { class: 'home-footer wave-banner' },
+			h('div', { class: 'name' }, 'Empanadas.io'),
+			h('div', null, 'Made with ', icon('heartFill'), h('span', { class: 'sr-only' }, 'love'), ' by ', h('b', null, 'Zach')));
 
 		replace(inner,
 			staleBanner(result, refresh),
@@ -190,12 +196,14 @@ export function mount(container, { app }) {
 			account.email_verified === false ? rise(h('div', { class: 'banner warn' }, icon('mail'),
 				'Verify your email address to unlock your bio, friend requests and more.',
 				h('div', { class: 'actions' }, button('Verify', () => window.native.site.open('verifyEmail'), { kind: 'small' })))) : null,
-			tileGrid(tiles.map(rise)),
 			d.daily ? rise(daily.el) : null,
+			tileGrid(tiles.map(rise)),
 			h('div', { class: 'stack' },
 				miniGames,
-				rise(chartCard),
-				h('div', { class: 'grid two' }, rise(xpCard), rise(friendsCard))));
+				h('div', { class: 'grid two' },
+					h('div', { class: 'stack' }, rise(chartCard), rise(peppersCard)),
+					h('div', { class: 'stack' }, rise(friendsCard), rise(xpCard))),
+				rise(footer)));
 		if (d.daily) daily.update(d.daily, result.savedAt);
 		if (chart) requestAnimationFrame(() => chart.update(d.spin_history || []));
 	}

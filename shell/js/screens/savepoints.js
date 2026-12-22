@@ -2,12 +2,12 @@
 
 import { h, replace, button, icon } from '../dom.js';
 import { num, ago } from '../format.js';
-import { gameGlyph } from '../components.js';
+import { gameGlyph, cardTitle } from '../components.js';
 import { errorState, skeleton } from '../data.js';
 
 const FIELDS = [
-	{ key: 'prestige', label: 'Prestige', icon: 'star', tint: 't-friends' },
-	{ key: 'ascensions', label: 'Ascensions', icon: 'spark', tint: 't-ascensions' },
+	{ key: 'prestige', label: 'Prestige', icon: 'crownFill', tint: 't-friends' },
+	{ key: 'ascensions', label: 'Ascensions', icon: 'sparkFill', tint: 't-ascensions' },
 	{ key: 'manual_spins', label: 'Manual Spins', game: 'spin', tint: 't-spin', spin: true },
 	{ key: 'peppers', label: 'Peppers', icon: 'pepper', tint: 't-peppers' },
 	{ key: 'flappy_best', label: 'Flappy Best', game: 'flappy', tint: 't-flappy' },
@@ -161,7 +161,7 @@ export function mount(container, { app }) {
 
 	function draw() {
 		replace(currentCard,
-			h('div', { class: 'card-title' }, h('span', { class: 'sp-glyph t-spin', 'aria-hidden': 'true' }, gameGlyph('spin')), 'Your Current Save'),
+			cardTitle('gamesFill', 't-spin', 'Your Current Save'),
 			stats(current));
 		replace(list, points.length
 			? points.map(row)
@@ -193,7 +193,7 @@ export function mount(container, { app }) {
 	}
 
 	function header() {
-		return h('div', { class: 'sp-banner' },
+		return h('div', { class: 'sp-banner wave-banner' },
 			h('span', { class: 'sp-banner-ico', 'aria-hidden': 'true' }, icon('history')),
 			h('div', null,
 				h('h1', null, 'Your Progress, Backed Up'),

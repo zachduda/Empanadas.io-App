@@ -1743,7 +1743,7 @@ export function mount(container, { app, params, onClose }) {
 
 	function placeholder() {
 		replace(main, bubbles(), h('div', { class: 'empty-state dm-empty' },
-			h('div', { class: 'dm-empty-icon' }, icon('message')),
+			h('div', { class: 'dm-empty-icon' }, icon('messageFill')),
 			h('h2', null, 'Your Messages'),
 			h('p', null, 'Pick a conversation, or start one with a friend.'),
 			h('div', { class: 'actions' }, button('New Message', () => startPicking(), { kind: 'primary', icon: 'pencil' }))));

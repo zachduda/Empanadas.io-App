@@ -1,7 +1,7 @@
 
 import { h, replace, button, icon } from '../dom.js';
-import { num, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
-import { gameArt } from '../components.js';
+import { num, short, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
+import { gameArt, gameGlyph } from '../components.js';
 import { alertBanners } from '../alerts.js';
 
 const BUG_REPORT = 5;
@@ -22,20 +22,21 @@ export function mount(container, { app }) {
 		return me ? me.rank : null;
 	}
 
-	// One number per game; the rest are on the leaderboards and the profile.
-	function headline(name) {
-		const d = dashboard || {};
-		return name === 'spin' ? ['Spins', (d.spin || {}).lifetime] : ['Best', (d[name] || {}).high];
+	// Three of the player's numbers for each game, as the iOS app's cards.
+	function numbers(name) {
+		const d = (dashboard && dashboard[name]) || {};
+		if (name === 'spin') return [['Spins', d.lifetime], ['Prestige', d.prestige], ['Ascensions', d.ascends]];
+		return [[name === 'tower' ? 'Tallest' : 'Best', d.high], ['Last', d.recent], [name === 'tower' ? 'Runs' : 'Rounds', d.played]];
 	}
 
 	function offlineMark(name) {
 		if (!status) return null;
-		const mark = (cls, label, child) => h('span', { class: 'offline-mark ' + cls, role: 'img', title: label, 'aria-label': label }, child);
+		const mark = (cls, label, child, text) => h('span', { class: 'game-pill offline-mark ' + cls, role: 'img', title: label, 'aria-label': label }, child, text);
 		if (status.games && status.games[name] && status.games[name].ready) {
-			return mark('ready', 'Offline ready: plays without a connection', icon('cloud'));
+			return mark('ready', 'Offline ready: plays without a connection', icon('cloud'), 'Offline');
 		}
-		if (status.syncing) return mark('', 'Downloading…', h('span', { class: 'spinner' }));
-		return mark('', 'Online only: downloaded the first time you play it', icon('download'));
+		if (status.syncing) return mark('', 'Downloading…', h('span', { class: 'spinner' }), 'Downloading');
+		return mark('', 'Online only: downloaded the first time you play it', icon('download'), 'Online only');
 	}
 
 	function menu(name) {
@@ -55,19 +56,23 @@ export function mount(container, { app }) {
 		const history = (status && status.history) || {};
 		const rank = rankIn(name);
 		const playing = status && status.playing === name;
-		const [statLabel, statValue] = headline(name);
-		const el = h('div', { class: 'card game-card ' + name + (recent ? ' recent' : '') },
-			gameArt(name, { badge: rank ? h('span', { class: 'badge' }, '#' + num(rank)) : null }),
-			h('div', null,
-				recent ? h('div', { class: 'eyebrow' }, 'Jump back in') : null,
-				h('div', { class: 'game-title-row' }, h('h3', { class: 'game-title' }, GAMES[name].full, offlineMark(name)), h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + GAMES[name].full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))),
-				history[name] ? null : h('div', { class: 'muted small', style: { marginTop: '2px' } }, GAMES[name].blurb)),
-			h('div', { class: 'meta' },
-				statValue ? h('span', { class: 'headline', title: num(statValue) + ' ' + statLabel.toLowerCase() }, h('b', null, num(statValue)), ' ' + statLabel.toLowerCase()) : null,
-				statValue && history[name] ? h('span', null, '·') : null,
-				history[name] ? h('span', null, 'Played ' + ago(history[name])) : null),
-			h('div', { class: 'foot' },
-				button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'play-btn', icon: 'play', ariaLabel: (playing ? 'Playing ' : 'Play ') + GAMES[name].full })));
+		const full = GAMES[name].full;
+		const el = h('div', { class: 'game-card ' + name + (recent ? ' recent' : '') },
+			h('div', { class: 'art-watermark' }, gameGlyph(name)),
+			h('div', { class: 'game-top' },
+				gameArt(name),
+				h('div', { class: 'game-heading' },
+					h('h3', { class: 'game-title' }, full),
+					h('div', { class: 'game-blurb' }, GAMES[name].blurb)),
+				h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))),
+			h('div', { class: 'game-pills' },
+				history[name] ? h('span', { class: 'game-pill played' }, icon('clock'), 'Played ' + ago(history[name])) : null,
+				rank ? h('span', { class: 'game-pill', title: 'Your place on the leaderboard' }, icon('trophyFill'), '#' + num(rank)) : null,
+				offlineMark(name)),
+			h('div', { class: 'game-numbers' }, numbers(name).map(([label, value]) =>
+				h('div', { class: 'game-number', title: dashboard ? num(value) + ' ' + label.toLowerCase() : null },
+					h('b', null, dashboard ? short(value) : '–'), h('span', null, label)))),
+			button(playing ? 'Playing' : 'Play', () => app.play(name), { kind: 'play-btn', icon: 'playFill', ariaLabel: (playing ? 'Playing ' : 'Play ') + full }));
 		el.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(name); });
 		return el;
 	}
@@ -88,7 +93,7 @@ export function mount(container, { app }) {
 				btn.disabled = true;
 				status = await window.native.games.update();
 				draw();
-			}, { kind: 'quiet small', disabled: status.syncing || !navigator.onLine })) : null;
+			}, { kind: 'small', disabled: status.syncing || !navigator.onLine })) : null;
 
 		replace(inner,
 			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),

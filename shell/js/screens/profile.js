@@ -3,7 +3,7 @@
 import { h, replace, button, icon, avatar } from '../dom.js';
 import { num, plural, dayLabel, pumpkinSeason } from '../format.js';
 import { load, staleBanner, errorState, skeleton } from '../data.js';
-import { badges, presenceOf, playerRow, xpBreakdown } from '../components.js';
+import { badges, cardTitle, presenceOf, playerRow, xpBreakdown } from '../components.js';
 import { relationButtons, canChallenge, challenge } from '../friendship.js';
 
 // Kept for the session; asked again only if over a minute old.
@@ -72,7 +72,7 @@ export function mount(container, { app, params }) {
 				})];
 
 		const presence = p.presence && p.presence.state ? presenceOf(p.presence.state) : null;
-		const head = h('div', { class: 'card', style: { marginBottom: '16px' } },
+		const head = h('div', { class: 'card wave-banner profile-banner' },
 			h('div', { class: 'profile-head' },
 				avatar(p.pfp, 'lg', presence),
 				h('div', { class: 'who' },
@@ -89,13 +89,13 @@ export function mount(container, { app, params }) {
 		const side = new Map();
 		if (xp) {
 			blocks.push(h('div', { class: 'card' },
-				h('div', { class: 'card-title' }, 'Experience', h('span', { class: 'aside' }, num(xp.total) + ' XP')),
+				cardTitle('starFill', 't-xp', 'Experience', num(xp.total) + ' XP'),
 				h('div', { class: 'xp-rank', style: { marginBottom: '14px' } },
 					h('div', { class: 'xp-icon' }, xp.icon || '⭐'),
 					h('div', { style: { flex: '1' } },
-						h('div', { style: { fontWeight: '700', fontSize: '15px' } }, xp.rank),
+						h('div', { class: 'xp-name' }, xp.rank),
 						h('div', { class: 'muted small' }, xp.next_rank && xp.next ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top rank'),
-						h('div', { class: 'meter gold', style: { marginTop: '8px' } }, h('span', { style: { width: Math.min(100, Number(xp.progress) || 0) + '%' } })))),
+						h('div', { class: 'meter t-xp', style: { marginTop: '8px' } }, h('span', { style: { width: Math.min(100, Number(xp.progress) || 0) + '%' } })))),
 				Array.isArray(xp.breakdown) && xp.breakdown.length ? xpBreakdown(xp.breakdown) : null));
 		}
 		if (stats) {
@@ -105,19 +105,19 @@ export function mount(container, { app, params }) {
 			if (stats.tower) cells.push(stat('Tower Best', stats.tower.high), stat('Tower Rounds', stats.tower.played), stat('Best Streak', stats.tower.best_streak), stat('Perfect Drops', stats.tower.perfects));
 			if (stats.peppers) cells.push(stat('Peppers', stats.peppers.current), stat('Peppers Earned', stats.peppers.lifetime));
 			if (pumpkinSeason()) cells.push(stat('Pumpkins', stats.pumpkins));
-			const statsCard = h('div', { class: 'card' }, h('div', { class: 'card-title' }, 'Stats'), h('div', { class: 'stat-grid' }, cells));
+			const statsCard = h('div', { class: 'card' }, cardTitle('chart', 't-chart', 'Stats'), h('div', { class: 'stat-grid' }, cells));
 			side.set(statsCard, 'right');
 			blocks.push(statsCard);
 		}
 		if (p.star_sign && p.star_sign.name) {
-			blocks.push(h('div', { class: 'card' }, h('div', { class: 'card-title' }, 'Star Sign'),
+			blocks.push(h('div', { class: 'card' }, cardTitle('sparkFill', 't-ascensions', 'Star Sign'),
 				h('div', { class: 'sign' }, h('div', { class: 'symbol' }, p.star_sign.symbol || '✨'),
 					h('div', null, h('div', { style: { fontWeight: '700' } }, p.star_sign.name), h('div', { class: 'muted small selectable' }, p.star_sign.blurb || '')))));
 		}
 		if (friends && Array.isArray(friends.list)) {
 			const list = friends.list.filter((f) => f.relation === 'friends' || !self);
 			const friendsCard = h('div', { class: 'card flush' },
-				h('div', { class: 'card-title', style: { padding: '16px 16px 4px' } }, 'Friends', h('span', { class: 'aside' }, num(friends.total))),
+				cardTitle('usersFill', 't-friends', 'Friends', num(friends.total)),
 				list.length ? h('div', { class: 'list' }, list.slice(0, 50).map((f) => playerRow(f, {
 					subtitle: f.is_you ? 'You' : (f.label || null),
 					onOpen: f.is_you ? () => app.navigate({ screen: 'profile' }) : () => app.navigate({ screen: 'profile', id: f.id })
