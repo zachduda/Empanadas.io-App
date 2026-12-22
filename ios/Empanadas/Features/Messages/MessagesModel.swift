@@ -276,7 +276,7 @@ enum MessageKeptFile {
 
     private static func load() -> [String: Data] {
         if let memory { return memory }
-        guard FileManager.default.fileExists(atPath: url.path()) else {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             return adopt([:])
         }
         // There but unreadable now (before the first unlock after a restart): asked again next time, and nothing written over it meanwhile (set() holds on to what it is given).
