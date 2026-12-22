@@ -270,6 +270,12 @@ struct Dashboard: Decodable, Equatable {
             return now >= asOf.addingTimeInterval(TimeInterval(resetsIn))
         }
 
+        /// The day of the streak a claim now would be for, or was for.
+        func currentDay(asOf: Date?, now: Date = Date()) -> Int {
+            if isLapsed(asOf: asOf, now: now) { return 1 }
+            return isDueAgain(asOf: asOf, now: now) ? day + 1 : day
+        }
+
         /// In the player's own time; nil when that's midnight here too.
         func resetsAt(asOf: Date?) -> Date? {
             guard let resetsIn, let asOf else { return nil }
@@ -405,6 +411,9 @@ struct SpinPoint: Identifiable, Equatable {
 }
 
 enum SpinHistory {
+    /// The site's dates are Gregorian whatever calendar the device is set to.
+    static var gregorian: Calendar { Calendar(identifier: .gregorian) }
+
     enum Range: String, CaseIterable, Identifiable {
         case week = "1W"
         case month = "1M"
@@ -435,7 +444,7 @@ enum SpinHistory {
         }
     }
 
-    static func points(_ days: [Dashboard.SpinDay], calendar: Calendar = .current) -> [SpinPoint] {
+    static func points(_ days: [Dashboard.SpinDay], calendar: Calendar = gregorian) -> [SpinPoint] {
         var dated: [(Date, Int)] = []
         for day in days {
             let parts = day.date.split(separator: "-").compactMap { Int($0) }
@@ -456,18 +465,18 @@ enum SpinHistory {
     }
 
     /// Nil for all of it. Today counts as one of its days: 1W is today and the six before it.
-    static func firstDay(of range: Range, now: Date, calendar: Calendar = .current) -> Date? {
+    static func firstDay(of range: Range, now: Date, calendar: Calendar = gregorian) -> Date? {
         guard let days = range.days else { return nil }
         return calendar.date(byAdding: .day, value: 1 - days, to: calendar.startOfDay(for: now))
     }
 
-    static func points(_ points: [SpinPoint], in range: Range, now: Date, calendar: Calendar = .current) -> [SpinPoint] {
+    static func points(_ points: [SpinPoint], in range: Range, now: Date, calendar: Calendar = gregorian) -> [SpinPoint] {
         guard let start = firstDay(of: range, now: now, calendar: calendar) else { return points }
         return points.filter { $0.date >= start }
     }
 
     /// The last total less the one standing when the range began (the last day before it, else its own first day).
-    static func gained(_ points: [SpinPoint], in range: Range, now: Date, calendar: Calendar = .current) -> Int {
+    static func gained(_ points: [SpinPoint], in range: Range, now: Date, calendar: Calendar = gregorian) -> Int {
         guard let last = points.last else { return 0 }
         guard let start = firstDay(of: range, now: now, calendar: calendar) else {
             return max(0, last.total - (points.first?.total ?? last.total))

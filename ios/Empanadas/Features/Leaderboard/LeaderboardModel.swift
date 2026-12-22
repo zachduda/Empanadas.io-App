@@ -51,6 +51,13 @@ final class LeaderboardModel {
         }
     }
 
+    /// For a changed setting: a request already out has the old one, so its answer is dropped.
+    func reload(app: AppModel) async {
+        generation += 1
+        isLoading = false
+        await load(app: app)
+    }
+
     /// When the site's shared cache will have a new build, as the web leaderboard paces itself.
     var pollInterval: TimeInterval {
         board?.pollInterval ?? 30

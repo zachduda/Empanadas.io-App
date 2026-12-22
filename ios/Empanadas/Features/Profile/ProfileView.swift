@@ -511,7 +511,8 @@ private struct BannerFriendActions: View {
     var body: some View {
         VStack(alignment: centred ? .center : .leading, spacing: 8) {
             buttons
-                .disabled(profile.working != nil || !model.isOnline)
+                // Messages opens offline from what it kept.
+                .disabled(profile.working != nil || (!model.isOnline && data.relationship != .friends))
             if let message {
                 Text(message)
                     .font(.footnote)
@@ -631,7 +632,7 @@ private struct BannerFriendActions: View {
             outlined("Challenge", systemImage: "bolt.fill")
         }
         .buttonStyle(.plain)
-        .disabled(!PlayerID.isValid(player.id))
+        .disabled(!PlayerID.isValid(player.id) || !model.isOnline)
         .accessibilityLabel("Challenge \(player.username) to Tower Versus")
     }
 
@@ -645,6 +646,7 @@ private struct BannerFriendActions: View {
         } label: {
             outlined("Friends", systemImage: "person.2.fill", more: true, iconOnly: compact, spinning: working)
         }
+        .disabled(!model.isOnline)
         .accessibilityLabel("Friends with \(player.username)")
         .accessibilityHint("Offers to unfriend them")
     }
@@ -698,11 +700,18 @@ private struct BannerFriendActions: View {
 private struct PrivateCard: View {
     let data: PlayerProfile
 
+    private var note: String {
+        let name = data.player.username
+        switch data.relationship {
+        case .outgoing: return "You'll be able to see \(name)'s stats once your friend request gets approved."
+        case .incoming: return "Accept \(name)'s friend request to view their stats!"
+        default: return data.acceptsRequests ? "Add \(name) as a friend to view their stats!" : "Only \(name)'s friends can view their stats."
+        }
+    }
+
     var body: some View {
         Card("Stats", systemImage: "lock.fill", tint: .secondary) {
-            Text(data.relationship == .outgoing
-                 ? "You'll be able to see \(data.player.username)'s stats once your friend request gets approved."
-                 : "Add \(data.player.username) as a friend to view their stats!")
+            Text(note)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
@@ -1192,11 +1201,15 @@ private struct BioEditor: View {
                         .lineLimit(3...6)
                         .focused($focused)
                         .submitLabel(.done)
-                        // A field that wraps takes Return as a newline rather than a submit, so a Return at the end saves and pasted newlines come out.
+                        // A field that wraps takes Return as a newline rather than a submit, so a Return at the end saves and other newlines become spaces.
                         .onChange(of: text) { old, new in
                             guard new.contains(where: \.isNewline) else { return }
-                            text = new.filter { !$0.isNewline }
-                            if new == old + "\n" { save() }
+                            if new == old + "\n" {
+                                text = old
+                                save()
+                            } else {
+                                text = new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                            }
                         }
                 } footer: {
                     HStack(alignment: .firstTextBaseline) {

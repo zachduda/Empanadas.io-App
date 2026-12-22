@@ -9,6 +9,8 @@ final class SavePointsModel {
     private(set) var before: Int?
     private(set) var isLoading = false
     private(set) var error: AccountError?
+    /// The next page's; what is listed stays.
+    private(set) var moreError: AccountError?
     private(set) var restoring: Int?
     /// Bumped by every answer the list takes: its end asks for the next page again each time it is on screen.
     private(set) var loads = 0
@@ -24,6 +26,7 @@ final class SavePointsModel {
         generation += 1
         let generation = self.generation
         isLoading = true
+        moreError = nil
         defer {
             if generation == self.generation { isLoading = false }
         }
@@ -57,19 +60,21 @@ final class SavePointsModel {
             let listed = Set(points.map(\.id))
             points += page.points.filter { !listed.contains($0.id) }
             self.before = page.before
-            error = nil
             loads += 1
         } catch {
-            failed(error, generation: generation, app: app)
+            failed(error, generation: generation, app: app, more: true)
         }
     }
 
-    private func failed(_ error: Error, generation: Int, app: AppModel) {
+    /// The end of the list asks again once it is back on screen.
+    func retryMore() { moreError = nil }
+
+    private func failed(_ error: Error, generation: Int, app: AppModel, more: Bool = false) {
         // Left the screen: it reads again when it comes back.
         guard generation == self.generation, !Task.isCancelled else { return }
         let failure = error as? AccountError ?? .network
         if failure == .signedOut { app.observe(.unsure) }
-        self.error = failure
+        if more { moreError = failure } else { self.error = failure }
     }
 
     /// Nil when it went through, else what to tell the player. Afterwards the list is read again (what was replaced is now the newest save point) and so is Home, whose every number was the old save's.

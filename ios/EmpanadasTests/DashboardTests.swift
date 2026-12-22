@@ -108,6 +108,18 @@ final class DashboardTests: XCTestCase {
         XCTAssertFalse(daily.isDueAgain(asOf: asOf, now: asOf.addingTimeInterval(9999)), "not claimed is just due")
     }
 
+    func testTheStreaksDayMovesOnWithTheClock() {
+        let asOf = Date(timeIntervalSince1970: 1_000_000)
+        var daily = Dashboard.Daily()
+        daily.claimed = true
+        daily.streak = 5
+        daily.day = 5
+        daily.nextIn = 600
+        XCTAssertEqual(daily.currentDay(asOf: asOf, now: asOf), 5)
+        XCTAssertEqual(daily.currentDay(asOf: asOf, now: asOf.addingTimeInterval(600)), 6, "a new day, not claimed yet")
+        XCTAssertEqual(daily.currentDay(asOf: asOf, now: asOf.addingTimeInterval(600 + 86400)), 1, "missed one: from the start")
+    }
+
     func testAnOldCopyKnowsTheStreakWentOut() throws {
         let asOf = Date(timeIntervalSince1970: 1_000_000)
         var claimed = Dashboard.Daily()
@@ -253,6 +265,12 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(points.map(\.date), [day("2026-10-01"), day("2026-10-02"), day("2026-10-03")])
         XCTAssertEqual(points.map(\.total), [100, 120, 150])
         XCTAssertEqual(points.map(\.gained), [0, 20, 30])
+    }
+
+    func testDatesAreGregorianWhateverTheDevicesCalendar() throws {
+        XCTAssertEqual(SpinHistory.gregorian.identifier, .gregorian)
+        let point = try XCTUnwrap(SpinHistory.points([.init(date: "2026-10-01", spins: 100)]).first)
+        XCTAssertEqual(point.date.timeIntervalSince(day("2026-10-01")), 0, accuracy: 86400)
     }
 
     func testANewTotalBelowTheLastEarnsNothingRatherThanLess() {

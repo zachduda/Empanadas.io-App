@@ -43,7 +43,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Performance")
             } footer: {
-                Text("\(log.latencyCount) Requests\nAverage time each request took to get a response.")
+                Text("\(log.latencyCount) \(log.latencyCount == 1 ? "Request" : "Requests")\nAverage time each request took to get a response.")
             }
 
             Section {
@@ -69,7 +69,7 @@ struct AdvancedSettingsView: View {
                 Toggle("Show Zach on Leaderboards", isOn: $showZach)
                     .onChange(of: showZach) { _, _ in
                         Haptics.play("selection")
-                        Task { await model.leaderboard.load(app: model) }
+                        Task { await model.leaderboard.reload(app: model) }
                     }
             } header: {
                 Text("Leaderboards")
@@ -177,6 +177,13 @@ struct NetworkLogView: View {
             if log.entries.isEmpty {
                 ContentUnavailableView("No Requests Yet", systemImage: "network",
                                        description: Text("Use the app and requests will show up here."))
+            } else if entries.isEmpty {
+                if filter.isEmpty {
+                    ContentUnavailableView("No Failures", systemImage: "checkmark.circle",
+                                           description: Text("Every request went through."))
+                } else {
+                    ContentUnavailableView.search(text: filter)
+                }
             }
             ForEach(entries) { entry in
                 NavigationLink {
@@ -197,6 +204,7 @@ struct NetworkLogView: View {
                     Button("Clear", role: .destructive) { log.clear() }
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease.circle")
+                        .accessibilityLabel("Filter")
                 }
             }
         }

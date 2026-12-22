@@ -353,6 +353,7 @@ struct MessagesView: View {
                                 Label("Delete Conversation", systemImage: "trash")
                             }
                         }
+                        .keepsSidewaysDrags()
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { deletingConversation = conversation } label: {
                                 Label("Delete", systemImage: "trash")

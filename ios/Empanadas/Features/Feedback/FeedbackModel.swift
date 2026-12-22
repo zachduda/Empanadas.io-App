@@ -35,12 +35,12 @@ final class FeedbackModel {
     func load(app: AppModel) async {
         guard form == nil, !isLoading else { return }
         isLoading = true
+        loadError = nil
         defer { isLoading = false }
         do {
             let fresh = try await app.account.feedbackForm()
             form = fresh
             subjectID = fresh.initialSubject(reason).id
-            loadError = nil
         } catch let error as AccountError {
             guard !Task.isCancelled else { return }
             if error == .signedOut { app.observe(.unsure) }
