@@ -34,7 +34,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history.</string>
+	<string>Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history, and to take a profile picture if you choose to.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
