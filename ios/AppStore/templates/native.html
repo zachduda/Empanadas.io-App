@@ -495,11 +495,11 @@ const dailyCard = () => {
       <stop offset="0" stop-color="#FFE35C"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF3D00"/></linearGradient></defs></svg>
     <div class="dh"><div class="dbadge">${icon('gift')}</div>
       <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${icon('bolt')}4-day streak</span></div>
-        <p>Claim today's 10 peppers to keep your 4-day streak alive.</p></div></div>
+        <p>Claim today's 22 peppers to keep your 4-day streak alive.</p></div></div>
     <div class="days">${days.map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
-      ${n < today ? check : ''}<small>${n === today ? 'Today' : `Day ${n}`}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${n === 7 ? 50 : 10}</b></div>`).join('')}</div>
-    <div class="hint">Reach day 7 for 50 peppers every day. 2 days to go. Your best streak: 9 days.</div>
-    <div class="claim">Claim 10 Peppers</div>
+      ${n < today ? check : ''}<small>${n === today ? 'Today' : `Day ${n}`}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${[10, 12, 15, 18, 22, 26, 30][n - 1]}</b></div>`).join('')}</div>
+    <div class="hint">Reach day 7 for 30 peppers every day. 2 days to go. Your best streak: 9 days.</div>
+    <div class="claim">Claim 22 Peppers</div>
   </div>`;
 };
 
