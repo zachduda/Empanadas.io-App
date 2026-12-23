@@ -53,6 +53,22 @@ const state = {
 
 const listeners = new Map();
 
+let closeConfirm = null;
+
+// Tab, clicks and screen readers stay in the dialog while one is up.
+function holdBehindModal() {
+	$('app').inert = !!$('modal-root').firstChild;
+}
+
+// Cancels the dialog that is up. False when it can't be (a restore under way).
+function dismissModal() {
+	const root = $('modal-root');
+	if (closeConfirm) closeConfirm();
+	const cancel = root.querySelector('.modal .actions .btn');
+	if (cancel) cancel.click();
+	return !root.querySelector('.modal');
+}
+
 export const app = {
 	state,
 
@@ -97,6 +113,7 @@ export const app = {
 	toast(message, kind = 'info', { timeout = 4500 } = {}) {
 		const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' },
 			icon(kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info'), h('div', null, message));
+		t.addEventListener('click', () => t.remove());
 		$('toasts').appendChild(t);
 		setTimeout(() => t.remove(), timeout);
 	},
@@ -105,12 +122,20 @@ export const app = {
 	confirm({ title, message, body = null, confirm = 'OK', cancel = 'Cancel', danger = false, input = null, other = null, otherDanger = false }) {
 		return new Promise((resolve) => {
 			const root = $('modal-root');
+			const dismissed = input ? null : false;
 			let field = null;
+			// One at a time: a second dialog answers the first as Cancel would.
+			if (closeConfirm) closeConfirm();
+			const returnFocus = document.activeElement;
 			const close = (value) => {
 				document.removeEventListener('keydown', onKey, true);
+				closeConfirm = null;
 				clear(root);
+				holdBehindModal();
+				if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
 				resolve(value);
 			};
+			closeConfirm = () => close(dismissed);
 			const ok = button(confirm, () => close(input ? field.value : true), { kind: danger ? 'danger solid' : 'primary' });
 			if (input) {
 				field = h('input', { class: 'field', type: input.type === 'password' ? 'password' : 'text', inputmode: input.inputmode || null, placeholder: input.placeholder || '', autocomplete: 'off', spellcheck: 'false' });
@@ -120,21 +145,24 @@ export const app = {
 				}
 			}
 			const onKey = (e) => {
-				if (e.key === 'Escape') { e.preventDefault(); close(input ? null : false); }
-				if (e.key === 'Enter' && !ok.disabled) { e.preventDefault(); ok.click(); }
+				if (e.key === 'Escape') { e.preventDefault(); close(dismissed); }
+				// Enter from a text box confirms; on a button it is that button's.
+				if (e.key === 'Enter' && !e.isComposing && !ok.disabled && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); ok.click(); }
 			};
 			document.addEventListener('keydown', onKey, true);
+			const no = cancel ? button(cancel, () => close(dismissed)) : null;
 			const backdrop = h('div', { class: 'modal-backdrop' },
 				h('div', { class: 'modal' + (body ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
 					h('h2', null, title),
 					message ? h('p', null, message) : null,
 					body,
 					field,
-					h('div', { class: 'actions' }, cancel ? button(cancel, () => close(input ? null : false)) : null,
+					h('div', { class: 'actions' }, no,
 						other ? button(other, () => close('other'), otherDanger ? { kind: 'danger solid' } : {}) : null, ok)));
-			backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(input ? null : false); });
+			backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(dismissed); });
 			replace(root, backdrop);
-			(field || ok).focus();
+			holdBehindModal();
+			(field || (danger && no) || ok).focus();
 		});
 	},
 
@@ -213,6 +241,7 @@ function show(route) {
 }
 
 function refreshScreen() {
+	if ($('modal-root').firstChild) return;
 	if (state.panel && state.panel.screen) {
 		state.panel.screen.refresh();
 		return;
@@ -294,9 +323,16 @@ function navLabel(text, aside) {
 	return h('div', { class: 'nav-section' }, h('span', null, text), aside ? h('span', { class: 'aside' }, aside) : null);
 }
 
+// Only who is online under Online Now; without anyone, the most recently active.
+function sidebarFriends(friends) {
+	const all = friends && Array.isArray(friends.list) ? friends.list : [];
+	const online = all.filter((f) => f.state === 'online');
+	return (online.length ? online : all).slice(0, 3);
+}
+
 function navFriends(friends, selected) {
-	const list = (Array.isArray(friends.list) ? friends.list : []).slice(0, 3);
-	const online = Number(friends.online) || 0;
+	const list = sidebarFriends(friends);
+	const online = list.length && list[0].state === 'online' ? Math.max(list.length, Number(friends.online) || 0) : 0;
 	if (!list.length) {
 		const find = h('button', { type: 'button', class: 'nav-friend empty' }, h('span', { class: 'nav-ic' }, icon('userPlus')), h('span', null, 'Find friends to play with'));
 		find.addEventListener('click', () => app.navigate({ screen: 'friends', search: true }));
@@ -353,7 +389,7 @@ function drawSidebar() {
 	const route = state.route;
 	const open = state.panel && !state.panel.closing;
 	const viewing = !open && route.screen === 'profile' && route.id ? String(route.id).toLowerCase() : null;
-	const friendList = (d && d.friends && Array.isArray(d.friends.list)) ? d.friends.list.slice(0, 3) : [];
+	const friendList = sidebarFriends(d && d.friends);
 	const friendSelected = viewing && friendList.some((f) => String(f.uuid).toLowerCase() === viewing);
 	const current = open ? 'messages' : friendSelected ? 'friend:' + viewing : sectionOf(route);
 	let active = null;
@@ -496,6 +532,7 @@ function applySession(session) {
 	const root = $('app');
 	root.classList.toggle('signed-out', !state.session.signedIn);
 	if (!state.session.signedIn) {
+		if (was) dismissModal();
 		messages.forgetKept();
 		state.stack = [];
 		state.dashboard = null;
@@ -522,6 +559,7 @@ async function start() {
 	document.documentElement.style.setProperty('--titlebar', state.info.titlebar + 'px');
 	const content = $('content');
 	content.addEventListener('scroll', syncHeading, { passive: true });
+	new MutationObserver(holdBehindModal).observe($('modal-root'), { childList: true });
 	new MutationObserver(syncHeading).observe(content, { childList: true, subtree: true });
 
 	native.on('session', (session) => applySession(session));
@@ -530,14 +568,18 @@ async function start() {
 		if (!state.session.signedIn && state.current && state.current.onSignIn) state.current.onSignIn(signin);
 		if (signin && signin.state === 'failed' && state.session.signedIn) app.toast(signin.error.message, 'error');
 	});
-	native.on('route', (route) => {
-		if (!state.session.signedIn) return;
+	native.on('route', async (route) => {
+		// A cancelled restore takes a moment to put its dialog away.
+		if (!dismissModal()) await new Promise((resolve) => setTimeout(resolve, 50));
+		if (!state.session.signedIn || $('modal-root').querySelector('.modal')) return;
+		const messagesOpen = state.panel && !state.panel.closing;
+		if (route.find && messagesOpen && state.panel.screen.focusSearch()) return;
 		const r = Object.assign({}, route);
 		if (r.screen === 'profile' && !r.id) delete r.id;
 		app.navigate(r);
 		if (r.search && state.current && state.current.focusSearch) state.current.focusSearch();
 	});
-	native.on('back', () => app.back());
+	native.on('back', () => { if (!$('modal-root').firstChild) app.back(); });
 	native.on('refresh', () => refreshScreen());
 	native.on('toast', (t) => t && app.toast(t.message, t.kind || 'info'));
 	native.on('data', ({ key, result }) => {

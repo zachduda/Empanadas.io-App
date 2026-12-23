@@ -2942,6 +2942,13 @@ export function mount(container, { app, params, onClose }) {
 
 	return {
 		title: 'Messages',
+		focusSearch() {
+			if (picking) stopPicking();
+			if (!searchField || !searchField.offsetParent) return false;
+			searchField.focus();
+			searchField.select();
+			return true;
+		},
 		openConversation(id) {
 			if (picking) stopPicking();
 			if (!current || current.id !== key(id)) open(id);

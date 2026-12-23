@@ -26,7 +26,7 @@ export function mount(container, { app, params = {} }) {
 	}
 
 	// Put back if the site refuses.
-	function accountToggle(field, settings, { invert = false } = {}) {
+	function accountToggle(field, settings, label, { invert = false } = {}) {
 		const value = Number(settings[field]) === 1;
 		return toggle(invert ? !value : value, async (on) => {
 			const v = (invert ? !on : on) ? 1 : 0;
@@ -37,7 +37,7 @@ export function mount(container, { app, params = {} }) {
 			}
 			settings[field] = v;
 			return true;
-		}, { disabled: !navigator.onLine, label: field });
+		}, { disabled: !navigator.onLine, label });
 	}
 
 	function themeControl(settings) {
@@ -97,16 +97,16 @@ export function mount(container, { app, params = {} }) {
 			]),
 			group('Appearance', [setting('Theme', 'Follows your account everywhere you play.', themeControl(s), 'sun')]),
 			group('Privacy', [
-				setting('Public Profile', 'On: anyone can see your stats. Off: only your friends.', accountToggle('publicaccount', s)),
-				d.has_birthday ? setting('Show Star Sign', 'On your profile, for your friends.', accountToggle('starsign', s)) : null,
-				setting('Allow Friend Requests', 'Off: nobody can send you one.', accountToggle('allownf', s)),
-				setting('Help Improve Empanadas.io', 'Anonymous usage analytics. Turning it off deletes what we’ve collected.', accountToggle('analytics', s))
+				setting('Public Profile', 'On: anyone can see your stats. Off: only your friends.', accountToggle('publicaccount', s, 'Public Profile')),
+				d.has_birthday ? setting('Show Star Sign', 'On your profile, for your friends.', accountToggle('starsign', s, 'Show Star Sign')) : null,
+				setting('Allow Friend Requests', 'Off: nobody can send you one.', accountToggle('allownf', s, 'Allow Friend Requests')),
+				setting('Help Improve Empanadas.io', 'Anonymous usage analytics. Turning it off deletes what we’ve collected.', accountToggle('analytics', s, 'Help Improve Empanadas.io'))
 			]),
 			group('Email', [
-				setting('New Sign-In Alerts', 'An email when your account signs in somewhere new.', accountToggle('newsignins', s)),
-				setting('Game Recaps', 'Occasional summaries of how your games are going.', accountToggle('recapemails', s)),
-				setting('News and Offers', 'Announcements, events and the odd promotion.', accountToggle('promoemails', s)),
-				setting('Everything Else', 'Other non-essential mail. Account and security emails are always sent.', accountToggle('otheremails', s))
+				setting('New Sign-In Alerts', 'An email when your account signs in somewhere new.', accountToggle('newsignins', s, 'New Sign-In Alerts')),
+				setting('Game Recaps', 'Occasional summaries of how your games are going.', accountToggle('recapemails', s, 'Game Recaps')),
+				setting('News and Offers', 'Announcements, events and the odd promotion.', accountToggle('promoemails', s, 'News and Offers')),
+				setting('Everything Else', 'Other non-essential mail. Account and security emails are always sent.', accountToggle('otheremails', s, 'Everything Else'))
 			]),
 			group('Game Data', [
 				setting('Manage Game Data', 'Missing or overwrote your progress? Put an earlier save back.',

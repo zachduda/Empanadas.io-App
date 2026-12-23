@@ -34,9 +34,23 @@ function niceStep(value) {
 	return ([1, 2, 5].find((step) => step * exp >= value) || 10) * exp;
 }
 
+const KEPT = 'spin-chart';
+
+function keptView() {
+	try {
+		const v = JSON.parse(localStorage.getItem(KEPT)) || {};
+		return { range: RANGES.some((r) => r.id === v.range) ? v.range : '1m', mode: v.mode === 'daily' ? 'daily' : 'total' };
+	} catch (err) {
+		return { range: '1m', mode: 'total' };
+	}
+}
+
 export function spinChart(history) {
-	let range = '1m';
-	let mode = 'total';
+	let { range, mode } = keptView();
+	const pick = () => {
+		try { localStorage.setItem(KEPT, JSON.stringify({ range, mode })); } catch (err) { /* until the next draw */ }
+		draw();
+	};
 	const readout = h('div', { class: 'chart-readout' });
 	const modes = h('div');
 	const ranges = h('div');
@@ -52,8 +66,8 @@ export function spinChart(history) {
 	const root = h('div', { class: 'spin-chart' }, readout, modes, holder, ranges);
 
 	function drawHead() {
-		replace(modes, segmented([{ id: 'total', label: 'Total' }, { id: 'daily', label: 'Per Day' }], mode, (id) => { mode = id; draw(); }));
-		replace(ranges, segmented(RANGES, range, (id) => { range = id; draw(); }));
+		replace(modes, segmented([{ id: 'total', label: 'Total' }, { id: 'daily', label: 'Per Day' }], mode, (id) => { mode = id; pick(); }));
+		replace(ranges, segmented(RANGES, range, (id) => { range = id; pick(); }));
 	}
 
 	function draw() {

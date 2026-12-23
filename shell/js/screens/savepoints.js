@@ -124,7 +124,7 @@ export function mount(container, { app }) {
 				h('p', { class: 'sp-fine' }, point.full
 					? 'Your Spin, Flappy and Tower saves and your pepper balance all go back to this point.'
 					: 'This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.'),
-				h('p', { class: 'sp-fine' }, 'Your current progress is kept as a new save point first, so you can undo this.')),
+				h('p', { class: 'sp-fine' }, (app.state.game ? 'Your open game closes first. ' : '') + 'Your current progress is kept as a new save point first, so you can undo this.')),
 			confirm: 'Overwrite My Saves',
 			danger: true
 		});

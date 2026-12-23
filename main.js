@@ -7,7 +7,7 @@
 // - persist:play: the games; its https requests are answered by lib/gameprotocol.js and its empanadas.io cookies mirror the default session's (lib/cookiebridge.js) so games save to the signed-in account.
 
 const {
-	app, BrowserWindow, WebContentsView, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
+	app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
 	powerMonitor, protocol, safeStorage, screen, shell, session, systemPreferences, Tray
 } = require('electron');
 const fs = require('fs');
@@ -23,6 +23,7 @@ const {
 	AUTH_HOSTS
 } = require('./lib/urls');
 const windowState = require('./lib/windowstate');
+const badge = require('./lib/badge');
 const background = require('./lib/background');
 const jsonfile = require('./lib/jsonfile');
 const signin = require('./lib/signin');
@@ -92,10 +93,12 @@ const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
 // Sync interval of the kept games, and how old a copy may be before a game starts without checking for a newer version.
 const BUNDLE_RESYNC = 6 * 60 * 60 * 1000;
 const BUNDLE_FRESH_FOR_PLAY = 30 * 60 * 1000;
+const BUNDLE_RETRY = 60 * 1000;
 // A game asking for a fresh copy of itself (Tower Versus on a version mismatch): at most this often, waiting this long for the site.
 const GAME_REFRESH_EVERY = 15 * 1000;
 const GAME_REFRESH_TIMEOUT = 8000;
 const DASHBOARD_POLL = 3 * 60 * 1000;
+const RESTORE_SETTLE = 1000;
 // As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
 
@@ -195,6 +198,9 @@ if (process.defaultApp) {
 } else {
 	app.setAsDefaultProtocolClient('empanadas-io');
 }
+
+// The installer's shortcut has the same one, which is what lets Windows show and name the notifications.
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('io.empanadas.app');
 
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -655,6 +661,9 @@ function markSignedOut(why) {
 	lastMessageId = null;
 	messageNotes.clear();
 	setBadge(0);
+	pendingPlay = null;
+	pendingRoute = null;
+	closeGame();
 	notifySession({ why });
 }
 
@@ -949,6 +958,11 @@ async function act(action, params) {
 	const run = ACTIONS[action];
 	if (!run || !params || typeof params !== 'object') return { ok: false, error: { code: 'invalid', message: 'Unknown action.' } };
 	try {
+		// An open game would save its old progress over the restored one: it closes, and its last save lands, first.
+		if (action === 'restoreSavePoint' && (game || startingGame)) {
+			await closeGame();
+			await wait(RESTORE_SETTLE);
+		}
 		const reply = await run(params);
 		if (action === 'updateSetting' && params.field === 'theme') applyTheme(Number(params.value));
 		if (reply && Number.isInteger(reply.unread)) setUnreadMessages(reply.unread);
@@ -1003,6 +1017,10 @@ function afterConversations(body) {
 	messageNotes.retire(list);
 	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
+	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false && gameInFront()) {
+		const names = [...new Set(incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted).map((c) => String(c.with.username || 'a friend')))];
+		if (names.length) toast('New message' + (names.length === 1 ? ' from ' + names[0] : 's from ' + names.length + ' friends') + '.', 'info');
+	}
 	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false &&
 		(!win || win.isDestroyed() || !win.isFocused())) {
 		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted);
@@ -1024,6 +1042,11 @@ function afterConversations(body) {
 function setBadge(count) {
 	try {
 		if (isMac || process.platform === 'linux') app.setBadgeCount(count);
+		if (isWindows && win && !win.isDestroyed()) {
+			const pixels = badge.badgeBitmap(count);
+			win.setOverlayIcon(pixels ? nativeImage.createFromBitmap(pixels, { width: badge.SIZE, height: badge.SIZE }) : null,
+				pixels ? count + ' unread' : '');
+		}
 	} catch (err) {
 		// Not every desktop has a badge.
 	}
@@ -1091,8 +1114,12 @@ function syncVersusHub() {
 	if (!isSignedIn()) for (const id of [...versusNotes.keys()]) closeVersusNote(id);
 }
 
+function gameInFront() {
+	return !!(game && !game.hidden && !game.closing && win && !win.isDestroyed() && win.isFocused());
+}
+
 function towerInFront() {
-	return !!(game && game.name === 'tower' && !game.hidden && win && !win.isDestroyed() && win.isFocused());
+	return gameInFront() && game.name === 'tower';
 }
 
 function onVersusNote(note) {
@@ -1121,7 +1148,7 @@ function versusNote(id, title, body, answerable, expires) {
 				return;
 			}
 			showWindow();
-			playGame('tower', 'vs=' + id);
+			launchGame('tower', 'vs=' + id);
 		};
 		note.on('click', open);
 		if (withActions) {
@@ -1168,14 +1195,14 @@ function startDashboardPoll() {
 	syncVersusHub();
 	dashboardTimer = setInterval(async () => {
 		syncVersusHub();
-		if (!isSignedIn() || bg || !win || win.isDestroyed() || !net.isOnline()) return;
+		if (!isSignedIn() || bg || !net.isOnline()) return;
 		const result = await loadScreen('dashboard');
 		sendToShell('data', { key: 'dashboard', result });
 	}, DASHBOARD_POLL);
 	if (dashboardTimer.unref) dashboardTimer.unref();
 
 	const checkMessages = async () => {
-		if (!isSignedIn() || bg || !win || win.isDestroyed() || !net.isOnline()) return;
+		if (!isSignedIn() || bg || !net.isOnline()) return;
 		const result = await loadScreen('conversations');
 		if (result.ok) sendToShell('data', { key: 'conversations', result });
 	};
@@ -1414,25 +1441,57 @@ function gameUrl(name, query) {
 }
 
 // query: what to open the game to (routes.gameQuery), as Tower Versus's match.
+// The start under way, if any: the newest Play wins, and closing or signing out calls it off.
+let startingGame = null;
+
+function cancelStart() {
+	if (!startingGame) return;
+	startingGame = null;
+	sendGameState();
+}
+
+// Play from outside the screens (menus, links, notifications): why it couldn't is said here.
+function launchGame(name, query) {
+	return playGame(name, query).then((result) => {
+		if (result && !result.ok && result.error) toast(result.error.message, 'error');
+		return result;
+	});
+}
+
 async function playGame(name, query) {
 	if (!Object.prototype.hasOwnProperty.call(gamebundle.GAMES, name)) return { ok: false };
 	query = routes.gameQuery(name, query);
 	if (!isSignedIn()) return { ok: false, error: { code: 'signed_out', message: 'Sign in to play.' } };
 	showWindow();
 	if (!win) return { ok: false };
-	if (!showingShell() && !shellReady) {
+	if (!shellReady) {
 		pendingPlay = name;
 		pendingPlayQuery = query;
 		return { ok: true, pending: true };
 	}
-	if (game && game.name === name) {
+	if (game && game.name === name && !game.closing) {
+		cancelStart();
 		if (query && !game.view.webContents.getURL().endsWith(gamebundle.GAMES[name] + '?' + query)) {
 			game.view.webContents.loadURL(gameUrl(name, query)).catch(() => {});
 		}
 		showGame();
 		return { ok: true };
 	}
-	if (game) await closeGame();
+	const start = { name };
+	startingGame = start;
+	try {
+		const result = await startGame(name, query, () => startingGame === start);
+		if (!result.ok && startingGame === start) sendGameState();
+		return result;
+	} finally {
+		if (startingGame === start) startingGame = null;
+	}
+}
+
+async function startGame(name, query, wanted) {
+	const replaced = { ok: true, replaced: true };
+	if (game) await endGame();
+	if (!wanted()) return replaced;
 	closeStatusPage();
 
 	const online = net.isOnline();
@@ -1440,11 +1499,13 @@ async function playGame(name, query) {
 		return { ok: false, error: { code: 'offline', message: GAME_TITLES[name] + " hasn't been downloaded yet. Connect to the internet to play it the first time." } };
 	}
 	// A copy more than a while old is checked with the site first (almost always a page of "no").
-	if (online && Date.now() - bundle.status().syncedAt > BUNDLE_FRESH_FOR_PLAY) {
+	const kept = bundle.status();
+	if (online && Date.now() - kept.syncedAt > BUNDLE_FRESH_FOR_PLAY && Date.now() - kept.triedAt > BUNDLE_RETRY) {
 		sendToShell('game', { name, title: GAME_TITLES[name], loading: true });
 		await withTimeout(bundle.sync(), 6000);
 	}
 	await withTimeout(bridge.syncAtoB().catch(() => {}), 3000);
+	if (!wanted()) return replaced;
 	if (!win || win.isDestroyed()) return { ok: false };
 
 	const view = new WebContentsView({
@@ -1517,9 +1578,18 @@ async function refreshGame(query) {
 	return { ok: true, synced };
 }
 
-async function closeGame() {
-	if (!game || game.closing) return;
-	const g = game;
+function closeGame() {
+	cancelStart();
+	return endGame();
+}
+
+function endGame() {
+	if (!game) return Promise.resolve();
+	if (!game.closing) game.closing = finishGame(game);
+	return game.closing;
+}
+
+async function finishGame(g) {
 	g.closing = true;
 	destroyOverlays();
 	if (gameMadeFullscreen && win && !win.isDestroyed() && win.isFullScreen()) win.setFullScreen(false);
@@ -1535,6 +1605,7 @@ async function closeGame() {
 	gameFullscreen = false;
 	sendGameState();
 	sendToShell('games', gamesStatus());
+	updater.resume();
 	if (win && !win.isDestroyed()) win.webContents.focus();
 	setTimeout(async () => {
 		if (!isSignedIn() || !win || win.isDestroyed()) return;
@@ -1633,12 +1704,12 @@ function goTo(route) {
 	if (!route) return;
 	closeStatusPage();
 	if (route.play) {
-		playGame(route.play, route.query);
+		launchGame(route.play, route.query);
 		return;
 	}
 	showWindow();
 	if (game && !game.hidden) hideGame();
-	if (!sendToShell('route', route)) pendingRoute = route;
+	if (!shellReady || !sendToShell('route', route)) pendingRoute = route;
 }
 
 // --- The site's own pages ---------------------------------------------------
@@ -2347,6 +2418,22 @@ async function loadShell(target) {
 	target.loadURL(SHELL_URL).catch(() => {});
 }
 
+// What was asked for before the screens were up.
+function openPending() {
+	if (pendingRoute) {
+		const route = pendingRoute;
+		pendingRoute = null;
+		goTo(route);
+	}
+	if (pendingPlay) {
+		const name = pendingPlay;
+		const query = pendingPlayQuery;
+		pendingPlay = null;
+		pendingPlayQuery = '';
+		launchGame(name, query);
+	}
+}
+
 function wait(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -2360,6 +2447,24 @@ function showWindow() {
 	if (win.isMinimized()) win.restore();
 	win.show();
 	win.focus();
+}
+
+// Right-click on text: spelling suggestions, then the usual.
+function popupTextMenu(target, params) {
+	const contents = target.webContents;
+	const items = [];
+	if (params.isEditable && params.misspelledWord) {
+		for (const word of params.dictionarySuggestions.slice(0, 5)) items.push({ label: word, click: () => contents.replaceMisspelling(word) });
+		if (!params.dictionarySuggestions.length) items.push({ label: 'No Suggestions', enabled: false });
+		items.push({ label: 'Add to Dictionary', click: () => contents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' });
+	}
+	if (params.isEditable) {
+		items.push({ role: 'cut', enabled: params.editFlags.canCut }, { role: 'copy', enabled: params.editFlags.canCopy },
+			{ role: 'paste', enabled: params.editFlags.canPaste }, { role: 'selectAll' });
+	} else if (params.selectionText.trim()) {
+		items.push({ role: 'copy' });
+	}
+	if (items.length) Menu.buildFromTemplate(items).popup({ window: target });
 }
 
 function createShellWindow({ playOnLoad } = {}) {
@@ -2392,7 +2497,7 @@ function createShellWindow({ playOnLoad } = {}) {
 			webSecurity: true,
 			allowRunningInsecureContent: false,
 			experimentalFeatures: false,
-			spellcheck: false,
+			spellcheck: true,
 			devTools: !app.isPackaged
 		}
 	};
@@ -2415,6 +2520,7 @@ function createShellWindow({ playOnLoad } = {}) {
 	win = new BrowserWindow(options);
 	const self = win;
 	if (placed.maximized) win.maximize();
+	if (isWindows) updateBadge();
 
 	win.once('ready-to-show', () => { if (!self.isDestroyed()) self.show(); });
 	setTimeout(() => { if (!self.isDestroyed() && !self.isVisible() && !bg) self.show(); }, 3000);
@@ -2445,6 +2551,8 @@ function createShellWindow({ playOnLoad } = {}) {
 			barView = null;
 			toastView = null;
 			statusPage = null;
+			shellReady = false;
+			cancelStart();
 		}
 		closingForReal = false;
 	});
@@ -2467,22 +2575,10 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.on('focus', () => sendToShell('window', { focused: true }));
 	win.on('blur', () => sendToShell('window', { focused: false }));
 
+	win.webContents.on('context-menu', (_event, params) => popupTextMenu(self, params));
 	win.webContents.on('did-finish-load', () => {
 		// A status page from before has no sheet around it any more.
 		closeStatusPage();
-		if (!self.webContents.getURL().startsWith(SHELL_ORIGIN + '/')) return;
-		if (pendingRoute) {
-			const route = pendingRoute;
-			pendingRoute = null;
-			setTimeout(() => goTo(route), 50);
-		}
-		if (pendingPlay) {
-			const name = pendingPlay;
-			const query = pendingPlayQuery;
-			pendingPlay = null;
-			pendingPlayQuery = '';
-			setTimeout(() => playGame(name, query), 50);
-		}
 	});
 	win.webContents.on('render-process-gone', (_event, details) => {
 		if (!details || details.reason === 'clean-exit' || self.isDestroyed()) return;
@@ -2878,6 +2974,7 @@ function registerIpcHandlers() {
 		shellReady = true;
 		clearTimeout(readyTimer);
 		readyTimer = null;
+		openPending();
 		return true;
 	});
 	handle('resources:status', () => resources.status());
@@ -2900,6 +2997,11 @@ function registerIpcHandlers() {
 	handle('session:signIn', (mode) => startSignIn(mode));
 	handle('session:cancelSignIn', () => cancelSignIn());
 	handle('session:signOut', () => signOut());
+	handle('session:copyLink', () => {
+		const request = pendingSignIn.get();
+		if (request) clipboard.writeText(request.url);
+		return !!request;
+	});
 
 	handle('data:cached', (key, params) => {
 		const p = params && typeof params === 'object' ? params : {};
@@ -3040,7 +3142,7 @@ function updateQuickPlay() {
 	try {
 		if (isMac && app.dock) {
 			app.dock.setMenu(Menu.buildFromTemplate(signedIn ? order.map((name) => ({
-				label: 'Play ' + GAME_TITLES[name], click: () => playGame(name)
+				label: 'Play ' + GAME_TITLES[name], click: () => launchGame(name)
 			})) : []));
 		}
 		if (isWindows) {
@@ -3056,6 +3158,47 @@ function updateQuickPlay() {
 	} catch (err) {
 		// Not worth failing anything over.
 	}
+}
+
+// The account window or a popup when one of those is in front; null for the app's own window.
+function otherWindow() {
+	const w = BrowserWindow.getFocusedWindow();
+	return w && w !== win ? w : null;
+}
+
+function closeFront() {
+	const other = otherWindow();
+	if (other) other.close();
+	else if (startingGame || (game && !game.hidden)) closeGame();
+	else if (win) win.close();
+}
+
+function backFront() {
+	const other = otherWindow();
+	if (other) other.webContents.navigationHistory.goBack();
+	else if (startingGame || (game && !game.hidden)) closeGame();
+	else sendToShell('back', {});
+}
+
+function refreshFront() {
+	const other = otherWindow();
+	if (other) other.webContents.reload();
+	else sendToShell('refresh', { reason: 'menu' });
+}
+
+function fullScreenFront() {
+	const w = otherWindow() || win;
+	if (w) w.setFullScreen(!w.isFullScreen());
+}
+
+function zoomFront(delta) {
+	const other = otherWindow();
+	if (!other) {
+		zoomShell(delta);
+		return;
+	}
+	const contents = other.webContents;
+	contents.setZoomLevel(delta === 0 ? 0 : Math.max(-3, Math.min(3, contents.getZoomLevel() + delta)));
 }
 
 function buildAppMenu() {
@@ -3099,21 +3242,21 @@ function buildAppMenu() {
 		label: 'View',
 		// No togglefullscreen role: macOS adds its own Enter Full Screen and the role item showed twice.
 		submenu: [
-			{ label: 'Refresh', accelerator: mod + '+R', click: () => sendToShell('refresh', { reason: 'menu' }) },
-			...(isMac ? [] : [{ label: 'Full Screen', accelerator: 'F11', click: () => { if (win) win.setFullScreen(!win.isFullScreen()); } }]),
+			{ label: 'Refresh', accelerator: mod + '+R', click: refreshFront },
+			...(isMac ? [] : [{ label: 'Full Screen', accelerator: 'F11', click: fullScreenFront }]),
 			sep,
 			// The screens only: a game's page keeps its own size, and the title bar over it follows the screens.
-			{ label: 'Actual Size', accelerator: 'CommandOrControl+0', click: () => zoomShell(0) },
-			{ label: 'Zoom In', accelerator: 'CommandOrControl+Plus', click: () => zoomShell(0.5) },
-			{ label: 'Zoom In', accelerator: 'CommandOrControl+=', visible: false, acceleratorWorksWhenHidden: true, click: () => zoomShell(0.5) },
-			{ label: 'Zoom Out', accelerator: 'CommandOrControl+-', click: () => zoomShell(-0.5) },
+			{ label: 'Actual Size', accelerator: 'CommandOrControl+0', click: () => zoomFront(0) },
+			{ label: 'Zoom In', accelerator: 'CommandOrControl+Plus', click: () => zoomFront(0.5) },
+			{ label: 'Zoom In', accelerator: 'CommandOrControl+=', visible: false, acceleratorWorksWhenHidden: true, click: () => zoomFront(0.5) },
+			{ label: 'Zoom Out', accelerator: 'CommandOrControl+-', click: () => zoomFront(-0.5) },
 			...(app.isPackaged ? [] : [sep, { role: 'toggleDevTools' }])
 		]
 	});
 	template.push({
 		label: 'Go',
 		submenu: [
-			{ label: 'Back', accelerator: mod + '+[', click: () => (game && !game.hidden ? closeGame() : sendToShell('back', {})) },
+			{ label: 'Back', accelerator: mod + '+[', click: backFront },
 			sep,
 			{ label: 'Home', accelerator: mod + '+1', enabled: signedIn, click: go('home') },
 			{ label: 'Games', accelerator: mod + '+2', enabled: signedIn, click: go('games') },
@@ -3123,13 +3266,15 @@ function buildAppMenu() {
 			{ label: 'My Profile', accelerator: mod + '+6', enabled: signedIn, click: go('profile') },
 			{ label: 'Updates', enabled: signedIn, click: go('updates') },
 			sep,
-			{ label: 'Find Friends…', accelerator: mod + '+F', enabled: signedIn, click: () => goTo({ screen: 'friends', search: true }) },
+			// The screens search Messages instead while it's open.
+			{ label: 'Find…', accelerator: mod + '+F', enabled: signedIn, click: () => goTo({ screen: 'friends', search: true, find: true }) },
 			sep,
 			...quickPlayOrder().map((name) => ({
 				label: 'Play ' + GAME_TITLES[name],
-				accelerator: mod + '+Shift+' + (Object.keys(gamebundle.GAMES).indexOf(name) + 1),
+				// Cmd+Shift+3 to 5 are the Mac's own screenshots.
+				accelerator: (isMac ? 'Cmd+Alt+' : 'Ctrl+Shift+') + (Object.keys(gamebundle.GAMES).indexOf(name) + 1),
 				enabled: signedIn,
-				click: () => playGame(name)
+				click: () => launchGame(name)
 			}))
 		]
 	});
@@ -3138,7 +3283,7 @@ function buildAppMenu() {
 		submenu: [
 			{ role: 'minimize' },
 			...(isMac ? [{ role: 'zoom' }] : []),
-			{ label: 'Close', accelerator: mod + '+W', click: () => (game && !game.hidden ? closeGame() : win && win.close()) },
+			{ label: 'Close', accelerator: mod + '+W', click: closeFront },
 			...(isMac ? [sep, { role: 'front' }] : [])
 		]
 	});
@@ -3196,6 +3341,7 @@ app.on('ready', () => {
 
 	createShellWindow({ playOnLoad: process.argv.includes(OPEN_SPIN_ARG) ? 'spin' : undefined });
 	updater.setWindowProvider(() => win);
+	updater.setHoldProvider(() => !!startingGame || gameInFront());
 	updater.start();
 	startBundleSchedule();
 	startDashboardPoll();

@@ -86,6 +86,11 @@ let state = { status: 'idle', version: null, progress: 0, error: null };
 let busy = false;
 let lastManualCheck = 0;
 let timer = null;
+let firstTimer = null;
+// False once the player asks: the check under way then answers them.
+let quiet = true;
+// A prompt kept back while a game was in front.
+let held = false;
 let declined = null;
 // A download that passed every check and wasn't installed ("Later"): { version, file, macBundle, stagingDir, size, sha512 }. Offered by the next check instead of downloading again.
 let readyUpdate = null;
@@ -94,6 +99,26 @@ let windowProvider = () => null;
 
 function setWindowProvider(fn) {
 	windowProvider = typeof fn === 'function' ? fn : () => null;
+}
+
+let holdProvider = () => false;
+
+function setHoldProvider(fn) {
+	holdProvider = typeof fn === 'function' ? fn : () => false;
+}
+
+// Unasked, nothing is put over a game: resume() asks once it's closed.
+function hold() {
+	if (!quiet || !holdProvider()) return false;
+	held = true;
+	log('a game is being played: asking later');
+	return true;
+}
+
+function resume() {
+	if (!held || !timer) return;
+	held = false;
+	setTimeout(() => checkForUpdates({ silent: true }), 3000);
 }
 
 function showDialog(options) {
@@ -718,6 +743,8 @@ function forgetReadyUpdate() {
 async function offerInstall(ready) {
 	const latest = ready.version;
 	setState({ status: 'ready', version: latest, progress: 1 });
+	readyUpdate = ready;
+	if (hold()) return;
 
 	const { response } = await showDialog({
 		type: 'info',
@@ -727,18 +754,18 @@ async function offerInstall(ready) {
 			? 'The app will close, update itself, and reopen.'
 			: 'The app will close while the installer runs.',
 		buttons: ['Install now', 'Later'],
-		defaultId: 0,
+		defaultId: quiet ? 1 : 0,
 		cancelId: 1
 	});
 
 	if (response !== 0) {
-		readyUpdate = ready;
 		declined = { version: latest, status: 'ready' };
 		setState({ status: 'ready', version: latest });
 		return;
 	}
 
 	readyUpdate = null;
+	quiet = false;
 	setState({ status: 'installing', version: latest });
 	if (ready.macBundle) {
 		await installMacUpdate(ready.macBundle, ready.stagingDir);
@@ -832,7 +859,10 @@ async function installMacUpdate(newBundle, staging) {
 }
 
 async function checkForUpdates({ silent = true } = {}) {
-	if (busy) return state;
+	if (busy) {
+		if (!silent) quiet = false;
+		return state;
+	}
 	if (isDisabled()) {
 		log('updates disabled by flag');
 		return state;
@@ -843,6 +873,7 @@ async function checkForUpdates({ silent = true } = {}) {
 	}
 
 	busy = true;
+	quiet = silent;
 	setState({ status: 'checking', error: null, progress: 0 });
 
 	let downloadPath = null;
@@ -857,15 +888,7 @@ async function checkForUpdates({ silent = true } = {}) {
 
 		if (compareVersions(latest, current) <= 0) {
 			setState({ status: 'up-to-date', version: current });
-			if (!silent) {
-				await showDialog({
-					type: 'info',
-					title: 'Empanadas.io',
-					message: 'You are up to date!',
-					detail: 'Version ' + current + ' is the latest release.',
-					buttons: ['OK']
-				});
-			}
+			if (!quiet) await sayUpToDate();
 			return state;
 		}
 
@@ -880,7 +903,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			setState({ status: 'available', version: latest });
 			// Said once a session unasked, or nobody on this platform would hear of a new version; and whenever asked for.
 			const told = declined && declined.version === latest;
-			if (!silent || !told) {
+			if ((!quiet || !told) && !hold()) {
 				declined = { version: latest, status: 'available' };
 				const { response } = await showDialog({
 					type: 'info',
@@ -889,7 +912,7 @@ async function checkForUpdates({ silent = true } = {}) {
 					detail: 'You have ' + current + '. ' + blocked +
 						' Open the download page to get the new version.',
 					buttons: ['Open download page', 'Not now'],
-					defaultId: 0,
+					defaultId: quiet ? 1 : 0,
 					cancelId: 1
 				});
 				if (response === 0) shell.openExternal('https://empanadas.io/download');
@@ -897,7 +920,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			return state;
 		}
 
-		if (silent && declined && declined.version === latest) {
+		if (quiet && declined && declined.version === latest) {
 			log('update ' + latest + ' was declined this session; not asking again');
 			setState({ status: declined.status, version: latest });
 			return state;
@@ -917,6 +940,7 @@ async function checkForUpdates({ silent = true } = {}) {
 
 		const asset = pickAsset(release);
 		setState({ status: 'available', version: latest });
+		if (hold()) return state;
 
 		const askDownload = await showDialog({
 			type: 'question',
@@ -925,7 +949,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			detail: 'You have ' + current + '. Download it now? ' +
 				'(' + (asset.size / 1048576).toFixed(1) + ' MB)',
 			buttons: ['Download', 'Not now', 'View release notes'],
-			defaultId: 0,
+			defaultId: quiet ? 1 : 0,
 			cancelId: 1
 		});
 		if (askDownload.response === 2) {
@@ -994,6 +1018,8 @@ async function checkForUpdates({ silent = true } = {}) {
 		};
 		downloadPath = null;
 		stagingDir = null;
+		// A game may have been opened while it downloaded.
+		quiet = true;
 		await offerInstall(ready);
 
 		return state;
@@ -1016,7 +1042,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			}
 		}
 
-		if (!silent) {
+		if (!quiet) {
 			await showDialog({
 				type: 'error',
 				title: 'Update failed',
@@ -1036,7 +1062,7 @@ function start() {
 		log('auto updates disabled');
 		return;
 	}
-	setTimeout(() => checkForUpdates({ silent: true }), CONFIG.firstCheckDelayMs);
+	firstTimer = setTimeout(() => checkForUpdates({ silent: true }), CONFIG.firstCheckDelayMs);
 	timer = setInterval(() => checkForUpdates({ silent: true }), CONFIG.recheckIntervalMs);
 	if (timer.unref) timer.unref();
 }
@@ -1044,12 +1070,32 @@ function start() {
 function stop() {
 	if (timer) clearInterval(timer);
 	timer = null;
+	clearTimeout(firstTimer);
+	firstTimer = null;
 }
 
-function checkFromRenderer() {
-	const now = Date.now();
-	if (now - lastManualCheck < CONFIG.manualCheckCooldownMs) return state;
-	lastManualCheck = now;
+function sayUpToDate() {
+	return showDialog({
+		type: 'info',
+		title: 'Empanadas.io',
+		message: 'You are up to date!',
+		detail: 'Version ' + app.getVersion() + ' is the latest release.',
+		buttons: ['OK']
+	});
+}
+
+// Asked for, so it always answers: within a minute of finding nothing new it says so again without asking GitHub.
+async function checkFromRenderer() {
+	if (busy && (state.status === 'downloading' || state.status === 'verifying')) {
+		quiet = false;
+		await showDialog({ type: 'info', title: 'Empanadas.io', message: 'The update is downloading.', detail: "You'll be asked before it installs.", buttons: ['OK'] });
+		return state;
+	}
+	if (!busy && state.status === 'up-to-date' && Date.now() - lastManualCheck < CONFIG.manualCheckCooldownMs) {
+		await sayUpToDate();
+		return state;
+	}
+	lastManualCheck = Date.now();
 	return checkForUpdates({ silent: false });
 }
 
@@ -1059,6 +1105,8 @@ module.exports = {
 	start,
 	stop,
 	setWindowProvider,
+	setHoldProvider,
+	resume,
 	checkForUpdates,
 	checkFromRenderer,
 	getState: () => state,
