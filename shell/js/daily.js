@@ -22,9 +22,12 @@ function until(seconds) {
 }
 
 function subtitle(d, state) {
-	if (state === 'lapsed') return 'Your streak went out. Light it back up today!';
+	if (state === 'lapsed') return "You missed a day, so your streak slipped back. Claim today's peppers to build it up again.";
 	if (state === 'due') return "A new day! Claim today's " + num(d.tomorrow) + ' peppers to keep your streak going.';
 	if (d.claimed) return "Today's " + num(d.reward) + ' peppers are yours. Tomorrow pays ' + num(d.tomorrow) + '.';
+	if (d.streak > 0 && d.missed > 0) {
+		return 'You missed ' + (d.missed === 1 ? 'a day' : num(d.missed) + ' days') + ", so your streak slipped back. Claim today's " + num(d.reward) + ' peppers to build it up again.';
+	}
 	if (d.streak > 0) return "Claim today's " + num(d.reward) + ' peppers to keep your ' + num(d.streak) + '-day streak alive.';
 	if (d.total > 0) return 'Your streak went out. Light it back up today!';
 	return "Today's reward is " + num(d.reward) + ' peppers. Come back every day to build your streak.';
@@ -59,7 +62,7 @@ export function dailyCard({ claim, toast, stale }) {
 
 	const secs = (v) => (typeof v === 'number' ? v : null);
 	const past = (s) => s !== null && Date.now() >= asOf + s * 1000;
-	// An answer may be a day or more old (kept on disk): 'wait' (claimed today), 'due' (claimed, next day has come), 'lapsed' (a day passed unclaimed: streak out, claim pays the base reward not `tomorrow`), 'open' (today, unclaimed).
+	// An answer may be a day or more old (kept on disk): 'wait' (claimed today), 'due' (claimed, next day has come), 'lapsed' (a day passed unclaimed: the streak slipped, and only the site knows what a claim pays), 'open' (today, unclaimed).
 	function state() {
 		if (!daily) return '';
 		if (daily.claimed) {
@@ -77,8 +80,8 @@ export function dailyCard({ claim, toast, stale }) {
 			countdown = h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000));
 			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'), countdown);
 		}
-		const amount = now === 'due' ? daily.tomorrow : now === 'lapsed' ? daily.base_reward : daily.reward;
-		const b = button(claiming ? 'Claiming...' : 'Claim ' + num(amount) + ' Peppers', onClaim,
+		const amount = now === 'lapsed' ? "Today's" : num(now === 'due' ? daily.tomorrow : daily.reward);
+		const b = button(claiming ? 'Claiming...' : 'Claim ' + amount + ' Peppers', onClaim,
 			{ kind: 'primary pill large daily-claim' + (claiming ? '' : ' is-ready'), disabled: claiming || !navigator.onLine });
 		if (!navigator.onLine) b.title = 'Needs a connection';
 		return b;

@@ -339,10 +339,10 @@ private enum Fixtures {
         dashboard["friends"] = friendsCard
         dashboard["spin_history"] = spinHistory
         dashboard["daily"] = [
-            "claimed": false, "streak": 4, "day": 5, "reward": 10, "tomorrow": 10, "best": 9, "total": 23,
-            "base_reward": 10, "streak_reward": 50, "streak_days": 7, "next_in": NSNull(),
+            "claimed": false, "streak": 4, "day": 5, "reward": 22, "tomorrow": 26, "best": 9, "total": 23,
+            "base_reward": 10, "streak_reward": 30, "streak_days": 7, "next_in": NSNull(),
             "week": (1...7).map { day -> [String: Any] in
-                ["day": day, "reward": day >= 7 ? 50 : 10, "done": day < 5, "today": day == 5]
+                ["day": day, "reward": [10, 12, 15, 18, 22, 26, 30][day - 1], "done": day < 5, "today": day == 5]
             },
         ] as [String: Any]
         dashboard["generated"] = Int(Date().timeIntervalSince1970)

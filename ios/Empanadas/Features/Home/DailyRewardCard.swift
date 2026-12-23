@@ -173,7 +173,7 @@ struct DailyRewardCard: View {
 
     private func subtitle(now: Date) -> String {
         if daily.isLapsed(asOf: asOf, now: now) {
-            return "Your streak went out. Light it back up today!"
+            return "You missed a day, so your streak slipped back. Claim today's peppers to build it up again."
         }
         if daily.isDueAgain(asOf: asOf, now: now) {
             return "A new day! Claim today's \(daily.tomorrow.formatted()) peppers to keep your streak going."
@@ -223,13 +223,13 @@ struct DailyRewardCard: View {
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         } else {
-            let amount = daily.isLapsed(asOf: asOf, now: now) ? daily.baseReward : dueAgain ? daily.tomorrow : daily.reward
+            let amount = daily.isLapsed(asOf: asOf, now: now) ? "Today's" : (dueAgain ? daily.tomorrow : daily.reward).formatted()
             Button(action: claim) {
                 HStack(spacing: 8) {
                     if isClaiming {
                         ProgressView().tint(.white)
                     }
-                    Text(isClaiming ? "Claiming..." : "Claim \(amount.formatted()) Peppers")
+                    Text(isClaiming ? "Claiming..." : "Claim \(amount) Peppers")
                 }
                 .font(.body.weight(.bold))
                 .foregroundStyle(.white)

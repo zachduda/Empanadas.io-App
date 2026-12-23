@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const bundleLib = require('../lib/gamebundle');
-const { createGameHandler, parseRange } = require('../lib/gameprotocol');
+const { createGameHandler, parseRange, NETWORK_TIMEOUT } = require('../lib/gameprotocol');
 const { createCookieBridge, isSiteCookie, setDetails, clearSiteCookies } = require('../lib/cookiebridge');
 
 const failures = [];
@@ -263,6 +263,30 @@ check('offline, a kept game still starts and everything else fails at once', asy
 	const save = await handle(new Request(SITE + '/v2/getdata.php'));
 	assert.strictEqual(save.type, 'error');
 	site.down = false;
+});
+
+check('on a slow connection a save still lands after a dropped request', async () => {
+	let clock = 0;
+	const seen = [];
+	let drop = true;
+	const slow = createGameHandler({
+		bundle,
+		now: () => clock,
+		passThrough: (request, signal) => new Promise((resolve, reject) => {
+			if (drop) return reject(new Error('dropped'));
+			seen.push(request.method);
+			const done = setTimeout(() => resolve(new Response('{"result":true}')), NETWORK_TIMEOUT + 300);
+			signal.addEventListener('abort', () => { clearTimeout(done); reject(new Error('aborted')); });
+		})
+	});
+	const save = () => slow(new Request(SITE + '/v2/updatedata.php', { method: 'POST', body: 'type=spin' }));
+	assert.strictEqual((await save()).type, 'error');
+	drop = false;
+	clock = 1000;
+	const [post, get] = await Promise.all([save(), slow(new Request(SITE + '/v2/getdata.php'))]);
+	assert.strictEqual(post.status, 200);
+	assert.strictEqual(get.type, 'error', 'a read is still given up on early');
+	assert.deepStrictEqual(seen, ['POST', 'GET']);
 });
 
 check('a kept file that went missing from disk is fetched instead', async () => {

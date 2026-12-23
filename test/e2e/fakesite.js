@@ -118,14 +118,14 @@ function createFakeSite({ siteDir, certDir }) {
 	function daily() {
 		const { streak, claimed } = state.daily;
 		const day = claimed ? Math.max(1, streak) : streak + 1;
-		const pays = (n) => (n >= 7 ? 50 : 10);
+		const pays = (n) => [10, 12, 15, 18, 22, 26, 30][Math.min(n, 7) - 1];
 		const first = Math.max(1, day - 6);
 		const week = Array.from({ length: 7 }, (_, i) => {
 			const n = first + i;
 			return { day: n, reward: pays(n), done: n < day || (n === day && claimed), today: n === day };
 		});
 		return { claimed, streak, day, reward: pays(day), tomorrow: pays(day + 1), best: Math.max(9, streak), total: 40, week,
-			base_reward: 10, streak_reward: 50, streak_days: 7, next_in: claimed ? 5 * 3600 + 12 * 60 : null };
+			base_reward: 10, streak_reward: 30, streak_days: 7, next_in: claimed ? 5 * 3600 + 12 * 60 : null };
 	}
 
 	function board(game) {

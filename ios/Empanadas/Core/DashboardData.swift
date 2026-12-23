@@ -202,7 +202,7 @@ struct Dashboard: Decodable, Equatable {
         var total = 0
         var week: [Day] = []
         var baseReward = 10
-        var streakReward = 50
+        var streakReward = 30
         var streakDays = 7
         /// Once today is claimed.
         var nextIn: Int?
@@ -231,7 +231,7 @@ struct Dashboard: Decodable, Equatable {
             total = c.lenient(.total, 0)
             week = c.lenient(.week, [])
             baseReward = c.lenient(.baseReward, 10)
-            streakReward = c.lenient(.streakReward, 50)
+            streakReward = c.lenient(.streakReward, 30)
             streakDays = c.lenient(.streakDays, 7)
             nextIn = try? c.decodeIfPresent(Int.self, forKey: .nextIn)
             resetsIn = try? c.decodeIfPresent(Int.self, forKey: .resetsIn)
@@ -259,7 +259,7 @@ struct Dashboard: Decodable, Equatable {
             return asOf.addingTimeInterval(TimeInterval(nextIn))
         }
 
-        /// A whole day has gone by unclaimed since `asOf` (an answer kept on disk): the streak is out and a claim pays the base reward, not `tomorrow`.
+        /// A whole day has gone by unclaimed since `asOf` (an answer kept on disk): the streak slipped back, and only the site knows what a claim pays.
         func isLapsed(asOf: Date?, now: Date = Date()) -> Bool {
             guard let asOf else { return false }
             if claimed {
