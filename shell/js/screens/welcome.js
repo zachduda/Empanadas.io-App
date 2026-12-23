@@ -29,6 +29,12 @@ export function mount(container, { session, signin }) {
 					h('div', { class: 'spinner' }),
 					h('div', { class: 'choices', style: { width: '100%' } },
 						button('Open the Browser Again', () => start(session.mode || 'login'), { kind: 'ghost large' }),
+						window.native.session.copyLink ? button('Copy Link', async (e) => {
+							const btn = e.currentTarget;
+							const copied = await window.native.session.copyLink();
+							btn.textContent = copied ? 'Copied' : 'That link has expired';
+							setTimeout(() => { btn.textContent = 'Copy Link'; }, 2000);
+						}, { kind: 'quiet', title: 'To open in another browser on this computer' }) : null,
 						button('Cancel', async () => {
 							await window.native.session.cancel();
 							waiting = false;

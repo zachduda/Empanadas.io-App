@@ -25,7 +25,9 @@ contextBridge.exposeInMainWorld('native', {
 		get: () => invoke('session:get'),
 		signIn: (mode) => invoke('session:signIn', mode === 'create' ? 'create' : 'login'),
 		cancel: () => invoke('session:cancelSignIn'),
-		signOut: () => invoke('session:signOut')
+		signOut: () => invoke('session:signOut'),
+		// The waiting sign-in's address, to the clipboard; false when there is none.
+		copyLink: () => invoke('session:copyLink')
 	},
 
 	// key: account, dashboard, leaderboard, profile ({ id }), search ({ q, page }), feedbackForm, savePoints ({ before }), announcement ({ page, id, fresh }), conversations, messages ({ id, before, after }). Each resolves { ok, data, savedAt, fresh, error }.

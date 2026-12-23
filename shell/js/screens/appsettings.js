@@ -21,6 +21,9 @@ const UPDATE_TEXT = {
 	error: 'Couldn’t check for updates.'
 };
 
+// The updater asks before it downloads or installs.
+const UPDATE_BUTTON = { checking: 'Checking…', available: 'Get Update…', declined: 'Get Update…', ready: 'Install…' };
+
 const WORKING = ['checking', 'downloading', 'verifying', 'installing'];
 
 const PLATFORM = { darwin: 'Mac', win32: 'Windows', linux: 'Linux' };
@@ -50,15 +53,14 @@ export function mountAppPart(inner, { app }) {
 		if (s === 'up-to-date' && info.version) text = 'You’re up to date. ' + info.version + ' is the latest version.';
 		if (s === 'error' && update.error) text += ' ' + update.error;
 		const rows = [setting('Empanadas.io ' + (info.version || ''), text,
-			button(s === 'checking' ? 'Checking…' : 'Check for Updates', async (e) => {
+			button(UPDATE_BUTTON[s] || 'Check for Updates', async (e) => {
 				const btn = e.currentTarget;
 				btn.disabled = true;
 				const r = await window.native.updater.check();
-				// The updater skips a check made within a minute of the last and hands back where it got to.
 				if (r && r.status) update = r;
-				if (!r || r.status === 'idle') app.toast('Checked a moment ago. Try again in a minute.', 'info');
+				if (!r || r.status === 'idle') app.toast('Updates are turned off in this copy of the app.', 'info');
 				draw();
-			}, { kind: 'small primary', icon: 'refresh', disabled: WORKING.includes(s) }), 'download')];
+			}, { kind: 'small primary', icon: UPDATE_BUTTON[s] && s !== 'checking' ? 'download' : 'refresh', disabled: WORKING.includes(s) }), 'download')];
 		if (s === 'downloading') {
 			const pct = Math.round((Number(update.progress) || 0) * 100);
 			rows.push(h('div', { class: 'setting' },

@@ -9,6 +9,8 @@ export function mount(container, { app, params }) {
 	replace(container, inner);
 	replace(inner, skeleton(5, 30));
 
+	let drawn = false;
+
 	async function start() {
 		const result = await window.native.data.load('feedbackForm');
 		if (!result.ok) {
@@ -19,6 +21,7 @@ export function mount(container, { app, params }) {
 	}
 
 	function draw(form) {
+		drawn = true;
 		const subjects = Array.isArray(form.subjects) ? form.subjects : [];
 		const wanted = Number(params && params.reason);
 		let subject = subjects.find((s) => s.id === wanted) || subjects.find((s) => s.id === form.default_subject) || subjects[0];
@@ -79,5 +82,6 @@ export function mount(container, { app, params }) {
 	}
 
 	start();
-	return { title: 'Send Feedback' };
+	// What's being typed stays.
+	return { title: 'Send Feedback', refresh: () => { if (!drawn) start(); } };
 }

@@ -159,9 +159,13 @@ check('a game that starts asking for a new version of a file gets it', async () 
 });
 
 check('a sync without a connection keeps the copy it has', async () => {
+	const before = bundle.status().syncedAt;
+	await new Promise((resolve) => setTimeout(resolve, 5));
 	site.down = true;
 	const status = await bundle.sync();
 	site.down = false;
+	assert.strictEqual(status.syncedAt, before, 'a check nobody answered counts as one');
+	assert.ok(status.triedAt > before);
 	assert.ok(status.games.spin.ready && status.games.tower.ready);
 	assert.ok(!status.complete);
 	assert.ok(status.lastError);
@@ -287,6 +291,19 @@ check('on a slow connection a save still lands after a dropped request', async (
 	assert.strictEqual(post.status, 200);
 	assert.strictEqual(get.type, 'error', 'a read is still given up on early');
 	assert.deepStrictEqual(seen, ['POST', 'GET']);
+});
+
+check('a blocked ad does not cut the site\'s requests short', async () => {
+	const handle = createGameHandler({
+		bundle,
+		passThrough: (request, signal) => new Promise((resolve, reject) => {
+			if (!request.url.startsWith(SITE)) return reject(new Error('blocked'));
+			const done = setTimeout(() => resolve(new Response('{"save":1}')), NETWORK_TIMEOUT + 300);
+			signal.addEventListener('abort', () => { clearTimeout(done); reject(new Error('aborted')); });
+		})
+	});
+	assert.strictEqual((await handle(new Request('https://ads.example.com/a.js'))).type, 'error');
+	assert.strictEqual((await handle(new Request(SITE + '/v2/getdata.php'))).status, 200);
 });
 
 check('a kept file that went missing from disk is fetched instead', async () => {

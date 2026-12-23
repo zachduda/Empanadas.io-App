@@ -15,6 +15,7 @@ export function mount(container, { app, params }) {
 	let game = daily ? 'tower' : GAME_ORDER.includes(asked) ? asked : 'spin';
 	let last = null;
 	let timer = null;
+	let gone = false;
 
 	function boardKey() {
 		return game === 'tower' && daily ? 'tower_daily' : game;
@@ -60,7 +61,10 @@ export function mount(container, { app, params }) {
 		const rows = Array.isArray(result.data[key]) ? result.data[key] : [];
 		const you = result.data.you;
 		const unit = game === 'spin' ? 'spins' : game === 'flappy' ? 'points' : 'floors';
+		const place = rows.some((row) => row.id === you) ? 0 : Number(result.data.places && result.data.places[key]) || 0;
 		replace(inner, staleBanner(result, refresh), head, scope,
+			place > 0 ? h('button', { type: 'button', class: 'card clickable board-place', onclick: () => app.navigate({ screen: 'profile' }) },
+				h('span', null, 'Your place'), h('b', { class: 'num' }, '#' + num(place))) : null,
 			h('div', { class: 'card flush' }, rows.length ? h('div', { class: 'list' }, rows.map((row) => {
 				const r = Number(row.rank) || 0;
 				const rank = h('div', { class: 'rank' + (r >= 1 && r <= 3 ? ' medal r' + r : '') }, String(r));
@@ -78,6 +82,7 @@ export function mount(container, { app, params }) {
 
 	function schedule() {
 		clearTimeout(timer);
+		if (gone) return;
 		const ttl = last && last.data && last.data.ttl ? Number(last.data.ttl) : 45;
 		const age = last && last.data && last.data.age ? Number(last.data.age) : 0;
 		const wait = Math.max(15, ttl - age + 2) * 1000;
@@ -85,7 +90,7 @@ export function mount(container, { app, params }) {
 	}
 
 	function render(result) {
-		if (!result || (!result.data && last && last.data)) return;
+		if (gone || !result || (!result.data && last && last.data)) return;
 		last = result;
 		draw();
 	}
@@ -100,6 +105,6 @@ export function mount(container, { app, params }) {
 	return {
 		title: 'Leaderboards',
 		refresh,
-		destroy() { clearTimeout(timer); }
+		destroy() { gone = true; clearTimeout(timer); }
 	};
 }

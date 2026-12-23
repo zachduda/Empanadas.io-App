@@ -137,7 +137,8 @@ export function openStatusSheet(kind = 'status') {
 			finished = true;
 			if (root.contains(backdrop)) root.removeChild(backdrop);
 			current = null;
-			if (returnFocus && returnFocus.isConnected) returnFocus.focus();
+			// main.js lets go of the screens behind once this has gone.
+			setTimeout(() => { if (returnFocus && returnFocus.isConnected) returnFocus.focus(); });
 			resolveClosed();
 		};
 		if (getComputedStyle(sheet).animationName === 'none') finish();

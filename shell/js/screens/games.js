@@ -19,7 +19,7 @@ export function mount(container, { app }) {
 	function rankIn(name) {
 		if (!board || !Array.isArray(board[name])) return null;
 		const me = board[name].find((row) => row.id === board.you);
-		return me ? me.rank : null;
+		return me ? me.rank : Number(board.places && board.places[name]) || null;
 	}
 
 	// Three of the player's numbers for each game, as the iOS app's cards.
