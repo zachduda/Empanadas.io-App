@@ -767,7 +767,12 @@ struct MessageHistoryView: View {
         self.onReceived = onReceived
     }
 
+    // In parts: as one expression it is more than the compiler will type-check.
     var body: some View {
+        deviceDialogs
+    }
+
+    private var pages: some View {
         NavigationStack(path: $path) {
             Form { content(main: true) }
                 .navigationTitle("Encrypted Messages")
@@ -799,73 +804,100 @@ struct MessageHistoryView: View {
                     await history.open(start, app: app)
                 }
         }
-        .closesOnNavigation($scanning)
-        .sheet(isPresented: $scanning) {
-            PairScannerSheet { code in
-                history.code = MessageCrypto.formatPairCode(code)
-                Task { await history.find(app: app) }
+    }
+
+    private var sheet: some View {
+        pages
+            .closesOnNavigation($scanning)
+            .sheet(isPresented: $scanning) {
+                PairScannerSheet { code in
+                    history.code = MessageCrypto.formatPairCode(code)
+                    Task { await history.find(app: app) }
+                }
             }
-        }
-        .interactiveDismissDisabled(isWorking)
-        .onChange(of: isWorking, initial: true) { _, working in app.sheetIsBusy = working }
-        .onChange(of: staysAwake, initial: true) { _, awake in
-            UIApplication.shared.isIdleTimerDisabled = awake || app.activeGame != nil
-        }
-        .onChange(of: app.isOnline) { _, online in
-            if online, history.loadFailed { Task { await history.open(start, app: app) } }
-        }
-        .onDisappear {
-            app.sheetIsBusy = false
-            UIApplication.shared.isIdleTimerDisabled = app.activeGame != nil
-            history.closed(app: app)
-            // Swiped away rather than Done.
-            if history.needsReload {
-                history.needsReload = false
-                onReceived()
+            .interactiveDismissDisabled(isWorking)
+            .onChange(of: isWorking, initial: true) { _, working in app.sheetIsBusy = working }
+            .onChange(of: staysAwake, initial: true) { _, awake in
+                UIApplication.shared.isIdleTimerDisabled = awake || app.activeGame != nil
             }
-        }
-        .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(history.error ?? "")
-        }
-        .confirmationDialog("Turn Off Message Backup?", isPresented: $confirmingOff, titleVisibility: .visible) {
-            Button("Turn Off", role: .destructive) { Task { await history.turnOff(app: app) } }
-        } message: {
-            Text("The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.")
-        }
-        .confirmationDialog("Turn Off Your Backup PIN?", isPresented: $confirmingPinOff, titleVisibility: .visible) {
-            Button("Turn Off", role: .destructive) { Task { await history.turnPinOff(app: app) } }
-        } message: {
-            Text("Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here.")
-        }
-        .confirmationDialog("Stop Using \(removingPasskey.map { $0.name.isEmpty ? "This Passkey" : $0.name } ?? "")?",
-                            isPresented: Binding(get: { removingPasskey != nil }, set: { if !$0 { removingPasskey = nil } }),
-                            titleVisibility: .visible, presenting: removingPasskey) { passkey in
-            Button("Stop Using", role: .destructive) { Task { await history.removePasskey(passkey, app: app) } }
-        } message: { _ in
-            Text("It won't restore your messages any more. It still signs you in.")
-        }
-        .confirmationDialog("Remove From iCloud Keychain?", isPresented: $confirmingCloudOff, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { Task { await history.cloudOff(app: app) } }
-        } message: {
-            Text("Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on.")
-        }
-        .confirmationDialog("Remove \(removing.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { device in
-            Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
-        } message: { _ in
-            Text("It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it.")
-        }
-        .confirmationDialog("Approve \(history.found?.label.isEmpty == false ? history.found!.label : "This Device")?",
-                            isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
-                            titleVisibility: .visible) {
-            Button("Approve") { history.perform { await history.send(app: app) } }
-            Button("Cancel", role: .cancel) { app.account.cancelHistory() }
-        } message: {
-            Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
-        }
+            .onChange(of: app.isOnline) { _, online in
+                if online, history.loadFailed { Task { await history.open(start, app: app) } }
+            }
+            .onDisappear {
+                app.sheetIsBusy = false
+                UIApplication.shared.isIdleTimerDisabled = app.activeGame != nil
+                history.closed(app: app)
+                // Swiped away rather than Done.
+                if history.needsReload {
+                    history.needsReload = false
+                    onReceived()
+                }
+            }
+            .alert("Couldn't Do That", isPresented: Binding(get: { history.error != nil }, set: { if !$0 { history.error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(history.error ?? "")
+            }
+    }
+
+    private var removingPasskeyName: String {
+        guard let removingPasskey else { return "" }
+        return removingPasskey.name.isEmpty ? "This Passkey" : removingPasskey.name
+    }
+
+    private var backupDialogs: some View {
+        sheet
+            .confirmationDialog("Turn Off Message Backup?", isPresented: $confirmingOff, titleVisibility: .visible) {
+                Button("Turn Off", role: .destructive) { Task { await history.turnOff(app: app) } }
+            } message: {
+                Text("The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.")
+            }
+            .confirmationDialog("Turn Off Your Backup PIN?", isPresented: $confirmingPinOff, titleVisibility: .visible) {
+                Button("Turn Off", role: .destructive) { Task { await history.turnPinOff(app: app) } }
+            } message: {
+                Text("Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here.")
+            }
+            .confirmationDialog("Stop Using \(removingPasskeyName)?",
+                                isPresented: Binding(get: { removingPasskey != nil }, set: { if !$0 { removingPasskey = nil } }),
+                                titleVisibility: .visible, presenting: removingPasskey) { passkey in
+                Button("Stop Using", role: .destructive) { Task { await history.removePasskey(passkey, app: app) } }
+            } message: { _ in
+                Text("It won't restore your messages any more. It still signs you in.")
+            }
+            .confirmationDialog("Remove From iCloud Keychain?", isPresented: $confirmingCloudOff, titleVisibility: .visible) {
+                Button("Remove", role: .destructive) { Task { await history.cloudOff(app: app) } }
+            } message: {
+                Text("Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on.")
+            }
+    }
+
+    private var removingName: String {
+        guard let removing else { return "" }
+        return removing.label.isEmpty ? "This Device" : removing.label
+    }
+
+    private var foundName: String {
+        guard let found = history.found, !found.label.isEmpty else { return "This Device" }
+        return found.label
+    }
+
+    private var deviceDialogs: some View {
+        backupDialogs
+            .confirmationDialog("Remove \(removingName)?",
+                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                                titleVisibility: .visible, presenting: removing) { device in
+                Button("Remove", role: .destructive) { Task { await history.remove(device, app: app) } }
+            } message: { _ in
+                Text("It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it.")
+            }
+            .confirmationDialog("Approve \(foundName)?",
+                                isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
+                                titleVisibility: .visible) {
+                Button("Approve") { history.perform { await history.send(app: app) } }
+                Button("Cancel", role: .cancel) { app.account.cancelHistory() }
+            } message: {
+                Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
+            }
     }
 
     private var isWorking: Bool {
