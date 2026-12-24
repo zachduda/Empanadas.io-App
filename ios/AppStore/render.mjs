@@ -24,17 +24,19 @@ const SHOTS = [
 		title: 'Flap through|the *gaps*', sub: 'Hold to rise, let go to fall. How far can you fly?' },
 	{ name: '03-tower', screen: 'tower', tag: 'Tower', icon: 'stack', tint: '#E0891B',
 		title: 'Stack it|*sky-high*', sub: "Drop each empanada just right, and don't let the tower topple." },
-	{ name: '04-games', screen: 'games', tag: 'Games', icon: 'gamecontroller', tint: '#D9534F', bleed: 'ipad',
+	{ name: '04-goop', screen: 'goop', tag: "Goop's Galaxy", icon: 'cat', tint: '#C2408C',
+		title: 'Blast the|*rat fleet*', sub: "Fire Goop's rainbow Purr Cannon and win back the stolen cheese." },
+	{ name: '05-games', screen: 'games', tag: 'Games', icon: 'gamecontroller', tint: '#D9534F', bleed: 'ipad',
 		title: 'Jump right|back *in*', sub: 'Pick up where you left off, with your best scores on every game.' },
-	{ name: '05-home', screen: 'home', tag: 'Home', icon: 'house', tint: '#3756E9',
-		title: 'Every stat in|*one place*', sub: 'Peppers, high scores and progress for all three games.' },
-	{ name: '06-leaderboards', screen: 'leaderboard', tag: 'Leaderboards', icon: 'trophy', tint: '#F5B301',
-		title: 'Climb the|*leaderboards*', sub: 'See where you stand in Spin, Flappy and Tower.' },
-	{ name: '07-widgets', screen: 'widgets', tag: 'Widgets', icon: 'widget', tint: '#F08000', art: true,
+	{ name: '06-home', screen: 'home', tag: 'Home', icon: 'house', tint: '#3756E9',
+		title: 'Every stat in|*one place*', sub: 'Peppers, high scores and progress for all four games.' },
+	{ name: '07-leaderboards', screen: 'leaderboard', tag: 'Leaderboards', icon: 'trophy', tint: '#F5B301',
+		title: 'Climb the|*leaderboards*', sub: "See where you stand in Spin, Flappy, Tower and Goop's Galaxy." },
+	{ name: '08-widgets', screen: 'widgets', tag: 'Widgets', icon: 'widget', tint: '#F08000', art: true,
 		title: 'Right on your|*Home Screen*', sub: 'Your best scores at a glance. Tap a game to jump straight in.' },
-	{ name: '08-saves', screen: 'savepoints', tag: 'Game Data', icon: 'history', tint: '#1F8FE0',
+	{ name: '09-saves', screen: 'savepoints', tag: 'Game Data', icon: 'history', tint: '#1F8FE0',
 		title: 'Never lose|your *progress*', sub: 'Roll back to any save point, and undo it if you change your mind.' },
-	{ name: '09-friends', screen: 'friends', tag: 'Friends', icon: 'friends', tint: '#7952B3', iphoneOnly: true,
+	{ name: '10-friends', screen: 'friends', tag: 'Friends', icon: 'friends', tint: '#7952B3', iphoneOnly: true,
 		title: 'Play with|your *friends*', sub: "See who's online and how far your spins have come." },
 ];
 
@@ -59,7 +61,7 @@ const DEVICES = {
 const browser = await chromium.launch();
 try {
 	if (!flag('--compose-only')) {
-		const games = ['spin', 'flappy', 'tower'];
+		const games = ['spin', 'flappy', 'tower', 'goop'];
 		if (!flag('--skip-games') && !fs.existsSync(path.join(SITE, 'spin.html'))) {
 			throw new Error(`No site checkout at ${SITE}. Pass --site <Empanadas-io/html>, or --compose-only.`);
 		}
@@ -87,7 +89,7 @@ try {
 	}
 
 	fs.mkdirSync(path.join(HERE, 'creative'), { recursive: true });
-	const phones = { spin: screenFile('iphone', 'spin'), flappy: screenFile('iphone', 'flappy'), tower: screenFile('iphone', 'tower') };
+	const phones = Object.fromEntries(['spin', 'flappy', 'tower', 'goop'].map(game => [game, screenFile('iphone', game)]));
 	for (const { kind, out, size: [width, height], scale } of CREATIVE) {
 		const file = path.join(HERE, 'creative', out);
 		console.log(`compose ${path.relative(HERE, file)}`);
@@ -133,7 +135,7 @@ async function captureNative(screen, spec, out) {
 }
 
 // --- The games ---
-// Pages load as https://empanadas.io/<game> from the checkout: readable source (_flappy.js, _tower.js) stands in for the build with a hook into its closure so a script can play it, stylesheets get the device's safe areas, and nothing goes to the site's API. Files the repo lacks (/Content/Icons) come from the live site.
+// Pages load as https://empanadas.io/<game> from the checkout: readable source (_flappy.js, _tower.js, _goop.js) stands in for the build with a hook into its closure so a script can play it, stylesheets get the device's safe areas, and nothing goes to the site's API. Files the repo lacks (/Content/Icons) come from the live site.
 
 async function openGame(game, spec, hook) {
 	const context = await browser.newContext({
@@ -195,7 +197,7 @@ async function fromLiveSite(route, pathname) {
 }
 
 async function captureGame(game, spec, out) {
-	const { page, context } = await ({ spin: stageSpin, flappy: stageFlappy, tower: stageTower })[game](spec);
+	const { page, context } = await ({ spin: stageSpin, flappy: stageFlappy, tower: stageTower, goop: stageGoop })[game](spec);
 	await page.screenshot({ path: out });
 	await context.close();
 }
@@ -337,5 +339,46 @@ async function stageTower(spec) {
 		if (swinging) break;
 		await page.waitForTimeout(16);
 	}
+	return game;
+}
+
+// Goop's Galaxy: a fight at level 7, played by an autopilot in fixed steps from a fixed seed, so every render catches the same frame: the Purr Cannon firing through the fleet. The early access check is answered here, as nothing reaches the site.
+const GOOP_HOOK = `
+	checkAccess = () => Promise.resolve('yes');
+	window.__game = {
+		get state() { return state; },
+		stage() {
+			window.requestAnimationFrame = () => 0;
+			Math.random = mulberry(7);
+			Object.assign(settings, { auto: true, story: true });
+			hurtShip = () => {};
+			parts = [];
+			setState('playing');
+			newRun(Object.assign(practiceRun(7, 'app store'), { score: 12480, cheese: 86, kills: 118, charge: 100, from: 0 }), 0);
+			ship.power = { spread: 30, fish: 30 };
+			run.chain = 26;
+			ship.x = W * 0.31; // clear of the level's name
+			for (let i = 0; i < 60 * 10 && !this.moment(); i++) {
+				run.chainT = CHAIN_MS * span.agile * 0.8;
+				if (levelT > 1) fireCannon();
+				step(1 / 60);
+			}
+			kit.clearHudNote();
+			bannerT = 0;
+			$('banner').hidden = true;
+			shake = flash = 0;
+			renderHud(true);
+			draw();
+			return this.moment();
+		},
+		moment() {
+			return phase === 'fight' && ship.beam > 0 && ship.beam < run.stats.beamTime * 0.5 && rats.length >= 10;
+		},
+	};`;
+
+async function stageGoop(spec) {
+	const game = await openGame('goop', spec, GOOP_HOOK);
+	await game.page.waitForFunction(() => ['menu', 'story'].includes(window.__game.state), null, { timeout: 60000 });
+	if (!await game.page.evaluate(() => window.__game.stage())) console.warn('  goop: no clear frame; using the last one');
 	return game;
 }

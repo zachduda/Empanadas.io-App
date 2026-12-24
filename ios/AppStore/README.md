@@ -18,24 +18,29 @@ too.
 
 ## The screenshots
 
-In upload order. Search results show the first three, so those are the
-three games.
+In upload order. Search results show the first three. With ten on iPhone the
+set is full: App Store Connect takes no more.
+
+Goop's Galaxy is in early access: only players the site lets in see it. Upload
+this set once the game is open to everyone, as the listing should show what
+every player gets.
 
 | # | Screen | Caption |
 |---|---|---|
 | 1 | Spin | **Spin the empanada.** Rack up spins, earn peppers and rank up to Spin Overlord. |
 | 2 | Flappy | **Flap through the gaps.** Hold to rise, let go to fall. How far can you fly? |
 | 3 | Tower | **Stack it sky-high.** Drop each empanada just right, and don't let the tower topple. |
-| 4 | Games | **Jump right back in.** Pick up where you left off, with your best scores on every game. |
-| 5 | Home | **Every stat in one place.** Peppers, high scores and progress for all three games. |
-| 6 | Leaderboards | **Climb the leaderboards.** See where you stand in Spin, Flappy and Tower. |
-| 7 | Home Screen widgets | **Right on your Home Screen.** Your best scores at a glance. Tap a game to jump straight in. |
-| 8 | Manage Game Data | **Never lose your progress.** Roll back to any save point, and undo it if you change your mind. |
-| 9 | Home, scrolled | **Play with your friends.** See who's online and how far your spins have come. (iPhone only) |
+| 4 | Goop's Galaxy | **Blast the rat fleet.** Fire Goop's rainbow Purr Cannon and win back the stolen cheese. |
+| 5 | Games | **Jump right back in.** Pick up where you left off, with your best scores on every game. |
+| 6 | Home | **Every stat in one place.** Peppers, high scores and progress for all four games. |
+| 7 | Leaderboards | **Climb the leaderboards.** See where you stand in Spin, Flappy, Tower and Goop's Galaxy. |
+| 8 | Home Screen widgets | **Right on your Home Screen.** Your best scores at a glance. Tap a game to jump straight in. |
+| 9 | Manage Game Data | **Never lose your progress.** Roll back to any save point, and undo it if you change your mind. |
+| 10 | Home, scrolled | **Play with your friends.** See who's online and how far your spins have come. (iPhone only) |
 
-On iPad, the Games tab is held down on Flappy, with its menu open: the tab
-is short there, three cards across, so the iPad is drawn larger and runs off
-the bottom. The widgets float on the backdrop on their own, beside the app's
+On iPad, the Games tab is held down on Goop's Galaxy, with its menu open: the
+tab is short there, two rows of two cards, so the iPad is drawn larger and
+runs off the bottom. The widgets float on the backdrop on their own, beside the app's
 icon as on a Home Screen, rather than on a drawing of one.
 
 Home shows the Daily Reward card on day 5 of a streak, not yet claimed.
@@ -67,11 +72,11 @@ Use either the header and search results pair, or the universal asset for
 both: with a universal asset, App Store Connect offers "Use header asset in
 search results". None of them has an alpha channel, which Apple doesn't allow.
 
-- **Header and universal:** "Spin, flap and stack." beside the three games on
+- **Header and universal:** "Spin, flap, stack and blast." beside the four games on
   iPhones. No app name or icon: the product page shows both right there, and
   a name ending in .io could read as a web address, which Apple asks assets
   not to show.
-- **Search results:** the three games side by side, each named. Apple's advice
+- **Search results:** the four games side by side, each named. Apple's advice
   for this placement is to make the app's purpose obvious and show the
   gameplay.
 - **Event card:** the icon and name, for when the card turns up away from the
@@ -90,12 +95,13 @@ boxes used, open `templates/creative.html?kind=universal&guides=1`.
 
 ## Where the screens come from
 
-- **Spin, Flappy and Tower** are the site's own game pages
+- **Spin, Flappy, Tower and Goop's Galaxy** are the site's own game pages
   , loaded in Chromium at the device's size
   with the iPhone's safe areas filled in, as the app shows them. A script
   plays each one to a good moment: Flappy threading a gap in the 40s, under
-  the day's sky it starts in, Tower 14 floors high (16 on iPad). Spin's numbers come from the account, so they
-  are filled in on the page.
+  the day's sky it starts in, Tower 14 floors high (16 on iPad), Goop's Galaxy
+  firing the Purr Cannon through the fleet at level 7. Spin's numbers come from
+  the account, so they are filled in on the page.
 - **Home, Friends, Games, Leaderboard, Manage Game Data and the widgets** are
   `templates/native.html`, a copy in HTML of the SwiftUI screens (`HomeView`,
   `SpinChartCard`, `GamesView`, `GameMenu`, `LeaderboardView`,

@@ -29,8 +29,8 @@
     --fill: rgba(120, 120, 128, 0.12);
     --accent: #3756E9;
     --brand: #1E1E91;
-    --spin: #2E82EF; --flappy: #17A673; --tower: #E0891B; --friends: #7952B3;
-    --spin-deep: #1F6AD0; --flappy-deep: #0F7A55; --tower-deep: #A85A0C; /* Game.deepTint */
+    --spin: #2E82EF; --flappy: #17A673; --tower: #E0891B; --goop: #C2408C; --friends: #7952B3;
+    --spin-deep: #1F6AD0; --flappy-deep: #0F7A55; --tower-deep: #A85A0C; --goop-deep: #9C2F70; /* Game.deepTint */
     --peppers: #D9534F; --experience: #2DD67F; --chart: #4FB9FF; --pumpkin: #F08000;
     --online: #2DD67F; --idle: #F0AD4E;
     --gold: #F5B301; --silver: #A7B1BC; --bronze: #C8834B;
@@ -205,7 +205,8 @@
     border-radius: 99px; padding: 8px; }
 
   .pad .lb { max-width: 720px; margin: 0 auto; }  /* readableListWidth() */
-  .lban { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+  .lban { border-radius: 22px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .lb > .seg { margin: 12px 0 20px; }
   .lban .lt { display: flex; align-items: center; justify-content: space-between; }
   .lban .ti { width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,0.18); display: grid; place-items: center; font-size: 17px; }
   .lban .live { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 99px;
@@ -225,7 +226,7 @@
   .lrow.you { background: rgba(46,130,239,0.14); }
   .rank { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 800;
     color: var(--secondary); font-variant-numeric: tabular-nums; flex: none; }
-  .rank.medal { color: #fff; }
+  .rank.medal { color: #000; }
   .lrow .who { flex: 1; min-width: 0; }
   .lrow .who b { font-size: 17px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
   .lrow .who small { font-size: 12px; color: var(--secondary); white-space: nowrap; }
@@ -510,12 +511,14 @@ const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12">
   ${tile('Lifetime Spins', 83254, 'spin', 'var(--spin)')}
   ${tile('Flappy Best', 189, 'bird', 'var(--flappy)')}
   ${tile('Tower Best', 31, 'stack', 'var(--tower)')}
+  ${tile("Goop's Galaxy Best", 48250, 'cat', 'var(--goop)')}
 </div>`;
 
-const gameCards = () => `<div class="balanced cards" data-min="250" data-gap="16">
+const gameCards = () => `<div class="balanced cards" data-min="250" data-gap="16" data-fill>
   ${gameCard('Spin', 'spin', 'var(--spin)', [['Manual spins', 83254], ['Prestige', 12], ['Ascensions', 2]], 12, 'Prestige 12 of 100', '12.0% to Ascension', 'var(--spin-deep)')}
   ${gameCard('Flappy', 'bird', 'var(--flappy)', [['Highest score', 189], ['Most recent', 143], ['Rounds played', 212]], 76, 'Last round vs. your best', '76%', 'var(--flappy-deep)')}
   ${gameCard('Tower', 'stack', 'var(--tower)', [['Tallest tower', 31], ['Most recent', 24], ['Runs played', 97]], 77, 'Last tower vs. your best', '77%', 'var(--tower-deep)')}
+  ${gameCard("Goop's Galaxy", 'cat', 'var(--goop)', [['Highest score', 48250], ['Furthest level', 14], ['Runs played', 37]], 66, 'Last run vs. your best', '66%', 'var(--goop-deep)')}
 </div>`;
 
 function spinChart(W) {
@@ -588,10 +591,11 @@ const peppersCard = () => `
     <div><b>You have 1,113 peppers</b><p>As you play games you'll earn peppers. Spend them in the games to unlock neat features.</p></div>
   </div>`;
 
-const NOW = [12, 2, 83254, 1113, 189, 31];
+const NOW = [12, 2, 83254, 1113, 189, 31, 48250];
 const STATS = [
   ['Prestige', 'crown', 'var(--friends)'], ['Ascensions', 'sparkles', '#0E9AA7'], ['Manual spins', 'spin', 'var(--spin)'],
   ['Peppers', 'flame', 'var(--peppers)'], ['Flappy best', 'bird', 'var(--flappy)'], ['Tower best', 'stack', 'var(--tower)'],
+  ["Goop's Galaxy best", 'cat', 'var(--goop)'],
 ];
 // DeltaPill: compact, as .compactName writes it.
 const compact = n => n >= 1000 ? `${+(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n);
@@ -601,7 +605,7 @@ const statsGrid = (values, { now, spinOnly } = {}) => `<div class="stats">${valu
   const under = !now ? '' : kept ? '<span class="note">Unchanged</span>' : d === 0 ? ''
     : `<span class="delta ${d > 0 ? 'gain' : 'loss'}">${icon(d > 0 ? 'arrowup' : 'arrowdown')}${compact(Math.abs(d))}</span>`;
   const fill = kept ? '#8E8E93' : tint;
-  return `<div style="background:color-mix(in srgb, ${tint} ${kept ? 3 : 8}%, transparent)">
+  return `<div style="${i === 6 ? 'grid-column:1/-1;' : ''}background:color-mix(in srgb, ${tint} ${kept ? 3 : 8}%, transparent)">
     <span class="sl"><span class="si" style="background:${deepen(fill)}">${icon(ic)}</span>${label}</span>
     <b class="${kept ? 'kept' : ''}">${value === null ? '—' : fmt(value)}</b>${under}</div>`;
 }).join('')}</div>`;
@@ -621,11 +625,11 @@ const savePoint = ([date, title, ago, values, spinOnly]) => {
 
 const gameData = () => {
   const points = [
-    ['Nov 15', 'Sunday, 8:12 PM', 'yesterday', [12, 2, 82640, 1090, 189, 31]],
-    ['Nov 12', 'Thursday, 6:47 PM', '4 days ago', [11, 2, 80102, 1212, 176, 31]],
-    ['Nov 6', 'Friday, 9:05 PM', 'last week', [9, 2, 77415, 980, 176, 28]],
-    ['Oct 29', 'Thursday, 7:30 PM', '2 weeks ago', [6, 2, 74890, 845, 162, 24]],
-    ['Oct 3', 'Saturday, 5:58 PM', '6 weeks ago', [92, 1, 68120, null, null, null], true],
+    ['Nov 15', 'Sunday, 8:12 PM', 'yesterday', [12, 2, 82640, 1090, 189, 31, 46900]],
+    ['Nov 12', 'Thursday, 6:47 PM', '4 days ago', [11, 2, 80102, 1212, 176, 31, 39420]],
+    ['Nov 6', 'Friday, 9:05 PM', 'last week', [9, 2, 77415, 980, 176, 28, 27180]],
+    ['Oct 29', 'Thursday, 7:30 PM', '2 weeks ago', [6, 2, 74890, 845, 162, 24, 12640]],
+    ['Oct 3', 'Saturday, 5:58 PM', '6 weeks ago', [92, 1, 68120, null, null, null, null], true],
   ];
   return `<div class="gd">
     <div class="ghero wave shadow"><div class="gi">${icon('history')}</div><div><b>Your Progress, Backed Up</b>
@@ -633,7 +637,7 @@ const gameData = () => {
     <div class="card">${cardHead('Your Current Save', 'gamecontroller', 'var(--spin)')}${statsGrid(NOW)}</div>
     <div class="gsec">${icon('history')} Save Points</div>
     ${points.map(savePoint).join('')}
-    <div class="gnote">${icon('info')}<span>Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.</span></div>
+    <div class="gnote">${icon('info')}<span>Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.</span></div>
   </div>`;
 };
 
@@ -661,8 +665,9 @@ function leaderboard() {
     <div class="lban wave">
       <div class="lt"><span class="ti">${icon('trophy')}</span><span class="live"><i></i>Updated just now</span></div>
       <div><h2>Most Manual Spins</h2><p>Ranked by spins made by hand.</p></div>
-      <div class="places">${GAMES.map((g, i) => `<div class="place ${i ? '' : 'on'}"><span>${icon(g.ic)}${g.title}</span><b>#${g.rank}</b></div>`).join('')}</div>
+      <div class="places">${GAMES.map((g, i) => `<div class="place ${i ? '' : 'on'}"><span class="shrink">${icon(g.ic)}${g.title}</span><b>#${g.rank}</b></div>`).join('')}</div>
     </div>
+    <div class="seg"><div class="on">Everyone</div><div>Friends</div></div>
     <div class="list">${rows.map(([who, score, detail, you], i) => `
       <div class="lrow ${you ? 'you' : ''}">
         <div class="rank ${i < 3 ? 'medal' : ''}" style="${i < 3 ? `background:linear-gradient(${medal[i]}, color-mix(in srgb, ${medal[i]} 78%, #000))` : ''}">${i + 1}</div>
@@ -672,24 +677,26 @@ function leaderboard() {
         <span class="chev">${icon('chevron')}</span>
       </div>`).join('')}
     </div>
-    <div class="secfoot">Private profiles keep their place, but not their scores.</div>
+    <div class="secfoot">Private profiles keep their place, but their scores are hidden.</div>
   </div>`;
 }
 
-// The three games as the player's account has them: the same numbers as on
+// The four games as the player's account has them: the same numbers as on
 // Home (quickStats, 83,254 spins written short as 83K), when each was last
 // played in the app, and their places on the boards (8th in Spin, as on the
 // Leaderboard screen). tint is the deep shade (Game.deepTint) the cards and
 // the widget are drawn in.
 const GAMES = [
   { key: 'spin', title: 'Spin', sub: 'Spin the empanada', ic: 'spin', tint: '#1F6AD0',
-    played: 'Played yesterday', rank: 8, stats: [['83K', 'Spins'], ['12', 'Prestige'], ['2', 'Ascensions']] },
+    played: 'Played 2 days ago', rank: 8, stats: [['83K', 'Spins'], ['12', 'Prestige'], ['2', 'Ascensions']] },
   { key: 'flappy', title: 'Flappy', sub: 'Fly between the pipes', ic: 'bird', tint: '#0F7A55',
-    played: 'Played 2 hours ago', rank: 5, stats: [['189', 'Best'], ['143', 'Last'], ['212', 'Rounds']] },
+    played: 'Played yesterday', rank: 5, stats: [['189', 'Best'], ['143', 'Last'], ['212', 'Rounds']] },
   { key: 'tower', title: 'Tower', sub: 'Stack it as high as you can', ic: 'stack', tint: '#A85A0C',
     played: 'Played 3 days ago', rank: 14, stats: [['31', 'Tallest'], ['24', 'Last'], ['97', 'Runs']] },
+  { key: 'goop', title: "Goop's Galaxy", sub: 'Blast the rat fleet', ic: 'cat', tint: '#9C2F70',
+    played: 'Played 2 hours ago', rank: 6, stats: [['48K', 'Best'], ['14', 'Furthest'], ['37', 'Runs']] },
 ];
-const LAST = GAMES[1]; // played last: Flappy
+const LAST = GAMES[3]; // played last: Goop's Galaxy
 const deepen = (color, k = 82) => `linear-gradient(${color}, color-mix(in srgb, ${color} ${k}%, #000))`; // Color.gradient
 
 const playCard = g => `
@@ -710,8 +717,9 @@ const link = (title, detail, ic, tint) => `
     <div class="ltxt"><b>${title}</b><small>${detail}</small></div><span class="chev">${icon('chevron')}</span></div>`;
 
 const gamesTab = () => `<div class="stack">
-  <div class="balanced games" data-min="260" data-gap="16">${GAMES.map(playCard).join('')}</div>
+  <div class="balanced games" data-min="260" data-gap="16" data-fill>${GAMES.map(playCard).join('')}</div>
   <div class="links">
+    ${link('New! Tower Versus', "Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)", 'bolt', 'var(--tower-deep)')}
     ${link('Send Feedback', "Found a bug or got an idea? We'd love to hear it.", 'comments', 'var(--friends)')}
   </div>
 </div>`;
@@ -720,6 +728,7 @@ const gamesTab = () => `<div class="stack">
 const heldMenu = g => `<div class="menu">
   <div class="item">${icon('play')}Play ${g.title}</div>
   <div class="item">${icon('trophy')}Leaderboard</div>
+  <div class="item">${icon('share')}Share My Best</div>
   <div class="item">${icon('gamecontroller')}Game Center</div>
   <div class="sep"></div>
   <div class="item">${icon('bubble')}Report a Problem</div>
@@ -736,19 +745,19 @@ const squircle = (() => {
   return `polygon(${pts.join(',')})`;
 })();
 
-// The widgets, signed in: medium (all three games) over small (the game
+// The widgets, signed in: medium (the three games played last, in the usual order) over small (the game
 // played last), with the app beside it as on a Home Screen.
 const widgets = () => {
   const bg = g => `<div class="wbg" style="background:${g.tint}"></div>`;
   const tile = g => `<div class="wtile widget">${bg(g)}<div class="wsym">${icon(g.ic)}</div><div class="space"></div>
-    <b>${g.title}</b><span class="v">${g.stats[0][0]}</span><span class="l">${g.stats[0][1]}</span><small class="fit">${g.played}</small></div>`;
+    <b class="shrink">${g.title}</b><span class="v">${g.stats[0][0]}</span><span class="l">${g.stats[0][1]}</span><small class="fit">${g.played}</small></div>`;
   return `<div class="widgets">
-    <div class="widget wmedium">${GAMES.map(tile).join('')}</div>
+    <div class="widget wmedium">${GAMES.filter(g => g.key !== 'tower').map(tile).join('')}</div>
     <div class="wrow">
       <div class="widget wsmall">${bg(LAST)}
         <div class="top"><div class="wsym">${icon(LAST.ic)}</div><div class="wplay" style="color:${LAST.tint}">${icon('play')}</div></div>
         <div class="space"></div>
-        <span class="k">Jump Back In</span><b>${LAST.title}</b><span class="st">${LAST.stats[0][1]} ${LAST.stats[0][0]}</span><small>${LAST.played}</small>
+        <span class="k">Jump Back In</span><b class="shrink">${LAST.title}</b><span class="st">${LAST.stats[0][1]} ${LAST.stats[0][0]}</span><small>${LAST.played}</small>
       </div>
       <div class="appicon"><img src="../../Empanadas/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="" style="clip-path:${squircle}"><span>Empanadas.io</span></div>
     </div>
@@ -779,7 +788,7 @@ if (screen === 'widgets') {
     html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px">${gameData()}</div>`;
     html += tabs('Home');
   } else if (screen === 'leaderboard') {
-    html += nav('Leaderboards', { trailing: '<span class="text">Game Center</span>' });
+    html += nav('Leaderboards', { trailing: `<span class="bell">${icon('share')}</span><span class="bell">${icon('gamecontroller')}</span>` });
     html += `<div class="scroll">${leaderboard()}</div>`;
     html += tabs('Leaderboards');
   }
@@ -793,7 +802,10 @@ document.querySelectorAll('.balanced').forEach(grid => {
   const min = +grid.dataset.min, gap = +grid.dataset.gap, count = grid.children.length;
   const fit = Math.max(1, Math.floor((grid.clientWidth + gap) / (min + gap)));
   const rows = Math.ceil(count / fit);
-  grid.style.gridTemplateColumns = `repeat(${Math.ceil(count / rows)}, minmax(0, 1fr))`;
+  const columns = Math.ceil(count / rows), over = count % columns;
+  grid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+  // fillsLastRow, for a last row of one.
+  if ('fill' in grid.dataset && over === 1) grid.lastElementChild.style.gridColumn = '1 / -1';
 });
 
 // MasonryColumns: up to two columns at least 340 wide, each card going to
@@ -846,6 +858,17 @@ document.querySelectorAll('.chart').forEach(c => { c.innerHTML = spinChart(c.cli
 document.querySelectorAll('.fit').forEach(el => {
   const room = el.parentElement.clientWidth - 20;
   if (el.scrollWidth > room) el.style.fontSize = `${Math.max(8, 10 * room / el.scrollWidth).toFixed(2)}px`;
+});
+
+// One line, set smaller where it doesn't fit (minimumScaleFactor).
+document.querySelectorAll('.shrink').forEach(el => {
+  el.style.whiteSpace = 'nowrap';
+  const box = el.parentElement, css = getComputedStyle(box);
+  const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  const text = document.createRange();
+  text.selectNodeContents(el);
+  const k = Math.max(0.65, room / text.getBoundingClientRect().width);
+  if (k < 1) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * k).toFixed(2)}px`;
 });
 
 if (screen === 'games' && device === 'pad') {
