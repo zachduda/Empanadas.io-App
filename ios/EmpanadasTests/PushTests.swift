@@ -145,6 +145,7 @@ final class PushTests: XCTestCase {
         let score = ScoreNotification(from: "ab12cd34000011112222333344445555", name: "SpinQueen", game: .flappy)
         XCTAssertEqual(PushNotice(userInfo: info), .score(score))
         XCTAssertEqual(PushNotice.score(score).route, .game(.flappy))
+        XCTAssertEqual(ScoreNotification(userInfo: score.userInfo), score)
         XCTAssertNil(ScoreNotification(userInfo: userInfo(#"{"score":{"from":"ab12cd34000011112222333344445555","game":"chess"}}"#)))
         XCTAssertNil(ScoreNotification(userInfo: userInfo(#"{"score":{"from":"nobody","game":"flappy"}}"#)))
     }

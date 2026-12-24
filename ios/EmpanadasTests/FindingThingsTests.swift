@@ -11,6 +11,7 @@ final class FindingThingsTests: XCTestCase {
         MessageStore.forget()
         PinnedConversations.clear()
         LongSite.reset()
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.encryptedKey)
         UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
     }
 

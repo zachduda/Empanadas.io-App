@@ -12,6 +12,7 @@ final class MessageDeliveryTests: XCTestCase {
         OfflineStore.clear()
         MessageStore.forget()
         LongSite.reset()
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.encryptedKey)
         UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
     }
 
