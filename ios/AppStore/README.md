@@ -133,7 +133,17 @@ xcrun simctl status_bar booted override --time 9:41 --batteryLevel 100 --battery
 
 ## Running it
 
-You need Node 18 or later, Playwright's Chromium, and a checkout of
+Everything that makes the art, and the art itself, lives in this folder. The
+site repository keeps no copy.
+
+**On GitHub:** run the **App Store art** workflow from the Actions tab. It
+commits the images to the branch you pick, or to a new `app-store-art-<run>`
+branch when that is `main`. To capture the games again too, add a repository
+secret named `SITE_REPO_TOKEN`: a fine-grained token with read-only access to
+the contents of `Empanadas-io`. Without it, the games' screens stay as they are.
+
+**On a computer:** you need Node 18 or later, Playwright's Chromium, and a
+checkout of the site repository beside this one.
 
 ```sh
 npm i --no-save playwright && npx playwright install chromium
