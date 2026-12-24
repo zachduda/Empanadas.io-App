@@ -317,6 +317,25 @@ struct PlayerProfile: Decodable, Equatable {
         }
 
         var accepted: [Friend] { list.filter { $0.relation == .friends } }
+
+        /// `query` anywhere in the name. By name, or whoever is online first and then by name.
+        func accepted(matching query: String, onlineFirst: Bool) -> [Friend] {
+            let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            func rank(_ friend: Friend) -> Int {
+                guard onlineFirst else { return 0 }
+                return switch friend.state {
+                case "online": 0
+                case "idle": 1
+                default: 2
+                }
+            }
+            return accepted
+                .filter { query.isEmpty || $0.username.localizedCaseInsensitiveContains(query) }
+                .sorted { a, b in
+                    let (x, y) = (rank(a), rank(b))
+                    return x == y ? a.username.localizedCaseInsensitiveCompare(b.username) == .orderedAscending : x < y
+                }
+        }
         var incoming: [Friend] { list.filter { $0.relation == .incoming } }
         var outgoing: [Friend] { list.filter { $0.relation == .outgoing } }
     }

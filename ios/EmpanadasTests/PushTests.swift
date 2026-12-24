@@ -137,6 +137,18 @@ final class PushTests: XCTestCase {
         XCTAssertNil(VersusRetraction(userInfo: info))
     }
 
+    func testReadsAFriendBeatingABest() {
+        let info = userInfo(#"""
+        {"aps":{"alert":{"title":"SpinQueen beat your Flappy best","body":"25 to your 20. Time to take it back?"},"thread-id":"score"},
+         "score":{"from":"AB12CD34000011112222333344445555","name":"SpinQueen","game":"flappy","score":25}}
+        """#)
+        let score = ScoreNotification(from: "ab12cd34000011112222333344445555", name: "SpinQueen", game: .flappy)
+        XCTAssertEqual(PushNotice(userInfo: info), .score(score))
+        XCTAssertEqual(PushNotice.score(score).route, .game(.flappy))
+        XCTAssertNil(ScoreNotification(userInfo: userInfo(#"{"score":{"from":"ab12cd34000011112222333344445555","game":"chess"}}"#)))
+        XCTAssertNil(ScoreNotification(userInfo: userInfo(#"{"score":{"from":"nobody","game":"flappy"}}"#)))
+    }
+
     func testANotificationThatIsntAMessagesIsNone() {
         XCTAssertNil(MessageNotification(userInfo: userInfo(#"{"aps":{"alert":"hi"}}"#)))
         XCTAssertNil(MessageNotification(userInfo: userInfo(#"{"dm":{"from":"nobody","message":1}}"#)))
@@ -181,6 +193,7 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushSite.posted[0]["timezone"], "America/Chicago", "the zone the daily reminder is sent at 8PM in")
         XCTAssertEqual(PushSite.posted[0]["broadcast"], "1", "broadcasts are on unless turned off")
         XCTAssertEqual(PushSite.posted[0]["reminders"], "1", "so is the daily reminder")
+        XCTAssertEqual(PushSite.posted[0]["scores"], "1", "and a friend's better score")
         XCTAssertEqual(PushSite.posted[0]["csrf"], "account-token", "registering carries the session's token")
         XCTAssertEqual(PushSite.posted[1]["action"], "unregister")
         XCTAssertEqual(PushSite.posted[1]["token"], token)
@@ -193,6 +206,15 @@ final class PushTests: XCTestCase {
         _ = try await api.conversations()
         try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", broadcast: false)
         XCTAssertEqual(PushSite.posted.last?["broadcast"], "0")
+        XCTAssertEqual(PushSite.posted.last?["reminders"], "1")
+    }
+
+    func testRegisteringWithScoresOff() async throws {
+        PushSite.posted = []
+        let api = AccountAPI(protocolClasses: [PushSite.self])
+        _ = try await api.conversations()
+        try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", scores: false)
+        XCTAssertEqual(PushSite.posted.last?["scores"], "0")
         XCTAssertEqual(PushSite.posted.last?["reminders"], "1")
     }
 

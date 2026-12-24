@@ -47,6 +47,8 @@ enum HomeScreenWidget {
             defaults.set(data, forKey: key)
             changed = true
         }
-        if changed { WidgetCenter.shared.reloadAllTimelines() }
+        guard changed else { return }
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
     }
 }

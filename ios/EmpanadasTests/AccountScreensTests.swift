@@ -96,7 +96,9 @@ final class AccountScreensTests: XCTestCase {
         app.navigateFromOutside(to: .games)
         XCTAssertEqual(app.selectedTab, .games)
         XCTAssertTrue(app.gamesPath.isEmpty)
+        app.leaderboardDaily = true
         app.showLeaderboard(for: .tower)
+        XCTAssertFalse(app.leaderboardDaily, "the all-time board, as the best score beside the button is")
         XCTAssertEqual(app.selectedTab, .leaderboard)
         XCTAssertEqual(app.leaderboardGame, .tower)
         XCTAssertTrue(app.leaderboardPath.isEmpty, "the board, not a profile left open over it")

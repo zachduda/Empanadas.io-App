@@ -750,6 +750,13 @@ struct DailyClaim: Decodable, Equatable {
     var peppers: Int?
     var daily: Dashboard.Daily
 
+    /// For VoiceOver and Siri.
+    var spoken: String {
+        guard granted > 0 else { return "Today's reward is already yours. Come back tomorrow!" }
+        let streak = daily.streak > 1 ? " That's a \(daily.streak)-day streak." : ""
+        return "Claimed \(granted.formatted()) \(granted == 1 ? "pepper" : "peppers")." + streak
+    }
+
     enum CodingKeys: String, CodingKey { case granted, peppers, daily }
 
     init(granted: Int, peppers: Int?, daily: Dashboard.Daily) {

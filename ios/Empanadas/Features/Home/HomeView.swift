@@ -132,16 +132,10 @@ private struct DashboardContent: View {
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
             BalancedGrid(minItemWidth: 165, spacing: 12) {
                 StatTile(title: "Peppers", value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
-                StatTile(title: "Lifetime Spins", value: data.spin.lifetime,
-                         systemImage: Game.spin.systemImage, tint: Palette.spin)
-                StatTile(title: "Flappy Best", value: data.flappy.high,
-                         systemImage: Game.flappy.systemImage, tint: Palette.flappy)
-                StatTile(title: "Tower Best", value: data.tower.high,
-                         systemImage: Game.tower.systemImage, tint: Palette.tower)
-                if data.goopOpen {
-                    StatTile(title: "Goop's Galaxy Best", value: data.goop.high,
-                             systemImage: Game.goop.systemImage, tint: Palette.goop)
-                }
+                boardTile(.spin, "Lifetime Spins", data.spin.lifetime, Palette.spin)
+                boardTile(.flappy, "Flappy Best", data.flappy.high, Palette.flappy)
+                boardTile(.tower, "Tower Best", data.tower.high, Palette.tower)
+                if data.goopOpen { boardTile(.goop, "Goop's Galaxy Best", data.goop.high, Palette.goop) }
                 if PumpkinSeason.isNow {
                     StatTile(title: "Pumpkins", value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
@@ -176,6 +170,17 @@ private struct DashboardContent: View {
         }
     }
 
+    private func boardTile(_ game: Game, _ title: String, _ value: Int, _ tint: Color) -> some View {
+        Button {
+            Haptics.play("light")
+            model.showLeaderboard(for: game)
+        } label: {
+            StatTile(title: title, value: value, systemImage: game.systemImage, tint: tint, opens: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows its leaderboard")
+    }
+
     @ViewBuilder private var dailyReward: some View {
         if let daily = data.daily {
             DailyRewardCard(daily: daily,
@@ -195,12 +200,10 @@ private struct DashboardContent: View {
                 let claim = try await model.dashboard.claimDaily(app: model)
                 Haptics.play(claim.granted > 0 ? "success" : "warning")
                 if claim.granted == 0 {
-                    await Dialogs.alert("Today's reward is already yours. Come back tomorrow!")
+                    await Dialogs.alert(claim.spoken)
                 } else {
                     // The web and desktop say it in a toast; VoiceOver was told nothing.
-                    let streak: String = claim.daily.streak > 1 ? " That's a \(claim.daily.streak)-day streak." : ""
-                    let said: String = "Claimed \(claim.granted.formatted()) \(claim.granted == 1 ? "pepper" : "peppers")." + streak
-                    AccessibilityNotification.Announcement(said).post()
+                    AccessibilityNotification.Announcement(claim.spoken).post()
                 }
             } catch is CancellationError {
                 // Already claiming.

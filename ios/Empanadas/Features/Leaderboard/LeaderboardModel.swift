@@ -26,7 +26,10 @@ final class LeaderboardModel {
 
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
         if error == nil, updatedAt?.isFresh(for: maxAge) == true { return }
-        guard !isLoading else { return }
+        if isLoading {
+            let before = updatedAt
+            guard await loadEnded({ isLoading }), app.session == .signedIn, updatedAt == before, error == nil else { return }
+        }
         let generation = self.generation
         isLoading = true
         slow.begin()

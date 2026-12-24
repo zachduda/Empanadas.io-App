@@ -84,18 +84,21 @@ struct LeaderboardView: View {
             .glassNavigationBar()
             .toolbar {
                 if let card = ScoreCard(game, dashboard: model.dashboard.data) {
-                    ToolbarItem(placement: .topBarTrailing) { ShareScoreButton(card: card) }
+                    ToolbarItem(placement: .topBarLeading) { ShareScoreButton(card: card) }
                 }
                 if selection != .towerDaily && (model.gameCenter.isSignedIn || model.gameCenter.canSignIn) {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button { model.gameCenter.showLeaderboard(for: game) } label: {
                             Label("Game Center", systemImage: "gamecontroller")
                         }
                         .accessibilityHint("Shows this board in Game Center")
                     }
                 }
+                AccountToolbar { model.leaderboardPath.append($0) }
             }
             .profileDestinations()
+            .updatesDestinations()
+            .settingsDestinations()
             .refreshable {
                 pulling = true
                 defer { pulling = false }

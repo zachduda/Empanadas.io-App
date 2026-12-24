@@ -739,6 +739,10 @@ private struct ProfileFriendsCard: View {
     let friends: PlayerProfile.Friends
     let profile: ProfileModel
     let remove: (Removal) -> Void
+    @State private var query = ""
+    @AppStorage("friends.onlineFirst") private var onlineFirst = true
+
+    private static let searchableFrom = 6
 
     private var aside: String? {
         if data.showsHighlight(.friends) { return nil }
@@ -775,7 +779,16 @@ private struct ProfileFriendsCard: View {
                 .padding(.vertical, 8)
             } else {
                 group(data.isSelf && friends.list.count > friends.accepted.count ? "Friends" : nil) {
-                    ForEach(friends.accepted) { row($0) }
+                    if friends.accepted.count >= Self.searchableFrom { finder }
+                    let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
+                    ForEach(found) { row($0) }
+                    if found.isEmpty {
+                        Text("No friends match that name.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
                 }
             }
 
@@ -785,6 +798,45 @@ private struct ProfileFriendsCard: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var finder: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Search friends", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            Menu {
+                Picker("Sort", selection: $onlineFirst) {
+                    Text("Online First").tag(true)
+                    Text("Name").tag(false)
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.friendsText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Sort Friends")
+        }
+        .padding(.vertical, 4)
     }
 
     private func group<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {

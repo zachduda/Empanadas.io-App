@@ -28,6 +28,7 @@ final class MessagesLock {
         isLocked = false
         UserDefaults.standard.set(on, forKey: Self.key)
         MessagePreviews.sync()
+        if on { Spotlight.clear(.chat) }
     }
 
     func lock() {

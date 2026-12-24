@@ -165,7 +165,6 @@ struct MessagesView: View {
     @State private var searchShown = false
     @State private var showsPreviews = MessagePreviews.isOn
     @State private var composing = false
-    @State private var picked: MessagePerson?
     @State private var muting: Conversation?
     @State private var deletingConversation: Conversation?
     @State private var search = MessageSearchModel()
@@ -175,6 +174,7 @@ struct MessagesView: View {
     @State private var approvalCode = ""
     @State private var confirmingNotMe: AccountAPI.PairAsk?
     @State private var showingAbout = false
+    @State private var unreadOnly = false
 
     private var listContent: some View {
         List {
@@ -196,6 +196,14 @@ struct MessagesView: View {
                     .accessibilityLabel("New Message")
                     .disabled(!model.isOnline)
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { withAnimation(.smooth) { unreadOnly.toggle() } } label: {
+                    Image(systemName: unreadOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel("Unread Only")
+                .accessibilityAddTraits(unreadOnly ? .isSelected : [])
+                .disabled(inbox.shown.isEmpty)
+            }
             ToolbarItem(placement: .topBarLeading) { settingsMenu }
         }
         .refreshable { await inbox.load(app: model) }
@@ -206,6 +214,11 @@ struct MessagesView: View {
         // Read or sent beside it.
         .onChange(of: [model.conversationChanges, model.unreadMessages]) { _, _ in
             if openMessages != nil { Task { await inbox.load(app: model) } }
+        }
+        .onChange(of: model.removedConversation, initial: true) { _, player in
+            guard let player else { return }
+            model.removedConversation = nil
+            inbox.removed(player)
         }
         .onChange(of: model.messagesAsk, initial: true) { _, ask in
             guard let ask else { return }
@@ -338,15 +351,11 @@ struct MessagesView: View {
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
                 composing = false
-                if let openMessages {
-                    openMessages(.conversation(id: person.playerID, name: person.username))
-                } else {
-                    picked = person
-                }
+                let route = MessagesRoute.conversation(id: person.playerID, name: person.username)
+                if let openMessages { openMessages(route) } else { model.messagesPath.append(route) }
             }
-        }
-        .navigationDestination(item: $picked) { person in
-            ConversationView(id: person.playerID, name: person.username)
+            // A conversation opened from a profile in here is in the sheet's own stack, and needs its Back.
+            .environment(\.openMessages, nil)
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { inbox.actionError != nil },
@@ -457,70 +466,14 @@ struct MessagesView: View {
             }
             if !data.conversations.isEmpty {
                 Section {
-                    ForEach(inbox.shown) { conversation in
-                        MessagesLink(route: .conversation(id: conversation.with.playerID, name: conversation.with.username)) {
-                            ConversationRow(conversation: conversation,
-                                            draft: inbox.drafts[MessageDrafts.conversation(conversation.with.playerID)],
-                                            unsent: inbox.unsent.contains(MessageDrafts.conversation(conversation.with.playerID)),
-                                            asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
-                        }
-                        .disabled(conversation.with.playerID.isEmpty)
-                        .listRowBackground(isOpen(conversation) ? Color.accentColor.opacity(0.14) : nil)
-                        .contextMenu {
-                            if conversation.canMessage { ChallengeButton(playerID: conversation.with.playerID) }
-                            if conversation.unread > 0 {
-                                Button {
-                                    Task { await inbox.markRead(conversation, app: model) }
-                                } label: {
-                                    Label("Mark as Read", systemImage: "envelope.open")
-                                }
-                            }
-                            if conversation.isMuted {
-                                Button {
-                                    Task { await inbox.setMuted(conversation, for: nil, app: model) }
-                                } label: {
-                                    Label("Unmute", systemImage: "bell")
-                                }
-                            } else {
-                                Button { muting = conversation } label: {
-                                    Label("Mute", systemImage: "bell.slash")
-                                }
-                            }
-                            Button(role: .destructive) { deletingConversation = conversation } label: {
-                                Label("Delete Conversation", systemImage: "trash")
-                            }
-                        }
-                        .keepsSidewaysDrags()
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            // No destructive role: the row would go before the question is answered.
-                            Button { deletingConversation = conversation } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                            .tint(.red)
-                            if conversation.isMuted {
-                                Button {
-                                    Task { await inbox.setMuted(conversation, for: nil, app: model) }
-                                } label: {
-                                    Label("Unmute", systemImage: "bell")
-                                }
-                                .tint(.indigo)
-                            } else {
-                                Button { muting = conversation } label: {
-                                    Label("Mute", systemImage: "bell.slash")
-                                }
-                                .tint(.indigo)
-                            }
-                        }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            if conversation.unread > 0 {
-                                Button {
-                                    Task { await inbox.markRead(conversation, app: model) }
-                                } label: {
-                                    Label("Mark as Read", systemImage: "envelope.open")
-                                }
-                                .tint(.accentColor)
-                            }
-                        }
+                    ForEach(listed) { conversation in
+                        conversationRow(conversation, asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
+                    }
+                    if unreadOnly && listed.isEmpty {
+                        Text("No unread messages\(inbox.hasMore ? " in your latest conversations" : "").")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 16)
                     }
                     if inbox.hasMore {
                         Button {
@@ -565,6 +518,81 @@ struct MessagesView: View {
         }
     }
 
+    /// The open one stays, or it would go from beside its conversation as it is read.
+    private var listed: [Conversation] {
+        unreadOnly ? inbox.shown.filter { $0.unread > 0 || isOpen($0) } : inbox.shown
+    }
+
+    private func conversationRow(_ conversation: Conversation, asked: Bool) -> some View {
+        let kept = MessageDrafts.conversation(conversation.with.playerID)
+        return MessagesLink(route: .conversation(id: conversation.with.playerID, name: conversation.with.username)) {
+            ConversationRow(conversation: conversation, draft: inbox.drafts[kept], unsent: inbox.unsent.contains(kept),
+                            asked: asked, pinned: inbox.isPinned(conversation))
+        }
+        .disabled(conversation.with.playerID.isEmpty)
+        .listRowBackground(isOpen(conversation) ? Color.accentColor.opacity(0.14) : nil)
+        .contextMenu {
+            if conversation.canMessage { ChallengeButton(playerID: conversation.with.playerID) }
+            readButton(conversation)
+            pinButton(conversation)
+            muteButton(conversation)
+            Button(role: .destructive) { deletingConversation = conversation } label: {
+                Label("Delete Conversation", systemImage: "trash")
+            }
+        }
+        .keepsSidewaysDrags()
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            // No destructive role: the row would go before the question is answered.
+            Button { deletingConversation = conversation } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            .tint(.red)
+            muteButton(conversation)
+                .tint(.indigo)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            readButton(conversation)
+                .tint(.accentColor)
+            pinButton(conversation)
+                .tint(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private func readButton(_ conversation: Conversation) -> some View {
+        if conversation.unread > 0 {
+            Button {
+                Task { await inbox.markRead(conversation, app: model) }
+            } label: {
+                Label("Mark as Read", systemImage: "envelope.open")
+            }
+        }
+    }
+
+    private func pinButton(_ conversation: Conversation) -> some View {
+        let on = inbox.isPinned(conversation)
+        return Button {
+            withAnimation(.smooth) { inbox.setPinned(conversation, !on) }
+        } label: {
+            Label(on ? "Unpin" : "Pin", systemImage: on ? "pin.slash" : "pin")
+        }
+    }
+
+    @ViewBuilder
+    private func muteButton(_ conversation: Conversation) -> some View {
+        if conversation.isMuted {
+            Button {
+                Task { await inbox.setMuted(conversation, for: nil, app: model) }
+            } label: {
+                Label("Unmute", systemImage: "bell")
+            }
+        } else {
+            Button { muting = conversation } label: {
+                Label("Mute", systemImage: "bell.slash")
+            }
+        }
+    }
+
     private var isSearching: Bool { !MessageSearchModel.trimmed(query).isEmpty }
 
     @ViewBuilder
@@ -597,6 +625,7 @@ private struct ConversationRow: View {
     var draft: String?
     var unsent = false
     var asked = false
+    var pinned = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -606,6 +635,12 @@ private struct ConversationRow: View {
                     Text(conversation.with.username)
                         .font(.body.weight(.semibold))
                         .oneLineUntilLargeText()
+                    if pinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Pinned")
+                    }
                     if conversation.isMuted {
                         Image(systemName: "bell.slash.fill")
                             .font(.caption)
@@ -1027,6 +1062,7 @@ struct ConversationView: View {
     @State private var backupOffered = false
     @State private var offeringCloudRestore = false
     @State private var devicesDetails: String?
+    @State private var reactingTo: DirectMessage?
     /// What comes in is scrolled to.
     @State private var atEnd = true
     /// The pill that goes down to it says how many.
@@ -1204,6 +1240,34 @@ struct ConversationView: View {
         return (out, previous)
     }
 
+    /// Down to the newest: how many came while scrolled up, else just the arrow.
+    @ViewBuilder
+    private func latestButton(_ proxy: ScrollViewProxy) -> some View {
+        if newBelow > 0 || (!atEnd && !conversation.messages.isEmpty) {
+            Button {
+                newBelow = 0
+                Task {
+                    if conversation.hasNewer { await conversation.showLatest(app: model) }
+                    withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
+                }
+            } label: {
+                if newBelow > 0 {
+                    Label(newBelow == 1 ? "New Message" : "\(newBelow) New Messages", systemImage: "arrow.down")
+                        .font(.footnote.weight(.semibold))
+                } else {
+                    Image(systemName: "arrow.down")
+                        .font(.footnote.weight(.bold))
+                        .accessibilityLabel("Latest Messages")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .padding(.bottom, 12)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
     private var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -1239,22 +1303,10 @@ struct ConversationView: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay { placeholder }
             .overlay(alignment: .bottom) {
-                if newBelow > 0 {
-                    Button {
-                        newBelow = 0
-                        withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
-                    } label: {
-                        Label(newBelow == 1 ? "New Message" : "\(newBelow) New Messages", systemImage: "arrow.down")
-                            .font(.footnote.weight(.semibold))
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
-                    .padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                latestButton(proxy)
             }
             .animation(.smooth, value: newBelow > 0)
+            .animation(.smooth, value: atEnd)
             // Scrolled to at the end, or yours; further up, the pill says so.
             .onChange(of: conversation.messages.last?.id) { old, new in
                 if conversation.takeQuietAppend() { return }
@@ -1310,7 +1362,8 @@ struct ConversationView: View {
         }
     }
 
-    private var screen: some View {
+    // In parts: as one expression it is more than the compiler will type-check.
+    private var watchedList: some View {
         messageList
         .onAppear {
             conversation.appeared(app: model)
@@ -1339,6 +1392,10 @@ struct ConversationView: View {
             conversation.noteActivity()
             conversation.draftChanged(app: model)
         }
+    }
+
+    private var framedList: some View {
+        watchedList
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .safeAreaInset(edge: .top, spacing: 0) {
             if conversation.offline && conversation.loaded {
@@ -1364,6 +1421,10 @@ struct ConversationView: View {
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
+    }
+
+    private var offers: some View {
+        framedList
         .task(id: conversation.loaded && conversation.e2ee.on) {
             guard conversation.loaded, conversation.e2ee.on, !backupOffered, BackupAsk.mayAsk(linked: false) else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -1402,9 +1463,15 @@ struct ConversationView: View {
         } message: {
             Text("Turn on Message Backup, and a new phone or computer can restore your encrypted messages.")
         }
-        // Not under a game, which leaves this screen "appeared": nothing read or polled for while it's up.
-        .task(id: scenePhase == .active && model.activeGame == nil) {
-            guard scenePhase == .active, model.activeGame == nil else { return }
+    }
+
+    /// Not under a game, which leaves this screen "appeared": nothing read or polled for while it's up.
+    private var isShowing: Bool { scenePhase == .active && model.activeGame == nil }
+
+    private var screen: some View {
+        offers
+        .task(id: isShowing) {
+            guard isShowing else { return }
             while !Task.isCancelled {
                 // Until the site has answered (opened offline on the kept copy), the newest page.
                 if conversation.isFresh {
@@ -1588,6 +1655,12 @@ struct ConversationView: View {
 
     var body: some View {
         alerts
+        .closesOnNavigation(Binding(get: { reactingTo != nil }, set: { if !$0 { reactingTo = nil } }))
+        .sheet(item: $reactingTo) { message in
+            ReactionPicker(mine: message.reactions.mine) { emoji in
+                Task { await conversation.react(message, emoji: emoji, app: model) }
+            }
+        }
     }
 
     private var titleView: some View {
@@ -1929,6 +2002,12 @@ struct ConversationView: View {
         Task { await conversation.react(message, emoji: message.reactions.mine == love ? "" : love, app: model) }
     }
 
+    /// With the viewer's own when it isn't one of the usual.
+    private func choices(for message: DirectMessage) -> [String] {
+        guard let mine = message.reactions.mine, !conversation.reactionChoices.contains(mine) else { return conversation.reactionChoices }
+        return conversation.reactionChoices + [mine]
+    }
+
     @ViewBuilder
     private func messageActions(_ message: DirectMessage) -> some View {
         if conversation.canMessage && !message.deleted {
@@ -1942,11 +2021,16 @@ struct ConversationView: View {
                 get: { message.reactions.mine ?? "" },
                 set: { emoji in Task { await conversation.react(message, emoji: emoji, app: model) } }
             )) {
-                ForEach(conversation.reactionChoices, id: \.self) { emoji in
+                ForEach(choices(for: message), id: \.self) { emoji in
                     Text(verbatim: emoji).tag(emoji)
                 }
             }
             .pickerStyle(.palette)
+            if conversation.anyReaction {
+                Button { reactingTo = message } label: {
+                    Label("More Reactions…", systemImage: "face.smiling")
+                }
+            }
             if let mine = message.reactions.mine {
                 Button {
                     Task { await conversation.react(message, emoji: "", app: model) }
@@ -2028,7 +2112,8 @@ struct ConversationView: View {
                 conversation.startReplying(message)
                 typing = true
             }
-            ForEach(conversation.reactionChoices, id: \.self) { emoji in
+            if conversation.anyReaction { Button("More Reactions") { reactingTo = message } }
+            ForEach(choices(for: message), id: \.self) { emoji in
                 Button(message.reactions.mine == emoji ? "Take off \(emoji)" as String : "React \(emoji)" as String) {
                     Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
                 }

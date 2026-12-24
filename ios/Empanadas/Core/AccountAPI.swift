@@ -1458,7 +1458,7 @@ final class AccountAPI {
     /// A token another account had here becomes this one's.
     /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder.
     func registerPush(token: String, environment: String, timeZone: String = TimeZone.current.identifier,
-                      broadcast: Bool = true, reminders: Bool = true) async throws {
+                      broadcast: Bool = true, reminders: Bool = true, scores: Bool = true) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
             request.httpMethod = "POST"
@@ -1466,7 +1466,8 @@ final class AccountAPI {
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
                                               ("environment", environment), ("timezone", timeZone),
                                               ("broadcast", broadcast ? "1" : "0"),
-                                              ("reminders", reminders ? "1" : "0"), ("csrf", csrf)])
+                                              ("reminders", reminders ? "1" : "0"),
+                                              ("scores", scores ? "1" : "0"), ("csrf", csrf)])
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
         }

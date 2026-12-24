@@ -338,6 +338,7 @@ struct StatTile: View {
 
     var emoji: String?
     let tint: Color
+    var opens = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -370,10 +371,17 @@ struct StatTile: View {
                     .oneLineUntilLargeText()
             }
             Spacer(minLength: 0)
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(12)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -401,6 +409,16 @@ final class SlowRefresh {
         timer = nil
         if isSlow { isSlow = false }
     }
+}
+
+/// For a load asked for while another screen's is under way: that one is cancelled if its screen goes, and nothing would load for this one.
+/// False if this one was cancelled first, or another began meanwhile.
+@MainActor
+func loadEnded(_ isLoading: () -> Bool) async -> Bool {
+    while isLoading() {
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
+    }
+    return !Task.isCancelled
 }
 
 struct OfflineNotice: View {

@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// The daily reward: the streak, and whether today's is claimed. Home and Lock Screen; a tap opens Home, where it is claimed.
+/// The daily reward: the streak, and whether today's is claimed. Home and Lock Screen; the Home Screen's has a button that claims it, and a tap elsewhere opens Home.
 struct StreakWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Streak", provider: StreakProvider()) { entry in
@@ -52,6 +52,8 @@ struct StreakWidgetView: View {
         }
     }
 
+    private var canClaim: Bool { state == .due || state == .lapsed }
+
     private var icon: String { state == .claimed ? "checkmark.circle.fill" : "flame.fill" }
 
     private var spoken: String {
@@ -67,7 +69,7 @@ struct StreakWidgetView: View {
             default: small
             }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: canClaim && family == .systemSmall ? .contain : .ignore)
         .accessibilityLabel(spoken)
         .widgetURL(GamesSnapshot.homeURL)
     }
@@ -123,10 +125,23 @@ struct StreakWidgetView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            Text(status)
-                .font(.caption.weight(.semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
+            if canClaim {
+                Button(intent: ClaimRewardIntent()) {
+                    Text(state == .due ? "Claim \(entry.snapshot?.reward ?? 0)" : "Claim")
+                        .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.25), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(status)
+            } else {
+                Text(status)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

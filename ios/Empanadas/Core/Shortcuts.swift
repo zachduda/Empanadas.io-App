@@ -1,20 +1,43 @@
 import AppIntents
 
-/// A type of its own: Siri's list of the games, apart from Game. The same for every player, so not one in early access.
-enum GameChoice: String, AppEnum {
-    case spin, flappy, tower
-
+/// The games this player has, from what the app last wrote for its widget: one in early access only for those let in.
+struct GameChoice: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Game"
-    static let caseDisplayRepresentations: [GameChoice: DisplayRepresentation] = [
-        .spin: "Spin",
-        .flappy: "Flappy",
-        .tower: "Tower",
-    ]
+    static let defaultQuery = GameChoiceQuery()
+
+    let id: String
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+    init(_ game: Game) {
+        id = game.rawValue
+        name = game.title
+    }
+
+    static func open(_ snapshot: GamesSnapshot? = .load()) -> [GameChoice] {
+        let games = snapshot?.games.compactMap { Game(rawValue: $0.id) } ?? []
+        return (games.isEmpty ? Game.open(goop: false) : games).map(GameChoice.init)
+    }
+}
+
+struct GameChoiceQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [GameChoice] {
+        GameChoice.open().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [GameChoice] {
+        GameChoice.open().filter { $0.name.localizedCaseInsensitiveContains(string) }
+    }
+
+    func suggestedEntities() async throws -> [GameChoice] {
+        GameChoice.open()
+    }
 }
 
 struct PlayGameIntent: AppIntent {
     static let title: LocalizedStringResource = "Play a Game"
-    static let description = IntentDescription("Opens Spin, Flappy or Tower.")
+    static let description = IntentDescription("Opens one of the games.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Game") var game: GameChoice
@@ -25,7 +48,7 @@ struct PlayGameIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        if let game = Game(rawValue: game.rawValue) { ShortcutRoutes.open(.game(game)) }
+        if let game = Game(rawValue: game.id) { ShortcutRoutes.open(.game(game)) }
         return .result()
     }
 }
@@ -50,6 +73,12 @@ struct EmpanadasShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenMessagesIntent(),
                     phrases: ["Open \(.applicationName) messages", "Open my messages on \(.applicationName)"],
                     shortTitle: "Open Messages", systemImageName: "bubble.left.and.bubble.right.fill")
+        AppShortcut(intent: ClaimRewardIntent(),
+                    phrases: ["Claim my \(.applicationName) reward", "Claim my daily reward on \(.applicationName)", "Claim my peppers on \(.applicationName)"],
+                    shortTitle: "Claim Reward", systemImageName: "flame.fill")
+        AppShortcut(intent: PlayLastGameIntent(),
+                    phrases: ["Jump back in to \(.applicationName)", "Jump back in on \(.applicationName)"],
+                    shortTitle: "Jump Back In", systemImageName: "play.fill")
     }
 }
 

@@ -47,6 +47,17 @@ struct MessageReactions: Decodable, Equatable, Hashable {
     /// Until the site says otherwise.
     static let all = ["\u{1F44D}", "\u{2764}\u{FE0F}", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F525}"]
 
+    /// The last one typed, if it is one: the site takes the same (dmReaction).
+    static func emoji(in text: String) -> String? {
+        guard let last = text.last else { return nil }
+        let scalars = last.unicodeScalars
+        guard let first = scalars.first, scalars.count <= 16 else { return nil }
+        let isFlag = (0x1F1E6...0x1F1FF).contains(first.value)
+        let drawn = scalars.contains { $0.value == 0xFE0F || $0.properties.isEmojiModifier }
+        guard first.properties.isEmojiPresentation || (first.properties.isEmoji && drawn), !isFlag || scalars.count == 2 else { return nil }
+        return String(last)
+    }
+
     enum CodingKeys: String, CodingKey { case mine, theirs }
 
     init(mine: String? = nil, theirs: String? = nil) {
@@ -540,6 +551,8 @@ struct MessageThread: Decodable, Equatable {
     var seenAt: Date?
     var typing = false
     var reactions = MessageReactions.all
+    /// Any other emoji too.
+    var anyReaction = false
     var me: String?
     /// With device=.
     var deviceKnown: Bool?
@@ -554,6 +567,7 @@ struct MessageThread: Decodable, Equatable {
     enum CodingKeys: String, CodingKey {
         case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore
         case plainLeft = "plain_left"
+        case anyReaction = "any_reaction"
         case canMessage = "can_message"
         case hasMore = "has_more"
         case hasNewer = "has_newer"
@@ -585,6 +599,7 @@ struct MessageThread: Decodable, Equatable {
         typing = c.lenient(.typing, false)
         let offered = c.lenient(.reactions, [String]())
         reactions = offered.isEmpty ? MessageReactions.all : offered
+        anyReaction = c.lenient(.anyReaction, false)
         me = (try? c.decodeIfPresent(String.self, forKey: .me)) ?? nil
         deviceKnown = (try? c.decodeIfPresent(Bool.self, forKey: .deviceKnown)) ?? nil
         plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil

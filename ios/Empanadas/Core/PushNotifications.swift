@@ -200,6 +200,28 @@ struct DailyNotification: Equatable, Sendable {
     static let threadID = "daily"
 }
 
+/// "score": a friend's new best in a game passed the player's. A tap opens the game.
+struct ScoreNotification: Equatable, Sendable {
+    let from: String
+    let name: String
+    let game: Game
+
+    init(from: String, name: String, game: Game) {
+        self.from = from
+        self.name = name
+        self.game = game
+    }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let score = userInfo["score"] as? [String: Any],
+              let from = score["from"] as? String, PlayerID.isValid(from),
+              let game = (score["game"] as? String).flatMap({ Game(rawValue: $0) }) else { return nil }
+        self.from = from.lowercased()
+        name = score["name"] as? String ?? ""
+        self.game = game
+    }
+}
+
 /// "broadcast": the site's broadcast channel, one notification to every device that hasn't turned it off (a new announcement, an event). `post` is the announcement it is about, if any; a tap opens it, or Updates.
 struct BroadcastNotification: Equatable, Sendable {
     let post: String?
@@ -272,6 +294,7 @@ enum PushNotice: Equatable, Sendable {
     case daily(DailyNotification)
     case broadcast(BroadcastNotification)
     case versus(VersusNotification)
+    case score(ScoreNotification)
 
     init?(userInfo: [AnyHashable: Any]) {
         if let message = MessageNotification(userInfo: userInfo) {
@@ -288,6 +311,8 @@ enum PushNotice: Equatable, Sendable {
             self = .broadcast(broadcast)
         } else if let versus = VersusNotification(userInfo: userInfo) {
             self = .versus(versus)
+        } else if let score = ScoreNotification(userInfo: userInfo) {
+            self = .score(score)
         } else {
             return nil
         }
@@ -302,6 +327,7 @@ enum PushNotice: Equatable, Sendable {
         case .daily: .home
         case .broadcast(let broadcast): .updates(broadcast.post)
         case .versus(let versus): .game(.tower, .match(versus.matchID))
+        case .score(let score): .game(score.game)
         }
     }
 }
@@ -399,9 +425,11 @@ final class PushNotifications: NSObject {
     private static let sentBroadcastKey = "push.sentBroadcast"
     private static let remindersKey = "push.reminders"
     private static let sentRemindersKey = "push.sentReminders"
-    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in.
+    private static let scoresKey = "push.scores"
+    private static let sentScoresKey = "push.sentScores"
+    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores.
     private static let sentVersionKey = "push.sentVersion"
-    private static let version = 2
+    private static let version = 3
     /// Counts sign-ins and sign-outs.
     @ObservationIgnored private var signInEpoch = 0
     /// The sign-out couldn't reach the site.
@@ -426,6 +454,14 @@ final class PushNotifications: NSObject {
         didSet {
             defaults.set(reminders, forKey: Self.remindersKey)
             if !reminders { dailyClaimed() }
+            Task { await refresh() }
+        }
+    }
+
+    /// A friend beat the player's best.
+    var scores = UserDefaults.standard.object(forKey: PushNotifications.scoresKey) as? Bool ?? true {
+        didSet {
+            defaults.set(scores, forKey: Self.scoresKey)
             Task { await refresh() }
         }
     }
@@ -471,10 +507,12 @@ final class PushNotifications: NSObject {
         let zone = TimeZone.current.identifier
         let broadcast = broadcasts
         let remind = reminders
+        let beaten = scores
         if defaults.string(forKey: Self.sentTokenKey) == token,
            defaults.string(forKey: Self.sentZoneKey) == zone,
            (defaults.object(forKey: Self.sentBroadcastKey) as? Bool ?? true) == broadcast,
            (defaults.object(forKey: Self.sentRemindersKey) as? Bool ?? true) == remind,
+           (defaults.object(forKey: Self.sentScoresKey) as? Bool ?? true) == beaten,
            defaults.integer(forKey: Self.sentVersionKey) == Self.version,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
            at.isFresh(for: Self.resendAfter) {
@@ -484,7 +522,7 @@ final class PushNotifications: NSObject {
         Task {
             do {
                 try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone,
-                                                 broadcast: broadcast, reminders: remind)
+                                                 broadcast: broadcast, reminders: remind, scores: beaten)
                 guard epoch == signInEpoch else { return await registeredLate(token) }
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
@@ -494,6 +532,7 @@ final class PushNotifications: NSObject {
                 defaults.set(zone, forKey: Self.sentZoneKey)
                 defaults.set(broadcast, forKey: Self.sentBroadcastKey)
                 defaults.set(remind, forKey: Self.sentRemindersKey)
+                defaults.set(beaten, forKey: Self.sentScoresKey)
                 defaults.set(Self.version, forKey: Self.sentVersionKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
             } catch {
@@ -622,7 +661,7 @@ final class PushNotifications: NSObject {
                 app?.openConversationNudges += 1
                 return []
             }
-        case .daily:
+        case .daily, .score:
             break
         case .broadcast:
             if let app { Task { await app.updates.check(app: app) } }
