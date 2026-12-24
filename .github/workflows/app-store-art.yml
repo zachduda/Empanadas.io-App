@@ -6,8 +6,6 @@ name: App Store art
 
 on:
   workflow_dispatch:
-  push:
-    branches: [zd/render-app-store-art-here]
 
 permissions:
   contents: write
