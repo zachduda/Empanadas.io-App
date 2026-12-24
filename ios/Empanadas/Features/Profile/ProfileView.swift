@@ -1054,14 +1054,9 @@ private struct ProfileStatsCard: View {
                         if let perfects = tower.perfects { rows.append(Row(label: "Perfect drops", value: perfects)) }
                         return rows
                     })
-                    game(.meownaut, stats.meownaut.map { cat in
-                        var rows = [Row(label: "Highest score", value: cat.high),
-                                    Row(label: "Runs played", value: cat.played),
-                                    Row(label: "Most recent", value: cat.recent)]
-                        if let furthest = cat.furthest { rows.append(Row(label: "Furthest level", value: furthest)) }
-                        if let rats = cat.rats { rows.append(Row(label: "Rats blasted", value: rats)) }
-                        return rows
-                    })
+                    if let cat = stats.goop {
+                        game(.goop, goopRows(cat))
+                    }
                     section("Peppers", systemImage: "flame.fill", tint: Palette.peppers, rows: [
                         Row(label: "Current peppers", value: stats.peppers.current),
                         Row(label: "Lifetime peppers", value: stats.peppers.lifetime),
@@ -1074,6 +1069,15 @@ private struct ProfileStatsCard: View {
                 }
             }
         }
+    }
+
+    private func goopRows(_ cat: PlayerProfile.Stats.Score) -> [Row] {
+        var rows = [Row(label: "Highest score", value: cat.high),
+                    Row(label: "Runs played", value: cat.played),
+                    Row(label: "Most recent", value: cat.recent)]
+        if let furthest = cat.furthest { rows.append(Row(label: "Furthest level", value: furthest)) }
+        if let rats = cat.rats { rows.append(Row(label: "Rats blasted", value: rats)) }
+        return rows
     }
 
     private func game(_ game: Game, _ rows: [Row]?) -> some View {

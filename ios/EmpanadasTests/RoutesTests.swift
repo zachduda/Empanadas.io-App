@@ -9,7 +9,7 @@ final class RoutesTests: XCTestCase {
         XCTAssertEqual(Game.of(url("https://empanadas.io/spin.html")), .spin)
         XCTAssertEqual(Game.of(url("https://empanadas.io/flappy?au=1")), .flappy)
         XCTAssertEqual(Game.of(url("https://empanadas.io/tower/")), .tower)
-        XCTAssertEqual(Game.of(url("https://empanadas.io/meownaut")), .meownaut)
+        XCTAssertEqual(Game.of(url("https://empanadas.io/goop")), .goop)
         XCTAssertNil(Game.of(url("https://empanadas.io/spinner")))
         XCTAssertNil(Game.of(url("https://example.com/spin")))
         XCTAssertNil(Game.of(url("http://empanadas.io/spin")))
@@ -36,7 +36,7 @@ final class RoutesTests: XCTestCase {
         XCTAssertFalse(Game.spin.hasOwnCloseButton)
         XCTAssertTrue(Game.flappy.hasOwnCloseButton)
         XCTAssertTrue(Game.tower.hasOwnCloseButton)
-        XCTAssertTrue(Game.meownaut.hasOwnCloseButton)
+        XCTAssertTrue(Game.goop.hasOwnCloseButton)
     }
 
     func testWhereAGameSendsThePlayerWhenTheyLeave() {

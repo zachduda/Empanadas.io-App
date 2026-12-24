@@ -1,7 +1,7 @@
 // Refreshes while showing, at the pace the site's cache rebuilds.
 
 import { h, replace } from '../dom.js';
-import { num, ago, GAMES, GAME_ORDER } from '../format.js';
+import { num, ago, GAMES, GAME_ORDER, openGames } from '../format.js';
 import { load, staleBanner, errorState, skeleton } from '../data.js';
 import { playerRow } from '../components.js';
 
@@ -25,14 +25,20 @@ export function mount(container, { app, params }) {
 		if (row.private) return 'Private profile';
 		if (name === 'spin') return 'Prestige ' + num(row.prestige) + ' · ' + num(row.ascends) + ' ascensions';
 		if (name === 'tower_daily') return '';
-		if (name === 'meownaut') return row.level ? 'Reached level ' + num(row.level) : '';
+		if (name === 'goop') return row.level ? 'Reached level ' + num(row.level) : '';
 		return row.recent !== undefined ? 'Last round ' + num(row.recent) : '';
+	}
+
+	// Only sent to players let in while Goop's Galaxy is in early access.
+	function games() {
+		return openGames(last && last.data ? last.data : app.state.dashboard);
 	}
 
 	function draw() {
 		const result = last;
+		if (result && result.data && !games().includes(game)) game = 'spin';
 		const segmented = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Game' },
-			GAME_ORDER.map((name) => h('button', {
+			games().map((name) => h('button', {
 				type: 'button',
 				'aria-pressed': String(name === game),
 				onclick: () => { game = name; draw(); }

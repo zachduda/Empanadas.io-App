@@ -4,16 +4,20 @@ enum Game: String, CaseIterable, Identifiable {
     case spin
     case flappy
     case tower
-    case meownaut
+    case goop
 
     var id: String { rawValue }
+
+    static func open(goop: Bool) -> [Game] {
+        allCases.filter { $0 != .goop || goop }
+    }
 
     var title: String {
         switch self {
         case .spin: "Spin"
         case .flappy: "Flappy"
         case .tower: "Tower"
-        case .meownaut: "Meownaut"
+        case .goop: "Goop's Galaxy"
         }
     }
 
@@ -22,7 +26,7 @@ enum Game: String, CaseIterable, Identifiable {
         case .spin: "Spin the empanada"
         case .flappy: "Fly between the pipes"
         case .tower: "Stack it as high as you can"
-        case .meownaut: "Blast the rat fleet"
+        case .goop: "Blast the rat fleet"
         }
     }
 
@@ -31,7 +35,7 @@ enum Game: String, CaseIterable, Identifiable {
         case .spin: "arrow.triangle.2.circlepath"
         case .flappy: "bird.fill"
         case .tower: "square.stack.3d.up.fill"
-        case .meownaut: "cat.fill"
+        case .goop: "cat.fill"
         }
     }
 
@@ -42,11 +46,11 @@ enum Game: String, CaseIterable, Identifiable {
         return url.appending(queryItems: [query.item])
     }
 
-    /// Flappy, Tower and Meownaut draw their own close button, which closes the player instead of loading the homepage (WebPage's game exit rule). Spin draws one only in the app and says so through the bridge (WebPage.drawsOwnCloseButton).
+    /// Flappy, Tower and Goop's Galaxy draw their own close button, which closes the player instead of loading the homepage (WebPage's game exit rule). Spin draws one only in the app and says so through the bridge (WebPage.drawsOwnCloseButton).
     var hasOwnCloseButton: Bool {
         switch self {
         case .spin: false
-        case .flappy, .tower, .meownaut: true
+        case .flappy, .tower, .goop: true
         }
     }
 

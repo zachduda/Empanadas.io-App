@@ -103,7 +103,7 @@ export function mount(container, { app, params }) {
 			if (stats.spin) cells.push(stat('Lifetime Spins', stats.spin.lifetime), stat('Spins Now', stats.spin.current), stat('Prestige', stats.spin.prestige), stat('Ascensions', stats.spin.ascends));
 			if (stats.flappy) cells.push(stat('Flappy Best', stats.flappy.high), stat('Flappy Rounds', stats.flappy.played));
 			if (stats.tower) cells.push(stat('Tower Best', stats.tower.high), stat('Tower Rounds', stats.tower.played), stat('Best Streak', stats.tower.best_streak), stat('Perfect Drops', stats.tower.perfects));
-			if (stats.meownaut) cells.push(stat('Meownaut Best', stats.meownaut.high), stat('Meownaut Runs', stats.meownaut.played), stat('Furthest Level', stats.meownaut.furthest), stat('Rats Blasted', stats.meownaut.rats));
+			if (stats.goop) cells.push(stat("Goop's Galaxy Best", stats.goop.high), stat("Goop's Galaxy Runs", stats.goop.played), stat('Furthest Level', stats.goop.furthest), stat('Rats Blasted', stats.goop.rats));
 			if (stats.peppers) cells.push(stat('Peppers', stats.peppers.current), stat('Peppers Earned', stats.peppers.lifetime));
 			if (pumpkinSeason()) cells.push(stat('Pumpkins', stats.pumpkins));
 			const statsCard = h('div', { class: 'card' }, cardTitle('chart', 't-chart', 'Stats'), h('div', { class: 'stat-grid' }, cells));

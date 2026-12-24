@@ -747,19 +747,24 @@ final class AppModel {
         navigate(to: .game(game))
     }
 
+    var openGames: [Game] { dashboard.data?.games ?? Game.open(goop: false) }
+
     private func updateHomeScreen() {
         guard session == .signedIn else {
             QuickActions.show([], jumpBackIn: nil)
             HomeScreenWidget.clear()
             return
         }
-        QuickActions.show(PlayHistory.ordered(lastPlayed), jumpBackIn: PlayHistory.latest(lastPlayed)?.game)
+        let games = openGames
+        QuickActions.show(PlayHistory.ordered(lastPlayed, games: games),
+                          jumpBackIn: PlayHistory.latest(lastPlayed.filter { games.contains($0.key) })?.game)
         HomeScreenWidget.update(dashboard: dashboard.data, lastPlayed: lastPlayed)
     }
 
     func dashboardUpdated() {
         guard session == .signedIn else { return }
-        HomeScreenWidget.update(dashboard: dashboard.data, lastPlayed: lastPlayed)
+        updateHomeScreen()
+        if !openGames.contains(leaderboardGame) { leaderboardGame = .spin }
         if let unread = dashboard.data?.messagesUnread { unreadMessages = max(0, unread) }
         updateBadge()
     }

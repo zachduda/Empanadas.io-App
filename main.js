@@ -88,7 +88,7 @@ const BAR_HIDE_DELAY = 400;
 // shell/app.css .bar-view transition.
 const BAR_SLIDE = 200;
 const GAME_BACKGROUND = '#1e1e91';
-const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower', meownaut: 'Meownaut' };
+const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower', goop: "Goop's Galaxy" };
 
 // Sync interval of the kept games, and how old a copy may be before a game starts without checking for a newer version.
 const BUNDLE_RESYNC = 6 * 60 * 60 * 1000;
@@ -868,8 +868,13 @@ async function loadScreen(key, params) {
 	try {
 		const body = await loader(params || {});
 		const kept = keepAs(key, params);
+		const before = goopOpen();
 		if (kept) answers.save(kept, key === 'conversations' ? withoutOpenedPreviews(body) : body, generation);
 		if (key === 'dashboard') afterDashboard(body);
+		if (before !== goopOpen()) {
+			buildAppMenu();
+			updateQuickPlay();
+		}
 		if (key === 'account') afterAccount(body);
 		if (key === 'conversations' && !(params && params.before)) afterConversations(body);
 		return { ok: true, data: forShell(body), savedAt: Date.now(), fresh: true };
@@ -3127,9 +3132,15 @@ function registerIpcHandlers() {
 	});
 }
 
+// In early access: the site's dashboard has it only for players let in.
+function goopOpen() {
+	const kept = answers && answers.load('dashboard');
+	return !!(kept && kept.body.goop);
+}
+
 function quickPlayOrder() {
 	const history = playHistory ? playHistory.get() : {};
-	return Object.keys(gamebundle.GAMES).sort((a, b) => (history[b] || 0) - (history[a] || 0));
+	return Object.keys(gamebundle.GAMES).filter((name) => name !== 'goop' || goopOpen()).sort((a, b) => (history[b] || 0) - (history[a] || 0));
 }
 
 function linkArguments(link) {

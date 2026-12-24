@@ -222,7 +222,7 @@ async function main() {
 	await step('the games are downloaded to this computer', async () => {
 		const status = await until('the games to download', async () => {
 			const s = await win.evaluate(() => window.native.games.status());
-			return s && !s.syncing && s.games.spin.ready && s.games.flappy.ready && s.games.tower.ready && s.games.meownaut.ready ? s : null;
+			return s && !s.syncing && s.games.spin.ready && s.games.flappy.ready && s.games.tower.ready && s.games.goop.ready ? s : null;
 		}, 60000);
 		assert.ok(status.files > 30, 'only ' + status.files + ' files');
 		console.log('        ' + status.files + ' files, ' + Math.round(status.bytes / 1024) + ' KB' + (status.lastError ? ' (' + status.lastError + ')' : ''));
@@ -254,9 +254,29 @@ async function main() {
 		await win.waitForSelector('text=Best runs on today\'s Daily Tower');
 		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the daily board marks the player\'s row');
 		await shot('05b-leaderboards-daily');
-		await win.click('.segmented button:has-text("Meownaut")');
+		await win.click('.segmented button:has-text("Goop")');
 		await win.waitForSelector('text=Reached level 24');
-		await shot('05c-leaderboards-meownaut');
+		await shot('05c-leaderboards-goop');
+	});
+
+	await step("Goop's Galaxy is hidden from players without early access", async () => {
+		const names = () => electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => (i.submenu ? i.submenu.items : [])).map((i) => i.label).filter((l) => /^Play /.test(l)));
+		const reload = () => win.evaluate(() => window.native.data.load('dashboard'));
+		assert.ok((await names()).includes("Play Goop's Galaxy"), 'missing from the menu with access');
+		site.state.early = false;
+		try {
+			await reload();
+			assert.strictEqual((await names()).some((l) => /Goop/.test(l)), false, 'still in the menu');
+			for (const screen of ['Home', 'Games', 'Leaderboards']) {
+				await nav(screen);
+				await until(screen + ' without it', async () => !/Goop/.test(await win.evaluate(() => document.body.innerText)));
+			}
+		} finally {
+			site.state.early = true;
+		}
+		await reload();
+		await nav('Home');
+		await win.waitForSelector('.mini-game.t-goop');
 	});
 
 	await step('Friends: answer a request, then find someone and add them', async () => {

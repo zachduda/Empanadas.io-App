@@ -7,7 +7,7 @@ final class GameCenterTests: XCTestCase {
                        "the ID in App Store Connect: a change here needs a new leaderboard there")
         XCTAssertEqual(Game.flappy.gameCenterLeaderboardID, "io.empanadas.app.leaderboard.flappy")
         XCTAssertEqual(Game.tower.gameCenterLeaderboardID, "io.empanadas.app.leaderboard.tower")
-        XCTAssertEqual(Game.meownaut.gameCenterLeaderboardID, "io.empanadas.app.leaderboard.meownaut")
+        XCTAssertEqual(Game.goop.gameCenterLeaderboardID, "io.empanadas.app.leaderboard.goop")
         XCTAssertEqual(Set(Game.allCases.map(\.gameCenterLeaderboardID)).count, Game.allCases.count)
     }
 
@@ -16,12 +16,12 @@ final class GameCenterTests: XCTestCase {
             {"account":{"username":"tester"},
              "spin":{"lifetime":280000,"prestige":3,"ascends":1,"spins":50000},
              "flappy":{"high":40,"recent":10,"played":9},
-             "tower":{"high":12,"recent":3,"played":4},"meownaut":{"high":4200,"recent":90}}
+             "tower":{"high":12,"recent":3,"played":4},"goop":{"high":4200,"recent":90}}
             """.utf8))
         XCTAssertEqual(dashboard.leaderboardScore(for: .spin), 280000, "lifetime spins, not this prestige's")
         XCTAssertEqual(dashboard.leaderboardScore(for: .flappy), 40, "the best round, not the last")
         XCTAssertEqual(dashboard.leaderboardScore(for: .tower), 12)
-        XCTAssertEqual(dashboard.leaderboardScore(for: .meownaut), 4200)
+        XCTAssertEqual(dashboard.leaderboardScore(for: .goop), 4200)
     }
 
     func testOnlyWhatChangedIsReported() {

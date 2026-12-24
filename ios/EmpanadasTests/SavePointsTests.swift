@@ -15,7 +15,7 @@ final class SavePointsTests: XCTestCase {
                         "tower_best":null},
              "points":[
                {"id":905,"date":"2026-10-17 21:18:11","label":"Oct 17, 2026 9:18 PM","prestige":30,"ascensions":3,
-                "manual_spins":40000,"peppers":900,"flappy_best":50,"tower_best":12,"meownaut_best":4200,"full":true,"restorable":true,
+                "manual_spins":40000,"peppers":900,"flappy_best":50,"tower_best":12,"goop_best":4200,"full":true,"restorable":true,
                 "ago":"3 days ago"},
                {"id":640,"date":"2026-09-01 08:00:00","label":"Sep 1, 2026 8:00 AM","prestige":72,"ascensions":1,
                 "manual_spins":19000,"peppers":null,"flappy_best":null,"tower_best":null,"full":false,
@@ -32,8 +32,8 @@ final class SavePointsTests: XCTestCase {
         XCTAssertEqual(newest.ago, "3 days ago")
         XCTAssertEqual(newest.stats.prestige, 30)
         XCTAssertEqual(newest.stats[.towerBest], 12)
-        XCTAssertEqual(newest.stats[.meownautBest], 4200)
-        XCTAssertTrue(newest.changes(.meownautBest))
+        XCTAssertEqual(newest.stats[.goopBest], 4200)
+        XCTAssertTrue(newest.changes(.goopBest))
         XCTAssertTrue(newest.full)
         XCTAssertTrue(newest.restorable)
 
@@ -44,10 +44,10 @@ final class SavePointsTests: XCTestCase {
         XCTAssertEqual(page.before, 640)
     }
 
-    func testAPointFromBeforeMeownautLeavesItAlone() throws {
+    func testAPointFromBeforeGoopLeavesItAlone() throws {
         let page = try decode(SavePointsPage.self, #"{"result":true,"points":[{"id":8,"tower_best":3,"full":true}]}"#)
         XCTAssertTrue(page.points[0].changes(.towerBest))
-        XCTAssertFalse(page.points[0].changes(.meownautBest))
+        XCTAssertFalse(page.points[0].changes(.goopBest))
     }
 
     func testTheOldestPageHasNoNextOne() throws {
@@ -96,7 +96,7 @@ final class SavePointsTests: XCTestCase {
         point.full = false
         XCTAssertEqual(SaveStat.allCases.filter(point.changes), [.prestige, .ascensions, .manualSpins])
         point.full = true
-        point.stats.meownautBest = 1
+        point.stats.goopBest = 1
         XCTAssertEqual(SaveStat.allCases.filter(point.changes), SaveStat.allCases)
     }
 

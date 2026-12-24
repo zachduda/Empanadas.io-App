@@ -63,8 +63,8 @@ final class PlayHistoryTests: XCTestCase {
 
     func testQuickActionsPutTheGamePlayedLastFirst() {
         let now = Date()
-        XCTAssertEqual(PlayHistory.ordered([:]), [.spin, .flappy, .tower, .meownaut], "nothing played: the usual order")
-        XCTAssertEqual(PlayHistory.ordered([.tower: now, .spin: now.addingTimeInterval(-60)]), [.tower, .spin, .flappy, .meownaut],
+        XCTAssertEqual(PlayHistory.ordered([:], games: Game.allCases), [.spin, .flappy, .tower, .goop], "nothing played: the usual order")
+        XCTAssertEqual(PlayHistory.ordered([.tower: now, .spin: now.addingTimeInterval(-60)], games: Game.allCases), [.tower, .spin, .flappy, .goop],
                        "the last first, then the rest played, then the others as usual")
     }
 
@@ -72,12 +72,12 @@ final class PlayHistoryTests: XCTestCase {
 
     func testTheWidgetIsToldEachGameItsNumbersAndWhenItWasPlayed() throws {
         let dashboard = try JSONDecoder().decode(Dashboard.self, from: Data("""
-            {"account":{"username":"tester"},"flappy":{"high":41,"recent":23,"played":96}}
+            {"account":{"username":"tester"},"flappy":{"high":41,"recent":23,"played":96},"goop":{}}
             """.utf8))
         let played = Date(timeIntervalSince1970: 1_760_000_000)
         let snapshot = HomeScreenWidget.snapshot(dashboard: dashboard, lastPlayed: [.flappy: played])
 
-        XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower", "meownaut"])
+        XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower", "goop"])
         let flappy = try XCTUnwrap(snapshot.games.first { $0.id == "flappy" })
         XCTAssertEqual(flappy.title, "Flappy")
         XCTAssertEqual(flappy.tint, Game.flappy.deepTintHex)
@@ -89,6 +89,7 @@ final class PlayHistoryTests: XCTestCase {
     func testBeforeTheDashboardTheWidgetHasNoNumbers() {
         let snapshot = HomeScreenWidget.snapshot(dashboard: nil, lastPlayed: [:])
         XCTAssertTrue(snapshot.games.allSatisfy(\.stats.isEmpty))
+        XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower"], "nor a game in early access")
         XCTAssertEqual(snapshot.featured?.id, "spin", "nothing played here yet: the first game")
     }
 

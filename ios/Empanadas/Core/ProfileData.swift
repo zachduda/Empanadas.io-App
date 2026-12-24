@@ -202,7 +202,7 @@ struct PlayerProfile: Decodable, Equatable {
             var recent = 0
             var bestStreak: Int?
             var perfects: Int?
-            /// Meownaut's.
+            /// Goop's Galaxy's.
             var furthest: Int?
             var rats: Int?
 
@@ -242,12 +242,12 @@ struct PlayerProfile: Decodable, Equatable {
         var spin: Spin?
         var flappy: Score?
         var tower: Score?
-        var meownaut: Score?
+        var goop: Score?
         var peppers = Peppers()
         var pumpkins = 0
 
         enum CodingKeys: String, CodingKey {
-            case spin, flappy, tower, meownaut, peppers, pumpkins
+            case spin, flappy, tower, goop, peppers, pumpkins
         }
 
         init(from decoder: Decoder) throws {
@@ -255,12 +255,12 @@ struct PlayerProfile: Decodable, Equatable {
             spin = try? c.decodeIfPresent(Spin.self, forKey: .spin)
             flappy = try? c.decodeIfPresent(Score.self, forKey: .flappy)
             tower = try? c.decodeIfPresent(Score.self, forKey: .tower)
-            meownaut = try? c.decodeIfPresent(Score.self, forKey: .meownaut)
+            goop = try? c.decodeIfPresent(Score.self, forKey: .goop)
             peppers = c.lenient(.peppers, Peppers())
             pumpkins = c.lenient(.pumpkins, 0)
         }
 
-        var hasPlayed: Bool { spin != nil || flappy != nil || tower != nil || meownaut != nil }
+        var hasPlayed: Bool { spin != nil || flappy != nil || tower != nil || goop != nil }
     }
 
     struct Friend: Decodable, Equatable, Identifiable {

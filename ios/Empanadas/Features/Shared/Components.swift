@@ -15,7 +15,7 @@ enum Palette {
     static let spin = Game.spin.tint
     static let flappy = Game.flappy.tint
     static let tower = Game.tower.tint
-    static let meownaut = Game.meownaut.tint
+    static let goop = Game.goop.tint
     static let friends = Color(hex: 0x7952B3)
     static let peppers = Color(hex: 0xD9534F)
     static let experience = Color(hex: 0x2DD67F)
@@ -56,7 +56,7 @@ extension Game {
         case .spin: 0x2E82EF
         case .flappy: 0x17A673
         case .tower: 0xE0891B
-        case .meownaut: 0xC2408C
+        case .goop: 0xC2408C
         }
     }
 
@@ -67,7 +67,7 @@ extension Game {
         case .spin: 0x1F6AD0
         case .flappy: 0x0F7A55
         case .tower: 0xA85A0C
-        case .meownaut: 0x9C2F70
+        case .goop: 0x9C2F70
         }
     }
 

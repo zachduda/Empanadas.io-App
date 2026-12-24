@@ -52,6 +52,7 @@ function createFakeSite({ siteDir, certDir }) {
 		friends: new Set(FRIENDS.map((f) => f[0])),
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
 		saves: [],
+		early: true,
 		messages: new Map([[FRIENDS[0][0], [
 			{ id: 1, from_me: true, text: 'gg on that last prestige!', sent: Math.floor(Date.now() / 1000) - 7200, read: true },
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
@@ -103,7 +104,7 @@ function createFakeSite({ siteDir, certDir }) {
 			spin: { lifetime, prestige: 23, ascends: 4, spins: 61234, progress: 22.61 },
 			flappy: { high: 87, recent: 64, played: 412, progress: 73.56 },
 			tower: { high: 142, recent: 97, played: 203, progress: 68.3 },
-			meownaut: { high: 48250, recent: 31900, played: 37, progress: 66.1, furthest: 14, rats: 2140 },
+			goop: !state.early ? undefined : { high: 48250, recent: 31900, played: 37, progress: 66.1, furthest: 14, rats: 2140 },
 			xp: { total: 48250, rank: 'Golden Folder', icon: '🥟', next: 60000, next_rank: 'Empanada Legend', progress: 61.2, breakdown: [{ label: 'Lifetime Spins', xp: 30120, percent: 62 }, { label: 'Flappy Highscore', xp: 8700, percent: 18 }, { label: 'Tower Highscore', xp: 6430, percent: 13 }, { label: 'Account Longevity', xp: 3000, percent: 7 }] },
 			friends: {
 				total: state.friends.size, online: 1, pending: state.incoming.size,
@@ -135,9 +136,9 @@ function createFakeSite({ siteDir, certDir }) {
 			const id = username === 'Empanadero' ? ME : 'ab12cd34-' + String(i).padStart(4, '0') + '-4000-8000-000000000000';
 			const row = { rank: i + 1, id, username, pfp: pfp(username), default_pfp: false, private: i === 7 };
 			if (!row.private) {
-				row.score = game === 'spin' ? 2900000 - i * 210000 : game === 'flappy' ? 140 - i * 9 : game === 'tower_daily' ? 64 - i * 4 : game === 'meownaut' ? 96400 - i * 7350 : 260 - i * 15;
+				row.score = game === 'spin' ? 2900000 - i * 210000 : game === 'flappy' ? 140 - i * 9 : game === 'tower_daily' ? 64 - i * 4 : game === 'goop' ? 96400 - i * 7350 : 260 - i * 15;
 				if (game === 'spin') Object.assign(row, { ascends: 9 - Math.floor(i / 2), prestige: 40 - i * 2 });
-				else if (game === 'meownaut') row.level = 24 - i * 2;
+				else if (game === 'goop') row.level = 24 - i * 2;
 				else if (game !== 'tower_daily') row.recent = Math.max(1, row.score - 20);
 			}
 			return row;
@@ -152,7 +153,7 @@ function createFakeSite({ siteDir, certDir }) {
 				profile: { id: ME, username: 'Empanadero', pfp: pfp('me'), default_pfp: false, is_self: true, admin: false, supporter: true, private: false, email_verified: true, member_since: '2022-07-14', days: 1342, presence: { state: 'online', label: 'Online' }, bio: state.bio, star_sign: { name: 'Cancer', symbol: '♋', blurb: 'Loyal, protective, and very into comfort food.' } },
 				relationship: { state: 'self', accepts_requests: true },
 				xp: { total: 48250, rank: 'Golden Folder', icon: '🥟', range: [40000, 60000], next: 60000, next_rank: 'Empanada Legend', progress: 61.2, breakdown: [{ label: 'Spin Game', xp: 30120, percent: 62 }, { label: 'Flappy', xp: 8700, percent: 18 }, { label: 'Tower', xp: 6430, percent: 13 }, { label: 'Account age', xp: 3000, percent: 7 }] },
-				stats: { spin: { lifetime: 1500000, current: 61234, ascends: 4, prestige: 23 }, flappy: { high: 87, played: 412, recent: 64 }, tower: { high: 142, played: 203, recent: 97, best_streak: 31, perfects: 88 }, meownaut: { high: 48250, played: 37, recent: 31900, furthest: 14, rats: 2140, bosses: 5 }, peppers: { current: 1287, lifetime: 9120 }, pumpkins: 14, pumpkin_season: true },
+				stats: { spin: { lifetime: 1500000, current: 61234, ascends: 4, prestige: 23 }, flappy: { high: 87, played: 412, recent: 64 }, tower: { high: 142, played: 203, recent: 97, best_streak: 31, perfects: 88 }, goop: { high: 48250, played: 37, recent: 31900, furthest: 14, rats: 2140, bosses: 5 }, peppers: { current: 1287, lifetime: 9120 }, pumpkins: 14, pumpkin_season: true },
 				friends: {
 					total: state.friends.size, pending: state.incoming.size,
 					list: [
@@ -265,7 +266,7 @@ function createFakeSite({ siteDir, certDir }) {
 
 	function serveStatic(req, res, pathname) {
 		let rel = pathname;
-		if (['/spin', '/flappy', '/tower', '/meownaut'].includes(rel)) rel += '.html';
+		if (['/spin', '/flappy', '/tower', '/goop'].includes(rel)) rel += '.html';
 		if (rel.startsWith('/pfp/')) {
 			const pics = ['/Content/Images/Jeff/jeff.png', '/Content/Images/empanada.png', '/Content/Images/floppa.png', '/Content/Images/pumpkin.png', '/Content/Images/Jeff/jeffhd.png'];
 			const n = [...rel].reduce((sum, c) => sum + c.charCodeAt(0), 0);
@@ -378,6 +379,7 @@ function createFakeSite({ siteDir, certDir }) {
 			if (p === '/v2/getdata.php') {
 				if (url.searchParams.get('type') === 'session') return send(res, 200, inSession ? '1' : 'no_session', { 'content-type': 'text/plain' });
 				if (!inSession) return send(res, 200, 'no_session', { 'content-type': 'text/plain' });
+				if (url.searchParams.get('type') === 'early') return send(res, 200, { result: true, games: state.early ? ['goop'] : [] });
 				return send(res, 200, { result: true });
 			}
 			if (p === '/v2/updatedata.php') {
@@ -394,7 +396,7 @@ function createFakeSite({ siteDir, certDir }) {
 			}
 			switch (p) {
 			case '/v2/app/dashboard.php': return send(res, 200, dashboard());
-			case '/v2/app/leaderboard.php': return send(res, 200, { ok: true, api: 1, spin: board('spin'), flappy: board('flappy'), tower: board('tower'), meownaut: board('meownaut'), tower_daily: board('tower_daily'), daily_day: Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')), daily_best: 60, you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45 });
+			case '/v2/app/leaderboard.php': return send(res, 200, { ok: true, api: 1, spin: board('spin'), flappy: board('flappy'), tower: board('tower'), goop: state.early ? board('goop') : undefined, tower_daily: board('tower_daily'), daily_day: Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')), daily_best: 60, you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45 });
 			case '/v2/app/profile.php': return send(res, 200, profile((url.searchParams.get('id') || '').toLowerCase()));
 			case '/v2/app/account.php': return send(res, 200, {
 				ok: true, api: 1,
@@ -437,9 +439,9 @@ function createFakeSite({ siteDir, certDir }) {
 				return send(res, 200, { ok: true, api: 1, granted: now.reward, peppers: 1287 + now.reward, daily: now });
 			}
 			case '/v2/gamehistory.php':
-				return send(res, 200, { result: true, current: { prestige: 23, ascensions: 4, manual_spins: 1500000, peppers: 1287, flappy_best: 87, tower_best: 142, meownaut_best: 48250 }, points: [
-					{ id: 902, date: '2026-11-19 21:04:00', label: 'Nov 19, 2026 9:04 PM', prestige: 23, ascensions: 4, manual_spins: 1490000, peppers: 1250, flappy_best: 87, tower_best: 140, meownaut_best: 41000, full: true, restorable: true },
-					{ id: 877, date: '2026-11-12 08:30:00', label: 'Nov 12, 2026 8:30 AM', prestige: 22, ascensions: 4, manual_spins: 1380000, peppers: 1100, flappy_best: 80, tower_best: 131, meownaut_best: null, full: true, restorable: true }
+				return send(res, 200, { result: true, current: { prestige: 23, ascensions: 4, manual_spins: 1500000, peppers: 1287, flappy_best: 87, tower_best: 142, goop_best: 48250 }, points: [
+					{ id: 902, date: '2026-11-19 21:04:00', label: 'Nov 19, 2026 9:04 PM', prestige: 23, ascensions: 4, manual_spins: 1490000, peppers: 1250, flappy_best: 87, tower_best: 140, goop_best: 41000, full: true, restorable: true },
+					{ id: 877, date: '2026-11-12 08:30:00', label: 'Nov 12, 2026 8:30 AM', prestige: 22, ascensions: 4, manual_spins: 1380000, peppers: 1100, flappy_best: 80, tower_best: 131, goop_best: null, full: true, restorable: true }
 				], more: false, before: null });
 			default:
 				res.writeHead(200, { 'content-type': 'text/html' });

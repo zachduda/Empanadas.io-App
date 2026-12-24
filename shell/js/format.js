@@ -67,7 +67,11 @@ export const GAMES = {
 	spin: { name: 'Spin', full: 'The Spin Game', blurb: 'Spin the empanada, buy upgrades, prestige and ascend.' },
 	flappy: { name: 'Flappy', full: 'Flappy Empanada', blurb: 'Flap through the gaps for as long as you can.' },
 	tower: { name: 'Tower', full: 'Empanada Tower', blurb: 'Stack empanadas as high as they will go.' },
-	meownaut: { name: 'Meownaut', full: 'Meownaut', blurb: 'Fly a tiny round spaceship and blast the rat fleet.' }
+	goop: { name: "Goop's Galaxy", full: "Goop's Galaxy", blurb: 'Fly a tiny round spaceship and blast the rat fleet.' }
 };
 
-export const GAME_ORDER = ['spin', 'flappy', 'tower', 'meownaut'];
+export const GAME_ORDER = ['spin', 'flappy', 'tower', 'goop'];
+
+// In early access: the site's dashboard has it only for players let in.
+export const goopOpen = (dashboard) => !!(dashboard && dashboard.goop);
+export const openGames = (dashboard) => GAME_ORDER.filter((name) => name !== 'goop' || goopOpen(dashboard));
