@@ -148,13 +148,13 @@
   .days { display: flex; gap: 6px; }
   .day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 3px; border-radius: 12px;
     background: rgba(118,118,128,0.12); }
-  .day.done { background: rgba(255,122,47,0.12); box-shadow: inset 0 0 0 1px rgba(255,122,47,0.32); }
+  .day.done { background: linear-gradient(rgba(255,122,47,0.06), rgba(255,122,47,0.2)); box-shadow: inset 0 0 0 1px rgba(255,122,47,0.32); }
   .day.today { box-shadow: inset 0 0 0 2px #FF7A2F; }
   .day { position: relative; }
   .day small { font-size: 11px; font-weight: 600; color: var(--secondary); white-space: nowrap; }
   .day.today small { font-weight: 700; color: #C2410C; }
   .day .chk { position: absolute; top: -4px; right: -4px; width: 13px; height: 13px; display: block; }
-  .day .fl { height: 30px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
+  .day .fl { height: 38px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; }
   .day .fl svg { display: block; }
   .day b { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .day b.big { color: #8A5A00; }
@@ -480,7 +480,7 @@ const hero = () => `
   </div>`;
 
 // The daily reward (DailyRewardCard): day 5 of a streak, not claimed yet, so
-// four flames lit and the Claim button. Each day's flame a little bigger
+// two of the five days it shows (shownDays) lit, and the Claim button. Each day's flame a little bigger
 // toward day 7, which pays the bigger reward.
 const flame = (lit, heat) => {
   const size = 13 + 13 * heat, [w, h, d] = ICONS.flame;
@@ -495,9 +495,9 @@ const dailyCard = () => {
     <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="fire" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stop-color="#FFE35C"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF3D00"/></linearGradient></defs></svg>
     <div class="dh"><div class="dbadge">${icon('gift')}</div>
-      <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${icon('bolt')}4-day streak</span></div>
+      <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${flame(true, 0)}4-day streak</span></div>
         <p>Claim today's 22 peppers to keep your 4-day streak alive.</p></div></div>
-    <div class="days">${days.map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
+    <div class="days">${days.slice(2).map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
       ${n < today ? check : ''}<small>${n === today ? 'Today' : `Day ${n}`}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${[10, 12, 15, 18, 22, 26, 30][n - 1]}</b></div>`).join('')}</div>
     <div class="hint">Reach day 7 for 30 peppers every day. 2 days to go. Your best streak: 9 days.</div>
     <div class="claim">Claim 22 Peppers</div>
@@ -558,7 +558,7 @@ const chartCard = () => `
   </div>`;
 
 const friendRow = (who, state, label) => `
-  <div class="friend"><div style="position:relative">${avatar(who, 38)}<span class="dot" style="background:${{ online: 'var(--online)', idle: 'var(--idle)' }[state] || 'rgba(142,142,147,.6)'}"></span></div>
+  <div class="friend"><div style="position:relative">${avatar(who, 38)}<span class="dot" style="background:${{ online: 'var(--online)', idle: 'var(--idle)' }[state] || 'rgba(142,142,147,.85)'}"></span></div>
     <div class="who"><b>${who}</b><small>${label}</small></div><span style="color:var(--tertiary);font-size:12px">${icon('chevron')}</span></div>`;
 
 const friendsCard = () => `
@@ -780,7 +780,7 @@ if (screen === 'widgets') {
     html += `<div class="scroll" style="top:${device === 'pad' ? 104 : 118}px"><div class="stack"><div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'games') {
-    html += nav('Games');
+    html += nav('Games', { trailing: homeToolbar });
     html += `<div class="scroll">${gamesTab()}</div>`;
     html += tabs('Games');
   } else if (screen === 'savepoints') {
