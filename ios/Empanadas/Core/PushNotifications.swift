@@ -202,6 +202,9 @@ struct DailyNotification: Equatable, Sendable {
 
 /// "score": a friend's new best in a game passed the player's. A tap opens the game.
 struct ScoreNotification: Equatable, Sendable {
+    /// The site's, for all of them (_score_push.php).
+    static let threadID = "score"
+
     let from: String
     let name: String
     let game: Game
@@ -220,6 +223,8 @@ struct ScoreNotification: Equatable, Sendable {
         name = score["name"] as? String ?? ""
         self.game = game
     }
+
+    var userInfo: [String: Any] { ["score": ["from": from, "name": name, "game": game.rawValue]] }
 }
 
 /// "broadcast": the site's broadcast channel, one notification to every device that hasn't turned it off (a new announcement, an event). `post` is the announcement it is about, if any; a tap opens it, or Updates.
@@ -870,6 +875,9 @@ final class PushNotifications: NSObject {
         case .versus(let versus):
             content.threadIdentifier = VersusNotification.threadID
             content.userInfo = versus.userInfo
+        case .score(let score):
+            content.threadIdentifier = ScoreNotification.threadID
+            content.userInfo = score.userInfo
         }
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

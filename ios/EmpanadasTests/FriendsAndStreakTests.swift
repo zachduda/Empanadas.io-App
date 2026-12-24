@@ -136,17 +136,19 @@ final class FriendsAndStreakTests: XCTestCase {
 
     @MainActor
     func testAShortcutRunBeforeTheAppIsUpWaits() {
+        let running = ShortcutRoutes.handler
+        ShortcutRoutes.handler = nil
+        defer { ShortcutRoutes.handler = running }
         ShortcutRoutes.open(.messages(nil))
         var opened: [NativeRoute] = []
         ShortcutRoutes.handler = { opened.append($0) }
-        defer { ShortcutRoutes.handler = nil }
         XCTAssertEqual(opened, [.messages(nil)])
         ShortcutRoutes.open(.game(.tower))
         XCTAssertEqual(opened, [.messages(nil), .game(.tower)])
     }
 
     func testEveryShortcutGameIsOneOfTheApps() {
-        for choice in GameChoice.allCases { XCTAssertNotNil(Game(rawValue: choice.rawValue)) }
+        for choice in GameChoice.open(nil) { XCTAssertNotNil(Game(rawValue: choice.id)) }
     }
 }
 
