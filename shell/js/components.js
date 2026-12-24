@@ -25,6 +25,9 @@ const GLYPHS = {
 		['path', Object.assign({ d: 'M12 3 20.6 7.3 12 11.6 3.4 7.3z', 'stroke-width': 1.4 }, SOLID)],
 		['path', Object.assign({ d: 'M3.4 11 12 15.3 20.6 11v1.9L12 17.2 3.4 12.9z', 'stroke-width': 1.4 }, SOLID)],
 		['path', Object.assign({ d: 'M3.4 16.2 12 20.5 20.6 16.2v1.9L12 22.4 3.4 18.1z', 'stroke-width': 1.4 }, SOLID)]
+	],
+	goop: [
+		['path', Object.assign({ 'fill-rule': 'evenodd', 'stroke-width': 1.4, d: 'M4 3.4 9 6.5a11.5 11.5 0 0 1 6 0l5-3.1v9.4c0 4.3-3.6 7.8-8 7.8s-8-3.5-8-7.8zM8.7 10.6a1.6 2 0 1 0 0 4 1.6 2 0 0 0 0-4zM15.3 10.6a1.6 2 0 1 0 0 4 1.6 2 0 0 0 0-4zM10.9 16h2.2L12 17.3z' }, SOLID)]
 	]
 };
 

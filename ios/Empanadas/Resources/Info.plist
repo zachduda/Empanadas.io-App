@@ -33,6 +33,19 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Empanadas</string>
+		</dict>
+	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Empanadas.io uses Face ID to unlock Messages, if you turn that on.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history, and to take a profile picture if you choose to.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

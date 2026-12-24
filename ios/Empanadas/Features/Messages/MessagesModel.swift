@@ -30,6 +30,17 @@ final class InboxModel {
     var removedNote: String?
     /// Answered this launch: not asked about again.
     @ObservationIgnored private var answered: Set<String> = []
+    /// Bumped by each change made here: an answer asked for before it doesn't know of it.
+    @ObservationIgnored private var changes = 0
+    /// Kept on this device, by MessageDrafts.conversation.
+    private(set) var drafts: [String: String] = [:]
+    private(set) var unsent: Set<String> = []
+
+    func refreshKept() {
+        let written = MessageDrafts.all(), waiting = UnsentMessages.notSent()
+        if drafts != written { drafts = written }
+        if unsent != waiting { unsent = waiting }
+    }
 
     /// A conversation with a new message moves up into the first page.
     /// Worked out when either list changes, not on each read (the view and loadOlder both read it).
@@ -39,6 +50,16 @@ final class InboxModel {
         let first = inbox?.conversations ?? []
         let ids = Set(first.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
         shown = first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+    }
+
+    /// Pushed off the first page by newer ones: they join the older pages, or they would be in neither.
+    private func keepPushedOff(by fresh: Inbox) {
+        guard !older.isEmpty, fresh.hasMore, let edge = fresh.conversations.last?.last.id else { return }
+        let still = Set(fresh.conversations.map(\.id))
+        let pushed = (inbox?.conversations ?? []).filter { !still.contains($0.id) && $0.last.id < edge }
+        guard !pushed.isEmpty else { return }
+        let moved = Set(pushed.map(\.id))
+        older = pushed + older.filter { !moved.contains($0.id) }
     }
 
     var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
@@ -55,6 +76,7 @@ final class InboxModel {
             olderNext = page.next
             olderMore = page.hasMore && !fresh.isEmpty
         } catch {
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -78,13 +100,23 @@ final class InboxModel {
         defer { isLoading = false }
         do {
             let generation = OfflineStore.generation
-            let fresh = try await app.account.conversations()
+            var asked = changes
+            var fresh = try await app.account.conversations()
+            while asked != changes {
+                asked = changes
+                fresh = try await app.account.conversations()
+            }
+            keepPushedOff(by: fresh)
             inbox = fresh
             error = nil
             if let settings = fresh.settings { MessageSettings.known = settings }
             MessageCache.save(.init(conversations: fresh.conversations, hasMore: fresh.hasMore, next: fresh.next),
                               generation: generation)
             app.setUnreadMessages(fresh.unread)
+            Task {
+                await UnsentMessages.sendWaiting(app: app)
+                refreshKept()
+            }
         } catch {
             guard !Task.isCancelled else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
@@ -114,6 +146,7 @@ final class InboxModel {
             removedNote = "If that wasn't you, change your password: someone may have it."
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -121,6 +154,7 @@ final class InboxModel {
     func setMuted(_ conversation: Conversation, for length: MuteLength?, app: AppModel) async {
         do {
             let muted = try await app.account.muteConversation(conversation.with.playerID, for: length)
+            changes += 1
             Haptics.play("light")
             if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
                 current.conversations[index].muted = muted
@@ -138,6 +172,7 @@ final class InboxModel {
     func delete(_ conversation: Conversation, deleteMine: Bool, app: AppModel) async {
         do {
             let unread = try await app.account.hideConversation(conversation.with.playerID, deleteMine: deleteMine)
+            changes += 1
             Haptics.play("success")
             if var current = inbox {
                 current.conversations.removeAll { $0.id == conversation.id }
@@ -149,6 +184,7 @@ final class InboxModel {
             if deleteMine { MessageCache.forget(conversation.with.playerID) }
             UnsentMessages.forget(conversation.with.playerID)
             MessageDrafts.save("", for: conversation.with.playerID)
+            refreshKept()
             PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
             app.setUnreadMessages(unread)
         } catch {
@@ -161,6 +197,7 @@ final class InboxModel {
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
+            changes += 1
             Haptics.play("light")
             if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
                 current.conversations[index].unread = 0
@@ -181,6 +218,7 @@ final class InboxModel {
     func setSettings(readReceipts: Bool? = nil, typing: Bool? = nil, encrypt: Bool? = nil, app: AppModel) async {
         do {
             let fresh = try await app.account.messageSettings(readReceipts: readReceipts, typing: typing, encrypt: encrypt)
+            changes += 1
             Haptics.play("light")
             if var current = inbox {
                 current.settings = fresh
@@ -201,10 +239,12 @@ final class InboxModel {
         defer { working = nil }
         do {
             try await app.account.setBlocked(person.playerID, false)
+            changes += 1
             Haptics.play("success")
             await load(app: app)
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -239,6 +279,7 @@ enum MessageStore {
     static func noteOwner(_ uuid: String?) {
         guard let uuid, let raw = PlayerID.raw(uuid), raw != owner else { return }
         UserDefaults.standard.set(raw, forKey: ownerKey)
+        MessagePreviews.sync()
         for base in [UnsentMessages.key, MessageDrafts.key] {
             if let old = MessageKeptFile.data(base) {
                 if MessageKeptFile.data(base + "." + raw) == nil { MessageKeptFile.set(old, for: base + "." + raw) }
@@ -391,6 +432,43 @@ enum UnsentMessages {
         save(load(playerID).filter { $0.nonce != message.nonce }, for: playerID)
     }
 
+    /// Conversations with one the site refused or that has waited longer than a send takes.
+    static func notSent(now: Date = Date()) -> Set<String> {
+        Set(all().filter { $0.value.contains { $0.refused != nil || !$0.at.isFresh(for: 15, now: now) } }.keys)
+    }
+
+    private static var isSending = false
+
+    /// Those that waited for a connection or were cut off, in the order written. The open conversation sends its own (ConversationModel.sendWaiting). The same nonce, so one the site did get isn't stored twice.
+    static func sendWaiting(app: AppModel) async {
+        guard !isSending, app.session == .signedIn, app.isOnline else { return }
+        isSending = true
+        defer { isSending = false }
+        let generation = OfflineStore.generation
+        for player in all().keys.sorted() {
+            for message in load(player) where message.refused == nil && message.at.timeIntervalSinceNow > -ConversationModel.staleUnsent {
+                if let open = app.openConversation, conversation(open) == player { break }
+                // Deleted while another was on its way.
+                guard load(player).contains(where: { $0.nonce == message.nonce }) else { continue }
+                do {
+                    _ = try await app.account.sendMessage(to: player, text: message.text, nonce: message.nonce, replyTo: message.replyTo)
+                    guard generation == OfflineStore.generation else { return }
+                    drop(message, for: player)
+                } catch let refusal as MessageRefusal where refusal.reason != "rate_limited" {
+                    guard generation == OfflineStore.generation else { return }
+                    if refusal.isFinal {
+                        var refused = message
+                        refused.refused = refusal.reason
+                        keep(refused, for: player)
+                    }
+                    break
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
     static func clear() {
         MessageStore.forget()
     }
@@ -460,6 +538,10 @@ final class ConversationModel {
     @ObservationIgnored private var stored: [DirectMessage] = []
     /// Older than the oldest here, shown or stored.
     @ObservationIgnored private var siteHasMore = false
+    /// Bumped when another page takes the place of what shows (replaceWindow): an answer asked for before then doesn't belong with it.
+    @ObservationIgnored private var window = 0
+    /// To a kept message, before the site first answered: what shows stays even if the newest page doesn't meet it (merge).
+    @ObservationIgnored private var jumpedBack = false
     /// The site's `now` when the copy kept on this device was its answer.
     @ObservationIgnored private var cachedSince: Date?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -553,6 +635,9 @@ final class ConversationModel {
     }
     /// Waits to be sent by hand rather than arriving out of the blue.
     static let staleUnsent: TimeInterval = 600
+    /// After a sign-out nothing is sent or kept from here: it would go to, or as, whoever signs in next.
+    @ObservationIgnored private let opened = OfflineStore.generation
+    private var isCurrent: Bool { opened == OfflineStore.generation }
 
     init(playerID: String, name: String?) {
         self.playerID = playerID
@@ -608,16 +693,17 @@ final class ConversationModel {
         isLoading = true
         defer { isLoading = false }
         do {
+            let asked = window
             let thread = try await app.account.thread(with: playerID)
-            let kept = merge(thread)
-            apply(thread)
-            loaded = true
-            isFresh = true
-            offline = false
-            error = nil
-            if kept, let catchUp = cachedSince {
+            answered()
+            // Jumped somewhere else meanwhile (showAround): that stays, and polls fill in from there.
+            if window == asked {
+                let kept = merge(thread)
+                apply(thread)
+                if let newest = thread.messages.last?.id, let reached, reached < newest { hasNewer = true }
                 // Kept until the site answers: a failed ask is made again by the next poll, from the same time.
-                if let changes = try? await app.account.thread(with: playerID, after: reached, since: catchUp) {
+                if kept, let catchUp = cachedSince,
+                   let changes = try? await app.account.thread(with: playerID, after: reached, since: catchUp), window == asked {
                     cachedSince = nil
                     replaceAll(changes.changed)
                     let known = Set(messages.map(\.id))
@@ -625,10 +711,10 @@ final class ConversationModel {
                     if !newer.isEmpty { messages = (messages + newer).sorted { $0.id < $1.id } }
                     noteReached(changes.messages)
                 }
-            }
-            scheduleSave()
-            if unreadFrom == nil {
-                unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
+                scheduleSave()
+                if unreadFrom == nil {
+                    unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
+                }
             }
             resendUnsent(app: app)
             if e2ee.on && plainLeft != 0 { startSealing(app: app) }
@@ -638,6 +724,13 @@ final class ConversationModel {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if messages.isEmpty { self.error = error } else { offline = (error as? AccountError) == .network || !app.isOnline }
         }
+    }
+
+    private func answered() {
+        loaded = true
+        isFresh = true
+        offline = false
+        error = nil
     }
 
     /// Quiet: a poll that fails is tried again by the next.
@@ -717,17 +810,37 @@ final class ConversationModel {
         return quietAppend
     }
 
-    /// Replaces what shows: the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when the site didn't answer with it (or predates around=).
-    func showAround(_ id: Int, app: AppModel) async -> Bool {
-        guard let thread = try? await app.account.thread(with: playerID, around: id),
-              thread.messages.contains(where: { $0.id == id }) else { return false }
-        stored = []
-        messages = thread.messages
-        siteHasMore = thread.hasMore
-        hasMore = thread.hasMore
-        olderFailed = false
-        reached = thread.messages.last?.id
-        apply(thread)
+    enum Reveal { case shown, gone, unreachable }
+
+    /// Gets a message among those that show: kept on this device, else from the site.
+    func reveal(_ id: Int, app: AppModel) async -> Reveal {
+        if message(id) == nil, let index = stored.firstIndex(where: { $0.id == id }) {
+            // With a few above it, and all below it.
+            let page = Array(stored[max(0, index - Self.pageSize / 2)...])
+            stored.removeLast(page.count)
+            messages = page + messages
+            hasMore = !stored.isEmpty || siteHasMore
+        }
+        if message(id) != nil {
+            if !isFresh { jumpedBack = true }
+            return .shown
+        }
+        guard hasMore || hasNewer || !isFresh else { return .gone }
+        do {
+            return try await showAround(id, app: app) ? .shown : .gone
+        } catch {
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            return .unreachable
+        }
+    }
+
+    /// Replaces what shows: the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when the site answered without it (or predates around=).
+    func showAround(_ id: Int, app: AppModel) async throws -> Bool {
+        let thread = try await app.account.thread(with: playerID, around: id)
+        guard thread.messages.contains(where: { $0.id == id }) else { return false }
+        // Loaded meanwhile.
+        guard message(id) == nil else { return true }
+        replaceWindow(thread)
         return true
     }
 
@@ -736,14 +849,22 @@ final class ConversationModel {
             actionError = "Couldn't load the latest messages."
             return
         }
+        replaceWindow(thread)
+        await markRead(app: app)
+    }
+
+    private func replaceWindow(_ thread: MessageThread) {
+        window += 1
+        jumpedBack = false
+        // First, for hasNewer: only the newest is kept (scheduleSave).
+        apply(thread)
         stored = []
         messages = thread.messages
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
+        olderFailed = false
         reached = thread.messages.last?.id
-        apply(thread)
-        scheduleSave()
-        await markRead(app: app)
+        answered()
     }
 
     private func apply(_ thread: MessageThread) {
@@ -779,12 +900,19 @@ final class ConversationModel {
         let fresh = thread.messages
         reached = fresh.last?.id
         let known = stored + messages
+        let stays = jumpedBack
+        jumpedBack = false
         if let oldest = fresh.first?.id, let first = known.first?.id, let last = known.last?.id,
            first <= oldest, oldest <= last {
             stored = stored.filter { $0.id < oldest }
             messages = messages.filter { $0.id < oldest } + fresh
             hasMore = !stored.isEmpty || siteHasMore
             return true
+        }
+        if stays, let last = known.last, let oldest = fresh.first?.id, last.id < oldest {
+            // From the last of theirs: one sent just before the viewer's own may not have come.
+            reached = (known.last { !$0.fromMe } ?? last).id
+            return false
         }
         stored = []
         messages = fresh
@@ -798,15 +926,17 @@ final class ConversationModel {
         guard with != nil, !removed, !hasNewer else { return }
         let generation = OfflineStore.generation
         saving?.cancel()
-        saving = Task { [weak self] in
+        // Holds on to this model, so what came just before leaving is kept too.
+        saving = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            guard let self, !Task.isCancelled else { return }
-            self.save(generation: generation)
+            guard !Task.isCancelled else { return }
+            save(generation: generation)
         }
     }
 
     private func save(generation: Int) {
-        guard let with else { return }
+        // Jumped back meanwhile: what is kept stays the newest.
+        guard let with, !hasNewer else { return }
         let all = stored + messages
         guard !all.isEmpty || isFresh else { return }
         let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
@@ -938,6 +1068,9 @@ final class ConversationModel {
     func reopened(app: AppModel) -> ConversationModel {
         let visible = isVisible
         disappeared(app: app)
+        // Nothing more is kept from this one.
+        saving?.cancel()
+        removed = true
         let next = ConversationModel(playerID: playerID, name: with?.username)
         next.isVisible = visible
         next.replying = replying
@@ -964,6 +1097,7 @@ final class ConversationModel {
             copyNote = "Asked \(title). Their copy shows up here once they send it."
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -972,7 +1106,10 @@ final class ConversationModel {
         do {
             try await app.account.restoreCancel(playerID)
             restore?.mine = nil
-        } catch { actionError = error.localizedDescription }
+        } catch {
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
     }
 
     /// While their copy arrives, opened again at most every 30 seconds so what can be read now shows; once it has all come, the ask goes.
@@ -981,7 +1118,7 @@ final class ConversationModel {
         let finished = asked.state == "done"
         let moved = copySeen.map { $0 != asked.done } ?? false
         copySeen = asked.done
-        guard finished || (moved && Date().timeIntervalSince(copyOpenedAt) > 30 && messages.contains(where: { $0.sealed && !$0.deleted })) else { return }
+        guard finished || (moved && !copyOpenedAt.isFresh(for: 30) && messages.contains(where: { $0.sealed && !$0.deleted })) else { return }
         restore?.mine = nil
         copyOpenedAt = Date()
         if finished {
@@ -1004,6 +1141,7 @@ final class ConversationModel {
             copyNote = "Declined. \(title) can ask again tomorrow."
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -1011,17 +1149,19 @@ final class ConversationModel {
     /// Seals what this device opens here for the device of theirs that asked, newest first.
     func sendCopy(_ ask: MessageRestore.Theirs, code: String, app: AppModel) async {
         guard copyProgress == nil, !app.account.historyBusy else {
-            actionError = "This \(AccountAPI.deviceLabel) is already sending messages to a device. Try again once it's done."
+            actionError = AccountAPI.historyBusyText
             return
         }
         copyProgress = "Starting…"
         defer { copyProgress = nil }
+        var dropped = 0
         do {
             try await app.account.restoreStart(playerID, device: ask.device, code: code)
             let raw = PlayerID.raw(playerID)
             while !Task.isCancelled, app.account.historyRestoring == raw {
                 do {
                     let step = try await app.account.historyStep()
+                    dropped = 0
                     copyProgress = MessageHistoryModel.progress("Sent", walked: step.walked, total: step.total)
                     guard step.done else { continue }
                     restore?.theirs = nil
@@ -1032,6 +1172,10 @@ final class ConversationModel {
                     try? await Task.sleep(for: .seconds(20))
                 } catch let refusal as MessageRefusal where refusal.reason == "rate_limited" {
                     try? await Task.sleep(for: .seconds(20))
+                } catch AccountError.network where dropped < MessageHistoryModel.patience {
+                    dropped += 1
+                    copyProgress = "Waiting for a connection…"
+                    try? await Task.sleep(for: .seconds(2 * dropped))
                 }
             }
             if app.account.historyRestoring == raw { app.account.cancelHistory() }
@@ -1039,16 +1183,20 @@ final class ConversationModel {
         } catch {
             if app.account.historyRestoring == PlayerID.raw(playerID) { app.account.cancelHistory() }
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
 
+    /// Holds on to this model, so one sent just before leaving still goes.
     private func enqueue(_ message: PendingMessage, app: AppModel, showLatestFirst: Bool = false, plainOk: Bool = false) {
         let previous = sending
-        sending = Task { [weak self] in
+        sending = Task {
             await previous?.value
-            if showLatestFirst, self?.hasNewer == true { await self?.showLatest(app: app) }
-            await self?.deliver(message, app: app, plainOk: plainOk)
+            // Not one deleted while it waited its turn.
+            guard isCurrent, pending.contains(where: { $0.id == message.id }) else { return }
+            if showLatestFirst, hasNewer { await showLatest(app: app) }
+            await deliver(message, app: app, plainOk: plainOk)
         }
     }
 
@@ -1103,6 +1251,7 @@ final class ConversationModel {
         do {
             let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo,
                                                          plainOk: plainOk)
+            guard isCurrent else { return }
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
             if !messages.contains(where: { $0.id == sent.message.id }) {
@@ -1110,6 +1259,7 @@ final class ConversationModel {
             }
             Haptics.play("light")
         } catch {
+            guard isCurrent else { return }
             if (error as? AccountError) == .network {
                 markWaiting(message)
                 return
@@ -1186,7 +1336,7 @@ final class ConversationModel {
     private func saveDraftNow() {
         savingDraft?.cancel()
         savingDraft = nil
-        guard editing == nil else { return }
+        guard isCurrent, editing == nil else { return }
         MessageDrafts.save(draft, for: playerID)
     }
 
@@ -1203,7 +1353,7 @@ final class ConversationModel {
         // Not shared (Message Settings): the site would drop it anyway.
         if typed && !MessageSettings.known.typing { return }
         if typed {
-            if let sent = typingSentAt, Date().timeIntervalSince(sent) < 3 { return }
+            if typingSentAt?.isFresh(for: 3) == true { return }
             typingSentAt = Date()
         } else {
             guard typingSentAt != nil else { return }
@@ -1237,6 +1387,8 @@ final class ConversationModel {
 
     /// Stopped when the conversation goes off screen (disappeared): the next open or poll carries on.
     private func startSealing(app: AppModel) {
+        guard !sealingHistory else { return }
+        sealing?.cancel()
         sealing = Task { await sealHistory(app: app) }
     }
 
@@ -1287,6 +1439,21 @@ final class ConversationModel {
         unsentReply = nonce.map { (text, $0) }
         quietDraft = text
         draft = text
+    }
+
+    /// One written on a notification that didn't send. Goes after anything already typed, and waits for an edit to be done.
+    func restoreReply(_ text: String, nonce: String?) {
+        if editing != nil {
+            draftBeforeEdit = Self.joined(draftBeforeEdit, text)
+        } else if MessageText.cleaned(draft).isEmpty {
+            restoreDraft(text, nonce: nonce)
+        } else if draft != text {
+            restoreDraft(Self.joined(draft, text))
+        }
+    }
+
+    private static func joined(_ typed: String, _ reply: String) -> String {
+        MessageText.cleaned(typed).isEmpty ? reply : typed + "\n" + reply
     }
 
     func stopEditing() {
@@ -1401,6 +1568,7 @@ final class ConversationModel {
             await load(app: app)
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
         }
     }
@@ -1417,6 +1585,7 @@ final class ConversationModel {
             return true
         } catch {
             Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
             return false
         }

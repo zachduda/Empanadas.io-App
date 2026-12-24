@@ -9,12 +9,14 @@ struct SaveStats: Decodable, Equatable, Sendable {
     var peppers: Int?
     var flappyBest: Int?
     var towerBest: Int?
+    var goopBest: Int?
 
     enum CodingKeys: String, CodingKey {
         case prestige, ascensions, peppers
         case manualSpins = "manual_spins"
         case flappyBest = "flappy_best"
         case towerBest = "tower_best"
+        case goopBest = "goop_best"
     }
 
     init() {}
@@ -27,6 +29,7 @@ struct SaveStats: Decodable, Equatable, Sendable {
         peppers = try? c.decodeIfPresent(Int.self, forKey: .peppers)
         flappyBest = try? c.decodeIfPresent(Int.self, forKey: .flappyBest)
         towerBest = try? c.decodeIfPresent(Int.self, forKey: .towerBest)
+        goopBest = try? c.decodeIfPresent(Int.self, forKey: .goopBest)
     }
 
     subscript(stat: SaveStat) -> Int? {
@@ -37,6 +40,7 @@ struct SaveStats: Decodable, Equatable, Sendable {
         case .peppers: peppers
         case .flappyBest: flappyBest
         case .towerBest: towerBest
+        case .goopBest: goopBest
         }
     }
 }
@@ -48,6 +52,7 @@ enum SaveStat: CaseIterable, Identifiable {
     case peppers
     case flappyBest
     case towerBest
+    case goopBest
 
     var id: Self { self }
 
@@ -59,6 +64,7 @@ enum SaveStat: CaseIterable, Identifiable {
         case .peppers: "Peppers"
         case .flappyBest: "Flappy best"
         case .towerBest: "Tower best"
+        case .goopBest: "Goop's Galaxy best"
         }
     }
 
@@ -66,7 +72,7 @@ enum SaveStat: CaseIterable, Identifiable {
     var isSpin: Bool {
         switch self {
         case .prestige, .ascensions, .manualSpins: true
-        case .peppers, .flappyBest, .towerBest: false
+        case .peppers, .flappyBest, .towerBest, .goopBest: false
         }
     }
 }
@@ -115,8 +121,9 @@ struct SavePoint: Decodable, Identifiable, Equatable {
 
     var savedAt: Date? { Self.siteDate(date) }
 
+    /// Points from before Goop's Galaxy leave it as it is.
     func changes(_ stat: SaveStat) -> Bool {
-        full || stat.isSpin
+        stat == .goopBest ? full && stats.goopBest != nil : full || stat.isSpin
     }
 
     static func siteDate(_ text: String) -> Date? {

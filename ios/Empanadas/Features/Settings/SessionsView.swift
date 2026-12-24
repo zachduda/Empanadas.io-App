@@ -66,7 +66,9 @@ struct SessionsView: View {
                 ForEach(data.others) { session in
                     SessionRow(session: session)
                         .swipeActions {
-                            Button("Sign Out", role: .destructive) { pendingSignOut = session }
+                            // No destructive role: the row would go before the question is answered.
+                            Button("Sign Out") { pendingSignOut = session }
+                                .tint(.red)
                         }
                         .contextMenu {
                             Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {

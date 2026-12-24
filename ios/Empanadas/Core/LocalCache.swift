@@ -1,5 +1,12 @@
 import Foundation
 
+extension Date {
+    /// Less than `age` ago. One in the future is the clock having been set back: not fresh.
+    func isFresh(for age: TimeInterval, now: Date = Date()) -> Bool {
+        let passed = now.timeIntervalSince(self)
+        return passed >= 0 && passed < age
+    }
+}
 
 /// Pulling down always asks.
 enum CacheAge {
@@ -27,10 +34,7 @@ struct PictureFreshness: Codable, Equatable {
     var count: Int { checked.count }
 
     func isFresh(_ url: URL, now: Date = Date(), maxAge: TimeInterval = PictureFreshness.maxAge) -> Bool {
-        guard let at = checked[url.absoluteString] else { return false }
-        let age = now.timeIntervalSince(at)
-        // A date in the future is the clock having been set back: not fresh.
-        return age >= 0 && age < maxAge
+        checked[url.absoluteString]?.isFresh(for: maxAge, now: now) == true
     }
 
     mutating func mark(_ url: URL, now: Date = Date()) {

@@ -55,7 +55,6 @@ struct HomeView: View {
             }
             .profileDestinations()
             .updatesDestinations()
-            .gameDataDestinations()
             .settingsDestinations()
             .refreshable {
                 pulling = true
@@ -139,6 +138,10 @@ private struct DashboardContent: View {
                          systemImage: Game.flappy.systemImage, tint: Palette.flappy)
                 StatTile(title: "Tower Best", value: data.tower.high,
                          systemImage: Game.tower.systemImage, tint: Palette.tower)
+                if data.goopOpen {
+                    StatTile(title: "Goop's Galaxy Best", value: data.goop.high,
+                             systemImage: Game.goop.systemImage, tint: Palette.goop)
+                }
                 if PumpkinSeason.isNow {
                     StatTile(title: "Pumpkins", value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
@@ -146,7 +149,7 @@ private struct DashboardContent: View {
             }
 
             BalancedGrid(minItemWidth: 250, fillsLastRow: true) {
-                ForEach(Game.allCases) { game in
+                ForEach(data.games) { game in
                     GameStatsCard(game: game, data: data) {
                         Haptics.play("light")
                         model.navigate(to: .game(game))
@@ -341,6 +344,10 @@ private struct GameStatsCard: View {
             [Row(label: "Tallest tower", value: data.tower.high),
              Row(label: "Most recent", value: data.tower.recent),
              Row(label: "Runs played", value: data.tower.played)]
+        case .goop:
+            [Row(label: "Highest score", value: data.goop.high),
+             Row(label: "Furthest level", value: data.goop.furthest),
+             Row(label: "Runs played", value: data.goop.played)]
         }
     }
 
@@ -353,13 +360,14 @@ private struct GameStatsCard: View {
         case .spin: "Prestige \(data.spin.prestige.formatted()) of 100"
         case .flappy: "Last round vs. your best"
         case .tower: "Last tower vs. your best"
+        case .goop: "Last run vs. your best"
         }
     }
 
     private var meterValue: String {
         switch game {
         case .spin: "\(progress.formatted(.number.precision(.fractionLength(1))))% to Ascension"
-        case .flappy, .tower: "\(Int(progress.rounded()))%"
+        case .flappy, .tower, .goop: "\(Int(progress.rounded()))%"
         }
     }
 
@@ -417,8 +425,20 @@ private struct GameStatsCard: View {
 }
 
 private struct FriendsCard: View {
+    @Environment(AppModel.self) private var model
     let friends: Dashboard.Friends
     let show: (ProfileRoute) -> Void
+
+    @ViewBuilder
+    private func actions(_ friend: Dashboard.Friend) -> some View {
+        Button { model.homePath.append(MessagesRoute.conversation(id: friend.uuid, name: friend.username)) } label: {
+            Label("Message", systemImage: "bubble.left.fill")
+        }
+        ChallengeButton(playerID: friend.uuid)
+        Button { show(.player(id: friend.uuid, name: friend.username)) } label: {
+            Label("View Profile", systemImage: "person.crop.circle")
+        }
+    }
 
     private var requestsWaiting: String {
         friends.pending == 1 ? " friend request waiting" : " friend requests waiting"
@@ -462,6 +482,9 @@ private struct FriendsCard: View {
                             FriendRow(friend: friend)
                         }
                         .buttonStyle(.plain)
+                        .disabled(friend.uuid.isEmpty)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contextMenu { if !friend.uuid.isEmpty { actions(friend) } }
                     }
                 }
             }
@@ -603,7 +626,7 @@ private struct PeppersCard: View {
     }
 }
 
-/// The bell and the account menu in the navigation bar. Pushes onto Home's stack, switching to the Home tab first when used from another tab.
+/// The bell and the account menu in the navigation bar. `push` adds to the stack of the tab it is on.
 struct AccountToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     let push: (any Hashable) -> Void

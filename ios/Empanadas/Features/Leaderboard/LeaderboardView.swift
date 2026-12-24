@@ -13,15 +13,23 @@ struct LeaderboardView: View {
 
     var body: some View {
         @Bindable var model = model
-        let leaderboard = model.leaderboard
+        let leaderboard = model.shownLeaderboard
 
-        NavigationStack {
+        NavigationStack(path: $model.leaderboardPath) {
             List {
                 Section {
-                    LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame,
-                                      daily: model.leaderboardDaily, isOnline: model.isOnline)
+                    LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame, games: model.openGames,
+                                      friends: model.leaderboardFriends, daily: model.leaderboardDaily, isOnline: model.isOnline)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+
+                    Picker("Players", selection: $model.leaderboardFriends) {
+                        Text("Everyone").tag(false)
+                        Text("Friends").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                    .listRowBackground(Color.clear)
 
                     if game == .tower {
                         Picker("Tower board", selection: $model.leaderboardDaily) {
@@ -75,6 +83,9 @@ struct LeaderboardView: View {
             .navigationTitle("Leaderboards")
             .glassNavigationBar()
             .toolbar {
+                if let card = ScoreCard(game, dashboard: model.dashboard.data) {
+                    ToolbarItem(placement: .topBarTrailing) { ShareScoreButton(card: card) }
+                }
                 if selection != .towerDaily && (model.gameCenter.isSignedIn || model.gameCenter.canSignIn) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { model.gameCenter.showLeaderboard(for: game) } label: {
@@ -86,16 +97,17 @@ struct LeaderboardView: View {
             }
             .profileDestinations()
             .refreshable {
-            pulling = true
-            defer { pulling = false }
-            await leaderboard.load(app: model)
-            Haptics.play("light")
-        }
-            .task(id: scenePhase) { await keepFresh() }
+                pulling = true
+                defer { pulling = false }
+                await leaderboard.load(app: model)
+                Haptics.play("light")
+            }
+            .task(id: Showing(phase: scenePhase, friends: model.leaderboardFriends)) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
                 if online { Task { await leaderboard.load(app: model) } }
             }
             .haptic(on: selection)
+            .haptic(on: model.leaderboardFriends)
         }
     }
 
@@ -104,8 +116,7 @@ struct LeaderboardView: View {
         let rows = board.rows(for: selection)
         Section {
             if rows.isEmpty {
-                Text(selection == .towerDaily ? "Nobody has climbed today's Daily Tower yet. Be the first!"
-                                              : "Nobody has made it onto this board yet. Be the first!")
+                Text(emptyText)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
@@ -119,9 +130,7 @@ struct LeaderboardView: View {
                 }
             }
         } footer: {
-            Text(selection == .towerDaily
-                 ? "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern."
-                 : "Private profiles keep their place, but their scores are hidden.")
+            Text(footer)
         }
 
         if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
@@ -134,9 +143,29 @@ struct LeaderboardView: View {
         }
     }
 
+    private struct Showing: Equatable {
+        let phase: ScenePhase
+        let friends: Bool
+    }
+
+    private var emptyText: String {
+        if model.leaderboardFriends {
+            return selection == .towerDaily ? "None of your friends have climbed today's Daily Tower yet. Be the first!"
+                                            : "None of your friends are on this board yet. Be the first!"
+        }
+        return selection == .towerDaily ? "Nobody has climbed today's Daily Tower yet. Be the first!"
+                                        : "Nobody has made it onto this board yet. Be the first!"
+    }
+
+    private var footer: String {
+        if selection == .towerDaily { return "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern." }
+        return model.leaderboardFriends ? "You and your friends, whether or not your profiles are private."
+                                        : "Private profiles keep their place, but their scores are hidden."
+    }
+
     private func keepFresh() async {
         guard scenePhase == .active else { return }
-        let leaderboard = model.leaderboard
+        let leaderboard = model.shownLeaderboard
         // The boards in hand are the site's newest until its cache is next rebuilt.
         await leaderboard.load(app: model, maxAge: leaderboard.pollInterval)
         while !Task.isCancelled {
@@ -154,6 +183,8 @@ struct LeaderboardView: View {
 private struct LeaderboardBanner: View {
     let board: Leaderboard?
     @Binding var game: Game
+    let games: [Game]
+    let friends: Bool
     let daily: Bool
     let isOnline: Bool
 
@@ -179,13 +210,13 @@ private struct LeaderboardBanner: View {
                     .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text(Self.subtitle(for: shown(game)))
+                Text(friends ? "Ranked among you and your friends." : Self.subtitle(for: shown(game)))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 8) {
-                ForEach(Game.allCases) { place($0) }
+                ForEach(games) { place($0) }
             }
         }
         .padding(18)
@@ -199,6 +230,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Best Flappy Scores"
         case .tower: "Tallest Towers"
         case .towerDaily: "Today's Daily Tower"
+        case .goop: "Goop's Galaxy Aces"
         }
     }
 
@@ -208,6 +240,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Ranked by each player's best run."
         case .tower: "Ranked by each player's tallest stack."
         case .towerDaily: "Ranked by each player's best run on today's tower."
+        case .goop: "Ranked by each player's best run."
         }
     }
 
@@ -253,7 +286,7 @@ private struct LeaderboardBanner: View {
                 }
                 .font(.caption.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)

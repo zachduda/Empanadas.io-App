@@ -10,6 +10,10 @@ final class FindFriendsModel {
     private(set) var hasMore = false
     private(set) var isSearching = false
     private(set) var error: AccountError?
+    /// The next page's; what is listed stays.
+    private(set) var moreError: AccountError?
+    /// Bumped as a search or a page ends: the end of the list asks for the next page if it is still on screen.
+    private(set) var loads = 0
     private(set) var working: String?
     var actionError: String?
     var needsCaptcha = false
@@ -28,12 +32,13 @@ final class FindFriendsModel {
             searched = nil
             hasMore = false
             error = nil
+            moreError = nil
             isSearching = false
             return
         }
         if term == searched && error == nil { return }
 
-        if let hit = kept[term], Date().timeIntervalSince(hit.at) < CacheAge.search {
+        if let hit = kept[term], hit.at.isFresh(for: CacheAge.search) {
             generation += 1
             show(hit.found, for: term)
             isSearching = false
@@ -45,7 +50,10 @@ final class FindFriendsModel {
         isSearching = true
         // Left set after a cancel, the spinner stayed for good when the player typed a letter and took it back: the search for what was left had already been made, so nothing ran to clear it, and loadMore() never ran again.
         defer {
-            if generation == self.generation { isSearching = false }
+            if generation == self.generation {
+                isSearching = false
+                loads += 1
+            }
         }
         do {
             let found = try await app.account.searchPlayers(term)
@@ -55,7 +63,12 @@ final class FindFriendsModel {
             show(found, for: term)
         } catch {
             guard generation == self.generation, !Task.isCancelled else { return }
-            fail(error, app: app)
+            // Not the last search's players under a new name.
+            results = []
+            searched = nil
+            hasMore = false
+            moreError = nil
+            self.error = failure(error, app: app)
         }
     }
 
@@ -65,12 +78,17 @@ final class FindFriendsModel {
         page = 0
         searched = term
         error = nil
+        moreError = nil
+        loads += 1
     }
 
     func loadMore(app: AppModel) async {
         guard hasMore, !isSearching, let searched else { return }
         let generation = self.generation
         isSearching = true
+        defer {
+            if generation == self.generation { isSearching = false }
+        }
         do {
             let found = try await app.account.searchPlayers(searched, page: page + 1)
             guard generation == self.generation else { return }
@@ -78,21 +96,20 @@ final class FindFriendsModel {
             results += found.results.filter { !seen.contains($0.id) }
             hasMore = found.hasMore
             page += 1
+            loads += 1
         } catch {
-            guard generation == self.generation, !Task.isCancelled else {
-                isSearching = false
-                return
-            }
-            hasMore = false
-            fail(error, app: app)
+            guard generation == self.generation, !Task.isCancelled else { return }
+            moreError = failure(error, app: app)
         }
-        isSearching = false
     }
 
-    private func fail(_ error: Error, app: AppModel) {
+    /// The end of the list asks again once it is back on screen.
+    func retryMore() { moreError = nil }
+
+    private func failure(_ error: Error, app: AppModel) -> AccountError {
         let failure = error as? AccountError ?? .network
         if failure == .signedOut { app.observe(.unsure) }
-        self.error = failure
+        return failure
     }
 
     // MARK: - Friends

@@ -11,18 +11,21 @@ final class LeaderboardModel {
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }
 
-    init() {
+    let friends: Bool
+
+    init(friends: Bool = false) {
+        self.friends = friends
         restore()
     }
 
     private func restore() {
-        guard let saved = OfflineStore.load(Leaderboard.self, .leaderboard) else { return }
+        guard let saved = OfflineStore.load(Leaderboard.self, friends ? .friendsLeaderboard : .leaderboard), saved.value.isFriends == friends else { return }
         board = saved.value
         updatedAt = saved.savedAt
     }
 
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
-        if error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
+        if error == nil, updatedAt?.isFresh(for: maxAge) == true { return }
         guard !isLoading else { return }
         let generation = self.generation
         isLoading = true
@@ -36,7 +39,7 @@ final class LeaderboardModel {
         }
 
         do {
-            let fresh = try await app.account.leaderboard()
+            let fresh = try await app.account.leaderboard(friends: friends)
             guard generation == self.generation else { return }
             board = fresh
             updatedAt = Date()
@@ -66,7 +69,7 @@ final class LeaderboardModel {
     /// The rest of pollInterval, counted from when the boards were read. Asking sooner only gets the same build again.
     var nextPoll: TimeInterval {
         guard error == nil, let updatedAt else { return pollInterval }
-        let left = pollInterval - Date().timeIntervalSince(updatedAt)
+        let left = min(pollInterval, pollInterval - Date().timeIntervalSince(updatedAt))
         return left > 1 ? left : pollInterval
     }
 

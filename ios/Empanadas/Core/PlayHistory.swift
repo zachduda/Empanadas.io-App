@@ -29,8 +29,8 @@ enum PlayHistory {
     }
 
     /// The one played last first, then the rest played here, then those never played here in the usual order: the Home Screen quick actions.
-    static func ordered(_ history: [Game: Date]) -> [Game] {
-        Game.allCases.enumerated()
+    static func ordered(_ history: [Game: Date], games: [Game]) -> [Game] {
+        games.enumerated()
             .sorted { a, b in
                 switch (history[a.element], history[b.element]) {
                 case let (x?, y?): x > y

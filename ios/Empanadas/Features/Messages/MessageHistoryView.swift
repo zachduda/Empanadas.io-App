@@ -26,7 +26,7 @@ enum BackupAsk {
     static func mayAsk(linked: Bool) -> Bool {
         let was = declines
         if was.times >= times { return false }
-        return linked || was.times == 0 || Date().timeIntervalSince(was.at) >= again
+        return linked || was.times == 0 || !was.at.isFresh(for: again)
     }
 
     static func declined() {
@@ -88,6 +88,7 @@ final class MessageHistoryModel {
     var keeping: Bool { !oldPin.isEmpty || keepWithPasskey }
     var code = ""
     var found: AccountAPI.PairAsk?
+    private(set) var isFinding = false
     /// While another device sends this one its history, newest first: how far it has got.
     var receiving: String?
     /// Right after this device sent another its history, with no backup yet: offered once there.
@@ -315,17 +316,26 @@ final class MessageHistoryModel {
         total > 0 ? "\(verb) \(min(100, walked * 100 / total))% of \(count(total)), newest first…" : "\(verb) \(count(walked))…"
     }
 
+    /// Dropped connections in a row a run waits out, about half a minute: a step that failed is walked again from the same place.
+    static let patience = 5
+
     private func run(_ verb: String, app: AppModel) async -> AccountAPI.HistoryProgress? {
         step = .working("Starting…")
+        var dropped = 0
         while !Task.isCancelled {
             do {
                 let progress = try await app.account.historyStep()
+                dropped = 0
                 step = .working(Self.progress(verb, walked: progress.total > 0 ? progress.walked : progress.granted, total: progress.total))
                 if progress.done { return progress }
             } catch AccountError.rateLimited {
                 try? await Task.sleep(for: .seconds(20))
             } catch let refusal as MessageRefusal where refusal.reason == "rate_limited" {
                 try? await Task.sleep(for: .seconds(20))
+            } catch AccountError.network where dropped < Self.patience && !Task.isCancelled {
+                dropped += 1
+                step = .working("Waiting for a connection…")
+                try? await Task.sleep(for: .seconds(2 * dropped))
             } catch is CancellationError {
                 if !Task.isCancelled, case .working = step { step = .menu }
                 return nil
@@ -658,6 +668,7 @@ final class MessageHistoryModel {
         job?.cancel()
         receiving = nil
         readingNow = false
+        step = .working("Getting a code…")
         job = Task {
             do {
                 let asked = try await app.account.pairRequest()
@@ -717,18 +728,31 @@ final class MessageHistoryModel {
     }
 
     func find(app: AppModel) async {
+        guard !isFinding else { return }
+        isFinding = true
+        defer { isFinding = false }
         do {
-            found = try await app.account.pairFind(code: code)
+            let ask = try await app.account.pairFind(code: code)
+            // Not once cancelled or closed.
+            if case .enterCode = step { found = ask }
         } catch is CancellationError {
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            if case .enterCode = step { self.error = error.localizedDescription }
+        }
     }
 
-    func send(app: AppModel) async {
-        let label = found?.label.isEmpty == false ? found!.label : "your new device"
-        found = nil
+    func send(to ask: AccountAPI.PairAsk, app: AppModel) async {
+        do {
+            try await app.account.pairStart(ask)
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
         code = ""
         guard let done = await run("Sent", app: app) else { return }
-        step = .finished(Self.result(.sent(label), done))
+        step = .finished(Self.result(.sent(ask.label.isEmpty ? "your new device" : ask.label), done))
         offerBackup = state?.available == true && state?.set == false && BackupAsk.mayAsk(linked: true)
     }
 
@@ -892,10 +916,9 @@ struct MessageHistoryView: View {
             }
             .confirmationDialog("Approve \(foundName)?",
                                 isPresented: Binding(get: { history.found != nil }, set: { if !$0 { history.found = nil } }),
-                                titleVisibility: .visible) {
-                Button("Approve") { history.perform { await history.send(app: app) } }
-                Button("Cancel", role: .cancel) { app.account.cancelHistory() }
-            } message: {
+                                titleVisibility: .visible, presenting: history.found) { ask in
+                Button("Approve") { history.perform { await history.send(to: ask, app: app) } }
+            } message: { _ in
                 Text("It will be able to read every encrypted message this \(AccountAPI.deviceLabel) can. Only approve a device that's yours.")
             }
     }
@@ -1291,7 +1314,7 @@ struct MessageHistoryView: View {
         } header: {
             Text("Restore Your Messages")
         } footer: {
-            Text("Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Encrypted Messages, Advanced, and Approve a Device.")
+            Text("Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device.")
         }
         if history.receiving != nil {
             Section {
@@ -1338,8 +1361,16 @@ struct MessageHistoryView: View {
             }
         }
         Section {
-            Button("Next") { Task { await history.find(app: app) } }
-                .disabled(MessageCrypto.pairCode(history.code) == nil)
+            Button { Task { await history.find(app: app) } } label: {
+                HStack {
+                    Text("Next")
+                    if history.isFinding {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(history.isFinding || MessageCrypto.pairCode(history.code) == nil)
         }
     }
 }

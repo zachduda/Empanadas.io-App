@@ -34,6 +34,9 @@ private struct GameMenu: ViewModifier {
                 Button { model.showLeaderboard(for: game) } label: {
                     Label("Leaderboard", systemImage: "trophy")
                 }
+                if let card = ScoreCard(game, dashboard: model.dashboard.data) {
+                    ShareScoreButton(card: card)
+                }
                 if model.gameCenter.isSignedIn {
                     Button { model.gameCenter.showLeaderboard(for: game) } label: {
                         Label("Game Center", systemImage: "gamecontroller")
@@ -44,5 +47,20 @@ private struct GameMenu: ViewModifier {
                     Label("Report a Problem", systemImage: "exclamationmark.bubble")
                 }
             }
+    }
+}
+
+/// In a menu about a friend.
+struct ChallengeButton: View {
+    @Environment(AppModel.self) private var model
+    let playerID: String
+
+    var body: some View {
+        Button {
+            if let id = PlayerID.raw(playerID) { model.navigate(to: .game(.tower, .challenge(id))) }
+        } label: {
+            Label("Challenge in Tower", systemImage: "bolt.fill")
+        }
+        .disabled(!PlayerID.isValid(playerID) || !model.isOnline)
     }
 }

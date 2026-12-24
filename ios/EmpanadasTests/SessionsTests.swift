@@ -25,6 +25,19 @@ final class SessionsTests: XCTestCase {
         XCTAssertEqual(data.others[1].systemImage, "desktopcomputer")
     }
 
+    func testAMalformedSessionIsDroppedAlone() throws {
+        let json = """
+            {"ok":true,"sessions":[{"id":4,"name":"iPhone","kind":"ios","app":true,"ip":"","seconds_ago":0,"current":true},
+              {"id":9,"name":null,"ip":null},{"name":"no id"}],
+             "activity":[{"id":77,"action":"SIGNED IN"},{"id":78,"action":null}]}
+            """
+        let data = try JSONDecoder().decode(AccountSessions.self, from: Data(json.utf8))
+        XCTAssertEqual(data.current?.id, 4)
+        XCTAssertEqual(data.others.map(\.id), [9], "one without an id can't be signed out")
+        XCTAssertEqual(data.others.first?.name, "Unknown Device")
+        XCTAssertEqual(data.activity.map(\.id), [77])
+    }
+
     func testOnlyThisDeviceHasNothingToSignOut() throws {
         let json = """
             {"ok":true,"sessions":[{"id":1,"name":"x","kind":"ios","app":true,"ip":"","seconds_ago":0,"current":true}],

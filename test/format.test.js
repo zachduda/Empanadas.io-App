@@ -22,6 +22,12 @@ async function check(what, fn) {
 	const src = fs.readFileSync(path.join(__dirname, '..', 'shell', 'js', 'format.js'), 'utf8');
 	const format = await import('data:text/javascript,' + encodeURIComponent(src));
 
+	await check("Goop's Galaxy only for players the site lets in", () => {
+		const { openGames } = format;
+		assert.deepStrictEqual(openGames({ goop: { high: 0 } }), ['spin', 'flappy', 'tower', 'goop']);
+		for (const d of [null, undefined, {}, { goop: null }]) assert.deepStrictEqual(openGames(d), ['spin', 'flappy', 'tower']);
+	});
+
 	await check('pumpkins only in September and October, by the clock in New York', () => {
 		const { pumpkinSeason } = format;
 		assert.strictEqual(pumpkinSeason(new Date('2026-09-01T04:00:00Z')), true, 'midnight on 1 September in New York');

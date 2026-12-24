@@ -58,7 +58,7 @@ final class ServerStatus {
 
     func refresh(force: Bool = false) async {
         guard !isChecking else { return }
-        if !force, let checkedAt, Date().timeIntervalSince(checkedAt) < Self.maxAge, level != .unknown { return }
+        if !force, checkedAt?.isFresh(for: Self.maxAge) == true, level != .unknown { return }
         isChecking = true
         defer { isChecking = false }
         do {
@@ -67,16 +67,18 @@ final class ServerStatus {
             let started = ContinuousClock.now
             let (data, response) = try await URLSession.shared.data(for: request)
             NetworkLog.shared.record(request, response: response, data: data, error: nil, started: started)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                update(.unknown)
-                return
-            }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return checkFailed() }
             update(Self.level(from: data))
             checkedAt = Date()
         } catch {
             // Given up on (the screen asking went away), not failed: the last answer still stands.
-            if !Task.isCancelled { update(.unknown) }
+            if !Task.isCancelled { checkFailed() }
         }
+    }
+
+    /// A disruption last heard of still stands: its warning would go away and come back with each check that fails.
+    func checkFailed() {
+        if level.severity == 0 { update(.unknown) }
     }
 
     /// Back to normal, the next disruption is warned about again, however bad.

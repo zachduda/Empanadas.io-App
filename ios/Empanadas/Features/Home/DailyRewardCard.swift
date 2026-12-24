@@ -99,8 +99,9 @@ struct DailyRewardCard: View {
         }
         .animation(.smooth, value: daily)
         .modifier(ScrollVisibility(isScrolledAway: $isScrolledAway))
-        .onChange(of: daily.claimed) { was, now in
-            guard now, !was, isClaiming else { return }
+        .onChange(of: daily) { was, now in
+            // Past midnight with the card open, `was` is yesterday's claim.
+            guard isClaiming, now.claimed, !was.claimed || now.total > was.total else { return }
             claims += 1
             if !calm { shower = .now }
         }

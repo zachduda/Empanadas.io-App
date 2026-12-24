@@ -208,6 +208,7 @@ fileprivate extension PlayerProfile {
 }
 
 private struct ProfileContent: View {
+    @Environment(AppModel.self) private var model
     let data: PlayerProfile
     let profile: ProfileModel
     let editBio: () -> Void
@@ -218,6 +219,9 @@ private struct ProfileContent: View {
             ProfileHero(data: data, profile: profile, editBio: editBio, remove: remove)
 
             MasonryColumns(minColumnWidth: 340) {
+                if let comparison = FriendComparison(data, with: model.dashboard.data) {
+                    ComparisonCard(comparison: comparison, username: data.player.username)
+                }
                 if let friends = data.friends {
                     ProfileFriendsCard(data: data, friends: friends, profile: profile, remove: remove)
                 }
@@ -1012,6 +1016,51 @@ private struct ProfileExperienceCard: View {
 }
 
 /// Two to a row, as the dashboard's tiles are.
+private struct ComparisonCard: View {
+    let comparison: FriendComparison
+    let username: String
+
+    var body: some View {
+        Card("You and \(username)", systemImage: "chart.bar.fill", tint: Palette.friends) {
+            Text(comparison.summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                HStack {
+                    Text("You").frame(maxWidth: .infinity, alignment: .leading)
+                    Text(username).lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                ForEach(comparison.rows) { row($0) }
+            }
+        }
+    }
+
+    private func row(_ row: FriendComparison.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            number(row.yours, leads: row.yours > row.theirs)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            number(row.theirs, leads: row.theirs > row.yours)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.label): you \(row.yours.formatted()), \(username) \(row.theirs.formatted())")
+    }
+
+    private func number(_ value: Int, leads: Bool) -> some View {
+        Text(GameStat.format(value))
+            .font(.brand(.headline, leads ? .extraBold : .semibold))
+            .foregroundStyle(leads ? Palette.friendsText : Color.secondary)
+            .lineLimit(1)
+    }
+}
+
 private struct ProfileStatsCard: View {
     let stats: PlayerProfile.Stats
     let username: String
@@ -1054,6 +1103,9 @@ private struct ProfileStatsCard: View {
                         if let perfects = tower.perfects { rows.append(Row(label: "Perfect drops", value: perfects)) }
                         return rows
                     })
+                    if let cat = stats.goop {
+                        game(.goop, goopRows(cat))
+                    }
                     section("Peppers", systemImage: "flame.fill", tint: Palette.peppers, rows: [
                         Row(label: "Current peppers", value: stats.peppers.current),
                         Row(label: "Lifetime peppers", value: stats.peppers.lifetime),
@@ -1066,6 +1118,15 @@ private struct ProfileStatsCard: View {
                 }
             }
         }
+    }
+
+    private func goopRows(_ cat: PlayerProfile.Stats.Score) -> [Row] {
+        var rows = [Row(label: "Highest score", value: cat.high),
+                    Row(label: "Runs played", value: cat.played),
+                    Row(label: "Most recent", value: cat.recent)]
+        if let furthest = cat.furthest { rows.append(Row(label: "Furthest level", value: furthest)) }
+        if let rats = cat.rats { rows.append(Row(label: "Rats blasted", value: rats)) }
+        return rows
     }
 
     private func game(_ game: Game, _ rows: [Row]?) -> some View {

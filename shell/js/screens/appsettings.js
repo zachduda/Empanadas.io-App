@@ -2,7 +2,7 @@
 
 import { h, replace, button, icon } from '../dom.js';
 import { setting, settingsGroup as group, settingSwitch as toggle } from '../components.js';
-import { num, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
+import { num, ago, bytes, GAMES, openGames } from '../format.js';
 import { levelOf, statusDot, openStatusSheet } from '../statussheet.js';
 
 // The main process caches Statuspage's answer for as long.
@@ -106,7 +106,7 @@ export function mountAppPart(inner, { app }) {
 					draw();
 				}, { kind: 'small', disabled: busy || !navigator.onLine })], 'download')
 		];
-		for (const name of GAME_ORDER) {
+		for (const name of openGames(app.state.dashboard)) {
 			const ready = s.games && s.games[name] && s.games[name].ready;
 			rows.push(setting(GAMES[name].full,
 				ready ? 'Downloaded. Plays without a connection.' : (busy ? 'Downloading…' : 'Not fully downloaded yet.'),

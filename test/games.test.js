@@ -50,7 +50,7 @@ function page(name, extra = '') {
 function createSite() {
 	const files = new Map();
 	const put = (url, body, type) => files.set(url, { body: Buffer.from(body), type, etag: '"' + Math.random().toString(36).slice(2) + '"' });
-	for (const name of ['spin', 'flappy', 'tower']) {
+	for (const name of ['spin', 'flappy', 'tower', 'goop']) {
 		put(SITE + '/' + name, page(name), 'text/html; charset=utf-8');
 		put(SITE + '/Content/Code/CSS/' + name + '.css?v=1', 'body{background:url("../../Images/' + name + '-bg.png")}', 'text/css');
 		put(SITE + '/Content/Code/JS/' + name + '.js', 'const s = "/Content/Sounds/' + name + '.mp3"; const dir = "/Content/Sounds/";', 'application/javascript');
@@ -122,7 +122,7 @@ let bundle = bundleLib.createBundle({ dir, fetch: site.fetch, userAgent: () => '
 check('a first sync finds every file from the pages down, and the games are ready', async () => {
 	assert.ok(!bundle.status().games.spin.ready);
 	const status = await bundle.sync();
-	for (const name of ['spin', 'flappy', 'tower']) assert.ok(status.games[name].ready, name + ' not ready');
+	for (const name of ['spin', 'flappy', 'tower', 'goop']) assert.ok(status.games[name].ready, name + ' not ready');
 	assert.ok(status.complete, 'not complete: ' + status.lastError);
 	for (const url of [SITE + '/Content/Images/spin-bg.png', SITE + '/Content/Sounds/tower.mp3', 'https://fonts.gstatic.com/s/poppins/v1/a.woff2']) {
 		assert.ok(bundle.lookup(url), url + ' not kept');

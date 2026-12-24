@@ -69,8 +69,7 @@ final class BrowserSignIn {
 
     /// A link can also arrive through onOpenURL (the browser opened the app itself), so this is checked there too.
     var isExpecting: Bool {
-        guard let startedAt else { return false }
-        return Date().timeIntervalSince(startedAt) < AppConfig.browserSignInTTL
+        startedAt?.isFresh(for: AppConfig.browserSignInTTL) == true
     }
 
     func start(_ url: URL, completion: @escaping @MainActor @Sendable (URL) -> Void) {

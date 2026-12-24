@@ -13,6 +13,7 @@ final class OfflineAssetsTests: XCTestCase {
             "https://empanadas.io/spin",
             "https://empanadas.io/flappy",
             "https://empanadas.io/tower",
+            "https://empanadas.io/goop",
         ])
     }
 

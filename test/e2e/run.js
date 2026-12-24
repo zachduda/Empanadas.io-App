@@ -189,7 +189,7 @@ async function main() {
 			['Lifetime Spins', 'Flappy Highscore', 'Tower Highscore', 'Account Longevity'], 'the breakdown on Home is not the dashboard\'s');
 		assert.strictEqual(await win.locator('.home :text("See What Earned It")').count(), 0, 'the See What Earned It button is back');
 		assert.strictEqual(requests('/v2/app/profile.php').length, 0, 'Home asked for the profile as well as the dashboard');
-		assert.strictEqual(await win.locator('.home .mini-game .game-art svg.game-glyph').count(), 3, 'a game has no symbol');
+		assert.strictEqual(await win.locator('.home .mini-game .game-art svg.game-glyph').count(), 4, 'a game has no symbol');
 		assert.strictEqual(await win.locator('.home .game-art img').count(), 0, 'a game still shows a picture');
 		await win.waitForSelector('.home .daily-card .daily-claim');
 		assert.strictEqual(await win.locator('.home .daily-day').count(), 7, 'the week is not seven days');
@@ -222,7 +222,7 @@ async function main() {
 	await step('the games are downloaded to this computer', async () => {
 		const status = await until('the games to download', async () => {
 			const s = await win.evaluate(() => window.native.games.status());
-			return s && !s.syncing && s.games.spin.ready && s.games.flappy.ready && s.games.tower.ready ? s : null;
+			return s && !s.syncing && s.games.spin.ready && s.games.flappy.ready && s.games.tower.ready && s.games.goop.ready ? s : null;
 		}, 60000);
 		assert.ok(status.files > 30, 'only ' + status.files + ' files');
 		console.log('        ' + status.files + ' files, ' + Math.round(status.bytes / 1024) + ' KB' + (status.lastError ? ' (' + status.lastError + ')' : ''));
@@ -232,7 +232,7 @@ async function main() {
 		await nav('Games');
 		await win.waitForSelector('.game-card');
 		await win.waitForSelector('.game-card .offline-mark.ready');
-		assert.strictEqual(await win.locator('.game-card .game-art svg.game-glyph').count() >= 3, true, 'the games have no symbols');
+		assert.strictEqual(await win.locator('.game-card .game-art svg.game-glyph').count() >= 4, true, 'the games have no symbols');
 		assert.strictEqual(await win.locator('.game-art img').count(), 0, 'a game still shows a picture');
 		await shot('04-games');
 		await win.click('.app-alert.warning .app-alert-close');
@@ -254,6 +254,29 @@ async function main() {
 		await win.waitForSelector('text=Best runs on today\'s Daily Tower');
 		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the daily board marks the player\'s row');
 		await shot('05b-leaderboards-daily');
+		await win.click('.segmented button:has-text("Goop")');
+		await win.waitForSelector('text=Reached level 24');
+		await shot('05c-leaderboards-goop');
+	});
+
+	await step("Goop's Galaxy is hidden from players without early access", async () => {
+		const names = () => electronApp.evaluate(({ Menu }) => Menu.getApplicationMenu().items.flatMap((i) => (i.submenu ? i.submenu.items : [])).map((i) => i.label).filter((l) => /^Play /.test(l)));
+		const reload = () => win.evaluate(() => window.native.data.load('dashboard'));
+		assert.ok((await names()).includes("Play Goop's Galaxy"), 'missing from the menu with access');
+		site.state.early = false;
+		try {
+			await reload();
+			assert.strictEqual((await names()).some((l) => /Goop/.test(l)), false, 'still in the menu');
+			for (const screen of ['Home', 'Games', 'Leaderboards']) {
+				await nav(screen);
+				await until(screen + ' without it', async () => !/Goop/.test(await win.evaluate(() => document.body.innerText)));
+			}
+		} finally {
+			site.state.early = true;
+		}
+		await reload();
+		await nav('Home');
+		await win.waitForSelector('.mini-game.t-goop');
 	});
 
 	await step('Friends: answer a request, then find someone and add them', async () => {
