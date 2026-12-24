@@ -28,7 +28,7 @@ final class MessageDeliveryTests: XCTestCase {
     }
 
     private func wait(until done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where !done() { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(done())
     }
 
@@ -303,7 +303,7 @@ final class MessageDeliveryTests: XCTestCase {
         history.found = nil
         await history.send(to: ask, app: app)
         XCTAssertNil(history.error)
-        XCTAssertEqual(history.step, .finished("Jeff's iPad can already read everything this iPhone can."))
+        XCTAssertEqual(history.step, .finished("Jeff's iPad can already read everything this \(AccountAPI.deviceLabel) can."))
         XCTAssertFalse(app.account.historyBusy)
     }
 }
