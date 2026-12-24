@@ -35,6 +35,30 @@ final class InboxModel {
     /// Kept on this device, by MessageDrafts.conversation.
     private(set) var drafts: [String: String] = [:]
     private(set) var unsent: Set<String> = []
+    private(set) var pinned = PinnedConversations.all() {
+        didSet { rebuildShown() }
+    }
+    @ObservationIgnored private var lookedForPinned = false
+
+    func isPinned(_ conversation: Conversation) -> Bool {
+        pinned.contains(MessageDrafts.conversation(conversation.with.playerID))
+    }
+
+    func setPinned(_ conversation: Conversation, _ on: Bool) {
+        let id = MessageDrafts.conversation(conversation.with.playerID)
+        if on { pinned.insert(id) } else { pinned.remove(id) }
+        PinnedConversations.save(pinned)
+        Haptics.play("light")
+    }
+
+    /// One pinned long ago is on an older page: a few are read for it, once.
+    private func findPinned(app: AppModel) async {
+        guard !lookedForPinned, !pinned.isEmpty else { return }
+        lookedForPinned = true
+        for _ in 0..<3 where hasMore && !pinned.isSubset(of: shown.map { MessageDrafts.conversation($0.with.playerID) }) {
+            await loadOlder(app: app, quietly: true)
+        }
+    }
 
     func refreshKept() {
         let written = MessageDrafts.all(), waiting = UnsentMessages.notSent()
@@ -49,7 +73,8 @@ final class InboxModel {
     private func rebuildShown() {
         let first = inbox?.conversations ?? []
         let ids = Set(first.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
-        shown = first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+        let all = first + older.filter { !ids.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
+        shown = pinned.isEmpty ? all : all.filter(isPinned) + all.filter { !isPinned($0) }
     }
 
     /// Pushed off the first page by newer ones: they join the older pages, or they would be in neither.
@@ -64,7 +89,7 @@ final class InboxModel {
 
     var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
 
-    func loadOlder(app: AppModel) async {
+    func loadOlder(app: AppModel, quietly: Bool = false) async {
         guard !isLoadingOlder, let from = older.isEmpty ? inbox?.next : olderNext else { return }
         isLoadingOlder = true
         defer { isLoadingOlder = false }
@@ -77,7 +102,7 @@ final class InboxModel {
             olderMore = page.hasMore && !fresh.isEmpty
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = error.localizedDescription
+            if !quietly { actionError = error.localizedDescription }
         }
     }
 
@@ -113,6 +138,10 @@ final class InboxModel {
             MessageCache.save(.init(conversations: fresh.conversations, hasMore: fresh.hasMore, next: fresh.next),
                               generation: generation)
             app.setUnreadMessages(fresh.unread)
+            if !MessagesLock.isChosen {
+                Spotlight.show(.chat, fresh.conversations.map { .init(playerID: $0.with.playerID, name: $0.with.username) }, complete: !fresh.hasMore)
+            }
+            await findPinned(app: app)
             Task {
                 await UnsentMessages.sendWaiting(app: app)
                 refreshKept()
@@ -181,6 +210,8 @@ final class InboxModel {
                                   generation: OfflineStore.generation)
             }
             older.removeAll { $0.id == conversation.id }
+            unpin(conversation.with.playerID)
+            Spotlight.remove(.chat, conversation.with.playerID)
             if deleteMine { MessageCache.forget(conversation.with.playerID) }
             UnsentMessages.forget(conversation.with.playerID)
             MessageDrafts.save("", for: conversation.with.playerID)
@@ -204,7 +235,14 @@ final class InboxModel {
                               generation: OfflineStore.generation)
         }
         older.removeAll { PlayerID.same($0.with.playerID, playerID) }
+        unpin(playerID)
+        Spotlight.remove(.chat, playerID)
         refreshKept()
+    }
+
+    private func unpin(_ playerID: String) {
+        guard pinned.remove(MessageDrafts.conversation(playerID)) != nil else { return }
+        PinnedConversations.save(pinned)
     }
 
     func markRead(_ conversation: Conversation, app: AppModel) async {
@@ -497,6 +535,23 @@ enum UnsentMessages {
     }
 }
 
+/// On this device alone, and gone at sign-out.
+enum PinnedConversations {
+    private static let key = "messages.pinned"
+
+    static func all() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    }
+
+    static func save(_ ids: Set<String>) {
+        UserDefaults.standard.set(ids.sorted(), forKey: key)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
 /// Kept by account (MessageStore) and conversation until sent or cleared. Cleared at sign-out (AppModel).
 @MainActor
 enum MessageDrafts {
@@ -594,6 +649,7 @@ final class ConversationModel {
     private(set) var theyAreTyping = false
     private(set) var seenAt: Date?
     private(set) var reactionChoices = MessageReactions.all
+    private(set) var anyReaction = false
     private var typingSentAt: Date?
     private var draftBeforeEdit = ""
     /// Put back by the app (after an edit, a reply from a notification), not typed: the other player isn't told the viewer is typing.
@@ -891,6 +947,7 @@ final class ConversationModel {
         update(\.theyAreTyping, thread.canMessage && thread.typing)
         update(\.muted, thread.muted)
         update(\.reactionChoices, thread.reactions)
+        update(\.anyReaction, thread.anyReaction)
         update(\.maxLength, thread.maxLength)
         let wasOn = e2ee.on
         update(\.e2ee, thread.e2ee)

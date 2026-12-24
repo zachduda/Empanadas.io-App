@@ -338,6 +338,7 @@ struct StatTile: View {
 
     var emoji: String?
     let tint: Color
+    var opens = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -370,10 +371,17 @@ struct StatTile: View {
                     .oneLineUntilLargeText()
             }
             Spacer(minLength: 0)
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(12)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

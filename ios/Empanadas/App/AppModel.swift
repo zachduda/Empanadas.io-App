@@ -121,6 +121,8 @@ final class AppModel {
     @ObservationIgnored private weak var staleSessionPage: WebPage?
     @ObservationIgnored private var lastStaleReload: Date?
     private(set) var forgettingMessageKey = false
+    /// The ones Siri was last told of.
+    @ObservationIgnored private var shortcutGames: [Game]?
     @ObservationIgnored private var sessionCheckDeferred = false
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// Until then isOnline is a guess.
@@ -173,6 +175,10 @@ final class AppModel {
         if session == .signedIn { gameCenter.start() }
         updateHomeScreen()
         PushNotifications.shared.app = self
+        IntentWork.claim = { [weak self] in await self?.claimDailyFromOutside() ?? "Open Empanadas.io to claim your reward." }
+        IntentWork.playLast = {
+            ShortcutRoutes.open(GamesSnapshot.load()?.featured.flatMap { Game(rawValue: $0.id) }.map { .game($0) } ?? .games)
+        }
         // Once a launch, so the site keeps this device's message key fresh (and friends can seal for it) whether or not Messages is opened.
         if session == .signedIn { Task { try? await self.account.ownMessageKey() } }
     }
@@ -284,6 +290,9 @@ final class AppModel {
             NetworkLog.shared.isEnabled = false
             UnsentMessages.clear()
             MessageDrafts.clear()
+            PinnedConversations.clear()
+            Spotlight.clear(.friend)
+            Spotlight.clear(.chat)
             MessageSettings.known = MessageSettings()
             // The next account must not open on this one's saved data.
             dashboard.reset()
@@ -505,7 +514,11 @@ final class AppModel {
 
     /// Pushes onto the stack of the tab showing, so Back returns to it.
     func pushOnCurrentTab<V: Hashable>(_ route: V) {
-        if selectedTab == .games { gamesPath.append(route) } else { homePath.append(route) }
+        switch selectedTab {
+        case .games: gamesPath.append(route)
+        case .leaderboard: leaderboardPath.append(route)
+        default: homePath.append(route)
+        }
     }
 
     private func show(_ route: ProfileRoute) {
@@ -787,11 +800,33 @@ final class AppModel {
         QuickActions.show(PlayHistory.ordered(lastPlayed, games: games),
                           jumpBackIn: PlayHistory.latest(lastPlayed.filter { games.contains($0.key) })?.game)
         HomeScreenWidget.update(dashboard: dashboard.data, asOf: dashboard.updatedAt, lastPlayed: lastPlayed)
+        if shortcutGames != games {
+            shortcutGames = games
+            EmpanadasShortcuts.updateAppShortcutParameters()
+        }
+    }
+
+    /// The widget's button and Siri, without the app on screen. What it returns is said aloud.
+    func claimDailyFromOutside() async -> String {
+        guard session == .signedIn else { return "Sign in to Empanadas.io first." }
+        do {
+            let claim = try await dashboard.claimDaily(app: self)
+            updateHomeScreen()
+            return claim.spoken
+        } catch is CancellationError {
+            return "Your reward is already being claimed."
+        } catch {
+            if (error as? AccountError) == .signedOut { observe(.unsure) }
+            return error.localizedDescription
+        }
     }
 
     func dashboardUpdated() {
         guard session == .signedIn else { return }
         updateHomeScreen()
+        if let friends = dashboard.data?.friends {
+            Spotlight.show(.friend, friends.list.map { .init(playerID: $0.uuid, name: $0.username) }, complete: friends.total <= friends.list.count)
+        }
         if !openGames.contains(leaderboardGame) { leaderboardGame = .spin }
         if let unread = dashboard.data?.messagesUnread { unreadMessages = max(0, unread) }
         updateBadge()

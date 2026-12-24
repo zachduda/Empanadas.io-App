@@ -331,6 +331,7 @@ struct SettingsView: View {
             case .on:
                 LabeledContent("Notifications", value: "On")
                 Toggle("Daily Reward Reminder", isOn: Bindable(push).reminders)
+                Toggle("Friends Beating Your Best", isOn: Bindable(push).scores)
                 Toggle("Announcements", isOn: Bindable(push).broadcasts)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
@@ -341,7 +342,7 @@ struct SettingsView: View {
             Text("Notifications")
         } footer: {
             Text("Get notified when friends add you, challenge you or message you, plus the occasional update."
-                + (push.permission == .on ? " The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim." : ""))
+                + (push.permission == .on ? " The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most." : ""))
         }
     }
 

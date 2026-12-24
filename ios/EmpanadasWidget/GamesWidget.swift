@@ -8,6 +8,9 @@ struct EmpanadasWidgets: WidgetBundle {
     var body: some Widget {
         GamesWidget()
         StreakWidget()
+        if #available(iOS 18.0, *) {
+            PlayControl()
+        }
     }
 }
 

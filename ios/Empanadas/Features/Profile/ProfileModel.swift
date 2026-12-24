@@ -86,6 +86,10 @@ final class ProfileModel {
             updatedAt = Date()
             error = nil
             if let id { ProfileCache.keep(fresh, for: id) }
+            if fresh.isSelf, let friends = fresh.friends {
+                Spotlight.show(.friend, friends.accepted.map { .init(playerID: $0.playerID, name: $0.username) },
+                               complete: friends.total <= friends.accepted.count)
+            }
         } catch let failure as AccountError {
             guard generation == self.generation, !Task.isCancelled else { return }
             if failure == .signedOut { app.observe(.unsure) }

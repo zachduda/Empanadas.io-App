@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UserNotifications
 
@@ -11,6 +12,11 @@ struct EmpanadasApp: App {
             RootView()
                 .environment(model)
                 .onOpenURL { model.open($0) }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                          let route = Spotlight.route(id) else { return }
+                    model.navigateFromOutside(to: route)
+                }
                 .onAppear {
                     QuickActions.handler = { [model] type in model.performQuickAction(type) }
                     ShortcutRoutes.handler = { [model] route in model.navigateFromOutside(to: route) }

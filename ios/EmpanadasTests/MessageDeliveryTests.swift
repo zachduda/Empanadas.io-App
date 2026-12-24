@@ -308,7 +308,7 @@ final class MessageDeliveryTests: XCTestCase {
 }
 
 /// A conversation of `count` messages (the odd ones theirs) served 50 at a time, an inbox served two at a time, and a device waiting to be approved.
-private final class LongSite: URLProtocol {
+final class LongSite: URLProtocol {
     nonisolated(unsafe) static var count = 200
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var isOffline = false
