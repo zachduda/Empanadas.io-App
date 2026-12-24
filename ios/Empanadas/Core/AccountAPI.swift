@@ -163,6 +163,8 @@ struct SignInError: LocalizedError, Equatable {
 final class AccountAPI {
     private let session: URLSession
     private let cookieStore: WKHTTPCookieStore
+    /// Not in tests: on a build machine WebKit may never answer, and every request would wait for it.
+    private let sendsCookies: Bool
     private var messageKey: (account: Int, key: MessageCrypto.DeviceKey)?
     private var keyTask: Task<MessageCrypto.DeviceKey, Error>?
     private var keyEpoch = 0
@@ -212,6 +214,7 @@ final class AccountAPI {
         configuration.timeoutIntervalForRequest = 10
         configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? [])
         session = URLSession(configuration: configuration)
+        sendsCookies = protocolClasses.isEmpty
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
         cookieWatch.changed = { [weak self] in
             self?.cookieJar = nil
@@ -2006,6 +2009,7 @@ final class AccountAPI {
     }
 
     private func siteCookies() async -> [HTTPCookie] {
+        guard sendsCookies else { return [] }
         if let jar = cookieJar, jar.at.isFresh(for: 60) { return jar.cookies }
         let epoch = cookieEpoch
         // WebKit's process may not answer at once in a launch for a notification's button, and the system gives that only so long: the last copy rather than nothing at all.

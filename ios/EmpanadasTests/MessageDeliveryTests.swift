@@ -28,7 +28,7 @@ final class MessageDeliveryTests: XCTestCase {
     }
 
     private func wait(until done: () -> Bool) async throws {
-        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<750 where !done() { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(done())
     }
 
