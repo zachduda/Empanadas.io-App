@@ -15,6 +15,7 @@ extension Dashboard {
         case .spin: spin.lifetime
         case .flappy: flappy.high
         case .tower: tower.high
+        case .meownaut: meownaut.high
         }
     }
 }

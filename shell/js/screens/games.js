@@ -5,7 +5,7 @@ import { gameArt, gameGlyph } from '../components.js';
 import { alertBanners } from '../alerts.js';
 
 const BUG_REPORT = 5;
-const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT };
+const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT, meownaut: BUG_REPORT };
 
 export function mount(container, { app }) {
 	const inner = h('div', { class: 'content-inner' });
@@ -26,6 +26,7 @@ export function mount(container, { app }) {
 	function numbers(name) {
 		const d = (dashboard && dashboard[name]) || {};
 		if (name === 'spin') return [['Spins', d.lifetime], ['Prestige', d.prestige], ['Ascensions', d.ascends]];
+		if (name === 'meownaut') return [['Best', d.high], ['Furthest', d.furthest], ['Runs', d.played]];
 		return [[name === 'tower' ? 'Tallest' : 'Best', d.high], ['Last', d.recent], [name === 'tower' ? 'Runs' : 'Rounds', d.played]];
 	}
 
@@ -98,7 +99,7 @@ export function mount(container, { app }) {
 		replace(inner,
 			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
 			alerts.el,
-			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
+			h('div', { class: 'grid two' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
 

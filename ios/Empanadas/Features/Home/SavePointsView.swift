@@ -78,7 +78,7 @@ struct SavePointsView: View {
                 }
 
                 if saves.hasSpinOnly {
-                    Label("Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.",
+                    Label("Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.",
                           systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -203,6 +203,7 @@ private extension SaveStat {
         case .peppers: "flame.fill"
         case .flappyBest: Game.flappy.systemImage
         case .towerBest: Game.tower.systemImage
+        case .meownautBest: Game.meownaut.systemImage
         }
     }
 
@@ -214,6 +215,7 @@ private extension SaveStat {
         case .peppers: Palette.peppers
         case .flappyBest: Palette.flappy
         case .towerBest: Palette.tower
+        case .meownautBest: Palette.meownaut
         }
     }
 }
@@ -418,6 +420,10 @@ private struct SaveStatsGrid: View {
                 cell(.flappyBest)
                 cell(.towerBest)
             }
+            GridRow {
+                cell(.meownautBest)
+                    .gridCellColumns(3)
+            }
         }
     }
 
@@ -587,8 +593,8 @@ private struct RestoreSheet: View {
 
             Section {
                 Text(point.full
-                     ? "Your Spin, Flappy and Tower saves and your pepper balance all go back to this point."
-                     : "This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.")
+                     ? "Your \(point.changes(.meownautBest) ? "Spin, Flappy, Tower and Meownaut" : "Spin, Flappy and Tower") saves and your pepper balance all go back to this point."
+                     : "This save point is from before the other games and peppers were kept with it, so only the Spin Game changes.")
                 Text("Your current progress is kept as a new save point first, so you can undo this.")
             }
             .font(.subheadline)

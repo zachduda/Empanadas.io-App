@@ -199,6 +199,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Best Flappy Scores"
         case .tower: "Tallest Towers"
         case .towerDaily: "Today's Daily Tower"
+        case .meownaut: "Meownaut Aces"
         }
     }
 
@@ -208,6 +209,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Ranked by each player's best run."
         case .tower: "Ranked by each player's tallest stack."
         case .towerDaily: "Ranked by each player's best run on today's tower."
+        case .meownaut: "Ranked by each player's best run."
         }
     }
 
@@ -253,7 +255,7 @@ private struct LeaderboardBanner: View {
                 }
                 .font(.caption.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)

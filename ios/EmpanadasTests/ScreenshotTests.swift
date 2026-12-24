@@ -196,7 +196,7 @@ private enum Fixtures {
     /// The account now, and its save points back over two months, the older ones from before Flappy, Tower and peppers were kept with them, and the oldest from before an anti-cheat reset.
     static var savePoints: [String: Any] {
         let current: [String: Any] = ["prestige": 37, "ascensions": 2, "manual_spins": 280_412, "peppers": 128,
-                                      "flappy_best": 41, "tower_best": 18]
+                                      "flappy_best": 41, "tower_best": 18, "meownaut_best": 48_250]
         let site = DateFormatter()
         site.locale = Locale(identifier: "en_US_POSIX")
         site.timeZone = TimeZone(identifier: "America/New_York")
@@ -211,15 +211,16 @@ private enum Fixtures {
             let date = Date().addingTimeInterval(-hoursAgo * 3600)
             var point: [String: Any] = ["id": id, "date": site.string(from: date), "label": label.string(from: date),
                                         "ago": "", "full": full, "restorable": restorable]
-            for (key, value) in zip(["prestige", "ascensions", "manual_spins", "peppers", "flappy_best", "tower_best"],
+            for (key, value) in zip(["prestige", "ascensions", "manual_spins", "peppers", "flappy_best", "tower_best",
+                                     "meownaut_best"],
                                     stats) {
                 point[key] = value
             }
             return point
         }
         let points: [[String: Any]] = [
-            point(905, hoursAgo: 20, [36, 2, 276_300, 140, 41, 18]),
-            point(870, hoursAgo: 4 * 24 + 3, [31, 2, 262_950, 96, 38, 15]),
+            point(905, hoursAgo: 20, [36, 2, 276_300, 140, 41, 18, 48_250]),
+            point(870, hoursAgo: 4 * 24 + 3, [31, 2, 262_950, 96, 38, 15, 31_900]),
             point(812, hoursAgo: 12 * 24 + 7, [18, 2, 241_000, 60, 30, NSNull()]),
             point(640, hoursAgo: 40 * 24, [72, 1, 190_000, 55, NSNull(), NSNull()], full: false),
             point(402, hoursAgo: 70 * 24, [90, 1, 160_000, NSNull(), NSNull(), NSNull()], full: false,
@@ -335,6 +336,8 @@ private enum Fixtures {
         dashboard["spin"] = spin
         dashboard["flappy"] = flappy
         dashboard["tower"] = tower
+        dashboard["meownaut"] = ["high": 48_250, "recent": 31_900, "played": 37, "progress": 66.1,
+                                 "furthest": 14, "rats": 2_140] as [String: Any]
         dashboard["xp"] = xp
         dashboard["friends"] = friendsCard
         dashboard["spin_history"] = spinHistory
@@ -372,6 +375,7 @@ private enum Fixtures {
         }
         board["flappy"] = rows(120, 9) { index in ["recent": 30 - index] }
         board["tower"] = rows(60, 4) { index in ["recent": 20 - index] }
+        board["meownaut"] = rows(96_400, 7_350) { index in ["level": 24 - index * 2] }
         board["tower_daily"] = rows(46, 4) { _ in [:] }
         board["generated"] = Int(Date().timeIntervalSince1970)
         return board
@@ -415,6 +419,7 @@ private enum Fixtures {
         stats["spin"] = ["lifetime": 280_412, "current": 51_000, "ascends": 2, "prestige": 37]
         stats["flappy"] = ["high": 41, "played": 96, "recent": 23]
         stats["tower"] = ["high": 18, "played": 40, "recent": 12, "best_streak": 6, "perfects": 31]
+        stats["meownaut"] = ["high": 48_250, "played": 37, "recent": 31_900, "furthest": 14, "rats": 2_140]
         stats["peppers"] = ["current": 128, "lifetime": 410]
 
         var request = friend("empfan", "44444444-4444-4444-4444-444444444444", state: nil, label: nil)

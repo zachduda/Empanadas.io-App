@@ -63,8 +63,8 @@ final class PlayHistoryTests: XCTestCase {
 
     func testQuickActionsPutTheGamePlayedLastFirst() {
         let now = Date()
-        XCTAssertEqual(PlayHistory.ordered([:]), [.spin, .flappy, .tower], "nothing played: the usual order")
-        XCTAssertEqual(PlayHistory.ordered([.tower: now, .spin: now.addingTimeInterval(-60)]), [.tower, .spin, .flappy],
+        XCTAssertEqual(PlayHistory.ordered([:]), [.spin, .flappy, .tower, .meownaut], "nothing played: the usual order")
+        XCTAssertEqual(PlayHistory.ordered([.tower: now, .spin: now.addingTimeInterval(-60)]), [.tower, .spin, .flappy, .meownaut],
                        "the last first, then the rest played, then the others as usual")
     }
 
@@ -77,7 +77,7 @@ final class PlayHistoryTests: XCTestCase {
         let played = Date(timeIntervalSince1970: 1_760_000_000)
         let snapshot = HomeScreenWidget.snapshot(dashboard: dashboard, lastPlayed: [.flappy: played])
 
-        XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower"])
+        XCTAssertEqual(snapshot.games.map(\.id), ["spin", "flappy", "tower", "meownaut"])
         let flappy = try XCTUnwrap(snapshot.games.first { $0.id == "flappy" })
         XCTAssertEqual(flappy.title, "Flappy")
         XCTAssertEqual(flappy.tint, Game.flappy.deepTintHex)

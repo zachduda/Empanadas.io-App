@@ -11,7 +11,8 @@ const FIELDS = [
 	{ key: 'manual_spins', label: 'Manual Spins', game: 'spin', tint: 't-spin', spin: true },
 	{ key: 'peppers', label: 'Peppers', icon: 'pepper', tint: 't-peppers' },
 	{ key: 'flappy_best', label: 'Flappy Best', game: 'flappy', tint: 't-flappy' },
-	{ key: 'tower_best', label: 'Tower Best', game: 'tower', tint: 't-tower' }
+	{ key: 'tower_best', label: 'Tower Best', game: 'tower', tint: 't-tower' },
+	{ key: 'meownaut_best', label: 'Meownaut Best', game: 'meownaut', tint: 't-meownaut' }
 ];
 const SPIN_KEYS = ['prestige', 'ascensions', 'manual_spins'];
 
@@ -29,7 +30,8 @@ export function siteDate(text) {
 }
 
 const value = (n) => (n === null || n === undefined ? '—' : num(n));
-const changes = (point, key) => point.full || SPIN_KEYS.includes(key);
+// Points from before Meownaut leave it as it is.
+const changes = (point, key) => (key === 'meownaut_best' ? point.full && point[key] != null : point.full || SPIN_KEYS.includes(key));
 
 function when(point) {
 	const at = siteDate(point.date);
@@ -122,8 +124,8 @@ export function mount(container, { app }) {
 			body: h('div', null,
 				compareRows(point),
 				h('p', { class: 'sp-fine' }, point.full
-					? 'Your Spin, Flappy and Tower saves and your pepper balance all go back to this point.'
-					: 'This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.'),
+					? 'Your ' + (changes(point, 'meownaut_best') ? 'Spin, Flappy, Tower and Meownaut' : 'Spin, Flappy and Tower') + ' saves and your pepper balance all go back to this point.'
+					: 'This save point is from before the other games and peppers were kept with it, so only the Spin Game changes.'),
 				h('p', { class: 'sp-fine' }, (app.state.game ? 'Your open game closes first. ' : '') + 'Your current progress is kept as a new save point first, so you can undo this.')),
 			confirm: 'Overwrite My Saves',
 			danger: true
@@ -185,7 +187,7 @@ export function mount(container, { app }) {
 			currentCard = h('div', { class: 'card sp-current' });
 			list = h('div', { class: 'sp-list' });
 			more = h('div', { class: 'sp-more' });
-			note = h('p', { class: 'sp-note', hidden: true }, icon('info'), 'Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.');
+			note = h('p', { class: 'sp-note', hidden: true }, icon('info'), 'Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.');
 			replace(inner, header(), currentCard, sectionTitle('Save Points', 'history'), list, more, note);
 		}
 		draw();

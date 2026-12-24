@@ -25,6 +25,7 @@ export function mount(container, { app, params }) {
 		if (row.private) return 'Private profile';
 		if (name === 'spin') return 'Prestige ' + num(row.prestige) + ' · ' + num(row.ascends) + ' ascensions';
 		if (name === 'tower_daily') return '';
+		if (name === 'meownaut') return row.level ? 'Reached level ' + num(row.level) : '';
 		return row.recent !== undefined ? 'Last round ' + num(row.recent) : '';
 	}
 
@@ -60,7 +61,7 @@ export function mount(container, { app, params }) {
 		const key = boardKey();
 		const rows = Array.isArray(result.data[key]) ? result.data[key] : [];
 		const you = result.data.you;
-		const unit = game === 'spin' ? 'spins' : game === 'flappy' ? 'points' : 'floors';
+		const unit = game === 'spin' ? 'spins' : game === 'tower' ? 'floors' : 'points';
 		const place = rows.some((row) => row.id === you) ? 0 : Number(result.data.places && result.data.places[key]) || 0;
 		replace(inner, staleBanner(result, refresh), head, scope,
 			place > 0 ? h('button', { type: 'button', class: 'card clickable board-place', onclick: () => app.navigate({ screen: 'profile' }) },

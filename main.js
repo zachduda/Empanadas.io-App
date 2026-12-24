@@ -88,7 +88,7 @@ const BAR_HIDE_DELAY = 400;
 // shell/app.css .bar-view transition.
 const BAR_SLIDE = 200;
 const GAME_BACKGROUND = '#1e1e91';
-const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower' };
+const GAME_TITLES = { spin: 'Spin', flappy: 'Flappy', tower: 'Tower', meownaut: 'Meownaut' };
 
 // Sync interval of the kept games, and how old a copy may be before a game starts without checking for a newer version.
 const BUNDLE_RESYNC = 6 * 60 * 60 * 1000;

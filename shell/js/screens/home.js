@@ -81,6 +81,7 @@ export function mount(container, { app }) {
 		const spin = d.spin || {};
 		const flappy = d.flappy || {};
 		const tower = d.tower || {};
+		const meownaut = d.meownaut || {};
 		const friends = d.friends || { list: [] };
 
 		// The first draw rises in card by card; later refreshes just swap numbers.
@@ -100,7 +101,8 @@ export function mount(container, { app }) {
 			['Peppers', d.peppers, 'pepper', 't-peppers'],
 			['Lifetime Spins', spin.lifetime, 'spin', 't-spin'],
 			['Flappy Best', flappy.high, 'flappy', 't-flappy'],
-			['Tower Best', tower.high, 'tower', 't-tower']
+			['Tower Best', tower.high, 'tower', 't-tower'],
+			['Meownaut Best', meownaut.high, 'meownaut', 't-meownaut']
 		];
 		if (pumpkinSeason()) tileDefs.push(['Pumpkins 🎃', d.pumpkins, 'giftFill', 't-pumpkin']);
 		const tiles = tileDefs.map(([label, value, symbol, tint]) => {
@@ -116,7 +118,9 @@ export function mount(container, { app }) {
 			flappy: { rows: [['Highest score', flappy.high], ['Most recent', flappy.recent], ['Rounds played', flappy.played]], progress: flappy.progress,
 				label: 'Last round vs. your best', value: whole(flappy.progress) },
 			tower: { rows: [['Tallest tower', tower.high], ['Most recent', tower.recent], ['Runs played', tower.played]], progress: tower.progress,
-				label: 'Last tower vs. your best', value: whole(tower.progress) }
+				label: 'Last tower vs. your best', value: whole(tower.progress) },
+			meownaut: { rows: [['Highest score', meownaut.high], ['Furthest level', meownaut.furthest], ['Runs played', meownaut.played]], progress: meownaut.progress,
+				label: 'Last run vs. your best', value: whole(meownaut.progress) }
 		};
 
 		const miniGames = h('div', { class: 'home-games' }, GAME_ORDER.map((name) => {

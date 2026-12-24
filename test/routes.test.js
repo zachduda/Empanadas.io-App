@@ -23,6 +23,8 @@ check('deep links open the app\'s screens', () => {
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://leaderboard'), { screen: 'leaderboard' });
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/spin'), { play: 'spin' });
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/Tower'), { play: 'tower' });
+	assert.deepStrictEqual(deepLinkRoute('empanadas-io://play/meownaut'), { play: 'meownaut' });
+	assert.deepStrictEqual(siteRoute('https://empanadas.io/meownaut'), { play: 'meownaut' });
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://profile'), { screen: 'profile' });
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://profile/' + ID.toUpperCase()), { screen: 'profile', id: ID });
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://feedback?reason=5'), { screen: 'feedback', reason: 5 });
