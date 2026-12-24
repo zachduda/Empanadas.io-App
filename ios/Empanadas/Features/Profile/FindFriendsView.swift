@@ -173,8 +173,7 @@ private struct TopFriendRow: View {
         HStack(spacing: 12) {
             Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
                 .overlay(alignment: .bottomTrailing) {
-                    Circle()
-                        .fill(PresenceDot.color(friend.state))
+                    PresenceDot(state: friend.state)
                         .scaledSquare(12, relativeTo: .caption)
                         .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                 }

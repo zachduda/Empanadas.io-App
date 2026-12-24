@@ -476,8 +476,7 @@ private struct PresencePill: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(PresenceDot.color(presence.state))
+            PresenceDot(state: presence.state)
                 .frame(width: 8, height: 8)
             Text(presence.label.isEmpty ? presence.state.capitalized : presence.label)
         }
@@ -488,12 +487,21 @@ private struct PresencePill: View {
     }
 }
 
-enum PresenceDot {
-    static func color(_ state: String?) -> Color {
+/// Frosted glass, so a picture behind it only just shows through.
+struct PresenceDot: View {
+    let state: String?
+
+    var body: some View {
+        Circle()
+            .fill(.ultraThinMaterial)
+            .overlay { Circle().fill(color.opacity(0.85)) }
+    }
+
+    private var color: Color {
         switch state {
         case "online": Palette.online
         case "idle": Palette.idle
-        default: Color.gray.opacity(0.6)
+        default: .gray
         }
     }
 }
@@ -892,8 +900,7 @@ private struct FriendIdentity: View {
             Avatar(url: friend.pictureURL, size: 38)
                 .overlay(alignment: .bottomTrailing) {
                     if friend.state != nil {
-                        Circle()
-                            .fill(PresenceDot.color(friend.state))
+                        PresenceDot(state: friend.state)
                             .scaledSquare(11, relativeTo: .caption)
                             .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                     }
