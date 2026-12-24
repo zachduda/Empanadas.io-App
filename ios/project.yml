@@ -31,6 +31,7 @@ targets:
       - path: Shared
     dependencies:
       - target: EmpanadasWidget
+      - target: EmpanadasNotifications
     settings:
       base:
         PRODUCT_NAME: Empanadas
@@ -64,6 +65,30 @@ targets:
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+
+  # Opens encrypted messages' notifications on the device, and adds the sender's picture.
+  EmpanadasNotifications:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: EmpanadasNotifications
+      - path: Shared/GamesSnapshot.swift
+      - path: Shared/MessagePreviewStore.swift
+      - path: Empanadas/Core/MessageCrypto.swift
+      - path: Empanadas/Core/MessagePreview.swift
+      - path: Empanadas/Core/MessageText.swift
+    settings:
+      base:
+        PRODUCT_NAME: EmpanadasNotifications
+        PRODUCT_BUNDLE_IDENTIFIER: io.empanadas.app.notifications
+        INFOPLIST_FILE: EmpanadasNotifications/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: EmpanadasNotifications/EmpanadasNotifications.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: UserNotifications.framework
+      - sdk: Intents.framework
 
   EmpanadasTests:
     type: bundle.unit-test

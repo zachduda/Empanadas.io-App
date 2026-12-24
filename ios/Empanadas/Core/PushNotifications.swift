@@ -65,7 +65,8 @@ struct MessageNotification: Equatable, Sendable {
         name = (dm["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         unread = (dm["unread"] as? NSNumber)?.intValue
         draft = (dm["draft"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        nonce = (dm["nonce"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        // The site sends an encrypted message's own, which isn't a draft's.
+        nonce = draft == nil ? nil : (dm["nonce"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         edited = ((dm["edited"] as? NSNumber)?.intValue ?? 0) == 1
     }
 

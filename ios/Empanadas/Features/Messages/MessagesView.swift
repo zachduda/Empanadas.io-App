@@ -5,28 +5,111 @@ extension View {
     /// profileDestinations() adds it, so every stack that shows a profile can show a conversation too.
     func messagesDestinations() -> some View {
         navigationDestination(for: MessagesRoute.self) { route in
-            switch route {
-            case .conversation(let id, let name): ConversationView(id: id, name: name)
-            case .message(let id, let name, let messageID): ConversationView(id: id, name: name, focus: messageID)
+            MessagesGate {
+                switch route {
+                case .conversation(let id, let name): ConversationView(id: id, name: name)
+                case .message(let id, let name, let messageID): ConversationView(id: id, name: name, focus: messageID)
+                }
             }
+            // Another picked beside the inbox takes this one's place in the stack: it starts over.
+            .id(route)
+            .modifier(HidesFirstBack())
         }
     }
 }
 
-struct MessagesTab: View {
+private struct OpenMessagesKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (MessagesRoute) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Set where the inbox has the conversation beside it (MessagesTab): opens it there rather than over the inbox.
+    var openMessages: (@MainActor (MessagesRoute) -> Void)? {
+        get { self[OpenMessagesKey.self] }
+        set { self[OpenMessagesKey.self] = newValue }
+    }
+}
+
+private struct HidesFirstBack: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.openMessages) private var openMessages
+
+    func body(content: Content) -> some View {
+        content.navigationBarBackButtonHidden(openMessages != nil && model.messagesPath.count <= 1)
+    }
+}
+
+/// A row of the inbox or its search.
+private struct MessagesLink<Label: View>: View {
+    @Environment(\.openMessages) private var openMessages
+    let route: MessagesRoute
+    @ViewBuilder let label: Label
 
     var body: some View {
-        @Bindable var model = model
+        if let openMessages {
+            Button { openMessages(route) } label: {
+                label.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: route) { label }
+        }
+    }
+}
 
-        NavigationStack(path: $model.messagesPath) {
+/// The inbox, with the conversation beside it where there is room: a full-width iPad window, or a Mac.
+struct MessagesTab: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var sideBySide: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
+
+    var body: some View {
+        MessagesGate(tab: .messages) {
+            if sideBySide { split } else { stack }
+        }
+        .onChange(of: sideBySide, initial: true) { _, beside in model.messagesSideBySide = beside }
+    }
+
+    private var stack: some View {
+        @Bindable var model = model
+        return NavigationStack(path: $model.messagesPath) {
+            destinations(MessagesView().glassNavigationBar())
+        }
+    }
+
+    private var split: some View {
+        @Bindable var model = model
+        return NavigationSplitView(columnVisibility: .constant(.all)) {
             MessagesView()
                 .glassNavigationBar()
-                .navigationDestination(for: WebLink.self) { link in
-                    WebDestination(url: link.url, title: link.title, interceptsRoutes: true)
-                }
-                .profileDestinations()
+                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            NavigationStack(path: $model.messagesPath) {
+                destinations(noneOpen)
+            }
+            .keepsSidewaysDrags()
         }
+        .navigationSplitViewStyle(.balanced)
+        .environment(\.openMessages) { route in
+            var path = NavigationPath()
+            path.append(route)
+            model.messagesPath = path
+        }
+    }
+
+    private var noneOpen: some View {
+        ContentUnavailableView("No Conversation Open", systemImage: "bubble.left.and.bubble.right",
+                               description: Text("Pick one to read it here."))
+    }
+
+    private func destinations(_ root: some View) -> some View {
+        root
+            .navigationDestination(for: WebLink.self) { link in
+                WebDestination(url: link.url, title: link.title, interceptsRoutes: true)
+            }
+            .profileDestinations()
     }
 }
 
@@ -77,7 +160,10 @@ enum MessageTime {
 struct MessagesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openMessages) private var openMessages
     @State private var inbox = InboxModel()
+    @State private var searchShown = false
+    @State private var showsPreviews = MessagePreviews.isOn
     @State private var composing = false
     @State private var picked: MessagePerson?
     @State private var muting: Conversation?
@@ -100,7 +186,7 @@ struct MessagesView: View {
         }
         .listStyle(.insetGrouped)
         .overlay { if !isSearching { placeholder } }
-        .searchable(text: $query, prompt: "Search Messages")
+        .searchable(text: $query, isPresented: $searchShown, prompt: "Search Messages")
         .task(id: query) { await runSearch() }
         .navigationTitle("Messages")
         .navigationBarTitleDisplayMode(.large)
@@ -117,6 +203,38 @@ struct MessagesView: View {
         .onAppear { inbox.refreshKept() }
         // A conversation keeps its draft as it goes, after this is back.
         .onChange(of: model.openConversation) { _, _ in inbox.refreshKept() }
+        // Read or sent beside it.
+        .onChange(of: [model.conversationChanges, model.unreadMessages]) { _, _ in
+            if openMessages != nil { Task { await inbox.load(app: model) } }
+        }
+        .onChange(of: model.messagesAsk, initial: true) { _, ask in
+            guard let ask else { return }
+            model.messagesAsk = nil
+            // After the sheets the same ask closed.
+            Task {
+                switch ask {
+                case .compose: composing = true
+                case .search: searchShown = true
+                }
+            }
+        }
+    }
+
+    private func setLock(_ on: Bool) {
+        if on, !model.messagesLock.isAvailable() {
+            inbox.actionError = "Set a passcode for this \(AccountAPI.deviceLabel) in the Settings app first."
+            return
+        }
+        Task { await model.messagesLock.setOn(on) }
+    }
+
+    private func isOpen(_ conversation: Conversation) -> Bool {
+        openMessages != nil && model.openConversation.map { PlayerID.same($0, conversation.with.playerID) } == true
+    }
+
+    private func delete(_ conversation: Conversation, deleteMine: Bool) {
+        if isOpen(conversation) { model.messagesPath = NavigationPath() }
+        Task { await inbox.delete(conversation, deleteMine: deleteMine, app: model) }
     }
 
     private func runSearch() async {
@@ -144,10 +262,10 @@ struct MessagesView: View {
             set: { if !$0 { deletingConversation = nil } }
         ), titleVisibility: .visible, presenting: deletingConversation) { conversation in
             Button("Remove from My Messages") {
-                Task { await inbox.delete(conversation, deleteMine: false, app: model) }
+                delete(conversation, deleteMine: false)
             }
             Button("Delete My Messages Too", role: .destructive) {
-                Task { await inbox.delete(conversation, deleteMine: true, app: model) }
+                delete(conversation, deleteMine: true)
             }
         } message: { conversation in
             Text(DeleteConversationText.message(conversation.with.username))
@@ -220,7 +338,11 @@ struct MessagesView: View {
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
                 composing = false
-                picked = person
+                if let openMessages {
+                    openMessages(.conversation(id: person.playerID, name: person.username))
+                } else {
+                    picked = person
+                }
             }
         }
         .navigationDestination(item: $picked) { person in
@@ -250,6 +372,18 @@ struct MessagesView: View {
                 }
             }
             .disabled(!model.isOnline || inbox.inbox == nil)
+            Section("On This \(AccountAPI.deviceLabel)") {
+                Toggle(isOn: Binding(get: { showsPreviews && !model.messagesLock.isOn }, set: { on in
+                    showsPreviews = on
+                    MessagePreviews.isOn = on
+                })) {
+                    Label("Show Messages in Notifications", systemImage: "text.bubble")
+                }
+                .disabled(model.messagesLock.isOn)
+                Toggle(isOn: Binding(get: { model.messagesLock.isOn }, set: { on in setLock(on) })) {
+                    Label("Require \(MessagesLock.method)", systemImage: "lock.shield")
+                }
+            }
             Section {
                 Button {
                     inboxHistoryStart = .menu
@@ -324,15 +458,16 @@ struct MessagesView: View {
             if !data.conversations.isEmpty {
                 Section {
                     ForEach(inbox.shown) { conversation in
-                        NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
-                                                                         name: conversation.with.username)) {
+                        MessagesLink(route: .conversation(id: conversation.with.playerID, name: conversation.with.username)) {
                             ConversationRow(conversation: conversation,
                                             draft: inbox.drafts[MessageDrafts.conversation(conversation.with.playerID)],
                                             unsent: inbox.unsent.contains(MessageDrafts.conversation(conversation.with.playerID)),
                                             asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
                         }
                         .disabled(conversation.with.playerID.isEmpty)
+                        .listRowBackground(isOpen(conversation) ? Color.accentColor.opacity(0.14) : nil)
                         .contextMenu {
+                            if conversation.canMessage { ChallengeButton(playerID: conversation.with.playerID) }
                             if conversation.unread > 0 {
                                 Button {
                                     Task { await inbox.markRead(conversation, app: model) }
@@ -557,7 +692,7 @@ private struct SearchResults: View {
         if !search.hits.isEmpty {
             Section {
                 ForEach(search.hits) { hit in
-                    NavigationLink(value: MessagesRoute.message(id: hit.person.playerID, name: hit.person.username, messageID: hit.id)) {
+                    MessagesLink(route: .message(id: hit.person.playerID, name: hit.person.username, messageID: hit.id)) {
                         SearchHitRow(hit: hit, terms: search.terms)
                     }
                     .disabled(hit.person.playerID.isEmpty)
@@ -874,6 +1009,7 @@ struct ConversationView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var conversation: ConversationModel
+    @State private var screenID = UUID()
     @State private var reporting: (message: DirectMessage, reason: ReportReason)?
     @State private var reportNote = ""
     @State private var offeringBlock = false
@@ -1180,16 +1316,18 @@ struct ConversationView: View {
         .onAppear {
             conversation.appeared(app: model)
             model.openConversation = conversation.playerID
+            model.openConversationScreen = screenID
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
             takeUnsentReply()
         }
         .onDisappear {
             conversation.disappeared(app: model)
-            if model.openConversation == conversation.playerID { model.openConversation = nil }
+            if model.openConversationScreen == screenID { model.openConversation = nil }
         }
         .onChange(of: model.isOnline) { _, online in
             if online { conversation.sendWaiting(app: model) }
         }
+        .onChange(of: conversation.messages.last?.id) { _, _ in model.conversationChanges += 1 }
         .onChange(of: conversation.messages.count) { _, _ in
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
         }
@@ -1491,6 +1629,7 @@ struct ConversationView: View {
             Button { showingProfile = true } label: {
                 Label("View Profile", systemImage: "person.crop.circle")
             }
+            if conversation.canMessage { ChallengeButton(playerID: conversation.playerID) }
             if conversation.loaded {
                 if conversation.isMuted {
                     Button { Task { await conversation.setMuted(nil, app: model) } } label: {

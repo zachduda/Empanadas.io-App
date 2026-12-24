@@ -1,0 +1,46 @@
+import CryptoKit
+import Foundation
+
+/// A message's notification as the extension shows it.
+enum MessagePreview {
+    /// PUSH_SEALED_BODY on the site.
+    static let hidden = "Sent you a message."
+    static let maxLength = 240
+
+    /// Who a message is from, nil for any other notification and a deleted message's.
+    static func sender(_ userInfo: [AnyHashable: Any]) -> (id: String, name: String, picture: URL?)? {
+        guard let dm = userInfo["dm"] as? [String: Any], dm["retract"] == nil,
+              let from = dm["from"] as? String else { return nil }
+        let id = MessageCrypto.Context.player(from)
+        guard id.count == 32, id.allSatisfy(\.isHexDigit) else { return nil }
+        return (id, dm["name"] as? String ?? "", picture(dm["pfp"] as? String))
+    }
+
+    /// The site's own pictures only.
+    private static func picture(_ path: String?) -> URL? {
+        guard let path, !path.isEmpty,
+              let url = URL(string: path, relativeTo: URL(string: "https://empanadas.io"))?.absoluteURL,
+              url.scheme == "https", url.host()?.lowercased() == "empanadas.io" else { return nil }
+        return url
+    }
+
+    /// The words to show, or nil to leave what the site wrote.
+    static func body(_ userInfo: [AnyHashable: Any], store: MessagePreviewStore?, key: Data?) -> String? {
+        guard let store, let sender = sender(userInfo), let dm = userInfo["dm"] as? [String: Any] else { return nil }
+        if store.hidesText { return hidden }
+        guard let cipher = dm["cipher"] as? String, let key,
+              let own = try? P256.KeyAgreement.PrivateKey(rawRepresentation: key) else { return nil }
+        // As the inbox: words said to be theirs but sealed on a device not seen before aren't shown until the conversation is opened.
+        if let known = store.known[sender.id], !known.isEmpty {
+            guard let sealer = MessageCrypto.sealedBy(cipher), known.contains(sealer) else { return nil }
+        }
+        let context = MessageCrypto.Context(sender: sender.id, recipient: store.me, nonce: dm["nonce"] as? String)
+        guard let text = try? MessageCrypto.open(cipher, with: MessageCrypto.DeviceKey(privateKey: own), context: context) else { return nil }
+        return line(text)
+    }
+
+    static func line(_ text: String) -> String {
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.count > maxLength ? words.prefix(maxLength - 1) + "\u{2026}" : words
+    }
+}

@@ -6,6 +6,7 @@ enum OfflineStore {
     enum Key: String, CaseIterable {
         case dashboard
         case leaderboard
+        case friendsLeaderboard
         case settings
         case profile
     }

@@ -70,6 +70,7 @@ struct AdvancedSettingsView: View {
                     .onChange(of: showZach) { _, _ in
                         Haptics.play("selection")
                         Task { await model.leaderboard.reload(app: model) }
+                        if model.friendsLeaderboard.board != nil { Task { await model.friendsLeaderboard.reload(app: model) } }
                     }
             } header: {
                 Text("Leaderboards")

@@ -279,6 +279,7 @@ enum MessageStore {
     static func noteOwner(_ uuid: String?) {
         guard let uuid, let raw = PlayerID.raw(uuid), raw != owner else { return }
         UserDefaults.standard.set(raw, forKey: ownerKey)
+        MessagePreviews.sync()
         for base in [UnsentMessages.key, MessageDrafts.key] {
             if let old = MessageKeptFile.data(base) {
                 if MessageKeptFile.data(base + "." + raw) == nil { MessageKeptFile.set(old, for: base + "." + raw) }

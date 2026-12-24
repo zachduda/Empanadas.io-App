@@ -416,8 +416,20 @@ private struct GameStatsCard: View {
 }
 
 private struct FriendsCard: View {
+    @Environment(AppModel.self) private var model
     let friends: Dashboard.Friends
     let show: (ProfileRoute) -> Void
+
+    @ViewBuilder
+    private func actions(_ friend: Dashboard.Friend) -> some View {
+        Button { model.homePath.append(MessagesRoute.conversation(id: friend.uuid, name: friend.username)) } label: {
+            Label("Message", systemImage: "bubble.left.fill")
+        }
+        ChallengeButton(playerID: friend.uuid)
+        Button { show(.player(id: friend.uuid, name: friend.username)) } label: {
+            Label("View Profile", systemImage: "person.crop.circle")
+        }
+    }
 
     private var requestsWaiting: String {
         friends.pending == 1 ? " friend request waiting" : " friend requests waiting"
@@ -462,6 +474,8 @@ private struct FriendsCard: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(friend.uuid.isEmpty)
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contextMenu { if !friend.uuid.isEmpty { actions(friend) } }
                     }
                 }
             }

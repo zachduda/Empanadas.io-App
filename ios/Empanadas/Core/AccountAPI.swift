@@ -244,10 +244,15 @@ final class AccountAPI {
         try await nativeGet(SiteURLs.appDashboard, as: Dashboard.self, keep: .dashboard)
     }
 
-    func leaderboard() async throws -> Leaderboard {
-        let showZach = UserDefaults.standard.bool(forKey: Preferences.showZachKey)
-        let url = showZach ? SiteURLs.appLeaderboard.appending(queryItems: [URLQueryItem(name: "show_zach", value: "1")]) : SiteURLs.appLeaderboard
-        return try await nativeGet(url, as: Leaderboard.self, keep: .leaderboard)
+    func leaderboard(friends: Bool = false) async throws -> Leaderboard {
+        var query: [URLQueryItem] = []
+        if UserDefaults.standard.bool(forKey: Preferences.showZachKey) { query.append(URLQueryItem(name: "show_zach", value: "1")) }
+        if friends { query.append(URLQueryItem(name: "friends", value: "1")) }
+        let url = query.isEmpty ? SiteURLs.appLeaderboard : SiteURLs.appLeaderboard.appending(queryItems: query)
+        let board = try await nativeGet(url, as: Leaderboard.self, keep: friends ? .friendsLeaderboard : .leaderboard)
+        // A site from before friends=1 answers with everyone.
+        guard !friends || board.isFriends else { throw AccountError.server("The friends board isn't available yet. Try again later.") }
+        return board
     }
 
 
@@ -596,6 +601,7 @@ final class AccountAPI {
             }
         }
         MessageKeychain.forget(account)
+        MessagePreviews.forget()
         dropMessageKey()
     }
 
@@ -613,6 +619,7 @@ final class AccountAPI {
             _ = try await self.messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
             guard epoch == self.keyEpoch else { throw CancellationError() }
             self.messageKey = (account, key)
+            MessagePreviews.sync()
             return key
         }
         keyTask = task
@@ -1225,6 +1232,7 @@ final class AccountAPI {
     func forgetMessages() {
         dropMessageKey()
         MessageKeychain.sessionAccount = nil
+        MessagePreviews.forget()
         conversationKeys = [:]
         conversationE2ee = [:]
         conversationAsks = [:]
@@ -1805,6 +1813,7 @@ final class AccountAPI {
         if let account {
             MessageCloudKeychain.forget(account)
             MessageKeychain.forget(account)
+            MessagePreviews.forget()
         }
         dropMessageKey()
     }
@@ -2200,6 +2209,15 @@ enum MessageDeviceBook {
         return (entry?.theirs ?? [], entry?.mine ?? [])
     }
 
+    /// Every friend's, by their id (MessagePreviews).
+    @MainActor
+    static func theirs(account: Int) -> [String: [String]] {
+        let prefix = String(account) + ":"
+        var out: [String: [String]] = [:]
+        for (slot, entry) in book() where slot.hasPrefix(prefix) { out[String(slot.dropFirst(prefix.count))] = entry.theirs }
+        return out
+    }
+
     /// Nil the first time; what is seen now is remembered.
     @MainActor
     static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
@@ -2216,6 +2234,7 @@ enum MessageDeviceBook {
         if now != was {
             all[slot] = now
             save(all)
+            MessagePreviews.sync()
         }
         guard let was else { return nil }
         func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {

@@ -8,6 +8,11 @@ enum AppTab: Hashable {
     case leaderboard
 }
 
+enum MessagesAsk: Equatable {
+    case compose
+    case search
+}
+
 enum SessionState: Equatable {
     case signedIn
     case signedOut
@@ -51,6 +56,8 @@ final class AppModel {
     var leaderboardGame: Game = .spin
     /// Tower's board under it: today's Daily Tower rather than the tallest towers.
     var leaderboardDaily = false
+    /// Its boards rank only the player's friends.
+    var leaderboardFriends = false
     var popup: WebPage?
     var webSheet: WebLink?
     /// Presented over the game player, which sits over everything else, so it needs a sheet of its own.
@@ -62,6 +69,9 @@ final class AppModel {
     /// Here rather than in the views so they outlive a tab switch, go with the session, and are made once: a model made as a view's @State is rebuilt (and rereads its saved copy) whenever the view is.
     let dashboard: DashboardModel
     let leaderboard: LeaderboardModel
+    let friendsLeaderboard: LeaderboardModel
+    var shownLeaderboard: LeaderboardModel { leaderboardFriends ? friendsLeaderboard : leaderboard }
+    let messagesLock = MessagesLock()
     let settings: SettingsModel
     let updates: UpdatesModel
     let gameCenter: GameCenter
@@ -143,6 +153,7 @@ final class AppModel {
         theme = defaults.integer(forKey: Preferences.themeKey)
         dashboard = DashboardModel()
         leaderboard = LeaderboardModel()
+        friendsLeaderboard = LeaderboardModel(friends: true)
         settings = SettingsModel()
         updates = UpdatesModel()
         gameCenter = GameCenter()
@@ -264,6 +275,9 @@ final class AppModel {
             leaderboardPath = NavigationPath()
             leaderboardGame = .spin
             leaderboardDaily = false
+            leaderboardFriends = false
+            messagesAsk = nil
+            messagesLock.reset()
             account.forgetToken()
             account.forgetMessages()
             NetworkLog.shared.isEnabled = false
@@ -273,6 +287,7 @@ final class AppModel {
             // The next account must not open on this one's saved data.
             dashboard.reset()
             leaderboard.reset()
+            friendsLeaderboard.reset()
             settings.reset()
             ProfileCache.clear()
             unreadMessages = 0
@@ -506,6 +521,7 @@ final class AppModel {
         return Task {
             guard session == .signedIn, isOnline else { return }
             await dashboard.reload(app: self)
+            if friendsLeaderboard.board != nil { await friendsLeaderboard.reload(app: self) }
         }
     }
 
@@ -764,12 +780,12 @@ final class AppModel {
             return
         }
         QuickActions.show(PlayHistory.ordered(lastPlayed), jumpBackIn: PlayHistory.latest(lastPlayed)?.game)
-        HomeScreenWidget.update(dashboard: dashboard.data, lastPlayed: lastPlayed)
+        HomeScreenWidget.update(dashboard: dashboard.data, asOf: dashboard.updatedAt, lastPlayed: lastPlayed)
     }
 
     func dashboardUpdated() {
         guard session == .signedIn else { return }
-        HomeScreenWidget.update(dashboard: dashboard.data, lastPlayed: lastPlayed)
+        HomeScreenWidget.update(dashboard: dashboard.data, asOf: dashboard.updatedAt, lastPlayed: lastPlayed)
         if let unread = dashboard.data?.messagesUnread { unreadMessages = max(0, unread) }
         updateBadge()
     }
@@ -804,6 +820,28 @@ final class AppModel {
 
     /// Notifications that came for the open conversation (and weren't shown) make it ask for what's new at once rather than at its next poll.
     var openConversationNudges = 0
+
+    /// The inbox stays up beside the conversation (MessagesTab).
+    @ObservationIgnored var messagesSideBySide = false
+    /// Which screen of it set openConversation: one replaced by another of the same conversation goes after that one is up.
+    @ObservationIgnored var openConversationScreen: UUID?
+
+    /// Bumped as the open conversation gets or sends something, for an inbox beside it.
+    var conversationChanges = 0
+
+    /// Asked for from the keyboard; the inbox takes it once it is showing.
+    var messagesAsk: MessagesAsk?
+
+    func askMessages(_ ask: MessagesAsk) {
+        guard session == .signedIn else { return }
+        if messagesSideBySide {
+            closeSheets()
+            selectedTab = .messages
+        } else {
+            navigate(to: .messages(nil))
+        }
+        messagesAsk = ask
+    }
 
     /// A notification that another device of the player's asks for their messages: the inbox asks for its code.
     var pairAsked = 0
@@ -854,6 +892,7 @@ final class AppModel {
         guard session == .signedIn else { return }
         if dashboard.error != nil { Task { await dashboard.load(app: self) } }
         if leaderboard.error != nil { Task { await leaderboard.load(app: self) } }
+        if friendsLeaderboard.error != nil { Task { await friendsLeaderboard.load(app: self) } }
         if settings.loadError != nil { Task { await settings.load(app: self) } }
         if updates.error != nil, !updates.isLoading { Task { await updates.refresh(app: self) } }
     }

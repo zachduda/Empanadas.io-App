@@ -1,0 +1,73 @@
+import Intents
+import UIKit
+import UserNotifications
+
+/// Runs as a message's notification arrives: opens encrypted words on the device and adds the sender's picture. Anything that fails leaves what the site sent.
+final class NotificationService: UNNotificationServiceExtension {
+    private let delivery = Delivery()
+
+    override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent,
+              let sender = MessagePreview.sender(content.userInfo) else {
+            contentHandler(request.content)
+            return
+        }
+        if let body = MessagePreview.body(content.userInfo, store: MessagePreviewStore.load(), key: MessagePreviewKeychain.key()) {
+            content.body = body
+        }
+        delivery.begin(content, handler: contentHandler)
+        guard let picture = sender.picture else {
+            delivery.finish(from: sender.id, name: sender.name, picture: nil)
+            return
+        }
+        let delivery = delivery
+        let (id, name) = (sender.id, sender.name)
+        URLSession.shared.dataTask(with: URLRequest(url: picture, timeoutInterval: 10)) { data, response, _ in
+            let found = (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
+            delivery.finish(from: id, name: name, picture: found.flatMap { UIImage(data: $0)?.pngData() })
+        }.resume()
+    }
+
+    override func serviceExtensionTimeWillExpire() {
+        delivery.expire()
+    }
+}
+
+/// Answers the system once, from whichever comes first: the picture or the time running out.
+private final class Delivery: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiting: (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)?
+
+    func begin(_ content: UNMutableNotificationContent, handler: @escaping (UNNotificationContent) -> Void) {
+        lock.withLock { waiting = (content, handler) }
+    }
+
+    func expire() {
+        guard let (content, handler) = take() else { return }
+        handler(content)
+    }
+
+    func finish(from id: String, name: String, picture: Data?) {
+        guard let (content, handler) = take() else { return }
+        handler(Self.fromPerson(content, id: id, name: name.isEmpty ? content.title : name, picture: picture))
+    }
+
+    private func take() -> (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)? {
+        lock.withLock {
+            defer { waiting = nil }
+            return waiting
+        }
+    }
+
+    /// The system is told who wrote, never what.
+    private static func fromPerson(_ content: UNMutableNotificationContent, id: String, name: String, picture: Data?) -> UNNotificationContent {
+        let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name,
+                              image: picture.map { INImage(imageData: $0) }, contactIdentifier: nil, customIdentifier: id)
+        let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil, speakableGroupName: nil,
+                                         conversationIdentifier: content.threadIdentifier, serviceName: nil, sender: person, attachments: nil)
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = .incoming
+        interaction.donate(completion: nil)
+        return (try? content.updating(from: intent)) ?? content
+    }
+}

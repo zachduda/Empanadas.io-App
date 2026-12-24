@@ -13,8 +13,10 @@ struct EmpanadasApp: App {
                 .onOpenURL { model.open($0) }
                 .onAppear {
                     QuickActions.handler = { [model] type in model.performQuickAction(type) }
+                    ShortcutRoutes.handler = { [model] route in model.navigateFromOutside(to: route) }
                 }
         }
+        .commands { AppCommands(model: model) }
     }
 }
 

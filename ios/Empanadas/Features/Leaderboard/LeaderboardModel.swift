@@ -11,12 +11,15 @@ final class LeaderboardModel {
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }
 
-    init() {
+    let friends: Bool
+
+    init(friends: Bool = false) {
+        self.friends = friends
         restore()
     }
 
     private func restore() {
-        guard let saved = OfflineStore.load(Leaderboard.self, .leaderboard) else { return }
+        guard let saved = OfflineStore.load(Leaderboard.self, friends ? .friendsLeaderboard : .leaderboard), saved.value.isFriends == friends else { return }
         board = saved.value
         updatedAt = saved.savedAt
     }
@@ -36,7 +39,7 @@ final class LeaderboardModel {
         }
 
         do {
-            let fresh = try await app.account.leaderboard()
+            let fresh = try await app.account.leaderboard(friends: friends)
             guard generation == self.generation else { return }
             board = fresh
             updatedAt = Date()

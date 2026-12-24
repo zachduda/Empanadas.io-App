@@ -588,6 +588,9 @@ struct Leaderboard: Decodable, Equatable {
     var you = ""
     /// Where the player stands on each board ("spin", "flappy", "tower", "tower_daily"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
     var places: [String: Int] = [:]
+    /// "friends" when it ranks only the player and their friends (?friends=1).
+    var scope = ""
+    var isFriends: Bool { scope == "friends" }
     /// Unix time.
     var generated = 0
     /// How old the build was when sent, and how long builds last.
@@ -595,7 +598,7 @@ struct Leaderboard: Decodable, Equatable {
     var ttl = 45
 
     enum CodingKeys: String, CodingKey {
-        case spin, flappy, tower, you, places, generated, age, ttl
+        case spin, flappy, tower, you, places, scope, generated, age, ttl
         case towerDaily = "tower_daily"
         case dailyDay = "daily_day"
         case dailyBest = "daily_best"
@@ -614,6 +617,7 @@ struct Leaderboard: Decodable, Equatable {
         you = c.lenient(.you, "")
         // Nulls (not on that board) are left out rather than failing the lot, and a place sent as "142" or {"rank":142} still counts.
         places = c.lenient(.places, [String: Place]()).compactMapValues(\.value)
+        scope = c.lenient(.scope, "")
         generated = c.lenient(.generated, 0)
         age = c.lenient(.age, 0)
         ttl = c.lenient(.ttl, 45)

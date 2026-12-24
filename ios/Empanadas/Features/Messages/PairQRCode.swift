@@ -212,3 +212,11 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
         }
     }
 }
+
+extension MessageCrypto {
+    /// The site's Messages with the code after the #, so opening it never sends the code.
+    static func pairLink(_ code: String) -> String? {
+        guard let typed = pairCode(code) else { return nil }
+        return SiteURLs.site.absoluteString + "/v2/messages#pair=" + typed
+    }
+}
