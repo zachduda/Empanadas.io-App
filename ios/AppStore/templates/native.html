@@ -218,7 +218,7 @@
   .lban .place { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px;
     background: rgba(255,255,255,0.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3); }
   .lban .place.on { background: #fff; box-shadow: none; color: #361CC1; }
-  .lban .place span { display: flex; gap: 4px; align-items: center; font-size: 12px; font-weight: 700; }
+  .lban .place span { display: flex; gap: 4px; align-items: center; height: 15px; font-size: 12px; font-weight: 700; }
   .lban .place b { font-family: Poppins, sans-serif; font-size: 17px; font-weight: 800; letter-spacing: 0; line-height: 24px; }
   .list { background: var(--card); border-radius: 26px; overflow: hidden; }
   .lrow { display: flex; gap: 12px; align-items: center; padding: 8px 16px; min-height: 64px; position: relative; }
@@ -796,6 +796,9 @@ if (screen === 'widgets') {
 }
 document.body.insertAdjacentHTML('beforeend', html);
 
+// Laid out once the fonts are in, as it measures text. render.mjs waits for window.ready.
+window.ready = Promise.all(['600 17px Poppins', '700 17px Poppins', '800 17px Poppins', '500 17px Inter', '700 17px Inter']
+  .map(font => document.fonts.load(font))).then(() => {
 // BalancedGrid: as many columns as fit at its least width, but rows of
 // even length: six tiles in room for five are two rows of three.
 document.querySelectorAll('.balanced').forEach(grid => {
@@ -806,6 +809,17 @@ document.querySelectorAll('.balanced').forEach(grid => {
   grid.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
   // fillsLastRow, for a last row of one.
   if ('fill' in grid.dataset && over === 1) grid.lastElementChild.style.gridColumn = '1 / -1';
+});
+
+// One line, set smaller where it doesn't fit (minimumScaleFactor).
+document.querySelectorAll('.shrink').forEach(el => {
+  el.style.whiteSpace = 'nowrap';
+  const box = el.parentElement, css = getComputedStyle(box);
+  const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  const text = document.createRange();
+  text.selectNodeContents(el);
+  const k = Math.max(0.65, room / text.getBoundingClientRect().width);
+  if (k < 1) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * k).toFixed(2)}px`;
 });
 
 // MasonryColumns: up to two columns at least 340 wide, each card going to
@@ -860,17 +874,6 @@ document.querySelectorAll('.fit').forEach(el => {
   if (el.scrollWidth > room) el.style.fontSize = `${Math.max(8, 10 * room / el.scrollWidth).toFixed(2)}px`;
 });
 
-// One line, set smaller where it doesn't fit (minimumScaleFactor).
-document.querySelectorAll('.shrink').forEach(el => {
-  el.style.whiteSpace = 'nowrap';
-  const box = el.parentElement, css = getComputedStyle(box);
-  const room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-  const text = document.createRange();
-  text.selectNodeContents(el);
-  const k = Math.max(0.65, room / text.getBoundingClientRect().width);
-  if (k < 1) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * k).toFixed(2)}px`;
-});
-
 if (screen === 'games' && device === 'pad') {
   const card = document.querySelector(`.gcard[data-game="${LAST.key}"]`), r = card.getBoundingClientRect();
   const held = card.cloneNode(true);
@@ -881,6 +884,7 @@ if (screen === 'games' && device === 'pad') {
   document.body.insertAdjacentHTML('beforeend', heldMenu(LAST));
   Object.assign(document.querySelector('.menu').style, { left: `${r.left}px`, top: `${r.bottom + 14}px` });
 }
+});
 </script>
 </body>
 </html>

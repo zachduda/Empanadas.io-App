@@ -21,7 +21,7 @@ const SHOTS = [
 	{ name: '01-spin', screen: 'spin', tag: 'Spin', icon: 'spin', tint: '#2E82EF',
 		title: 'Spin the|*empanada*', sub: 'Rack up spins, earn peppers and rank up to Spin Overlord.' },
 	{ name: '02-flappy', screen: 'flappy', tag: 'Flappy', icon: 'bird', tint: '#17A673',
-		title: 'Flap through|the *gaps*', sub: 'Hold to rise, let go to fall. How far can you fly?' },
+		title: 'Flap through|the *gaps*', sub: 'Tap to flap, and let gravity do the rest. How far can you fly?' },
 	{ name: '03-tower', screen: 'tower', tag: 'Tower', icon: 'stack', tint: '#E0891B',
 		title: 'Stack it|*sky-high*', sub: "Drop each empanada just right, and don't let the tower topple." },
 	{ name: '04-goop', screen: 'goop', tag: "Goop's Galaxy", icon: 'cat', tint: '#C2408C',
@@ -128,7 +128,7 @@ async function captureNative(screen, spec, out) {
 	url.searchParams.set('screen', screen);
 	url.searchParams.set('device', spec.native);
 	await page.goto(url.href, { waitUntil: 'networkidle' });
-	await page.evaluate(() => document.fonts.ready);
+	await page.evaluate(() => window.ready);
 	if (art) await page.locator('.widgets').screenshot({ path: out, omitBackground: true });
 	else await page.screenshot({ path: out });
 	await page.close();
@@ -239,6 +239,7 @@ async function stageFlappy(spec) {
 			circleHitsRect = () => false;
 			circleHitsMountain = () => false;
 			setSky = () => {};
+			settings.toggle = false; // held, not tapped: the autopilot steers with it
 			if (state === READY) launch();
 			score = points;
 			ui.score.textContent = points;

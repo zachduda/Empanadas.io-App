@@ -28,7 +28,7 @@ every player gets.
 | # | Screen | Caption |
 |---|---|---|
 | 1 | Spin | **Spin the empanada.** Rack up spins, earn peppers and rank up to Spin Overlord. |
-| 2 | Flappy | **Flap through the gaps.** Hold to rise, let go to fall. How far can you fly? |
+| 2 | Flappy | **Flap through the gaps.** Tap to flap, and let gravity do the rest. How far can you fly? |
 | 3 | Tower | **Stack it sky-high.** Drop each empanada just right, and don't let the tower topple. |
 | 4 | Goop's Galaxy | **Blast the rat fleet.** Fire Goop's rainbow Purr Cannon and win back the stolen cheese. |
 | 5 | Games | **Jump right back in.** Pick up where you left off, with your best scores on every game. |
