@@ -506,8 +506,7 @@ private struct FriendRow: View {
         HStack(spacing: 12) {
             Avatar(url: SiteURLs.resolve(friend.pfp), size: 38)
                 .overlay(alignment: .bottomTrailing) {
-                    Circle()
-                        .fill(PresenceDot.color(friend.state))
+                    PresenceDot(state: friend.state)
                         .scaledSquare(11, relativeTo: .caption)
                         .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                 }
