@@ -303,7 +303,7 @@ final class MessageDeliveryTests: XCTestCase {
         history.found = nil
         await history.send(to: ask, app: app)
         XCTAssertNil(history.error)
-        XCTAssertEqual(history.step, .finished("Jeff's iPad can already read everything this iPhone can."))
+        XCTAssertEqual(history.step, .finished("Jeff's iPad can already read everything this \(AccountAPI.deviceLabel) can."))
         XCTAssertFalse(app.account.historyBusy)
     }
 }
