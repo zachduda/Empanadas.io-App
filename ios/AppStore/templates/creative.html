@@ -5,7 +5,7 @@
 <title>App Store creative asset</title>
 <!--
   The App Store's creative assets (iOS 27 and later) and the in-app event card,
-  from one design: "Spin, flap and stack." beside, or above, the three games
+  from one design: "Spin, flap, stack and blast." beside, or above, the four games
   on iPhones. render.mjs opens it at the size the kind is laid out at, and
   renders at 2x where Apple wants more pixels:
 
@@ -14,7 +14,7 @@
     kind=universal  both of those, 16:9         2622x1475  -> 5244x2950
     kind=event      in-app event card, 16:9     1920x1080  -> 1920x1080, 3840x2160
 
-  and passes the iPhone screens as ?spin=, ?flappy= and ?tower=. ?guides=1
+  and passes the iPhone screens as ?spin=, ?flappy=, ?tower= and ?goop=. ?guides=1
   draws the safe area and, for the universal asset, the two crops.
 
   Apple's templates carry the exact safe areas; these are worked out from the
@@ -43,11 +43,11 @@
   .copy { position: absolute; display: flex; flex-direction: column; z-index: 2; }
   .icon { width: 156px; height: 156px; filter: drop-shadow(0 22px 40px rgba(4, 6, 40, 0.45)); }
   .icon img { width: 100%; height: 100%; display: block; }
-  h1 { font-size: 93px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; margin-top: 40px; }
+  h1 { font-size: 86px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; margin-top: 40px; }
   h2 { font-weight: 700; line-height: 1.08; letter-spacing: -0.015em; }
   h2 .gold { background: linear-gradient(180deg, #ffd978, #ffb43a); -webkit-background-clip: text; background-clip: text; color: transparent; }
   p { font-weight: 500; color: rgba(255, 255, 255, 0.8); }
-  .games { display: flex; gap: 18px; }
+  .games { display: flex; flex-wrap: wrap; gap: 18px; max-width: 640px; }
   .chip { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; padding: 11px 26px 11px 11px;
     border-radius: 99px; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16); }
   .chip .dot { width: 50px; height: 50px; border-radius: 15px; display: grid; place-items: center; }
@@ -100,7 +100,7 @@ const squircle = (() => {
 
 const svg = name => `<svg viewBox="0 0 ${ICONS[name][0]} ${ICONS[name][1]}"><path d="${ICONS[name][2]}"/></svg>`;
 const chip = (title, icon, tint) => `<div class="chip"><span class="dot" style="background:${tint}">${svg(icon)}</span>${title}</div>`;
-const chips = `<div class="games">${chip('Spin', 'spin', '#2E82EF')}${chip('Flappy', 'bird', '#17A673')}${chip('Tower', 'stack', '#E0891B')}</div>`;
+const chips = `<div class="games">${chip('Spin', 'spin', '#2E82EF')}${chip('Flappy', 'bird', '#17A673')}${chip('Tower', 'stack', '#E0891B')}${chip("Goop's Galaxy", 'cat', '#C2408C')}</div>`;
 const phone = (img, w, cx, cy, angle, z) => {
   const h = w * (956 / 440 + 2 * 0.032), outer = w * (1 + 2 * 0.032);
   return `<div class="device iphone" style="--w:${w}px;z-index:${z};left:${cx - outer / 2}px;top:${cy - h / 2}px;transform:rotate(${angle}deg)">
@@ -111,29 +111,31 @@ const phone = (img, w, cx, cy, angle, z) => {
 const unit = bh / 1000, SW = bw / unit;
 let stage = '';
 if (spec.layout === 'side') {
-  // The words on the left; the three games fanned out on the right, Spin in front.
+  // The words on the left; the four games fanned out on the right, Spin and Goop's Galaxy in front.
   stage += `<div class="copy" style="left:0;top:0;bottom:0;width:820px;justify-content:center">
     ${spec.name ? `<div class="icon"><img src="../../Empanadas/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="" style="clip-path:${squircle}"></div>
       <h1>Empanadas.io</h1>` : ''}
-    <h2 style="font-size:${spec.name ? 56 : 104}px;margin-top:${spec.name ? 22 : 0}px">Spin, flap${spec.name ? ' ' : '<br>'}and <span class="gold">stack.</span></h2>
-    <p style="font-size:${spec.name ? 35 : 44}px;margin-top:${spec.name ? 10 : 22}px">Three games, one empanada.</p>
+    <h2 style="font-size:${spec.name ? 46 : 104}px;margin-top:${spec.name ? 22 : 0}px">Spin, flap,${spec.name ? ' ' : '<br>'}stack and${spec.name ? ' ' : '<br>'}<span class="gold">blast.</span></h2>
+    <p style="font-size:${spec.name ? 35 : 44}px;margin-top:${spec.name ? 10 : 22}px">Four games in one app.</p>
     <div style="margin-top:${spec.name ? 44 : 52}px">${chips}</div>
   </div>`;
   // Centred in the room the words leave (they end about 700 units in).
   const cx = (700 + SW) / 2;
-  stage += phone(q.get('flappy'), 330, cx - 260, 540, -9, 1);
-  stage += phone(q.get('tower'), 330, cx + 260, 540, 9, 1);
-  stage += phone(q.get('spin'), 380, cx, 500, 0, 2);
+  stage += phone(q.get('flappy'), 290, cx - 335, 560, -9, 1);
+  stage += phone(q.get('tower'), 290, cx + 335, 560, 9, 1);
+  stage += phone(q.get('spin'), 330, cx - 118, 500, -3, 2);
+  stage += phone(q.get('goop'), 330, cx + 118, 500, 3, 3);
 } else {
   // Search results: say what it is, then show it. The headline, and the
-  // three games side by side, each named.
+  // four games side by side, each named.
   stage += `<div class="copy" style="left:0;right:0;top:0;align-items:center;text-align:center">
-    <h2 style="font-size:96px">Spin, flap and <span class="gold">stack.</span></h2>
+    <h2 style="font-size:88px">Spin, flap, stack and <span class="gold">blast.</span></h2>
   </div>`;
-  const games = [['flappy', 'Flappy', 'bird', '#17A673'], ['spin', 'Spin', 'spin', '#2E82EF'], ['tower', 'Tower', 'stack', '#E0891B']];
+  const games = [['spin', 'Spin', 'spin', '#2E82EF'], ['flappy', 'Flappy', 'bird', '#17A673'], ['tower', 'Tower', 'stack', '#E0891B'],
+    ['goop', "Goop's Galaxy", 'cat', '#C2408C']];
   games.forEach(([key, title, icon, tint], i) => {
-    const cx = SW / 2 + (i - 1) * 470;
-    stage += phone(q.get(key), 330, cx, 545, 0, 1);
+    const cx = SW / 2 + (i - 1.5) * 375;
+    stage += phone(q.get(key), 325, cx, 540, 0, 1);
     stage += `<div class="copy" style="left:${cx - 200}px;width:400px;top:925px;align-items:center">${chip(title, icon, tint)}</div>`;
   });
 }

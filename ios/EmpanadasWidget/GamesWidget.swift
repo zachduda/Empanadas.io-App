@@ -88,6 +88,8 @@ private struct FeaturedGameView: View {
                 .textCase(.uppercase)
             Text(game.title)
                 .font(.brand(.title3, .extraBold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             if let stat = game.stats.first {
                 Text("\(stat.label) \(stat.text)")
                     .font(.caption.weight(.semibold))
@@ -155,6 +157,8 @@ private struct GameTile: View {
             Spacer(minLength: 4)
             Text(game.title)
                 .font(.brand(.subheadline, .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             if let stat = game.stats.first {
                 Text(stat.text)
                     .font(.brand(.headline, .extraBold))
