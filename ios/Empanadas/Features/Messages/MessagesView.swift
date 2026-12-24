@@ -1310,7 +1310,8 @@ struct ConversationView: View {
         }
     }
 
-    private var screen: some View {
+    // In parts: as one expression it is more than the compiler will type-check.
+    private var watchedList: some View {
         messageList
         .onAppear {
             conversation.appeared(app: model)
@@ -1339,6 +1340,10 @@ struct ConversationView: View {
             conversation.noteActivity()
             conversation.draftChanged(app: model)
         }
+    }
+
+    private var framedList: some View {
+        watchedList
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .safeAreaInset(edge: .top, spacing: 0) {
             if conversation.offline && conversation.loaded {
@@ -1364,6 +1369,10 @@ struct ConversationView: View {
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
+    }
+
+    private var offers: some View {
+        framedList
         .task(id: conversation.loaded && conversation.e2ee.on) {
             guard conversation.loaded, conversation.e2ee.on, !backupOffered, BackupAsk.mayAsk(linked: false) else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -1402,9 +1411,15 @@ struct ConversationView: View {
         } message: {
             Text("Turn on Message Backup, and a new phone or computer can restore your encrypted messages.")
         }
-        // Not under a game, which leaves this screen "appeared": nothing read or polled for while it's up.
-        .task(id: scenePhase == .active && model.activeGame == nil) {
-            guard scenePhase == .active, model.activeGame == nil else { return }
+    }
+
+    /// Not under a game, which leaves this screen "appeared": nothing read or polled for while it's up.
+    private var isShowing: Bool { scenePhase == .active && model.activeGame == nil }
+
+    private var screen: some View {
+        offers
+        .task(id: isShowing) {
+            guard isShowing else { return }
             while !Task.isCancelled {
                 // Until the site has answered (opened offline on the kept copy), the newest page.
                 if conversation.isFresh {
