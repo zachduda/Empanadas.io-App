@@ -301,6 +301,7 @@ async function stageFlappy(spec) {
 		}, 90000);
 	}));
 	if (!found) console.warn('  flappy: no clear frame in 90s; using the last one');
+	await page.evaluate(() => { document.querySelector('#hudnote').hidden = true; }); // a tip fading out
 	return game;
 }
 
