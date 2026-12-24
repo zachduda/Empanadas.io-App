@@ -139,8 +139,9 @@ enum Haptics {
                 let created = try CHHapticEngine()
                 // Stopped by itself once a rumble ends, rather than kept running for the rest of the game.
                 created.isAutoShutdownEnabled = true
-                created.stoppedHandler = { _ in Task { @MainActor in engine = nil } }
-                created.resetHandler = { Task { @MainActor in engine = nil } }
+                // Core Haptics may call these from another thread; each goes to the main actor itself.
+                created.stoppedHandler = { @Sendable _ in Task { @MainActor in engine = nil } }
+                created.resetHandler = { @Sendable in Task { @MainActor in engine = nil } }
                 engine = created
             }
             guard let engine else { return }
