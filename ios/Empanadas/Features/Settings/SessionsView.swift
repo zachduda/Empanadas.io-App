@@ -163,7 +163,7 @@ private struct SessionRow: View {
                 HStack(spacing: 6) {
                     if !session.ip.isEmpty { Text(session.ip) }
                     if !session.current, let seconds = session.secondsAgo {
-                        Text("·")
+                        if !session.ip.isEmpty { Text("·") }
                         Text(SessionTime.ago(seconds))
                     }
                 }

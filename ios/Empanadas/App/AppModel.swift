@@ -277,6 +277,7 @@ final class AppModel {
             leaderboardDaily = false
             leaderboardFriends = false
             messagesAsk = nil
+            removedConversation = nil
             messagesLock.reset()
             account.forgetToken()
             account.forgetMessages()
@@ -531,6 +532,7 @@ final class AppModel {
 
     func showLeaderboard(for game: Game) {
         leaderboardGame = game
+        leaderboardDaily = false
         navigate(to: .leaderboard)
     }
 
@@ -833,6 +835,9 @@ final class AppModel {
 
     /// Bumped as the open conversation gets or sends something, for an inbox beside it.
     var conversationChanges = 0
+
+    /// Deleted from inside the conversation: the inbox under or beside it drops the row.
+    var removedConversation: String?
 
     /// Asked for from the keyboard; the inbox takes it once it is showing.
     var messagesAsk: MessagesAsk?

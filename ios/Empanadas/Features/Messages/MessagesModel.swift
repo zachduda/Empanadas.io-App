@@ -194,6 +194,19 @@ final class InboxModel {
         }
     }
 
+    /// Deleted from inside the conversation.
+    func removed(_ playerID: String) {
+        changes += 1
+        if var current = inbox {
+            current.conversations.removeAll { PlayerID.same($0.with.playerID, playerID) }
+            inbox = current
+            MessageCache.save(.init(conversations: current.conversations, hasMore: current.hasMore, next: current.next),
+                              generation: OfflineStore.generation)
+        }
+        older.removeAll { PlayerID.same($0.with.playerID, playerID) }
+        refreshKept()
+    }
+
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
@@ -1526,6 +1539,7 @@ final class ConversationModel {
                 MessageCache.forget(playerID)
             }
             PushNotifications.shared.conversationOpened(with: playerID)
+            app.removedConversation = playerID
             app.setUnreadMessages(unread)
             return true
         } catch {

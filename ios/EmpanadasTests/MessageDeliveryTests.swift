@@ -237,6 +237,27 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertEqual(inbox.shown.map(\.with.username), ["a"])
     }
 
+    func testAConversationDeletedFromInsideLeavesEveryPage() async {
+        LongSite.inbox = [("d", 40), ("c", 30), ("b", 20), ("a", 10)]
+        let app = makeApp()
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        await inbox.loadOlder(app: app)
+        inbox.removed(String(repeating: "d", count: 32))
+        inbox.removed(String(repeating: "a", count: 32))
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["c", "b"])
+        XCTAssertEqual(InboxModel().shown.map(\.with.username), ["c"], "nor kept for the next launch")
+    }
+
+    func testDeletingFromInsideTellsTheInbox() async {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        let deleted = await conversation.deleteConversation(deleteMine: false, app: app)
+        XCTAssertTrue(deleted)
+        XCTAssertEqual(app.removedConversation, player)
+    }
+
     func testAReplyAfterASignOutBringsNothingBack() async throws {
         let account = AccountAPI(protocolClasses: [LongSite.self])
         LongSite.held = "newest"

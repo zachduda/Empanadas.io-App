@@ -165,7 +165,6 @@ struct MessagesView: View {
     @State private var searchShown = false
     @State private var showsPreviews = MessagePreviews.isOn
     @State private var composing = false
-    @State private var picked: MessagePerson?
     @State private var muting: Conversation?
     @State private var deletingConversation: Conversation?
     @State private var search = MessageSearchModel()
@@ -206,6 +205,11 @@ struct MessagesView: View {
         // Read or sent beside it.
         .onChange(of: [model.conversationChanges, model.unreadMessages]) { _, _ in
             if openMessages != nil { Task { await inbox.load(app: model) } }
+        }
+        .onChange(of: model.removedConversation, initial: true) { _, player in
+            guard let player else { return }
+            model.removedConversation = nil
+            inbox.removed(player)
         }
         .onChange(of: model.messagesAsk, initial: true) { _, ask in
             guard let ask else { return }
@@ -338,15 +342,11 @@ struct MessagesView: View {
         .sheet(isPresented: $composing) {
             NewMessageSheet { person in
                 composing = false
-                if let openMessages {
-                    openMessages(.conversation(id: person.playerID, name: person.username))
-                } else {
-                    picked = person
-                }
+                let route = MessagesRoute.conversation(id: person.playerID, name: person.username)
+                if let openMessages { openMessages(route) } else { model.messagesPath.append(route) }
             }
-        }
-        .navigationDestination(item: $picked) { person in
-            ConversationView(id: person.playerID, name: person.username)
+            // A conversation opened from a profile in here is in the sheet's own stack, and needs its Back.
+            .environment(\.openMessages, nil)
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { inbox.actionError != nil },

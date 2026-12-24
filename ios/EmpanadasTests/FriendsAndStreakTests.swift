@@ -100,6 +100,25 @@ final class FriendsAndStreakTests: XCTestCase {
     }
 
     @MainActor
+    func testALoadAfterACancelledOneStillLoads() async {
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        defer {
+            UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+            OfflineStore.clear()
+        }
+        OfflineStore.clear()
+        BoardSite.friends = true
+        let app = AppModel(account: AccountAPI(protocolClasses: [BoardSite.self]))
+        let model = LeaderboardModel(friends: true)
+        let first = Task { await model.load(app: app) }
+        while !model.isLoading, model.board == nil { await Task.yield() }
+        first.cancel()
+        await model.load(app: app)
+        XCTAssertEqual(model.board?.tower.first?.username, "ana")
+        XCTAssertFalse(model.isLoading)
+    }
+
+    @MainActor
     func testAnOlderSitesEveryoneIsNotPassedOffAsFriends() async {
         BoardSite.friends = false
         let api = AccountAPI(protocolClasses: [BoardSite.self])

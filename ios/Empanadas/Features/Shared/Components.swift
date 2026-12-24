@@ -403,6 +403,16 @@ final class SlowRefresh {
     }
 }
 
+/// For a load asked for while another screen's is under way: that one is cancelled if its screen goes, and nothing would load for this one.
+/// False if this one was cancelled first, or another began meanwhile.
+@MainActor
+func loadEnded(_ isLoading: () -> Bool) async -> Bool {
+    while isLoading() {
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
+    }
+    return !Task.isCancelled
+}
+
 struct OfflineNotice: View {
     let isOnline: Bool
     let updatedAt: Date?
