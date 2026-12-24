@@ -68,9 +68,9 @@ final class FindingThingsTests: XCTestCase {
     }
 
     func testAnyEmojiOnlyWhereTheSiteTakesIt() throws {
-        let old = try JSONDecoder().decode(MessageThread.self, from: Data(#"{"messages":[]}"#.utf8))
+        let old = try JSONDecoder().decode(MessageThread.self, from: Data(#"{"with":{"id":"ab12","username":"Jeff"},"messages":[]}"#.utf8))
         XCTAssertFalse(old.anyReaction)
-        let new = try JSONDecoder().decode(MessageThread.self, from: Data(#"{"messages":[],"any_reaction":true}"#.utf8))
+        let new = try JSONDecoder().decode(MessageThread.self, from: Data(#"{"with":{"id":"ab12","username":"Jeff"},"messages":[],"any_reaction":true}"#.utf8))
         XCTAssertTrue(new.anyReaction)
     }
 
