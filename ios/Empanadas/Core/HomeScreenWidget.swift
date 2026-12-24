@@ -14,7 +14,7 @@ enum HomeScreenWidget {
     }
 
     nonisolated static func snapshot(dashboard: Dashboard?, lastPlayed: [Game: Date]) -> GamesSnapshot {
-        GamesSnapshot(games: Game.allCases.map { game in
+        GamesSnapshot(games: (dashboard?.games ?? Game.open(goop: false)).map { game in
             GamesSnapshot.Entry(
                 id: game.rawValue,
                 title: game.title,

@@ -15,6 +15,7 @@ extension Dashboard {
         case .spin: spin.lifetime
         case .flappy: flappy.high
         case .tower: tower.high
+        case .goop: goop.high
         }
     }
 }
@@ -135,7 +136,7 @@ final class GameCenter {
 
     /// Scores go if changed, achievements if new there, now or once signed in.
     func report(_ dashboard: Dashboard) {
-        for game in Game.allCases {
+        for game in dashboard.games {
             pending[game.gameCenterLeaderboardID] = dashboard.leaderboardScore(for: game)
         }
         flush()

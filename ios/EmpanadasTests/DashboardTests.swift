@@ -217,7 +217,8 @@ final class DashboardTests: XCTestCase {
             {"account":{"username":"tester"},
              "spin":{"lifetime":280412,"prestige":37,"ascends":2,"spins":51000},
              "flappy":{"high":41,"recent":23,"played":96},
-             "tower":{"high":18,"recent":12,"played":40}}
+             "tower":{"high":18,"recent":12,"played":40},
+             "goop":{"high":4200,"recent":900,"played":6,"furthest":9,"rats":310}}
             """)
         XCTAssertEqual(dashboard.quickStats(for: .spin), [
             GameStat(label: "Spins", value: 280412), GameStat(label: "Prestige", value: 37),
@@ -229,6 +230,10 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(dashboard.quickStats(for: .tower), [
             GameStat(label: "Tallest", value: 18), GameStat(label: "Last", value: 12), GameStat(label: "Runs", value: 40),
         ])
+        XCTAssertEqual(dashboard.games, Game.allCases)
+        XCTAssertEqual(dashboard.quickStats(for: .goop), [
+            GameStat(label: "Best", value: 4200), GameStat(label: "Furthest", value: 9), GameStat(label: "Runs", value: 6),
+        ])
     }
 
     func testAGameNeverPlayedAnywhere() throws {
@@ -236,6 +241,8 @@ final class DashboardTests: XCTestCase {
         XCTAssertFalse(new.hasPlayed(.spin), "every account starts at prestige 1")
         XCTAssertFalse(new.hasPlayed(.flappy))
         XCTAssertFalse(new.hasPlayed(.tower))
+        XCTAssertFalse(new.hasPlayed(.goop), "nor on a site from before it")
+        XCTAssertEqual(new.games, [.spin, .flappy, .tower], "early access: hidden unless the site sends it")
 
         let played = try decode(Dashboard.self, """
             {"account":{"username":"x"},"spin":{"lifetime":3},"flappy":{"played":1},"tower":{"high":2}}
@@ -402,6 +409,20 @@ final class DashboardTests: XCTestCase {
         XCTAssertNil(own.recent)
         let noBest = try decode(Leaderboard.self, #"{"you":"ab12","places":{"tower_daily":9}}"#)
         XCTAssertNil(noBest.ownRow(for: .towerDaily, dashboard: dashboard), "no row without a score to show")
+    }
+
+    func testReadsGoopsBoard() throws {
+        let board = try decode(Leaderboard.self, #"""
+            {"goop":[{"rank":1,"id":"gh78","username":"cat","private":false,"score":98050,"level":18}],
+             "you":"ab12","places":{"goop":12}}
+            """#)
+        XCTAssertEqual(board.rows(for: .goop).first?.detail(for: .goop), "Reached level 18")
+        XCTAssertEqual(Leaderboard.unit(for: .goop), "Points")
+        let dashboard = try decode(Dashboard.self, #"{"account":{"username":"me"},"goop":{"high":4200,"furthest":9}}"#)
+        let own = try XCTUnwrap(board.ownRow(for: .goop, dashboard: dashboard))
+        XCTAssertEqual(own.rank, 12)
+        XCTAssertEqual(own.score, 4200)
+        XCTAssertEqual(own.detail(for: .goop), "Reached level 9")
     }
 
     func testAnEmptyBoardIsNotAnError() throws {

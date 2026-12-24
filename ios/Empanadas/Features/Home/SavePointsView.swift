@@ -78,7 +78,7 @@ struct SavePointsView: View {
                 }
 
                 if saves.hasSpinOnly {
-                    Label("Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.",
+                    Label("Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.",
                           systemImage: "info.circle")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -203,6 +203,7 @@ private extension SaveStat {
         case .peppers: "flame.fill"
         case .flappyBest: Game.flappy.systemImage
         case .towerBest: Game.tower.systemImage
+        case .goopBest: Game.goop.systemImage
         }
     }
 
@@ -214,6 +215,7 @@ private extension SaveStat {
         case .peppers: Palette.peppers
         case .flappyBest: Palette.flappy
         case .towerBest: Palette.tower
+        case .goopBest: Palette.goop
         }
     }
 }
@@ -398,6 +400,7 @@ private struct Tag: View {
 
 /// Against the account's now when `now` is given: how much higher or lower, dimmed where restoring `point` would leave it as is. The current save sits on tinted tiles; a save point's numbers don't, so more of the list fits.
 private struct SaveStatsGrid: View {
+    @Environment(AppModel.self) private var model
     let stats: SaveStats
     var now: SaveStats?
     var point: SavePoint?
@@ -417,6 +420,12 @@ private struct SaveStatsGrid: View {
                 cell(.peppers)
                 cell(.flappyBest)
                 cell(.towerBest)
+            }
+            if model.openGames.contains(.goop) {
+                GridRow {
+                    cell(.goopBest)
+                        .gridCellColumns(3)
+                }
             }
         }
     }
@@ -537,6 +546,7 @@ private struct RestoreSheet: View {
     }
 
     private var restoring: Bool { saves.restoring == point.id }
+    private var goopOpen: Bool { model.openGames.contains(.goop) }
 
     var body: some View {
         NavigationStack {
@@ -578,7 +588,7 @@ private struct RestoreSheet: View {
             }
 
             Section {
-                ForEach(SaveStat.allCases) { stat in
+                ForEach(SaveStat.allCases.filter { $0 != .goopBest || goopOpen }) { stat in
                     LabeledContent(stat.label) { change(stat) }
                 }
             } header: {
@@ -587,8 +597,8 @@ private struct RestoreSheet: View {
 
             Section {
                 Text(point.full
-                     ? "Your Spin, Flappy and Tower saves and your pepper balance all go back to this point."
-                     : "This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.")
+                     ? "Your \(goopOpen && point.changes(.goopBest) ? "Spin, Flappy, Tower and Goop's Galaxy" : "Spin, Flappy and Tower") saves and your pepper balance all go back to this point."
+                     : "This save point is from before the other games and peppers were kept with it, so only the Spin Game changes.")
                 Text("Your current progress is kept as a new save point first, so you can undo this.")
             }
             .font(.subheadline)

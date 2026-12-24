@@ -1,11 +1,11 @@
 
 import { h, replace, button, icon } from '../dom.js';
-import { num, short, ago, bytes, GAMES, GAME_ORDER } from '../format.js';
+import { num, short, ago, bytes, GAMES, openGames } from '../format.js';
 import { gameArt, gameGlyph } from '../components.js';
 import { alertBanners } from '../alerts.js';
 
 const BUG_REPORT = 5;
-const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT };
+const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT, goop: BUG_REPORT };
 
 export function mount(container, { app }) {
 	const inner = h('div', { class: 'content-inner' });
@@ -26,6 +26,7 @@ export function mount(container, { app }) {
 	function numbers(name) {
 		const d = (dashboard && dashboard[name]) || {};
 		if (name === 'spin') return [['Spins', d.lifetime], ['Prestige', d.prestige], ['Ascensions', d.ascends]];
+		if (name === 'goop') return [['Best', d.high], ['Furthest', d.furthest], ['Runs', d.played]];
 		return [[name === 'tower' ? 'Tallest' : 'Best', d.high], ['Last', d.recent], [name === 'tower' ? 'Runs' : 'Rounds', d.played]];
 	}
 
@@ -79,7 +80,7 @@ export function mount(container, { app }) {
 
 	function draw() {
 		const history = (status && status.history) || {};
-		const recent = GAME_ORDER.slice().sort((a, b) => (history[b] || 0) - (history[a] || 0))[0];
+		const recent = openGames(dashboard).sort((a, b) => (history[b] || 0) - (history[a] || 0))[0];
 		const hasRecent = !!history[recent];
 
 		const foot = status ? h('div', { class: 'muted small games-foot' },
@@ -98,7 +99,7 @@ export function mount(container, { app }) {
 		replace(inner,
 			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
 			alerts.el,
-			h('div', { class: 'grid three' }, GAME_ORDER.map((name) => card(name, hasRecent && name === recent))),
+			h('div', { class: 'grid two' }, openGames(dashboard).map((name) => card(name, hasRecent && name === recent))),
 			foot);
 	}
 

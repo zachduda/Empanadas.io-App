@@ -18,8 +18,8 @@ struct LeaderboardView: View {
         NavigationStack(path: $model.leaderboardPath) {
             List {
                 Section {
-                    LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame, friends: model.leaderboardFriends,
-                                      daily: model.leaderboardDaily, isOnline: model.isOnline)
+                    LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame, games: model.openGames,
+                                      friends: model.leaderboardFriends, daily: model.leaderboardDaily, isOnline: model.isOnline)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
@@ -183,6 +183,7 @@ struct LeaderboardView: View {
 private struct LeaderboardBanner: View {
     let board: Leaderboard?
     @Binding var game: Game
+    let games: [Game]
     let friends: Bool
     let daily: Bool
     let isOnline: Bool
@@ -215,7 +216,7 @@ private struct LeaderboardBanner: View {
             }
 
             HStack(spacing: 8) {
-                ForEach(Game.allCases) { place($0) }
+                ForEach(games) { place($0) }
             }
         }
         .padding(18)
@@ -229,6 +230,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Best Flappy Scores"
         case .tower: "Tallest Towers"
         case .towerDaily: "Today's Daily Tower"
+        case .goop: "Goop's Galaxy Aces"
         }
     }
 
@@ -238,6 +240,7 @@ private struct LeaderboardBanner: View {
         case .flappy: "Ranked by each player's best run."
         case .tower: "Ranked by each player's tallest stack."
         case .towerDaily: "Ranked by each player's best run on today's tower."
+        case .goop: "Ranked by each player's best run."
         }
     }
 
@@ -283,7 +286,7 @@ private struct LeaderboardBanner: View {
                 }
                 .font(.caption.weight(.bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)

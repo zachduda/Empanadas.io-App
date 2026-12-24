@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// The game played last to jump back into (small), or all three side by side (medium). Everything it draws comes from the app (GamesSnapshot, in the App Group); a tap opens empanadas-io://play/<game>.
+// The game played last to jump back into (small), or the three played last side by side (medium). Everything it draws comes from the app (GamesSnapshot, in the App Group); a tap opens empanadas-io://play/<game>.
 
 @main
 struct EmpanadasWidgets: WidgetBundle {
@@ -117,9 +117,21 @@ private struct AllGamesView: View {
     let games: [GamesSnapshot.Entry]
     let now: Date
 
+    /// Room for three: those played last, in the usual order.
+    private var shown: [GamesSnapshot.Entry] {
+        let ids = games.enumerated()
+            .sorted { a, b in
+                let (x, y) = (a.element.lastPlayed ?? .distantPast, b.element.lastPlayed ?? .distantPast)
+                return x == y ? a.offset < b.offset : x > y
+            }
+            .prefix(3)
+            .map(\.element.id)
+        return games.filter { ids.contains($0.id) }
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            ForEach(games) { game in
+            ForEach(shown) { game in
                 Link(destination: GamesSnapshot.playURL(game.id)) {
                     GameTile(game: game, now: now)
                 }

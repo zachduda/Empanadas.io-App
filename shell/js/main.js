@@ -1,6 +1,6 @@
 
 import { h, icon, iconButton, avatar, replace, clear, button } from './dom.js';
-import { GAMES, GAME_ORDER, num, short, ago, plural, pumpkinSeason } from './format.js';
+import { GAMES, openGames, num, short, ago, plural, pumpkinSeason } from './format.js';
 import { gameArt, presenceOf } from './components.js';
 import * as welcome from './screens/welcome.js';
 import * as home from './screens/home.js';
@@ -352,7 +352,7 @@ function navFriends(friends, selected) {
 
 function navRecent() {
 	const history = (state.games && state.games.history) || {};
-	const order = GAME_ORDER.slice().sort((a, b) => (history[b] || 0) - (history[a] || 0));
+	const order = openGames(state.dashboard).sort((a, b) => (history[b] || 0) - (history[a] || 0));
 	if (!order.some((n) => history[n])) return null;
 	return h('div', { class: 'nav-block nav-recent' },
 		navLabel('Jump Back In'),

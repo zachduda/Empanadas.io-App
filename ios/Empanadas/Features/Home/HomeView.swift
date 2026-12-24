@@ -138,6 +138,10 @@ private struct DashboardContent: View {
                          systemImage: Game.flappy.systemImage, tint: Palette.flappy)
                 StatTile(title: "Tower Best", value: data.tower.high,
                          systemImage: Game.tower.systemImage, tint: Palette.tower)
+                if data.goopOpen {
+                    StatTile(title: "Goop's Galaxy Best", value: data.goop.high,
+                             systemImage: Game.goop.systemImage, tint: Palette.goop)
+                }
                 if PumpkinSeason.isNow {
                     StatTile(title: "Pumpkins", value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
@@ -145,7 +149,7 @@ private struct DashboardContent: View {
             }
 
             BalancedGrid(minItemWidth: 250, fillsLastRow: true) {
-                ForEach(Game.allCases) { game in
+                ForEach(data.games) { game in
                     GameStatsCard(game: game, data: data) {
                         Haptics.play("light")
                         model.navigate(to: .game(game))
@@ -340,6 +344,10 @@ private struct GameStatsCard: View {
             [Row(label: "Tallest tower", value: data.tower.high),
              Row(label: "Most recent", value: data.tower.recent),
              Row(label: "Runs played", value: data.tower.played)]
+        case .goop:
+            [Row(label: "Highest score", value: data.goop.high),
+             Row(label: "Furthest level", value: data.goop.furthest),
+             Row(label: "Runs played", value: data.goop.played)]
         }
     }
 
@@ -352,13 +360,14 @@ private struct GameStatsCard: View {
         case .spin: "Prestige \(data.spin.prestige.formatted()) of 100"
         case .flappy: "Last round vs. your best"
         case .tower: "Last tower vs. your best"
+        case .goop: "Last run vs. your best"
         }
     }
 
     private var meterValue: String {
         switch game {
         case .spin: "\(progress.formatted(.number.precision(.fractionLength(1))))% to Ascension"
-        case .flappy, .tower: "\(Int(progress.rounded()))%"
+        case .flappy, .tower, .goop: "\(Int(progress.rounded()))%"
         }
     }
 

@@ -67,8 +67,10 @@ struct Dashboard: Decodable, Equatable {
         var played = 0
         /// 0...100.
         var progress = 0.0
+        /// Goop's Galaxy's highest level reached.
+        var furthest = 0
 
-        enum CodingKeys: String, CodingKey { case high, recent, played, progress }
+        enum CodingKeys: String, CodingKey { case high, recent, played, progress, furthest }
 
         init() {}
 
@@ -78,6 +80,7 @@ struct Dashboard: Decodable, Equatable {
             recent = c.lenient(.recent, 0)
             played = c.lenient(.played, 0)
             progress = c.lenient(.progress, 0.0)
+            furthest = c.lenient(.furthest, 0)
         }
     }
 
@@ -291,6 +294,9 @@ struct Dashboard: Decodable, Equatable {
     var spin = Spin()
     var flappy = Score()
     var tower = Score()
+    var goop = Score()
+    /// In early access: the site sends it only for players let in.
+    var goopOpen = false
     var xp = Experience()
     var friends = Friends()
     var spinHistory: [SpinDay] = []
@@ -302,7 +308,7 @@ struct Dashboard: Decodable, Equatable {
     var alerts: [AppAlert] = []
 
     enum CodingKeys: String, CodingKey {
-        case account, peppers, pumpkins, spin, flappy, tower, xp, friends, daily, messages, alerts
+        case account, peppers, pumpkins, spin, flappy, tower, goop, xp, friends, daily, messages, alerts
         case spinHistory = "spin_history"
     }
 
@@ -322,6 +328,8 @@ struct Dashboard: Decodable, Equatable {
         spin = c.lenient(.spin, Spin())
         flappy = c.lenient(.flappy, Score())
         tower = c.lenient(.tower, Score())
+        goop = c.lenient(.goop, Score())
+        goopOpen = (try? c.decodeNil(forKey: .goop)) == false
         xp = c.lenient(.xp, Experience())
         friends = c.lenient(.friends, Friends())
         spinHistory = (c.lenient(.spinHistory, [LenientDay]())).compactMap(\.day)
@@ -332,11 +340,14 @@ struct Dashboard: Decodable, Equatable {
 
     var pictureURL: URL? { SiteURLs.resolve(account.pfp) }
 
+    var games: [Game] { Game.open(goop: goopOpen) }
+
     func score(for game: Game) -> Score? {
         switch game {
         case .spin: nil
         case .flappy: flappy
         case .tower: tower
+        case .goop: goop
         }
     }
 
@@ -354,6 +365,10 @@ struct Dashboard: Decodable, Equatable {
             [GameStat(label: "Tallest", value: tower.high),
              GameStat(label: "Last", value: tower.recent),
              GameStat(label: "Runs", value: tower.played)]
+        case .goop:
+            [GameStat(label: "Best", value: goop.high),
+             GameStat(label: "Furthest", value: goop.furthest),
+             GameStat(label: "Runs", value: goop.played)]
         }
     }
 
@@ -363,6 +378,7 @@ struct Dashboard: Decodable, Equatable {
         case .spin: spin.lifetime > 0 || spin.ascends > 0
         case .flappy: flappy.played > 0 || flappy.high > 0
         case .tower: tower.played > 0 || tower.high > 0
+        case .goop: goop.played > 0 || goop.high > 0
         }
     }
 }
@@ -491,7 +507,7 @@ enum SpinHistory {
 struct Leaderboard: Decodable, Equatable {
     /// One board per game, and today's Daily Tower under Tower: the site's tower_daily, each player's best run today (the day turns at 3 AM Eastern).
     enum Board: String, CaseIterable, Identifiable {
-        case spin, flappy, tower
+        case spin, flappy, tower, goop
         case towerDaily = "tower_daily"
 
         var id: String { rawValue }
@@ -501,6 +517,7 @@ struct Leaderboard: Decodable, Equatable {
             case .spin: self = .spin
             case .flappy: self = .flappy
             case .tower: self = .tower
+            case .goop: self = .goop
             }
         }
 
@@ -510,6 +527,7 @@ struct Leaderboard: Decodable, Equatable {
             case .spin: .spin
             case .flappy: .flappy
             case .tower, .towerDaily: .tower
+            case .goop: .goop
             }
         }
     }
@@ -526,11 +544,13 @@ struct Leaderboard: Decodable, Equatable {
         var ascends: Int?
         var prestige: Int?
         var recent: Int?
+        /// Goop's Galaxy's furthest level.
+        var level: Int?
 
         var id: String { "\(rank)-\(uuid)" }
 
         enum CodingKeys: String, CodingKey {
-            case rank, username, pfp, score, ascends, prestige, recent
+            case rank, username, pfp, score, ascends, prestige, recent, level
             case uuid = "id"
             case defaultPfp = "default_pfp"
             case isPrivate = "private"
@@ -550,6 +570,7 @@ struct Leaderboard: Decodable, Equatable {
             ascends = try? c.decodeIfPresent(Int.self, forKey: .ascends)
             prestige = try? c.decodeIfPresent(Int.self, forKey: .prestige)
             recent = try? c.decodeIfPresent(Int.self, forKey: .recent)
+            level = try? c.decodeIfPresent(Int.self, forKey: .level)
         }
 
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
@@ -573,6 +594,9 @@ struct Leaderboard: Decodable, Equatable {
                 return "Last run: \(recent.formatted()) floor\(recent == 1 ? "" : "s")"
             case .towerDaily:
                 return ""
+            case .goop:
+                guard let level, level > 0 else { return "" }
+                return "Reached level \(level.formatted())"
             }
         }
     }
@@ -581,12 +605,13 @@ struct Leaderboard: Decodable, Equatable {
     var flappy: [Row] = []
     var tower: [Row] = []
     var towerDaily: [Row] = []
+    var goop: [Row] = []
     /// The day towerDaily is for (20261216), and the player's best on it: nil when they haven't played it today.
     var dailyDay = 0
     var dailyBest: Int?
     /// To mark their row.
     var you = ""
-    /// Where the player stands on each board ("spin", "flappy", "tower", "tower_daily"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
+    /// Where the player stands on each board ("spin", "flappy", "tower", "tower_daily", "goop"), however far down: the boards themselves stop at ten. Missing for a board they're not on, and from a site that doesn't send it yet.
     var places: [String: Int] = [:]
     /// "friends" when it ranks only the player and their friends (?friends=1).
     var scope = ""
@@ -598,7 +623,7 @@ struct Leaderboard: Decodable, Equatable {
     var ttl = 45
 
     enum CodingKeys: String, CodingKey {
-        case spin, flappy, tower, you, places, scope, generated, age, ttl
+        case spin, flappy, tower, goop, you, places, scope, generated, age, ttl
         case towerDaily = "tower_daily"
         case dailyDay = "daily_day"
         case dailyBest = "daily_best"
@@ -612,6 +637,7 @@ struct Leaderboard: Decodable, Equatable {
         flappy = c.lenient(.flappy, [])
         tower = c.lenient(.tower, [])
         towerDaily = c.lenient(.towerDaily, [])
+        goop = c.lenient(.goop, [])
         dailyDay = c.lenient(.dailyDay, 0)
         dailyBest = try? c.decodeIfPresent(Int.self, forKey: .dailyBest)
         you = c.lenient(.you, "")
@@ -647,6 +673,7 @@ struct Leaderboard: Decodable, Equatable {
         case .flappy: flappy
         case .tower: tower
         case .towerDaily: towerDaily
+        case .goop: goop
         }
     }
 
@@ -681,6 +708,9 @@ struct Leaderboard: Decodable, Equatable {
             row.recent = dashboard.score(for: board.game)?.recent
         case .towerDaily:
             row.score = dailyBest
+        case .goop:
+            row.score = dashboard.leaderboardScore(for: .goop)
+            row.level = dashboard.goop.furthest
         }
         return row
     }
@@ -697,7 +727,7 @@ struct Leaderboard: Decodable, Equatable {
     static func unit(for board: Board) -> String {
         switch board {
         case .spin: "Spins"
-        case .flappy: "Points"
+        case .flappy, .goop: "Points"
         case .tower, .towerDaily: "Floors"
         }
     }

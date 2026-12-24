@@ -1,7 +1,7 @@
 // Save Points: restoring asks first; the site keeps what it replaces as a new save point, so a restore can be undone from the same list. Through /v2/gamehistory.php. Laid out as the iOS app's Manage Game Data (SavePointsView.swift).
 
 import { h, replace, button, icon } from '../dom.js';
-import { num, ago } from '../format.js';
+import { num, ago, goopOpen } from '../format.js';
 import { gameGlyph, cardTitle } from '../components.js';
 import { errorState, skeleton } from '../data.js';
 
@@ -11,8 +11,10 @@ const FIELDS = [
 	{ key: 'manual_spins', label: 'Manual Spins', game: 'spin', tint: 't-spin', spin: true },
 	{ key: 'peppers', label: 'Peppers', icon: 'pepper', tint: 't-peppers' },
 	{ key: 'flappy_best', label: 'Flappy Best', game: 'flappy', tint: 't-flappy' },
-	{ key: 'tower_best', label: 'Tower Best', game: 'tower', tint: 't-tower' }
+	{ key: 'tower_best', label: 'Tower Best', game: 'tower', tint: 't-tower' },
+	{ key: 'goop_best', label: "Goop's Galaxy Best", game: 'goop', tint: 't-goop' }
 ];
+let shown = FIELDS;
 const SPIN_KEYS = ['prestige', 'ascensions', 'manual_spins'];
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
@@ -29,7 +31,8 @@ export function siteDate(text) {
 }
 
 const value = (n) => (n === null || n === undefined ? '—' : num(n));
-const changes = (point, key) => point.full || SPIN_KEYS.includes(key);
+// Points from before Goop's Galaxy leave it as it is.
+const changes = (point, key) => (key === 'goop_best' ? point.full && point[key] != null : point.full || SPIN_KEYS.includes(key));
 
 function when(point) {
 	const at = siteDate(point.date);
@@ -55,7 +58,7 @@ function delta(diff) {
 }
 
 function stats(source, { now, point } = {}) {
-	return h('div', { class: 'sp-stats' + (point ? '' : ' tiled') }, FIELDS.map((f) => {
+	return h('div', { class: 'sp-stats' + (point ? '' : ' tiled') }, shown.map((f) => {
 		const kept = point ? !changes(point, f.key) : false;
 		const diff = now && !kept ? Number(source[f.key] || 0) - Number(now[f.key] || 0) : 0;
 		return h('div', { class: 'sp-stat' + (point ? '' : ' ' + f.tint) + (kept ? ' kept' : ''), title: kept ? 'Not in this save point, so restoring it leaves this as it is' : null },
@@ -86,6 +89,7 @@ function notice(iconName, kind, title, text, action) {
 }
 
 export function mount(container, { app }) {
+	shown = FIELDS.filter((f) => f.game !== 'goop' || goopOpen(app.state.dashboard));
 	const inner = h('div', { class: 'content-inner narrow' });
 	replace(container, inner);
 
@@ -100,7 +104,7 @@ export function mount(container, { app }) {
 	function compareRows(point) {
 		return h('div', { class: 'sp-compare' },
 			h('div', { class: 'sp-compare-head' }, h('span', null, ''), h('span', null, 'Now → Save Point')),
-			FIELDS.map((f) => {
+			shown.map((f) => {
 				const moves = changes(point, f.key);
 				const diff = Number(point[f.key] || 0) - Number(current[f.key] || 0);
 				return h('div', { class: 'sp-compare-row' },
@@ -122,8 +126,8 @@ export function mount(container, { app }) {
 			body: h('div', null,
 				compareRows(point),
 				h('p', { class: 'sp-fine' }, point.full
-					? 'Your Spin, Flappy and Tower saves and your pepper balance all go back to this point.'
-					: 'This save point is from before Flappy, Tower and peppers were kept with it, so only the Spin Game changes.'),
+					? 'Your ' + (goopOpen(app.state.dashboard) && changes(point, 'goop_best') ? "Spin, Flappy, Tower and Goop's Galaxy" : 'Spin, Flappy and Tower') + ' saves and your pepper balance all go back to this point.'
+					: 'This save point is from before the other games and peppers were kept with it, so only the Spin Game changes.'),
 				h('p', { class: 'sp-fine' }, (app.state.game ? 'Your open game closes first. ' : '') + 'Your current progress is kept as a new save point first, so you can undo this.')),
 			confirm: 'Overwrite My Saves',
 			danger: true
@@ -185,7 +189,7 @@ export function mount(container, { app }) {
 			currentCard = h('div', { class: 'card sp-current' });
 			list = h('div', { class: 'sp-list' });
 			more = h('div', { class: 'sp-more' });
-			note = h('p', { class: 'sp-note', hidden: true }, icon('info'), 'Spin Only save points are older. Restoring one puts back the Spin Game and leaves Flappy, Tower and your peppers as they are.');
+			note = h('p', { class: 'sp-note', hidden: true }, icon('info'), 'Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.');
 			replace(inner, header(), currentCard, sectionTitle('Save Points', 'history'), list, more, note);
 		}
 		draw();

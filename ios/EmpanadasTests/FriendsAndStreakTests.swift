@@ -65,6 +65,11 @@ final class FriendsAndStreakTests: XCTestCase {
         XCTAssertEqual(comparison.rows.map(\.label), ["Experience", "Lifetime Spins", "Best Flappy", "Tallest Tower", "Peppers"])
         XCTAssertEqual(comparison.rows.map(\.theirs), [700, 5000, 0, 25, 50])
         XCTAssertEqual(comparison.summary, "All square", "two each, and level on peppers")
+        XCTAssertFalse(comparison.rows.contains { $0.label.contains("Goop") }, "in early access")
+        var open = try dashboard()
+        open.goopOpen = true
+        open.goop.high = 70
+        XCTAssertEqual(FriendComparison(try friend(), with: open)?.rows.first { $0.label == "Goop's Galaxy Best" }?.yours, 70)
         XCTAssertNil(FriendComparison(try friend("none"), with: try dashboard()))
         XCTAssertNil(FriendComparison(try friend(isPrivate: true), with: try dashboard()))
         XCTAssertNil(FriendComparison(try friend(), with: nil))

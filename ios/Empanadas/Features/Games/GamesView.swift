@@ -55,9 +55,9 @@ struct GamesView: View {
                 offlineNotice
             }
 
-            // One a row on a phone; side by side with room for all three; with room for two, the third under them at full width, as on Home.
+            // One a row on a phone; side by side where they fit, as on Home.
             BalancedGrid(minItemWidth: 260, fillsLastRow: true) {
-                ForEach(Game.allCases) { game in
+                ForEach(model.openGames) { game in
                     card(game, dashboard: dashboard, now: now, isLatest: game == latest)
                 }
             }

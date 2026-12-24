@@ -1,6 +1,6 @@
 import AppIntents
 
-/// A type of its own: Siri's list of the games, apart from Game.
+/// A type of its own: Siri's list of the games, apart from Game. The same for every player, so not one in early access.
 enum GameChoice: String, AppEnum {
     case spin, flappy, tower
 

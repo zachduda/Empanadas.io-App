@@ -1,6 +1,6 @@
 
 import { h, replace, button, icon, avatar } from '../dom.js';
-import { num, short, plural, pumpkinSeason, GAMES, GAME_ORDER } from '../format.js';
+import { num, short, plural, pumpkinSeason, GAMES, openGames, goopOpen } from '../format.js';
 import { load, staleBanner, errorState, skeleton, skeletonCards } from '../data.js';
 import { cardTitle, gameArt, numberTile, presenceOf, symbolTile, xpBreakdown } from '../components.js';
 import { spinChart } from '../chart.js';
@@ -81,6 +81,7 @@ export function mount(container, { app }) {
 		const spin = d.spin || {};
 		const flappy = d.flappy || {};
 		const tower = d.tower || {};
+		const goop = d.goop || {};
 		const friends = d.friends || { list: [] };
 
 		// The first draw rises in card by card; later refreshes just swap numbers.
@@ -102,6 +103,7 @@ export function mount(container, { app }) {
 			['Flappy Best', flappy.high, 'flappy', 't-flappy'],
 			['Tower Best', tower.high, 'tower', 't-tower']
 		];
+		if (goopOpen(d)) tileDefs.push(["Goop's Galaxy Best", goop.high, 'goop', 't-goop']);
 		if (pumpkinSeason()) tileDefs.push(['Pumpkins 🎃', d.pumpkins, 'giftFill', 't-pumpkin']);
 		const tiles = tileDefs.map(([label, value, symbol, tint]) => {
 			const t = numberTile(label, value, symbol, tint);
@@ -116,10 +118,12 @@ export function mount(container, { app }) {
 			flappy: { rows: [['Highest score', flappy.high], ['Most recent', flappy.recent], ['Rounds played', flappy.played]], progress: flappy.progress,
 				label: 'Last round vs. your best', value: whole(flappy.progress) },
 			tower: { rows: [['Tallest tower', tower.high], ['Most recent', tower.recent], ['Runs played', tower.played]], progress: tower.progress,
-				label: 'Last tower vs. your best', value: whole(tower.progress) }
+				label: 'Last tower vs. your best', value: whole(tower.progress) },
+			goop: { rows: [['Highest score', goop.high], ['Furthest level', goop.furthest], ['Runs played', goop.played]], progress: goop.progress,
+				label: 'Last run vs. your best', value: whole(goop.progress) }
 		};
 
-		const miniGames = h('div', { class: 'home-games' }, GAME_ORDER.map((name) => {
+		const miniGames = h('div', { class: 'home-games' }, openGames(d).map((name) => {
 			const g = gameCards[name];
 			return rise(h('button', { type: 'button', class: 'card mini-game t-' + name, title: 'Play ' + GAMES[name].full, onclick: () => app.play(name) },
 				h('span', { class: 'mini-head' }, gameArt(name), h('span', { class: 'name' }, GAMES[name].name), h('span', { class: 'go' }, 'Play', icon('chevron'))),
