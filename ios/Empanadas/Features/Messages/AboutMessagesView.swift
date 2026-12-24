@@ -32,9 +32,9 @@ enum AboutMessages {
         Point(symbol: "key.fill", color: .orange, title: "Your Keys Stay With You",
               text: "Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."),
         Point(symbol: "arrow.clockwise.icloud.fill", color: .blue, title: "Getting Your Messages Back",
-              text: "Turn on Message Backup in Encrypted Messages, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have."),
+              text: "Turn on Message Backup in Message Settings > Security, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have."),
         Point(symbol: "slider.horizontal.3", color: .indigo, title: "You're in Control",
-              text: "Read receipts and the typing indicator are on to start. Change them anytime in 'Security'. For real nerds, extra security settings are available in Security > 'Advanced'."),
+              text: "Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'."),
         Point(symbol: "hand.raised.fill", color: Palette.peppers, title: "Keep It Friendly",
               text: "Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat."),
     ]

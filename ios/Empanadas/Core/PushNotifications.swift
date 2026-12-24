@@ -476,7 +476,7 @@ final class PushNotifications: NSObject {
            (defaults.object(forKey: Self.sentRemindersKey) as? Bool ?? true) == remind,
            defaults.integer(forKey: Self.sentVersionKey) == Self.version,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
-           Date().timeIntervalSince(at) < Self.resendAfter {
+           at.isFresh(for: Self.resendAfter) {
             return
         }
         let epoch = signInEpoch
@@ -589,7 +589,10 @@ final class PushNotifications: NSObject {
         pendingTap = nil
         if case .message(let message) = notice {
             if let draft = message.draft { app.unsentReply = (message.from, draft, message.nonce) }
-            if let open = app.visibleConversation, PlayerID.same(open, message.from) { return }
+            if let open = app.visibleConversation, PlayerID.same(open, message.from) {
+                app.openConversationNudges += 1
+                return
+            }
         }
         app.navigateFromOutside(to: notice.route)
     }
@@ -834,24 +837,34 @@ final class PushNotifications: NSObject {
     }
 }
 
+/// Not the async forms: those answer the system off the main thread, and UIKit crashes there when a notification is tapped.
 extension PushNotifications: UNUserNotificationCenterDelegate {
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if let retraction = MessageRetraction(userInfo: notification.request.content.userInfo) {
-            await retract(retraction)
-            return []
-        }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let retraction = MessageRetraction(userInfo: notification.request.content.userInfo)
         let notice = PushNotice(userInfo: notification.request.content.userInfo)
-        return await presentation(for: notice)
+        nonisolated(unsafe) let answer = completionHandler
+        Task { @MainActor in
+            if let retraction {
+                await retract(retraction)
+                answer([])
+            } else {
+                answer(presentation(for: notice))
+            }
+        }
     }
 
-    /// The system waits for this to return, so a button's request is finished before the app is suspended again.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            didReceive response: UNNotificationResponse) async {
-        guard let notice = PushNotice(userInfo: response.notification.request.content.userInfo) else { return }
+    /// The system waits for the answer, so a button's request is finished before the app is suspended again.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let notice = PushNotice(userInfo: response.notification.request.content.userInfo)
         let action = response.actionIdentifier
         let text = (response as? UNTextInputNotificationResponse)?.userText
         let id = response.notification.request.identifier
-        await perform(action, on: notice, text: text, notificationID: id)
+        nonisolated(unsafe) let answer = completionHandler
+        Task { @MainActor in
+            if let notice { await perform(action, on: notice, text: text, notificationID: id) }
+            answer()
+        }
     }
 }

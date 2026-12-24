@@ -108,12 +108,15 @@ struct FeedbackForm: Decodable, Equatable {
         message.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// As the site counts it: a flag or a family emoji is several.
+    static func length(_ message: String) -> Int { message.unicodeScalars.count }
+
     /// feedback.js's runTests(). A link for an animated picture; otherwise between the limits (or nothing at all, for a data download).
     func accepts(_ message: String, for subject: Subject) -> Bool {
         let message = Self.cleaned(message)
         if subject.asksForLink { return Self.isLink(message) }
         if message.isEmpty { return !subject.messageRequired }
-        return (minLength...max(minLength, maxLength)).contains(message.count)
+        return (minLength...max(minLength, maxLength)).contains(Self.length(message))
     }
 
     /// As feedback.js's linkrgx wants.

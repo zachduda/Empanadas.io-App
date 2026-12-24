@@ -15,7 +15,7 @@ struct LeaderboardView: View {
         @Bindable var model = model
         let leaderboard = model.leaderboard
 
-        NavigationStack {
+        NavigationStack(path: $model.leaderboardPath) {
             List {
                 Section {
                     LeaderboardBanner(board: leaderboard.board, game: $model.leaderboardGame,
@@ -86,11 +86,11 @@ struct LeaderboardView: View {
             }
             .profileDestinations()
             .refreshable {
-            pulling = true
-            defer { pulling = false }
-            await leaderboard.load(app: model)
-            Haptics.play("light")
-        }
+                pulling = true
+                defer { pulling = false }
+                await leaderboard.load(app: model)
+                Haptics.play("light")
+            }
             .task(id: scenePhase) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
                 if online { Task { await leaderboard.load(app: model) } }

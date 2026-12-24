@@ -55,6 +55,7 @@ final class SessionsModel {
         busy = true
         defer { busy = false }
         generation += 1
+        isLoading = false
         do {
             data = try await body()
             error = nil

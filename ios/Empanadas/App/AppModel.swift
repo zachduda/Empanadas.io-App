@@ -30,6 +30,7 @@ final class AppModel {
     var gamesPath = NavigationPath()
     /// Here so a notification or a link can open a conversation on it.
     var messagesPath = NavigationPath()
+    var leaderboardPath = NavigationPath()
     var activeGame: Game? {
         didSet {
             guard activeGame != oldValue else { return }
@@ -37,6 +38,8 @@ final class AppModel {
             gameRequest = nil
             // As it opens and as it closes or gives way: "Played 5 minutes ago" from the end of a long round, not its start.
             for game in [oldValue, activeGame].compactMap({ $0 }) { played(game) }
+            // One can go on for ten seconds.
+            Haptics.rumble(ms: 0)
             if oldValue != nil && activeGame == nil { gameClosed() }
         }
     }
@@ -212,13 +215,14 @@ final class AppModel {
         guard session == .signedIn, let page = staleSessionPage else { return }
         staleSessionPage = nil
         // Once a minute at most: a page whose cookie really is gone would land on the login page again.
-        if let last = lastStaleReload, Date().timeIntervalSince(last) < 60 { return }
+        if lastStaleReload?.isFresh(for: 60) == true { return }
         lastStaleReload = Date()
         page.reload()
     }
 
     /// Runs a session check put off in the background.
     func becameActive() {
+        Task { await UnsentMessages.sendWaiting(app: self) }
         guard sessionCheckDeferred else { return }
         sessionCheckDeferred = false
         observe(.unsure)
@@ -257,6 +261,7 @@ final class AppModel {
             homePath = NavigationPath()
             gamesPath = NavigationPath()
             messagesPath = NavigationPath()
+            leaderboardPath = NavigationPath()
             leaderboardGame = .spin
             leaderboardDaily = false
             account.forgetToken()
@@ -264,6 +269,7 @@ final class AppModel {
             NetworkLog.shared.isEnabled = false
             UnsentMessages.clear()
             MessageDrafts.clear()
+            MessageSettings.known = MessageSettings()
             // The next account must not open on this one's saved data.
             dashboard.reset()
             leaderboard.reset()
@@ -389,6 +395,7 @@ final class AppModel {
         case .leaderboard:
             activeGame = nil
             selectedTab = .leaderboard
+            leaderboardPath = NavigationPath()
         case .settings:
             guard session == .signedIn else { return }
             activeGame = nil
@@ -441,7 +448,8 @@ final class AppModel {
             return
         }
         gameAfterSheets = Task {
-            for _ in 0..<15 where Dialogs.isPresenting {
+            // Long enough to answer an alert that was up: only the app's sheets close by themselves.
+            for _ in 0..<100 where Dialogs.isPresenting {
                 try? await Task.sleep(for: .milliseconds(100))
             }
             guard !Task.isCancelled, !Dialogs.isPresenting, session == .signedIn else { return }
@@ -459,7 +467,7 @@ final class AppModel {
     private func openHeldRoute() {
         guard let held = heldRoute else { return }
         heldRoute = nil
-        if Date().timeIntervalSince(held.at) < Self.heldRouteLife { navigateFromOutside(to: held.route) }
+        if held.at.isFresh(for: Self.heldRouteLife) { navigateFromOutside(to: held.route) }
     }
 
     /// From outside the app (a link, a notification's tap): Home starts over from its first screen, as Settings and Messages already do, so the same link opened twice doesn't stack two copies and Back doesn't wade through whatever was left open.
@@ -471,6 +479,8 @@ final class AppModel {
         switch route {
         case .profile, .findFriends, .updates:
             homePath = NavigationPath()
+        case .games:
+            gamesPath = NavigationPath()
         default:
             break
         }
@@ -785,7 +795,7 @@ final class AppModel {
     }
 
     /// Its notifications aren't shown while it is (PushNotifications).
-    @ObservationIgnored var openConversation: String?
+    var openConversation: String?
 
     /// The open conversation, unless a game covers it (a full-screen cover leaves it "appeared").
     var visibleConversation: String? {
@@ -936,5 +946,6 @@ final class AppModel {
         if let page = signOutPage, page.loadError != nil { page.reload() }
         // What was asked offline failed, and the servers may have changed meanwhile.
         Task { await serverStatus.refresh(force: true) }
+        Task { await UnsentMessages.sendWaiting(app: self) }
     }
 }

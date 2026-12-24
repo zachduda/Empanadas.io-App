@@ -40,7 +40,7 @@ final class DashboardModel {
 
     /// Switching back to the tab shouldn't refetch every time.
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
-        if error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
+        if error == nil, updatedAt?.isFresh(for: maxAge) == true { return }
         guard !isLoading else { return }
         await fetch(app: app)
     }

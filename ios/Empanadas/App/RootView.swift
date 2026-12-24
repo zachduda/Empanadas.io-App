@@ -33,7 +33,11 @@ struct RootView: View {
             }
         }
         .onChange(of: launch == .done && model.session == .signedIn, initial: true) { _, ready in
-            if ready, !AboutMessages.seen { withAnimation(.smooth) { showingAboutMessages = true } }
+            if !ready {
+                showingAboutMessages = false
+            } else if !AboutMessages.seen {
+                withAnimation(.smooth) { showingAboutMessages = true }
+            }
         }
         .overlay {
             ServerStatusAlert(level: serverStatusAlert) {

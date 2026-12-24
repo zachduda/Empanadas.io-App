@@ -82,7 +82,6 @@ struct MessagesView: View {
     @State private var picked: MessagePerson?
     @State private var muting: Conversation?
     @State private var deletingConversation: Conversation?
-    @State private var drafts: [String: String] = [:]
     @State private var search = MessageSearchModel()
     @State private var query = ""
     @State private var showingHistory = false
@@ -115,7 +114,9 @@ struct MessagesView: View {
         }
         .refreshable { await inbox.load(app: model) }
         // The inbox itself is asked for by the polling .task below, which starts again every time this appears.
-        .onAppear { drafts = MessageDrafts.all() }
+        .onAppear { inbox.refreshKept() }
+        // A conversation keeps its draft as it goes, after this is back.
+        .onChange(of: model.openConversation) { _, _ in inbox.refreshKept() }
     }
 
     private func runSearch() async {
@@ -326,7 +327,8 @@ struct MessagesView: View {
                         NavigationLink(value: MessagesRoute.conversation(id: conversation.with.playerID,
                                                                          name: conversation.with.username)) {
                             ConversationRow(conversation: conversation,
-                                            draft: drafts[MessageDrafts.conversation(conversation.with.playerID)],
+                                            draft: inbox.drafts[MessageDrafts.conversation(conversation.with.playerID)],
+                                            unsent: inbox.unsent.contains(MessageDrafts.conversation(conversation.with.playerID)),
                                             asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
                         }
                         .disabled(conversation.with.playerID.isEmpty)
@@ -355,7 +357,8 @@ struct MessagesView: View {
                         }
                         .keepsSidewaysDrags()
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { deletingConversation = conversation } label: {
+                            // No destructive role: the row would go before the question is answered.
+                            Button { deletingConversation = conversation } label: {
                                 Label("Delete", systemImage: "trash")
                             }
                             .tint(.red)
@@ -457,6 +460,7 @@ struct MessagesView: View {
 private struct ConversationRow: View {
     let conversation: Conversation
     var draft: String?
+    var unsent = false
     var asked = false
 
     var body: some View {
@@ -505,6 +509,12 @@ private struct ConversationRow: View {
                             .lineLimit(2)
                     }
                     Spacer(minLength: 10)
+                    if unsent {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .accessibilityLabel("Message not sent")
+                    }
                     if conversation.unread > 0 {
                         Text("\(conversation.unread)")
                             .font(.caption.weight(.bold))
@@ -906,6 +916,8 @@ struct ConversationView: View {
     /// What timeline() last built, and what it was built from.
     private final class TimelineCache {
         struct Key: Equatable {
+            /// Opened again from the start is another model, whose revisions count from 0.
+            var conversation: ObjectIdentifier
             var revision: Int
             var unreadFrom: Int?
             var revealed: Int?
@@ -1027,7 +1039,8 @@ struct ConversationView: View {
     private func timeline() -> (rows: [Row], lastSent: Date?) {
         // Read every time, so the screen goes on following the messages whether or not the cache is used.
         let all = conversation.messages
-        let key = TimelineCache.Key(revision: conversation.revision, unreadFrom: conversation.unreadFrom, revealed: revealed)
+        let key = TimelineCache.Key(conversation: ObjectIdentifier(conversation), revision: conversation.revision,
+                                    unreadFrom: conversation.unreadFrom, revealed: revealed)
         if timelineCache.key == key { return (timelineCache.rows, timelineCache.lastSent) }
         var out: [Row] = []
         let calendar = Calendar.current
@@ -1108,8 +1121,10 @@ struct ConversationView: View {
             }
             .animation(.smooth, value: newBelow > 0)
             // Scrolled to at the end, or yours; further up, the pill says so.
-            .onChange(of: conversation.messages.last?.id) { old, _ in
+            .onChange(of: conversation.messages.last?.id) { old, new in
                 if conversation.takeQuietAppend() { return }
+                // An older page in its place (a jump): nothing came.
+                if let old, let new, new < old { return }
                 if atEnd || conversation.messages.last?.fromMe == true {
                     withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
                 } else {
@@ -1129,9 +1144,9 @@ struct ConversationView: View {
             // Its page (around=), else earlier pages until it is there (at most 60, for a site before around=), then scrolled to.
             .task(id: conversation.loaded) {
                 guard let target = focus, conversation.loaded else { return }
-                if conversation.message(target) == nil { _ = await conversation.showAround(target, app: model) }
+                let found = await conversation.reveal(target, app: model)
                 var pages = 0
-                while conversation.message(target) == nil, conversation.hasMore, !conversation.olderFailed, pages < 60, !Task.isCancelled {
+                while found == .gone, conversation.message(target) == nil, conversation.hasMore, !conversation.olderFailed, pages < 60, !Task.isCancelled {
                     if conversation.isLoadingOlder {
                         try? await Task.sleep(for: .milliseconds(150))
                         continue
@@ -1147,14 +1162,13 @@ struct ConversationView: View {
                 guard let id else { return }
                 jumpTo = nil
                 Task {
-                    if conversation.message(id) == nil, conversation.hasMore {
-                        _ = await conversation.showAround(id, app: model)
-                        try? await Task.sleep(for: .milliseconds(100))
-                    }
-                    if conversation.message(id) != nil {
+                    let showing = conversation.message(id) != nil
+                    switch await conversation.reveal(id, app: model) {
+                    case .shown:
+                        if !showing { try? await Task.sleep(for: .milliseconds(100)) }
                         withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
-                    } else {
-                        conversation.actionError = "That message isn't here any more."
+                    case .gone: conversation.actionError = "That message isn't here any more."
+                    case .unreachable: conversation.actionError = "Couldn't load that message. Check your connection and try again."
                     }
                 }
             }
@@ -1167,9 +1181,7 @@ struct ConversationView: View {
             conversation.appeared(app: model)
             model.openConversation = conversation.playerID
             PushNotifications.shared.conversationOpened(with: conversation.playerID)
-            if let reply = model.takeUnsentReply(for: conversation.playerID), conversation.draft.isEmpty {
-                conversation.restoreDraft(reply.text, nonce: reply.nonce)
-            }
+            takeUnsentReply()
         }
         .onDisappear {
             conversation.disappeared(app: model)
@@ -1267,12 +1279,20 @@ struct ConversationView: View {
             }
         }
         .onChange(of: model.activeGame == nil) { _, closed in
-            if closed, model.openConversation == conversation.playerID { conversation.appeared(app: model) }
+            guard closed, model.openConversation == conversation.playerID else { return }
+            conversation.appeared(app: model)
+            takeUnsentReply()
         }
         .onChange(of: model.openConversationNudges) { _, _ in
+            takeUnsentReply()
             conversation.noteActivity()
             Task { await conversation.poll(app: model) }
         }
+    }
+
+    private func takeUnsentReply() {
+        guard let reply = model.takeUnsentReply(for: conversation.playerID) else { return }
+        conversation.restoreReply(reply.text, nonce: reply.nonce)
     }
 
     private var dialogs: some View {
@@ -1350,7 +1370,10 @@ struct ConversationView: View {
                 copyCodeTyped = ""
                 Task { await conversation.sendCopy(ask, code: code, app: model) }
             }
-            Button("Decline", role: .destructive) { Task { await conversation.declineCopy(ask, app: model) } }
+            Button("Decline", role: .destructive) {
+                copyCodeTyped = ""
+                Task { await conversation.declineCopy(ask, app: model) }
+            }
             Button("Later", role: .cancel) {
                 copyCodeTyped = ""
                 conversation.copyLater(ask.device)
@@ -2013,7 +2036,7 @@ struct ConversationView: View {
             }
         } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
             ContentUnavailableView {
-                Label(conversation.canMessage ? "Say Hi to \(name)" : "Don't be a shy!", systemImage: "hand.wave")
+                Label(conversation.canMessage ? "Say Hi to \(name)" : "Don't be shy!", systemImage: "hand.wave")
             }
         }
     }

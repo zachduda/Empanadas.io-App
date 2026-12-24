@@ -1,6 +1,6 @@
 'use strict';
 
-// ios/Empanadas/Resources/bridge.js runs here in a VM with a stand-in for WebKit. Covers navigator.vibrate() (native haptics), the page colour it reports (a gradient's too) and whether the page draws its own close button.
+// ios/Empanadas/Resources/bridge.js runs here in a VM with a stand-in for WebKit. Covers navigator.vibrate() (native haptics), the page colour it reports (a gradient's too) and whether the page draws its own close button; and FrameRate.swift's frame cap.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -213,6 +213,52 @@ check('asks the app for a fresh copy of Tower on a Versus version mismatch', () 
 	p.window.empanadasApp.refreshGame();
 	assert.deepStrictEqual(p.sent.filter((m) => m.cmd === 'refreshGame').map((m) => m.args.query),
 		['vs=abcdefgh12345678', '']);
+});
+
+// FrameRate.swift's frame cap, on a screen that calls back when `frame` says.
+function capped(fps, screenFps) {
+	const swift = fs.readFileSync(path.join(__dirname, '..', 'ios', 'Empanadas', 'Web', 'FrameRate.swift'), 'utf8');
+	const shim = /static let shim = """\n([\s\S]*?)\n\s*"""/.exec(swift)[1];
+	let waiting = [];
+	const sandbox = { requestAnimationFrame: (cb) => waiting.push(cb), cancelAnimationFrame() {}, setTimeout };
+	sandbox.window = sandbox;
+	vm.createContext(sandbox);
+	vm.runInContext('(' + shim + ')(' + fps + ', ' + screenFps + ');', sandbox);
+	return {
+		window: sandbox,
+		frame(t) {
+			const due = waiting;
+			waiting = [];
+			due.forEach((cb) => cb(t));
+		}
+	};
+}
+
+check('the frame cap draws every other frame of a 60 Hz screen at 30', () => {
+	const p = capped(30, 60);
+	const drawn = [];
+	const draw = (t) => {
+		drawn.push(Math.round(t));
+		p.window.requestAnimationFrame(draw);
+	};
+	p.window.requestAnimationFrame(draw);
+	for (let i = 0; i < 6; i++) p.frame(i * 1000 / 60);
+	assert.deepStrictEqual(drawn, [0, 33, 67]);
+});
+
+check('under the frame cap, a frame cancelled by another in the same one never runs', () => {
+	const p = capped(30, 60);
+	const ran = [];
+	let second = 0;
+	p.window.requestAnimationFrame(() => {
+		ran.push('first');
+		p.window.cancelAnimationFrame(second);
+	});
+	second = p.window.requestAnimationFrame(() => ran.push('second'));
+	p.window.cancelAnimationFrame(p.window.requestAnimationFrame(() => ran.push('third')));
+	p.frame(0);
+	p.frame(100);
+	assert.deepStrictEqual(ran, ['first']);
 });
 
 if (failures.length) {

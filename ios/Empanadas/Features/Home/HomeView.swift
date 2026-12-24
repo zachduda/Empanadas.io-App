@@ -55,7 +55,6 @@ struct HomeView: View {
             }
             .profileDestinations()
             .updatesDestinations()
-            .gameDataDestinations()
             .settingsDestinations()
             .refreshable {
                 pulling = true
@@ -462,6 +461,7 @@ private struct FriendsCard: View {
                             FriendRow(friend: friend)
                         }
                         .buttonStyle(.plain)
+                        .disabled(friend.uuid.isEmpty)
                     }
                 }
             }
@@ -603,7 +603,7 @@ private struct PeppersCard: View {
     }
 }
 
-/// The bell and the account menu in the navigation bar. Pushes onto Home's stack, switching to the Home tab first when used from another tab.
+/// The bell and the account menu in the navigation bar. `push` adds to the stack of the tab it is on.
 struct AccountToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     let push: (any Hashable) -> Void

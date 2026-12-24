@@ -156,16 +156,17 @@ struct FeedbackView: View {
                 Text("No link yet? Upload your .gif to an image host such as imgbb.com, then paste its link here.")
             }
         } else {
+            let length = FeedbackForm.length(message)
             HStack(alignment: .firstTextBaseline) {
                 if message.isEmpty && !subject.messageRequired {
                     Text("No message needed. Add one if there's anything we should know.")
-                } else if !message.isEmpty && message.count < form.minLength {
+                } else if !message.isEmpty && length < form.minLength {
                     Text("A little more, please: at least \(form.minLength) characters.")
                 }
                 Spacer(minLength: 8)
-                Text("\(message.count)/\(form.maxLength)")
+                Text("\(length)/\(form.maxLength)")
                     .monospacedDigit()
-                    .foregroundStyle(message.count > form.maxLength ? Color.red : Color.secondary)
+                    .foregroundStyle(length > form.maxLength ? Color.red : Color.secondary)
             }
         }
     }

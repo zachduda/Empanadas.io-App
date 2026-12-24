@@ -22,7 +22,7 @@ final class LeaderboardModel {
     }
 
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
-        if error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
+        if error == nil, updatedAt?.isFresh(for: maxAge) == true { return }
         guard !isLoading else { return }
         let generation = self.generation
         isLoading = true
@@ -66,7 +66,7 @@ final class LeaderboardModel {
     /// The rest of pollInterval, counted from when the boards were read. Asking sooner only gets the same build again.
     var nextPoll: TimeInterval {
         guard error == nil, let updatedAt else { return pollInterval }
-        let left = pollInterval - Date().timeIntervalSince(updatedAt)
+        let left = min(pollInterval, pollInterval - Date().timeIntervalSince(updatedAt))
         return left > 1 ? left : pollInterval
     }
 
