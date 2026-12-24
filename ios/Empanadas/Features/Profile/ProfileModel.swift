@@ -61,7 +61,7 @@ final class ProfileModel {
     }
 
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
-        if !stale, error == nil, let updatedAt, Date().timeIntervalSince(updatedAt) < maxAge { return }
+        if !stale, error == nil, updatedAt?.isFresh(for: maxAge) == true { return }
         guard !isLoading else { return }
         await fetch(app: app)
     }

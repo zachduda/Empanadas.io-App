@@ -19,9 +19,9 @@ struct AccountSessions: Decodable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        sessions = c.lenient(.sessions, [AccountSession]())
+        sessions = c.lenient(.sessions, [Lenient<AccountSession>]()).compactMap(\.value)
         trustedBrowsers = c.lenient(.trustedBrowsers, 0)
-        activity = c.lenient(.activity, [AccountActivity]())
+        activity = c.lenient(.activity, [Lenient<AccountActivity>]()).compactMap(\.value)
         csrf = c.lenient(.csrf, "")
         signedOut = try? c.decodeIfPresent(Int.self, forKey: .signedOut)
         forgotBrowsers = try? c.decodeIfPresent(Int.self, forKey: .forgotBrowsers)
@@ -45,6 +45,17 @@ struct AccountSession: Decodable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, name, kind, app, ip, current
         case secondsAgo = "seconds_ago"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = c.lenient(.name, "Unknown Device")
+        kind = c.lenient(.kind, "")
+        app = c.lenient(.app, false)
+        ip = c.lenient(.ip, "")
+        secondsAgo = try? c.decodeIfPresent(Int.self, forKey: .secondsAgo)
+        current = c.lenient(.current, false)
     }
 
     var systemImage: String {

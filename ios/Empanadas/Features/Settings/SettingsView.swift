@@ -5,8 +5,10 @@ enum SettingsRoute: Hashable {
 }
 
 extension View {
+    /// Its Manage Game Data too, whichever tab it was opened from.
     func settingsDestinations() -> some View {
         navigationDestination(for: SettingsRoute.self) { _ in SettingsView() }
+            .gameDataDestinations()
     }
 }
 
@@ -285,6 +287,7 @@ struct SettingsView: View {
         Section("Account") {
             NavigationLink {
                 WebDestination(url: SiteURLs.account, title: "Account")
+                    .onAppear { settings.invalidate() }
             } label: {
                 Label("Email, Username & Sign-In", systemImage: "person.text.rectangle")
             }
@@ -295,6 +298,7 @@ struct SettingsView: View {
             }
             NavigationLink {
                 WebDestination(url: SiteURLs.twoFactor, title: "Two-Factor Authentication")
+                    .onAppear { settings.invalidate() }
             } label: {
                 LabeledContent {
                     if let account = settings.snapshot?.account {
@@ -376,10 +380,15 @@ struct SettingsView: View {
         } header: {
             Text("App")
         } footer: {
-            Text("Vibrations in supported games for a more immersive experience." + (model.isSystemLowPowerMode ? " Your phone is on Low Power Mode, so your games will show reduced effects by default." : ""))
+            Text(appNote)
         }
     }
 
+    private var appNote: String {
+        let note = "Vibrations in supported games for a more immersive experience."
+        guard model.isSystemLowPowerMode else { return note }
+        return note + " Your \(AccountAPI.deviceLabel) is on Low Power Mode, so your games will show reduced effects by default."
+    }
 
     private func askToClearCache() {
         if model.offlineGames.isSaved, !model.isOnline || model.isLowDataMode {

@@ -44,6 +44,10 @@ final class MessageSearchModel {
         asked = q
         guard MessageSearchIndex.terms(q) != nil else {
             if !hits.isEmpty { hits = [] }
+            site = []
+            next = nil
+            hasMore = false
+            tooShort = false
             searched = q
             return
         }

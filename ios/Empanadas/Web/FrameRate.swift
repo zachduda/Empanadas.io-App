@@ -54,6 +54,7 @@ enum FrameRate {
       window.__appFrameCap = function (next) { interval = next > 0 ? 1000 / next : 0; };
       var raf = window.requestAnimationFrame.bind(window);
       var queue = new Map();
+      var due = new Map();
       var nextId = 0;
       var last = -Infinity;
       var ticking = false;
@@ -61,7 +62,7 @@ enum FrameRate {
         if (t - last < interval - slack) { raf(tick); return; }
         last = t - last < interval * 2 ? last + interval : t;
         ticking = false;
-        var due = queue;
+        due = queue;
         queue = new Map();
         due.forEach(function (cb) {
           try { cb(t); } catch (e) { setTimeout(function () { throw e; }); }
@@ -73,7 +74,7 @@ enum FrameRate {
         if (!ticking) { ticking = true; raf(tick); }
         return id;
       };
-      window.cancelAnimationFrame = function (id) { queue.delete(id); };
+      window.cancelAnimationFrame = function (id) { queue.delete(id); due.delete(id); };
     }
     """
 }

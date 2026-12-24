@@ -33,7 +33,11 @@ struct RootView: View {
             }
         }
         .onChange(of: launch == .done && model.session == .signedIn, initial: true) { _, ready in
-            if ready, !AboutMessages.seen { withAnimation(.smooth) { showingAboutMessages = true } }
+            if !ready {
+                showingAboutMessages = false
+            } else if !AboutMessages.seen {
+                withAnimation(.smooth) { showingAboutMessages = true }
+            }
         }
         .overlay {
             ServerStatusAlert(level: serverStatusAlert) {
@@ -75,6 +79,10 @@ struct RootView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await model.watchServerStatus(every: 300)
+        }
+        // Not while it is sending message history, which its going would stop.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, !model.sheetIsBusy { model.messagesLock.lock() }
         }
         .onChange(of: serverStatusAlert) { old, new in
             if old == nil, new != nil { Haptics.play("warning") }

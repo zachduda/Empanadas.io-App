@@ -24,8 +24,7 @@ struct SignInRequest {
     var url: URL { SiteURLs.appSignIn(challenge: challenge, mode: mode) }
 
     func isFresh(at now: Date = Date()) -> Bool {
-        let age = now.timeIntervalSince(startedAt)
-        return age >= 0 && age < AppConfig.signInTTL
+        startedAt.isFresh(for: AppConfig.signInTTL, now: now)
     }
 
     static func makeVerifier() -> String {

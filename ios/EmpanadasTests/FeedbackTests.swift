@@ -88,6 +88,7 @@ final class FeedbackTests: XCTestCase {
         XCTAssertTrue(form.accepts(String(repeating: "a", count: 2000), for: general))
         XCTAssertFalse(form.accepts(String(repeating: "a", count: 2001), for: general))
         XCTAssertTrue(form.accepts("🥟🥟🥟🥟🥟🥟", for: general), "characters, not bytes")
+        XCTAssertFalse(form.accepts(String(repeating: "👨‍👩‍👧‍👦", count: 300), for: general), "seven each, as the site counts them")
     }
 
     func testADataDownloadNeedsNoMessage() throws {

@@ -46,6 +46,16 @@ final class ServerStatusTests: XCTestCase {
         XCTAssertNil(status.alertLevel, "no answer is not an outage")
     }
 
+    func testAFailedCheckKeepsADisruptionUp() {
+        let status = makeStatus()
+        status.update(.major)
+        status.checkFailed()
+        XCTAssertEqual(status.alertLevel, .major)
+        status.update(.operational)
+        status.checkFailed()
+        XCTAssertEqual(status.level, .unknown)
+    }
+
     func testDismissedUntilWorse() {
         let status = makeStatus()
         status.update(.major)

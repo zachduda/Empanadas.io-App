@@ -244,10 +244,15 @@ final class AccountAPI {
         try await nativeGet(SiteURLs.appDashboard, as: Dashboard.self, keep: .dashboard)
     }
 
-    func leaderboard() async throws -> Leaderboard {
-        let showZach = UserDefaults.standard.bool(forKey: Preferences.showZachKey)
-        let url = showZach ? SiteURLs.appLeaderboard.appending(queryItems: [URLQueryItem(name: "show_zach", value: "1")]) : SiteURLs.appLeaderboard
-        return try await nativeGet(url, as: Leaderboard.self, keep: .leaderboard)
+    func leaderboard(friends: Bool = false) async throws -> Leaderboard {
+        var query: [URLQueryItem] = []
+        if UserDefaults.standard.bool(forKey: Preferences.showZachKey) { query.append(URLQueryItem(name: "show_zach", value: "1")) }
+        if friends { query.append(URLQueryItem(name: "friends", value: "1")) }
+        let url = query.isEmpty ? SiteURLs.appLeaderboard : SiteURLs.appLeaderboard.appending(queryItems: query)
+        let board = try await nativeGet(url, as: Leaderboard.self, keep: friends ? .friendsLeaderboard : .leaderboard)
+        // A site from before friends=1 answers with everyone.
+        guard !friends || board.isFriends else { throw AccountError.server("The friends board isn't available yet. Try again later.") }
+        return board
     }
 
 
@@ -305,10 +310,10 @@ final class AccountAPI {
     }
 
     func conversations(before: Int? = nil) async throws -> Inbox {
+        let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(device: messageKey?.key.device, before: before)))
         var inbox = try await Self.decodeOffMain(Inbox.self, Self.messagesBody(data, status: response.statusCode))
-        remember(inbox.csrf)
-        noteMe(inbox.me)
+        try noteMe(inbox.me, csrf: inbox.csrf, asked: generation)
         if inbox.deviceKnown == false { await registerAgain() }
         var key: MessageCrypto.DeviceKey?
         if inbox.conversations.contains(where: { $0.last.cipher != nil }) { key = try? await ownMessageKey() }
@@ -336,6 +341,7 @@ final class AccountAPI {
     func thread(with playerID: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
                 peek: Bool = false) async throws -> MessageThread {
         let raw = try Self.uuidField(playerID)
+        let generation = OfflineStore.generation
         let url = SiteURLs.appMessages(with: playerID, before: before, after: after, since: since, around: around, peek: peek,
                                        device: messageKey?.key.device)
         let (data, response) = try await sendNative(URLRequest(url: url))
@@ -350,15 +356,14 @@ final class AccountAPI {
             thread.changed += page.changed
             thread.changedMore = page.changedMore
         }
-        remember(thread.csrf)
-        noteMe(thread.me)
+        try noteMe(thread.me, csrf: thread.csrf, asked: generation)
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
         if thread.e2ee.on, let account = bookAccount { MessageDeviceBook.setEncrypted(true, account: account, player: raw) }
         if let restore = thread.restore { conversationAsks[raw] = restore.theirs }
         // The site didn't list this device (failed registration, or it forgot it): handed over again so messages are sealed for it.
         if let own = messageKey, thread.deviceKnown == false
-            || (!thread.keys.mine.contains(where: { $0.device == own.key.device }) && Date().timeIntervalSince(lastUnlistedRegister) > 600) {
+            || (!thread.keys.mine.contains(where: { $0.device == own.key.device }) && !lastUnlistedRegister.isFresh(for: 600)) {
             if thread.deviceKnown != false { lastUnlistedRegister = Date() }
             await registerAgain()
         }
@@ -381,11 +386,11 @@ final class AccountAPI {
     func searchMessages(_ text: String, with playerID: String? = nil, before: Int? = nil) async throws -> MessageSearch {
         let q = MessageText.cleaned(text)
         guard !q.isEmpty else { throw MessageRefusal(reason: "invalid") }
+        let generation = OfflineStore.generation
         let url = SiteURLs.appMessages(search: q, with: playerID.flatMap(PlayerID.raw), before: before, device: messageKey?.key.device)
         let (data, response) = try await sendNative(URLRequest(url: url))
         let answer = try Self.decode(MessageSearch.self, Self.messagesBody(data, status: response.statusCode))
-        remember(answer.csrf)
-        noteMe(answer.me)
+        try noteMe(answer.me, csrf: answer.csrf, asked: generation)
         return answer
     }
 
@@ -426,7 +431,10 @@ final class AccountAPI {
         return out
     }
 
-    private func noteMe(_ uuid: String?) {
+    /// `asked`: OfflineStore.generation when it was asked for. One that comes after a sign-out goes no further: it would bring the old account's token, files and message key back.
+    private func noteMe(_ uuid: String?, csrf: String, asked generation: Int) throws {
+        guard generation == OfflineStore.generation else { throw CancellationError() }
+        remember(csrf)
         if let uuid, uuid.count == 32, uuid.allSatisfy(\.isHexDigit) {
             me = uuid.lowercased()
             MessageStore.noteOwner(uuid)
@@ -434,7 +442,7 @@ final class AccountAPI {
     }
 
     private func registerAgain() async {
-        guard keyTask == nil, Date().timeIntervalSince(lastRegisterAgain) > Self.registerAgainEvery else { return }
+        guard keyTask == nil, !lastRegisterAgain.isFresh(for: Self.registerAgainEvery) else { return }
         lastRegisterAgain = Date()
         dropMessageKey()
         _ = try? await ownMessageKey()
@@ -506,13 +514,13 @@ final class AccountAPI {
     /// One batch of what this player sent as plain text before encryption, sealed here as a reseal (r: 1) for every device of both; the site takes each only if the message key it is sent with opens it to the words it has. `after`: past the ones it wouldn't take. The caller asks again until `done`.
     func sealHistory(with playerID: String, after: Int = 0) async throws -> HistorySealing {
         let raw = try Self.uuidField(playerID)
+        let generation = OfflineStore.generation
         let key = try await ownMessageKey()
         var components = URLComponents(url: SiteURLs.appMessages(with: playerID, device: key.device), resolvingAgainstBaseURL: false)!
         components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "plain", value: "1"), URLQueryItem(name: "after", value: String(max(0, after)))]
         let (data, response) = try await sendNative(URLRequest(url: components.url!))
         let batch = try Self.decode(PlainBatch.self, Self.messagesBody(data, status: response.statusCode))
-        remember(batch.csrf)
-        noteMe(batch.me)
+        try noteMe(batch.me, csrf: batch.csrf, asked: generation)
         conversationKeys[raw] = batch.keys
         conversationE2ee[raw] = batch.e2ee.on
         guard batch.e2ee.on, let last = batch.plain.last?.id else {
@@ -593,6 +601,7 @@ final class AccountAPI {
             }
         }
         MessageKeychain.forget(account)
+        MessagePreviews.forget()
         dropMessageKey()
     }
 
@@ -610,6 +619,7 @@ final class AccountAPI {
             _ = try await self.messagesPost([("action", "register_key"), ("public_key", key.publicKey), ("label", Self.deviceLabel)])
             guard epoch == self.keyEpoch else { throw CancellationError() }
             self.messageKey = (account, key)
+            MessagePreviews.sync()
             return key
         }
         keyTask = task
@@ -1063,7 +1073,7 @@ final class AccountAPI {
         }
     }
 
-    /// Finds the device showing the typed code, which historyStep() sends this device's history to. The code proves the key is that device's, not one the site made.
+    /// Finds the device showing the typed code. The code proves the key is that device's, not one the site made.
     func pairFind(code: String) async throws -> PairAsk {
         guard MessageCrypto.pairCode(code) != nil else { throw MessageRefusal(reason: "invalid") }
         let key = try await ownMessageKey()
@@ -1079,12 +1089,19 @@ final class AccountAPI {
             waiting.first { MessageCrypto.pairMatches(code, device: $0.ask.device, key: $0.ask.key, tag: $0.tag) }?.ask
         }.value
         guard epoch == keyEpoch, !Task.isCancelled else { throw CancellationError() }
-        if let found {
-            historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: found.device, key: found.key), pair: found.device)
-            return found
-        }
+        if let found { return found }
         throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
     }
+
+    /// Approved: historyStep() then sends it this device's history. `ask`: from pairFind, which proved its key.
+    func pairStart(_ ask: PairAsk) async throws {
+        let key = try await ownMessageKey()
+        try Task.checkCancellation()
+        guard historyRestoring == nil else { throw HistoryFailure(Self.historyBusyText) }
+        historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), pair: ask.device)
+    }
+
+    static var historyBusyText: String { "This \(deviceLabel) is already sending messages to a device. Try again once it's done." }
 
     /// Asks the player for their copy of the conversation: a device of theirs grants this one what it opens.
     func restoreAsk(_ playerID: String) async throws -> MessageRestore.Mine? {
@@ -1163,14 +1180,26 @@ final class AccountAPI {
         }
         historyJob = nil
         if job.backup, let account = messageKey?.account { UnfinishedBackup.set(nil, account: account) }
-        if let pair = job.pair { _ = try? await messagesPost([("action", "pair_done"), ("device", pair), ("unopenable", String(job.unopenable))]) }
+        // Everything is sent: the other device waits only for this, so a dropped connection is given a few more tries, and isn't said to have failed.
+        if let pair = job.pair { await sayDone([("action", "pair_done"), ("device", pair), ("unopenable", String(job.unopenable))]) }
         if let other = job.restore {
-            _ = try await messagesPost([("action", "restore_done"), ("with", other), ("device", job.target.device)])
+            await sayDone([("action", "restore_done"), ("with", other), ("device", job.target.device)])
             conversationAsks[other] = nil
         }
         let received = job.target.device == messageKey?.key.device
         if received { historyReceived() }
         return HistoryProgress(granted: job.granted, unopenable: job.unopenable, walked: job.walked, total: job.total, done: true, received: received)
+    }
+
+    private func sayDone(_ fields: [(String, String)]) async {
+        for wait in [0, 2, 6] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            do {
+                _ = try await messagesPost(fields)
+                return
+            } catch AccountError.network {
+            } catch { return }
+        }
     }
 
     func cancelHistory() {
@@ -1203,6 +1232,7 @@ final class AccountAPI {
     func forgetMessages() {
         dropMessageKey()
         MessageKeychain.sessionAccount = nil
+        MessagePreviews.forget()
         conversationKeys = [:]
         conversationE2ee = [:]
         conversationAsks = [:]
@@ -1521,8 +1551,7 @@ final class AccountAPI {
     // MARK: - Feedback
 
     func feedbackForm() async throws -> FeedbackForm {
-        if let kept = keptForm, let token, !token.isEmpty,
-           Date().timeIntervalSince(kept.at) < CacheAge.feedbackForm {
+        if let kept = keptForm, let token, !token.isEmpty, kept.at.isFresh(for: CacheAge.feedbackForm) {
             var form = kept.form
             form.csrf = token
             return form
@@ -1707,6 +1736,7 @@ final class AccountAPI {
 
     nonisolated static func nativeBody(_ data: Data, reply: (ok: Bool, reason: String?)?, status: Int) throws -> Data {
         guard let reply else {
+            if status == 429 { throw AccountError.rateLimited }
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
             throw AccountError.unavailable("HTTP \(status)")
         }
@@ -1783,6 +1813,7 @@ final class AccountAPI {
         if let account {
             MessageCloudKeychain.forget(account)
             MessageKeychain.forget(account)
+            MessagePreviews.forget()
         }
         dropMessageKey()
     }
@@ -1795,6 +1826,7 @@ final class AccountAPI {
 
         let (data, response) = try await send(request)
         if response.statusCode == 429 { throw AccountError.rateLimited }
+        if (500...599).contains(response.statusCode) { throw AccountError.server(Self.serverErrorMessage(response.statusCode)) }
         guard response.statusCode == 200 else { throw AccountError.server("Error \(response.statusCode)") }
 
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
@@ -1973,7 +2005,7 @@ final class AccountAPI {
     }
 
     private func siteCookies() async -> [HTTPCookie] {
-        if let jar = cookieJar, Date().timeIntervalSince(jar.at) < 60 { return jar.cookies }
+        if let jar = cookieJar, jar.at.isFresh(for: 60) { return jar.cookies }
         let epoch = cookieEpoch
         // WebKit's process may not answer at once in a launch for a notification's button, and the system gives that only so long: the last copy rather than nothing at all.
         guard let fetched = await Self.cookies(from: cookieStore, timeout: .seconds(4)) else {
@@ -2177,6 +2209,15 @@ enum MessageDeviceBook {
         return (entry?.theirs ?? [], entry?.mine ?? [])
     }
 
+    /// Every friend's, by their id (MessagePreviews).
+    @MainActor
+    static func theirs(account: Int) -> [String: [String]] {
+        let prefix = String(account) + ":"
+        var out: [String: [String]] = [:]
+        for (slot, entry) in book() where slot.hasPrefix(prefix) { out[String(slot.dropFirst(prefix.count))] = entry.theirs }
+        return out
+    }
+
     /// Nil the first time; what is seen now is remembered.
     @MainActor
     static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
@@ -2193,6 +2234,7 @@ enum MessageDeviceBook {
         if now != was {
             all[slot] = now
             save(all)
+            MessagePreviews.sync()
         }
         guard let was else { return nil }
         func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {

@@ -18,6 +18,9 @@ final class SettingsModel {
     @ObservationIgnored private var generation = 0
     /// Moves as each save starts and ends: an answer asked for before may not have it.
     @ObservationIgnored private(set) var changes = 0
+    @ObservationIgnored private var invalidated = 0
+    /// `invalidated` as the answer showing was asked for.
+    @ObservationIgnored private var answered = 0
     private let slow = SlowRefresh()
     var isSlow: Bool { slow.isSlow }
 
@@ -35,6 +38,7 @@ final class SettingsModel {
         guard !isLoading else { return }
         let generation = self.generation
         let changes = self.changes
+        let invalidated = self.invalidated
         isLoading = true
         slow.begin()
         defer {
@@ -51,6 +55,7 @@ final class SettingsModel {
             if overtaken, let current = snapshot { next.settings = current.settings }
             snapshot = next
             updatedAt = Date()
+            answered = invalidated
             loadError = nil
             if !overtaken { app.theme = fresh.settings.theme }
         } catch let error as AccountError {
@@ -63,9 +68,14 @@ final class SettingsModel {
         }
     }
 
+    /// The next load asks again however fresh: the player went to change something on the site.
+    func invalidate() {
+        invalidated += 1
+    }
+
     func isFresh(_ maxAge: TimeInterval) -> Bool {
-        guard loadError == nil, snapshot?.csrf.isEmpty == false, let updatedAt else { return false }
-        return Date().timeIntervalSince(updatedAt) < maxAge
+        guard loadError == nil, answered == invalidated, snapshot?.csrf.isEmpty == false else { return false }
+        return updatedAt?.isFresh(for: maxAge) == true
     }
 
     /// An answer the app read for itself (AppModel.refreshTheme): the screen takes it rather than ask again.

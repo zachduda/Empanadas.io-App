@@ -7,6 +7,7 @@ import WidgetKit
 struct EmpanadasWidgets: WidgetBundle {
     var body: some Widget {
         GamesWidget()
+        StreakWidget()
     }
 }
 
@@ -66,6 +67,8 @@ struct GamesWidgetView: View {
 }
 
 private struct FeaturedGameView: View {
+    /// A tinted or clear Home Screen draws every opaque colour white: only see-through ones still show what is on them.
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let game: GamesSnapshot.Entry
     let now: Date
 
@@ -77,11 +80,7 @@ private struct FeaturedGameView: View {
                     .frame(width: 38, height: 38)
                     .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 Spacer(minLength: 4)
-                Image(systemName: "play.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: game.tint))
-                    .frame(width: 26, height: 26)
-                    .background(.white, in: Circle())
+                playBadge
             }
             Spacer(minLength: 6)
             Text(game.lastPlayed == nil ? "Play" : "Jump Back In")
@@ -102,6 +101,15 @@ private struct FeaturedGameView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(for: .widget) { GameBackground(tint: game.tint) }
         .widgetURL(GamesSnapshot.playURL(game.id))
+    }
+
+    private var playBadge: some View {
+        let inColor = renderingMode == .fullColor
+        return Image(systemName: "play.fill")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(inColor ? Color(hex: game.tint) : Color.white)
+            .frame(width: 26, height: 26)
+            .background(Color.white.opacity(inColor ? 1 : 0.2), in: Circle())
     }
 }
 
@@ -134,6 +142,7 @@ private struct AllGamesView: View {
 }
 
 private struct GameTile: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let game: GamesSnapshot.Entry
     let now: Date
 
@@ -162,7 +171,9 @@ private struct GameTile: View {
         .foregroundStyle(.white)
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { GameBackground(tint: game.tint) }
+        .background {
+            if renderingMode == .fullColor { GameBackground(tint: game.tint) } else { Color.white.opacity(0.15) }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
@@ -188,7 +199,7 @@ private struct SignedOutView: View {
     }
 }
 
-private struct GameBackground: View {
+struct GameBackground: View {
     let tint: UInt32
 
     var body: some View {
@@ -200,7 +211,7 @@ private struct GameBackground: View {
     }
 }
 
-private extension Color {
+extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
                   green: Double((hex >> 8) & 0xFF) / 255,

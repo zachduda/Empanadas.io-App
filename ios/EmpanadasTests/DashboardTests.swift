@@ -456,6 +456,10 @@ final class DashboardTests: XCTestCase {
         XCTAssertThrowsError(try AccountAPI.nativeBody(nginx, reply: AccountAPI.nativeReply(nginx), status: 404)) {
             XCTAssertEqual($0 as? AccountError, .unavailable("HTTP 404"), "an endpoint not deployed yet")
         }
+        let limited = Data("<html>429 Too Many Requests</html>".utf8)
+        XCTAssertThrowsError(try AccountAPI.nativeBody(limited, reply: AccountAPI.nativeReply(limited), status: 429)) {
+            XCTAssertEqual($0 as? AccountError, .rateLimited)
+        }
         let gateway = Data("<html>502 Bad Gateway</html>".utf8)
         XCTAssertThrowsError(try AccountAPI.nativeBody(gateway, reply: AccountAPI.nativeReply(gateway), status: 502)) {
             XCTAssertEqual($0 as? AccountError, .server(AccountAPI.serverErrorMessage(502)))

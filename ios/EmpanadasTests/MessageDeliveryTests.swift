@@ -1,0 +1,420 @@
+import CryptoKit
+import XCTest
+@testable import Empanadas
+
+/// Jumping around a long conversation, messages that wait for a connection, and the inbox's pages.
+@MainActor
+final class MessageDeliveryTests: XCTestCase {
+    private let player = "ab12cd34-0000-1111-2222-333344445555"
+
+    override func setUp() async throws {
+        MessageKeychain.inMemory = [:]
+        OfflineStore.clear()
+        MessageStore.forget()
+        LongSite.reset()
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+    }
+
+    override func tearDown() async throws {
+        MessageKeychain.inMemory = nil
+        UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+        OfflineStore.clear()
+        MessageStore.forget()
+    }
+
+    private func makeApp() -> AppModel {
+        AppModel(account: AccountAPI(protocolClasses: [LongSite.self]))
+    }
+
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(done())
+    }
+
+    private func keptIDs() -> [Int] { MessageCache.thread(player)?.messages.map(\.id) ?? [] }
+
+    // MARK: - Jumping back
+
+    func testAnOldPageIsNotKeptAsTheNewest() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        try await wait { self.keptIDs() == Array(151...200) }
+        let found = await conversation.reveal(20, app: app)
+        XCTAssertEqual(found, .shown)
+        XCTAssertTrue(conversation.hasNewer)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(keptIDs(), Array(151...200))
+    }
+
+    func testAJumpWhileTheNewestPageLoadsStays() async throws {
+        let app = makeApp()
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        try await wait { self.keptIDs().last == 200 }
+
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        LongSite.held = "newest"
+        let loading = Task { await conversation.load(app: app) }
+        try await wait { LongSite.isHolding }
+        let found = await conversation.reveal(20, app: app)
+        XCTAssertEqual(found, .shown)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(1...45))
+        LongSite.release()
+        await loading.value
+        XCTAssertEqual(conversation.messages.map(\.id), Array(1...45), "the newest page would leave a gap")
+        await conversation.poll(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(1...95))
+        XCTAssertTrue(conversation.takeQuietAppend())
+    }
+
+    func testAKeptMessageIsShownWithoutAskingTheSite() async throws {
+        let app = makeApp()
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        await first.loadOlder(app: app)
+        try await wait { self.keptIDs() == Array(101...200) }
+
+        LongSite.status = 500
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        XCTAssertEqual(conversation.messages.first?.id, 151)
+        let kept = await conversation.reveal(130, app: app)
+        XCTAssertEqual(kept, .shown)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(105...200))
+        let missing = await conversation.reveal(20, app: app)
+        XCTAssertEqual(missing, .unreachable)
+        LongSite.status = 200
+        let gone = await conversation.reveal(900, app: app)
+        XCTAssertEqual(gone, .gone)
+    }
+
+    func testAKeptMessageFarBehindTheNewestStaysOnScreen() async throws {
+        let app = makeApp()
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        try await wait { self.keptIDs().last == 200 }
+
+        LongSite.count = 400
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        let found = await conversation.reveal(160, app: app)
+        XCTAssertEqual(found, .shown)
+        await conversation.load(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(151...200))
+        XCTAssertTrue(conversation.hasNewer)
+        await conversation.poll(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(151...249), "from the last of theirs, 199")
+        await conversation.showLatest(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(351...400))
+        XCTAssertFalse(conversation.hasNewer)
+    }
+
+    func testWhatCameJustBeforeLeavingIsKept() async throws {
+        let app = makeApp()
+        var conversation: ConversationModel? = ConversationModel(playerID: player, name: "Jeff")
+        await conversation?.load(app: app)
+        conversation = nil
+        try await wait { self.keptIDs() == Array(151...200) }
+    }
+
+    // MARK: - Sending
+
+    func testMessagesSentJustBeforeLeavingAllGo() async throws {
+        let app = makeApp()
+        var conversation: ConversationModel? = ConversationModel(playerID: player, name: "Jeff")
+        await conversation?.load(app: app)
+        LongSite.held = "send"
+        for text in ["one", "two", "three"] {
+            conversation?.draft = text
+            conversation?.send(app: app)
+        }
+        conversation?.disappeared(app: app)
+        conversation = nil
+        try await wait { LongSite.isHolding }
+        // Slower than the last save, which holds on to the conversation too.
+        try await Task.sleep(for: .milliseconds(600))
+        LongSite.release()
+        try await wait { LongSite.sent.count == 3 }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two", "three"])
+        try await wait { UnsentMessages.load(self.player).isEmpty }
+    }
+
+    func testNothingWaitingGoesAsTheNextAccount() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.held = "send"
+        for text in ["one", "two"] {
+            conversation.draft = text
+            conversation.send(app: app)
+        }
+        try await wait { LongSite.isHolding }
+        OfflineStore.clear()
+        MessageStore.forget()
+        LongSite.release()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one"])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testAWaitingMessageGoesWithoutItsConversationOpen() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.isOffline = true
+        conversation.draft = "from the tunnel"
+        conversation.send(app: app)
+        try await wait { conversation.pending.first?.waiting == true }
+        let nonce = try XCTUnwrap(conversation.pending.first?.nonce)
+        LongSite.isOffline = false
+
+        app.openConversation = player
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertTrue(LongSite.sent.isEmpty, "the open conversation sends its own")
+        app.openConversation = nil
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertEqual(LongSite.sent.map(\.nonce), [nonce])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testAWaitingMessageGoesWhenTheAppIsOpenedAgain() async throws {
+        let app = makeApp()
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-new1234", text: "still here", at: Date()), for: player)
+        app.becameActive()
+        try await wait { UnsentMessages.load(self.player).isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["still here"])
+    }
+
+    func testAnOldOrRefusedMessageWaitsToBeSentByHand() async {
+        let app = makeApp()
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-old1234", text: "old", at: Date().addingTimeInterval(-700)), for: player)
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-refused", text: "no", at: Date(), refused: "blocked"), for: player)
+        XCTAssertEqual(UnsentMessages.notSent(), [MessageDrafts.conversation(player)])
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-new1234", text: "new", at: Date()), for: player)
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["new"])
+        XCTAssertEqual(UnsentMessages.load(player).map(\.text), ["old", "no"])
+    }
+
+    func testAReplyThatDidNotSendKeepsWhatWasTyped() {
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        conversation.restoreReply("on my way", nonce: "nonce-reply12")
+        XCTAssertEqual(conversation.draft, "on my way")
+        conversation.restoreReply("on my way", nonce: "nonce-reply12")
+        XCTAssertEqual(conversation.draft, "on my way", "the same one twice")
+        conversation.draft = "wait for me"
+        conversation.restoreReply("on my way", nonce: "nonce-reply12")
+        XCTAssertEqual(conversation.draft, "wait for me\non my way")
+    }
+
+    // MARK: - The inbox
+
+    func testAConversationPushedOffTheFirstPageStaysListed() async {
+        LongSite.inbox = [("d", 40), ("c", 30), ("b", 20), ("a", 10)]
+        let app = makeApp()
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["d", "c"])
+        await inbox.loadOlder(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["d", "c", "b", "a"])
+        LongSite.inbox.insert(("e", 50), at: 0)
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["e", "d", "c", "b", "a"])
+    }
+
+    func testAnAnswerFromBeforeADeleteDoesNotBringItBack() async throws {
+        LongSite.inbox = [("b", 20), ("a", 10)]
+        let app = makeApp()
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        LongSite.held = "inbox"
+        let loading = Task { await inbox.load(app: app) }
+        try await wait { LongSite.isHolding }
+        LongSite.held = nil
+        await inbox.delete(try XCTUnwrap(inbox.shown.first), deleteMine: false, app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["a"])
+        LongSite.release()
+        await loading.value
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["a"])
+    }
+
+    func testAReplyAfterASignOutBringsNothingBack() async throws {
+        let account = AccountAPI(protocolClasses: [LongSite.self])
+        LongSite.held = "newest"
+        let asking = Task { try await account.thread(with: player) }
+        try await wait { LongSite.isHolding }
+        OfflineStore.clear()
+        MessageStore.forget()
+        LongSite.release()
+        do {
+            _ = try await asking.value
+            XCTFail("kept a reply from before the sign-out")
+        } catch is CancellationError {}
+        XCTAssertNil(MessageStore.owner)
+    }
+
+    // MARK: - Approving a device
+
+    func testADeviceFoundAfterCancelIsNotAskedAbout() async throws {
+        let app = makeApp()
+        let history = MessageHistoryModel()
+        history.step = .enterCode
+        history.code = LongSite.pairCode
+        LongSite.held = "pairing"
+        let finding = Task { await history.find(app: app) }
+        try await wait { LongSite.isHolding }
+        history.cancel(app: app)
+        LongSite.release()
+        await finding.value
+        XCTAssertNil(history.found)
+        XCTAssertFalse(app.account.historyBusy)
+    }
+
+    func testAnApprovalOutlastsADroppedConnectionAndNamesTheDevice() async throws {
+        let app = makeApp()
+        let history = MessageHistoryModel()
+        history.step = .enterCode
+        history.code = LongSite.pairCode
+        await history.find(app: app)
+        let ask = try XCTUnwrap(history.found)
+        XCTAssertFalse(app.account.historyBusy, "not until it is approved")
+        LongSite.dropsNextGrant = true
+        history.found = nil
+        await history.send(to: ask, app: app)
+        XCTAssertNil(history.error)
+        XCTAssertEqual(history.step, .finished("Jeff's iPad can already read everything this iPhone can."))
+        XCTAssertFalse(app.account.historyBusy)
+    }
+}
+
+/// A conversation of `count` messages (the odd ones theirs) served 50 at a time, an inbox served two at a time, and a device waiting to be approved.
+private final class LongSite: URLProtocol {
+    nonisolated(unsafe) static var count = 200
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var isOffline = false
+    nonisolated(unsafe) static var inbox: [(name: String, last: Int)] = []
+    nonisolated(unsafe) static var sent: [(text: String, nonce: String)] = []
+    nonisolated(unsafe) static var dropsNextGrant = false
+    /// The kind of request whose answer, made as it comes in, waits for release().
+    nonisolated(unsafe) static var held: String?
+    nonisolated(unsafe) private static var waiting: [() -> Void] = []
+
+    static let pairCode = "ABCDE-FGHJK"
+    private static let newDevice = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+
+    static var isHolding: Bool { !waiting.isEmpty }
+
+    static func reset() {
+        count = 200
+        status = 200
+        isOffline = false
+        inbox = []
+        sent = []
+        dropsNextGrant = false
+        held = nil
+        waiting = []
+    }
+
+    static func release() {
+        held = nil
+        let answers = waiting
+        waiting = []
+        answers.forEach { $0() }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        guard !Self.isOffline else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        func value(_ name: String) -> Int? { SiteURLs.queryValue(name, in: url).flatMap { Int($0) } }
+        let kind: String
+        var body = #"{"ok":true,"api":1}"#
+        if url.path().hasSuffix("/account.php") {
+            kind = "account"
+            body = #"{"ok":true,"api":1,"account":{"id":4343,"username":"me"},"settings":{"publicaccount":1,"starsign":1,"allownf":1,"analytics":1,"theme":0,"promoemails":0,"otheremails":0,"recapemails":0,"newsignins":1},"csrf":"t"}"#
+        } else if request.httpMethod == "POST" {
+            let form = request.form
+            kind = form["action"] ?? ""
+            if kind == "send" {
+                Self.count += 1
+                Self.sent.append((form["text"] ?? "", form["nonce"] ?? ""))
+                body = #"{"ok":true,"api":1,"message":{"id":\#(Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
+            } else if kind == "hide" {
+                Self.inbox.removeAll { Self.id($0.name) == form["with"] }
+            } else if kind == "grant", Self.dropsNextGrant {
+                Self.dropsNextGrant = false
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                return
+            }
+        } else if SiteURLs.queryValue("pairing", in: url) != nil {
+            kind = "pairing"
+            let key = Self.newDevice
+            let tag = MessageCrypto.pairTag(Self.pairCode, publicKey: key.publicKey, slow: false) ?? ""
+            body = #"{"ok":true,"api":1,"pairing":[{"device":"\#(key.device)","key":"\#(key.publicKey)","tag":"\#(tag)","label":"Jeff's iPad"}]}"#
+        } else if SiteURLs.queryValue("grants", in: url) != nil {
+            kind = "grants"
+            body = #"{"ok":true,"api":1,"total":3,"read":3,"items":[],"next":0,"done":true}"#
+        } else if SiteURLs.queryValue("with", in: url) != nil {
+            let all = Array(1...Self.count)
+            let page: [Int]
+            if let around = value("around") {
+                kind = "around"
+                page = all.contains(around) ? all.filter { $0 >= around - 24 && $0 <= around + 25 } : []
+            } else if let after = value("after") {
+                kind = "after"
+                page = Array(all.filter { $0 > after }.prefix(50))
+            } else if let before = value("before") {
+                kind = "before"
+                page = all.filter { $0 < before }.suffix(50)
+            } else {
+                kind = "newest"
+                page = all.suffix(50)
+            }
+            let messages = page.map { #"{"id":\#($0),"from_me":\#($0 % 2 == 0),"text":"message \#($0)","sent":1764147600,"read":true}"# }
+            body = #"{"ok":true,"api":1,"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":false},"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+        } else {
+            kind = "inbox"
+            let rest = Self.inbox.filter { $0.last < value("before") ?? .max }
+            let rows = rest.prefix(2).map { #"{"with":{"id":"\#(Self.id($0.name))","username":"\#($0.name)"},"last":{"id":\#($0.last),"preview":"hi","sent":1764147600}}"# }
+            body = #"{"ok":true,"api":1,"conversations":[\#(rows.joined(separator: ","))],"has_more":\#(rest.count > 2),"next":\#(rest.prefix(2).last?.last ?? 0),"unread":0,"blocked":[],"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+        }
+        if Self.status != 200 { body = "<html>Internal Server Error</html>" }
+        let response = HTTPURLResponse(url: url, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        nonisolated(unsafe) let me = self
+        let answer = {
+            me.client?.urlProtocol(me, didReceive: response, cacheStoragePolicy: .notAllowed)
+            me.client?.urlProtocol(me, didLoad: Data(body.utf8))
+            me.client?.urlProtocolDidFinishLoading(me)
+        }
+        if kind == Self.held { Self.waiting.append(answer) } else { answer() }
+    }
+
+    private static func id(_ name: String) -> String {
+        String(repeating: name, count: 32)
+    }
+}
+
+private extension URLRequest {
+    /// URLSession hands a protocol the body as a stream, not as httpBody.
+    var form: [String: String] {
+        var data = httpBody ?? Data()
+        if data.isEmpty, let stream = httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read <= 0 { break }
+                data.append(buffer, count: read)
+            }
+        }
+        var components = URLComponents()
+        components.percentEncodedQuery = String(decoding: data, as: UTF8.self)
+        return Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
+    }
+}

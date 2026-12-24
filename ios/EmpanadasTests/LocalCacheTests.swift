@@ -26,6 +26,10 @@ final class LocalCacheTests: XCTestCase {
         var freshness = PictureFreshness()
         freshness.mark(picture, now: start)
         XCTAssertFalse(freshness.isFresh(picture, now: start.addingTimeInterval(-3600)))
+        XCTAssertFalse(start.isFresh(for: 60, now: start.addingTimeInterval(-1)))
+        XCTAssertTrue(start.isFresh(for: 60, now: start.addingTimeInterval(59)))
+        XCTAssertFalse(start.isFresh(for: 60, now: start.addingTimeInterval(60)))
+        XCTAssertFalse(Date.distantPast.isFresh(for: 60))
     }
 
     func testAPictureThatMayHaveChangedIsForgotten() {

@@ -179,13 +179,13 @@ final class WebPage: NSObject, Identifiable {
 
     /// A game asking for a fresh copy of itself (NativeBridge's refreshGame): at most every 15 seconds, so a page still behind after one cannot reload over and over.
     func mayRefreshGame(now: Date = Date()) -> Bool {
-        if let gameRefreshedAt, now.timeIntervalSince(gameRefreshedAt) < 15 { return false }
+        if gameRefreshedAt?.isFresh(for: 15, now: now) == true { return false }
         gameRefreshedAt = now
         return true
     }
 
     func reload() {
-        let failedOnServer = loadError is ServerError
+        let failed = Self.namesItsPage(loadError)
         forgetConnectionRetries()
         loadError = nil
         triedCache = false
@@ -195,7 +195,7 @@ final class WebPage: NSObject, Identifiable {
         } else if webView.url == nil || isOfflineCopy, let url = lastRequestedURL ?? webView.url {
             isOfflineCopy = false
             webView.load(URLRequest(url: url, timeoutInterval: Self.timeout))
-        } else if failedOnServer, let url = lastRequestedURL ?? webView.url {
+        } else if failed, let url = lastRequestedURL ?? webView.url {
             // The failed page was never committed: reload() would load the one before it.
             webView.load(URLRequest(url: url, timeoutInterval: Self.timeout))
         } else {
@@ -235,6 +235,12 @@ final class WebPage: NSObject, Identifiable {
             NSURLErrorInternationalRoamingOff, NSURLErrorDataNotAllowed, NSURLErrorCallIsActive,
             NSURLErrorSecureConnectionFailed,
         ].contains(error.code)
+    }
+
+    /// `lastRequestedURL` is then the page that failed. Not after a crash, nor one of WebKit's own errors.
+    nonisolated static func namesItsPage(_ error: Error?) -> Bool {
+        guard let error else { return false }
+        return error is ServerError || (error as NSError).domain == NSURLErrorDomain
     }
 
     nonisolated static let connectionRetryDelays: [Duration] = [.seconds(1), .seconds(2.5)]
@@ -486,7 +492,7 @@ extension WebPage: WKNavigationDelegate {
         endRefreshing()
         // Not for ever: a page that dies three times in a minute won't stay up the fourth, and says so (Try Again loads it once more).
         let now = Date()
-        crashes = crashes.filter { now.timeIntervalSince($0) < 60 } + [now]
+        crashes = crashes.filter { $0.isFresh(for: 60, now: now) } + [now]
         if crashes.count > 2 {
             loadError = ProcessCrashed()
             return

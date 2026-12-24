@@ -1,15 +1,16 @@
 import WidgetKit
 
-/// Writes what it shows (GamesSnapshot) to the App Group and asks it to redraw, but only when something it shows has changed: the dashboard refreshes every minute while Home is up, and WidgetKit rations widget reloads.
+/// Writes what the widgets show (GamesSnapshot, StreakSnapshot) to the App Group and asks it to redraw, but only when something it shows has changed: the dashboard refreshes every minute while Home is up, and WidgetKit rations widget reloads.
 @MainActor
 enum HomeScreenWidget {
-    static func update(dashboard: Dashboard?, lastPlayed: [Game: Date]) {
-        save(snapshot(dashboard: dashboard, lastPlayed: lastPlayed))
+    /// `asOf`: when the dashboard was read, which its times left count from.
+    static func update(dashboard: Dashboard?, asOf: Date?, lastPlayed: [Game: Date]) {
+        save(snapshot(dashboard: dashboard, lastPlayed: lastPlayed), streak: streak(dashboard?.daily, asOf: asOf))
     }
 
     /// The widget asks the player to sign in, rather than keep showing the last account's numbers.
     static func clear() {
-        save(nil)
+        save(nil, streak: nil)
     }
 
     nonisolated static func snapshot(dashboard: Dashboard?, lastPlayed: [Game: Date]) -> GamesSnapshot {
@@ -26,15 +27,26 @@ enum HomeScreenWidget {
         })
     }
 
-    private static func save(_ snapshot: GamesSnapshot?) {
-        guard let defaults = GamesSnapshot.defaults else { return }
-        let data = snapshot?.encoded()
-        guard data != defaults.data(forKey: GamesSnapshot.key) else { return }
-        if let data {
-            defaults.set(data, forKey: GamesSnapshot.key)
-        } else {
-            defaults.removeObject(forKey: GamesSnapshot.key)
+    /// To the minute: each refresh counts the same moment a second or so apart.
+    nonisolated static func streak(_ daily: Dashboard.Daily?, asOf: Date?) -> StreakSnapshot? {
+        guard let daily else { return nil }
+        func at(_ seconds: Int?) -> Date? {
+            guard let seconds, let asOf else { return nil }
+            return Date(timeIntervalSince1970: ((asOf.timeIntervalSince1970 + Double(seconds)) / 60).rounded() * 60)
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        return StreakSnapshot(streak: daily.streak, reward: daily.claimed ? daily.tomorrow : daily.reward, claimed: daily.claimed,
+                              dueAt: daily.claimed ? at(daily.nextIn) : nil,
+                              lapsesAt: daily.claimed ? at(daily.nextIn.map { $0 + 86_400 }) : at(daily.resetsIn))
+    }
+
+    private static func save(_ snapshot: GamesSnapshot?, streak: StreakSnapshot?) {
+        guard let defaults = GamesSnapshot.defaults else { return }
+        var changed = false
+        for (key, data) in [(GamesSnapshot.key, snapshot?.encoded()), (StreakSnapshot.key, streak?.encoded())]
+        where data != defaults.data(forKey: key) {
+            defaults.set(data, forKey: key)
+            changed = true
+        }
+        if changed { WidgetCenter.shared.reloadAllTimelines() }
     }
 }

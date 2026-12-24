@@ -370,6 +370,8 @@ struct GamePlayerView: View {
             }
         }
         .persistentSystemOverlays(.hidden)
+        // A swipe in from an edge shows its grabber first, so a stray one doesn't leave mid-round.
+        .defersSystemGestures(on: .all)
         .sheet(item: $model.gameSheet) { WebSheetView(link: $0) }
         .onAppear {
             if page == nil {

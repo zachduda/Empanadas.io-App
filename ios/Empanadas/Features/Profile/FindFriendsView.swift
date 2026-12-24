@@ -32,7 +32,9 @@ struct FindFriendsView: View {
         }
         .task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
         .onChange(of: model.isOnline) { _, online in
-            if online { Task { await finder.search(app: model) } }
+            guard online else { return }
+            finder.retryMore()
+            Task { await finder.search(app: model) }
         }
         .navigationDestination(isPresented: $finder.needsCaptcha) {
             WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
@@ -93,11 +95,21 @@ struct FindFriendsView: View {
                     Divider().padding(.leading, 66)
                 }
             }
-            if finder.hasMore {
+            if finder.moreError != nil {
+                VStack(spacing: 8) {
+                    Text("Couldn't load the rest.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button("Try Again") { finder.retryMore() }
+                        .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            } else if finder.hasMore {
                 ProgressView()
                     .padding()
                     .frame(maxWidth: .infinity)
-                    .task { await finder.loadMore(app: model) }
+                    .task(id: finder.loads) { await finder.loadMore(app: model) }
             }
         }
         .padding(.horizontal, 16)

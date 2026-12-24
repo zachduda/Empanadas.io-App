@@ -159,6 +159,7 @@ final class ProfileTests: XCTestCase {
         XCTAssertNil(PlayerSearch.term(""))
         XCTAssertNil(PlayerSearch.term(String(repeating: "a", count: 17)))
         XCTAssertEqual(PlayerSearch.term("%e*m\"p%"), "emp")
+        XCTAssertEqual(PlayerSearch.term("emp ,"), "emp")
         XCTAssertNil(PlayerSearch.term("%%"), "nothing left once the wildcards are out")
         XCTAssertNil(PlayerSearch.term("ééééééééé"), "the site counts bytes: 18")
     }

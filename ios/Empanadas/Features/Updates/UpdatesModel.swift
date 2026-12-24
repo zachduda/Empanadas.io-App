@@ -47,7 +47,7 @@ final class UpdatesModel {
 
     /// At most every `maxAge` seconds: the site caches the answer for ten minutes anyway.
     func check(app: AppModel, maxAge: TimeInterval = 0) async {
-        if let checkedAt, Date().timeIntervalSince(checkedAt) < maxAge { return }
+        if checkedAt?.isFresh(for: maxAge) == true { return }
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
@@ -98,9 +98,7 @@ final class UpdatesModel {
 
     /// Read from the top, unless that was a few minutes ago and nothing new came since. Coming back from a profile opened from a post keeps the place.
     func open(app: AppModel) async {
-        if error == nil, unread == 0, !posts.isEmpty, let loadedAt, Date().timeIntervalSince(loadedAt) < 300 {
-            return
-        }
+        if error == nil, unread == 0, !posts.isEmpty, loadedAt?.isFresh(for: 300) == true { return }
         seenWhenOpened = lastSeen
         unreadWhenOpened = unread
         await refresh(app: app)

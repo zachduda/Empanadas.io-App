@@ -436,6 +436,7 @@ struct PlayerSearch: Decodable, Equatable {
         for stripped in ["'", "\"", ",", ";", "<", ">", "%", "&", "*", "__"] {
             term = term.replacingOccurrences(of: stripped, with: "")
         }
+        term = term.trimmingCharacters(in: .whitespacesAndNewlines)
         return (2...16).contains(term.utf8.count) ? term : nil
     }
 }
