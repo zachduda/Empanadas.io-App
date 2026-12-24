@@ -343,7 +343,8 @@ async function stageTower(spec) {
 }
 
 // Goop's Galaxy: a fight at level 7, played by an autopilot in fixed steps from a fixed seed, so every render catches the same frame: the Purr Cannon firing through the fleet. The early access check is answered here, as nothing reaches the site.
-const GOOP_HOOK = `
+async function stageGoop(spec) {
+	const game = await openGame('goop', spec, `
 	checkAccess = () => Promise.resolve('yes');
 	window.__game = {
 		get state() { return state; },
@@ -374,10 +375,7 @@ const GOOP_HOOK = `
 		moment() {
 			return phase === 'fight' && ship.beam > 0 && ship.beam < run.stats.beamTime * 0.5 && rats.length >= 10;
 		},
-	};`;
-
-async function stageGoop(spec) {
-	const game = await openGame('goop', spec, GOOP_HOOK);
+	};`);
 	await game.page.waitForFunction(() => ['menu', 'story'].includes(window.__game.state), null, { timeout: 60000 });
 	if (!await game.page.evaluate(() => window.__game.stage())) console.warn('  goop: no clear frame; using the last one');
 	return game;
