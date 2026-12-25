@@ -58,7 +58,7 @@ The signing team is set in `project.yml` (`DEVELOPMENT_TEAM`).
 The code is Swift 6, with complete concurrency checking: a data race is a
 compile error, and anything not on the main actor that touches the UI is
 caught at build time.
-Then run on a simulator or a device. To run the unit tests, use ⌘U, or:
+Then run on a simulator or a device. To run the unit and UI tests, use ⌘U, or:
 
 ```sh
 xcodebuild test -project Empanadas.xcodeproj -scheme Empanadas \
@@ -70,7 +70,8 @@ on an iPhone simulator and again on the largest iPad one.
 
 Both runs also draw the native screens with a made-up account
 (`EmpanadasTests/ScreenshotTests.swift`): the iPhone's own screen, and on the
-iPad its screen both ways round, Split View and a 1600-point Mac window. They
+iPad its screen both ways round, Split View and a 1600-point Mac window; both
+devices also draw them with large text. They
 are uploaded as the run's **screenshots** artifact, for checking a layout
 change at every size without a device. To draw them locally, give the test a
 folder (it signs the simulator's copy of the app in as the made-up account,
@@ -81,6 +82,17 @@ TEST_RUNNER_SCREENSHOTS_DIR=/tmp/screenshots xcodebuild test -project Empanadas.
   -scheme Empanadas -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M4)' \
   -only-testing:EmpanadasTests/ScreenshotTests CODE_SIGNING_ALLOWED=NO
 ```
+
+The iPhone run also has Apple's accessibility audit check the main screens
+(`EmpanadasUITests/`). It opens the Debug build with `-demoScreen <name>`,
+which shows that screen with the made-up account (`App/DemoData.swift`).
+
+## Text and translations
+
+User-facing text is in String Catalogs (`Localizable.xcstrings` in the app,
+widget and notification folders, and `InfoPlist.xcstrings`). SwiftUI literals
+are picked up by the build; wrap other strings in `String(localized:)`. Text
+the site sends is not translated here.
 
 ## Before submitting to the App Store
 

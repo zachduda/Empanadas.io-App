@@ -5,7 +5,7 @@ import UserNotifications
 @main
 struct EmpanadasApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    @State private var model = DemoLaunch.model()
 
     var body: some Scene {
         WindowGroup {

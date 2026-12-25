@@ -48,6 +48,7 @@ targets:
     scheme:
       testTargets:
         - EmpanadasTests
+        - EmpanadasUITests
 
   EmpanadasWidget:
     type: app-extension
@@ -103,3 +104,16 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: io.empanadas.app.tests
+
+  EmpanadasUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: EmpanadasUITests
+    dependencies:
+      - target: Empanadas
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.empanadas.app.uitests
+        TEST_TARGET_NAME: Empanadas

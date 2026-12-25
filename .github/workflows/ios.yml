@@ -107,6 +107,7 @@ jobs:
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.ipad }}" \
+          -skip-testing:EmpanadasUITests \
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-ipad.log"
 
     # The errors alone, readable on the run page without the full log.

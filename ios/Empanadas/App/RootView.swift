@@ -77,7 +77,7 @@ struct RootView: View {
         }
         // At once, then every five minutes.
         .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
+            guard scenePhase == .active, !DemoLaunch.isActive else { return }
             await model.watchServerStatus(every: 300)
         }
         // Not while it is sending message history, which its going would stop.

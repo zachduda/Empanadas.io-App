@@ -144,7 +144,7 @@ final class AppModel {
     var lowPowerNoticeDismissed = false
     @ObservationIgnored private var powerObserver: Task<Void, Never>?
 
-    /// The screenshot tests give it one that answers for the site.
+    /// The screenshot and UI tests give it one that answers for the site.
     init(account: AccountAPI? = nil) {
         self.account = account ?? AccountAPI()
         let defaults = UserDefaults.standard
@@ -172,7 +172,7 @@ final class AppModel {
         monitorPowerMode()
         // Before the first request needs it, and outside any Swift task.
         WebEnvironment.readUserAgent()
-        if session == .signedIn { gameCenter.start() }
+        if session == .signedIn, !DemoLaunch.isActive { gameCenter.start() }
         updateHomeScreen()
         PushNotifications.shared.app = self
         IntentWork.claim = { [weak self] in await self?.claimDailyFromOutside() ?? String(localized: "Open Empanadas.io to claim your reward.") }
