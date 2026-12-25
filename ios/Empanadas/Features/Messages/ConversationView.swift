@@ -60,7 +60,7 @@ struct ConversationView: View {
         _focus = State(initialValue: focus)
     }
 
-    var name: String { conversation.with?.username ?? "them" }
+    var name: String { conversation.with?.username ?? String(localized: "them") }
 
     /// What timeline() last built, and what it was built from.
     final class TimelineCache {
@@ -161,7 +161,7 @@ struct ConversationView: View {
     }
 
     var titleView: some View {
-        let sub = conversation.theyAreTyping ? "typing\u{2026}" : conversation.with?.label
+        let sub = conversation.theyAreTyping ? String(localized: "typing\u{2026}") : conversation.with?.label
         return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text(conversation.title)

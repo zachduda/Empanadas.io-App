@@ -443,8 +443,9 @@ private struct FriendsCard: View {
         }
     }
 
-    private var requestsWaiting: String {
-        friends.pending == 1 ? " " + String(localized: "friend request waiting") : " " + String(localized: "friend requests waiting")
+    private var requestsWaiting: Text {
+        let count = Text(friends.pending.formatted()).bold()
+        return friends.pending == 1 ? Text("\(count) friend request waiting") : Text("\(count) friend requests waiting")
     }
 
     var body: some View {
@@ -454,7 +455,7 @@ private struct FriendsCard: View {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "person.badge.plus")
-                        (Text(friends.pending.formatted()).bold() + Text(requestsWaiting))
+                        requestsWaiting
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
                     }

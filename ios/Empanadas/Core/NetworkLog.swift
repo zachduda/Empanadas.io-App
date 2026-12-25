@@ -54,14 +54,15 @@ final class NetworkLog {
     func record(_ request: URLRequest, response: URLResponse?, data: Data?, error: Error?, started: ContinuousClock.Instant) {
         guard let url = request.url else { return }
         let http = response as? HTTPURLResponse
-        recordLatency(url, http, ContinuousClock.now - started)
+        let duration = ContinuousClock.now - started
+        recordLatency(url, http, duration)
         guard isEnabled else { return }
         let entry = Entry(
             date: Date(),
             method: request.httpMethod ?? "GET",
             endpoint: Self.endpoint(url),
             status: http?.statusCode,
-            duration: ContinuousClock.now - started,
+            duration: duration,
             requestBody: Self.body(request.httpBody, contentType: request.value(forHTTPHeaderField: "Content-Type")),
             responseBody: Self.body(data, contentType: http?.value(forHTTPHeaderField: "Content-Type")),
             responseBytes: data?.count ?? 0,
@@ -167,11 +168,12 @@ final class NetworkLog {
         return words.map { $0.lowercased() }
     }
 
+    nonisolated private static let secretCharacters = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=-_")
+
     /// A long unbroken run of base64, base64url or hex, whatever key it came under.
     nonisolated static func looksLikeSecret(_ string: String, minimum: Int) -> Bool {
         guard string.count >= minimum else { return false }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=-_")
-        guard string.unicodeScalars.allSatisfy(allowed.contains) else { return false }
+        guard string.unicodeScalars.allSatisfy(secretCharacters.contains) else { return false }
         return string.contains(where: \.isNumber) && string.contains(where: \.isLetter)
     }
 

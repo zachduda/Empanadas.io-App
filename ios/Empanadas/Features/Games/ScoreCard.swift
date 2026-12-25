@@ -15,7 +15,7 @@ struct ScoreCard: Transferable, Equatable {
         username = dashboard.account.username
     }
 
-    var unit: String { Leaderboard.unit(for: Leaderboard.Board(game)) }
+    var unit: String { Leaderboard.unit(for: Leaderboard.Board(game), count: score) }
 
     var message: String {
         String(localized: "I have \(score.formatted()) \(unit.lowercased()) in \(game.title) on Empanadas.io. Can you beat me? \(game.url.absoluteString)")

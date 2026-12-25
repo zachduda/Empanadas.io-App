@@ -342,7 +342,7 @@ struct SettingsView: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text("Get notified when friends add you, challenge you or message you, plus the occasional update."
+            Text(String(localized: "Get notified when friends add you, challenge you or message you, plus the occasional update.")
                 + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : ""))
         }
     }

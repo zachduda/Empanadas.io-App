@@ -194,7 +194,7 @@ struct MessagesView: View {
                 inbox.answer(ask)
             }
         } message: { ask in
-            Text("“\(ask.label.isEmpty ? String(localized: "A new device") : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve."
+            Text(String(localized: "“\(ask.label.isEmpty ? String(localized: "A new device") : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve.")
                 + (PairScanner.hasCamera ? " " + String(localized: "Or leave it empty to scan its QR code.") : ""))
         }
         .confirmationDialog("Remove \(confirmingNotMe.map { $0.label.isEmpty ? String(localized: "This Device") : $0.label } ?? "")?",
@@ -658,7 +658,7 @@ private struct SearchHitRow: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
-                    Text((hit.message.fromMe ? AttributedString("You: ") : AttributedString())
+                    Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
                          + MessageSearchModel.marked(hit.message.text, terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -683,7 +683,7 @@ struct PresenceAvatar: View {
                     PresenceDot(state: state)
                         .frame(width: size * 0.28, height: size * 0.28)
                         .overlay(Circle().stroke(ring, lineWidth: 2))
-                        .accessibilityLabel(person.label ?? state)
+                        .accessibilityLabel(person.label ?? PresenceDot.name(for: state))
                 }
             }
     }

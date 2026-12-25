@@ -723,7 +723,7 @@ final class PushNotifications: NSObject {
             return
         }
         if (failure as? AccountError) == .signedOut { app.observe(.unsure) }
-        let name = message.name ?? "them"
+        let name = message.name ?? String(localized: "them")
         let why = (failure as? MessageRefusal).map { MessageRefusal.text($0.reason, name: name, maxLength: MessageText.maxLength) }
             ?? failure.localizedDescription
         let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text, nonce: nonce)
@@ -748,8 +748,14 @@ final class PushNotifications: NSObject {
             await app.friendsChanged().value
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            let name = friend.name.isEmpty ? "their" : friend.name + "'s"
-            await Self.post(title: accept ? String(localized: "Couldn't accept \(name) friend request") : String(localized: "Couldn't decline \(name) friend request"),
+            let name = friend.name
+            let title = switch (accept, name.isEmpty) {
+            case (true, false): String(localized: "Couldn't accept \(name)'s friend request")
+            case (true, true): String(localized: "Couldn't accept their friend request")
+            case (false, false): String(localized: "Couldn't decline \(name)'s friend request")
+            case (false, true): String(localized: "Couldn't decline their friend request")
+            }
+            await Self.post(title: title,
                             body: error.localizedDescription, about: .friend(friend))
         }
     }
@@ -763,8 +769,9 @@ final class PushNotifications: NSObject {
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if !accept, let error = error as? AccountError, error == .network || error == .signedOut {
-                let name = versus.name.isEmpty ? "the" : versus.name + "'s"
-                await Self.post(title: String(localized: "Couldn't decline \(name) challenge"), body: error.localizedDescription, about: .versus(versus))
+                let title = versus.name.isEmpty ? String(localized: "Couldn't decline the challenge")
+                    : String(localized: "Couldn't decline \(versus.name)'s challenge")
+                await Self.post(title: title, body: error.localizedDescription, about: .versus(versus))
             }
         }
         if accept { open(.versus(versus)) }

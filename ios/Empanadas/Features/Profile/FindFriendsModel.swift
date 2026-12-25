@@ -60,6 +60,8 @@ final class FindFriendsModel {
             guard generation == self.generation else { return }
             if kept.count >= 50 { kept = [:] }
             kept[term] = (found, Date())
+            // The box can change before this request is cancelled.
+            guard term == self.term else { return }
             show(found, for: term)
         } catch {
             guard generation == self.generation, !Task.isCancelled else { return }

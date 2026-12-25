@@ -373,7 +373,7 @@ private struct LeaderboardRow: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(score, format: .number)
                         .font(.body.weight(.bold).monospacedDigit())
-                    Text(Leaderboard.unit(for: board))
+                    Text(Leaderboard.unit(for: board, count: score))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -389,7 +389,7 @@ private struct LeaderboardRow: View {
         var text = String(localized: "Number \(row.rank), \(row.username)")
         if isYou { text += String(localized: ", you") }
         if let score = row.score, !row.isPrivate {
-            text += ", \(score.formatted()) \(Leaderboard.unit(for: board).lowercased())"
+            text += ", \(score.formatted()) \(Leaderboard.unit(for: board, count: score).lowercased())"
         } else {
             text += String(localized: ", private profile")
         }
