@@ -109,8 +109,9 @@ final class ScreenshotTests: XCTestCase {
             for screen in Self.screens.filter({ !size.everyScreen || $0.launchAt == nil }) + (size.everyScreen ? Self.more : []) {
                 let image = try await draw(screen, size: size, in: scene)
                 let name = "\(screen.name)-\(size.name)"
-                try XCTUnwrap(image.pngData()).write(to: folder.appending(path: name + ".png"))
-                let attachment = XCTAttachment(image: image)
+                let png = try XCTUnwrap(image.pngData())
+                try png.write(to: folder.appending(path: name + ".png"))
+                let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
                 attachment.name = "\(device)-\(name)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
@@ -158,7 +159,11 @@ final class ScreenshotTests: XCTestCase {
         window.layoutIfNeeded()
 
         let screenBounds = scene.screen.bounds
-        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.preferredRange = .standard
+        // The tall ones take minutes to encode at 3x.
+        if size.everyScreen { format.scale = 2 }
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
         return renderer.image { context in
             // Where the window fits on the simulator's screen. Wider than that (landscape on a portrait simulator, the Mac window), drawHierarchy leaves out what is off screen, so the layers are drawn instead: right for layout, though blurs come out flat.
             if screenBounds.contains(window.frame) {

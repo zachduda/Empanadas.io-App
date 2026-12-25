@@ -115,9 +115,10 @@ final class TabSlidesTests: XCTestCase {
         let controller = try await show(Tabs(selection: selection))
         let swipe = TabSwipe.attach(to: controller)
 
+        XCTAssertTrue(swipe.canBegin(towards: -1))
+        // A swipe from the edge goes back instead.
         selection.path.append(1)
-        try await Task.sleep(for: .seconds(0.8))
-        XCTAssertFalse(swipe.canBegin(towards: -1), "A swipe from the edge goes back instead")
+        try await waitFor { !swipe.canBegin(towards: -1) }
 
         selection.path = NavigationPath()
         try await waitFor { swipe.canBegin(towards: -1) }

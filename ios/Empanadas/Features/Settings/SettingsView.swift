@@ -300,7 +300,6 @@ struct SettingsView: View {
             }
             NavigationLink {
                 WebDestination(url: SiteURLs.profilePicture, title: String(localized: "Profile Picture"))
-                    .onAppear { settings.invalidate() }
             } label: {
                 Label("Profile Picture", systemImage: "person.crop.circle")
             }
