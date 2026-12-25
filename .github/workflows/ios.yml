@@ -12,10 +12,6 @@ on:
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
-    inputs:
-      only:
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -95,30 +91,7 @@ jobs:
     # Both runs also draw the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the
     # iPad its screen both ways round, Split View and a wide Mac window.
-    - name: Test only
-      if: ${{ inputs.only }}
-      env:
-        TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
-        ONLY: ${{ inputs.only }}
-      run: |
-        set -o pipefail
-        samples="$TEST_RUNNER_SCREENSHOTS_DIR/samples"
-        if [[ "$ONLY" == *Probe* ]]; then
-          mkdir -p "$samples"
-          (while sleep 0.5; do
-            pid=$(pgrep -x Empanadas | head -1 || true)
-            [ -z "$pid" ] || sudo sample "$pid" 2 2 -file "$samples/$(date +%H%M%S).txt" > /dev/null 2>&1 || true
-          done) &
-        fi
-        xcodebuild test-without-building \
-          -project Empanadas.xcodeproj \
-          -scheme Empanadas \
-          -destination "id=${{ steps.sim.outputs.iphone }}" \
-          $(printf -- '-only-testing:%s ' $ONLY) \
-          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-only.log"
-
     - name: Test on an iPhone
-      if: ${{ !inputs.only }}
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
       run: |
@@ -130,7 +103,6 @@ jobs:
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-iphone.log"
 
     - name: Test on an iPad
-      if: ${{ !cancelled() && !inputs.only }}
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
       run: |
