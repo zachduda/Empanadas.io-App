@@ -44,6 +44,8 @@ export function mount(container, { app, params }) {
 	let page = 0;
 	let total = null;
 	let loading = false;
+	// A Refresh drops the answer still on its way.
+	let run = 0;
 	let newestMarked = false;
 	let reachedSeen = !before;
 
@@ -61,8 +63,10 @@ export function mount(container, { app, params }) {
 	async function next() {
 		if (loading || (total !== null && page >= total)) return;
 		loading = true;
+		const mine = run;
 		replace(more, h('span', { class: 'spinner', style: { display: 'inline-block' } }));
 		const result = await window.native.data.load('announcement', params && params.id && page === 0 ? { id: params.id } : { page });
+		if (mine !== run) return;
 		loading = false;
 		if (!result.ok || !result.data || !result.data.found) {
 			if (!result.ok) {
@@ -99,6 +103,8 @@ export function mount(container, { app, params }) {
 	return {
 		title: 'Updates',
 		refresh() {
+			run++;
+			loading = false;
 			replace(list);
 			page = 0;
 			total = null;

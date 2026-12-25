@@ -63,7 +63,7 @@ export function mount(container, { app }) {
 	}
 
 	function render(result) {
-		if (!result) return;
+		if (!result || gone) return;
 		if (!result.data) {
 			if (!last) replace(inner, errorState(result, refresh));
 			return;

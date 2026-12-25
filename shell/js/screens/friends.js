@@ -38,21 +38,23 @@ export function mount(container, { app, params }) {
 
 	async function search(more = false) {
 		const seq = ++searchSeq;
-		const q = field.value.trim();
+		const q = more ? query : field.value.trim();
 		if (q.length < 2) {
 			query = '';
 			found = [];
 			drawResults();
 			return;
 		}
-		page = more ? page + 1 : 0;
+		const next = more ? page + 1 : 0;
 		if (!more) replace(results, h('div', { class: 'card', style: { marginBottom: '16px' } }, skeleton(3, 30)));
-		const result = await window.native.data.load('search', { q, page });
+		const result = await window.native.data.load('search', { q, page: next });
 		if (seq !== searchSeq) return;
 		if (!result.ok) {
-			replace(results, h('div', { class: 'banner error' }, icon('alert'), result.error.message));
+			if (more) app.toast(result.error.message, 'error');
+			else replace(results, h('div', { class: 'banner error' }, icon('alert'), result.error.message));
 			return;
 		}
+		page = next;
 		query = q;
 		const rows = Array.isArray(result.data.results) ? result.data.results : [];
 		found = more ? found.concat(rows) : rows;

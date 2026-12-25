@@ -61,6 +61,7 @@ export function mount(container, { session, signin }) {
 		draw();
 	}
 
+	if (signin && signin.state === 'finishing') finishing = true;
 	if (signin && signin.state === 'failed') error = signin.error && signin.error.message;
 	draw();
 
