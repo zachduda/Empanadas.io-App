@@ -307,7 +307,7 @@ extension ConversationView {
                 Button {
                     openURL(url)
                 } label: {
-                    Label("Open \(url.host() ?? "Link")", systemImage: "safari")
+                    Label("Open \(url.host() ?? String(localized: "Link"))", systemImage: "safari")
                 }
             }
         }
@@ -380,7 +380,7 @@ extension ConversationView {
         if !message.deleted && !message.sealed {
             Button("Copy") { UIPasteboard.general.string = message.text }
             ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
-                Button("Open \(url.host() ?? "Link")") { openURL(url) }
+                Button("Open \(url.host() ?? String(localized: "Link"))") { openURL(url) }
             }
         }
         if message.fromMe && !message.deleted {

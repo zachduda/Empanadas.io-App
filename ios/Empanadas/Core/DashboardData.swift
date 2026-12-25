@@ -734,11 +734,12 @@ struct Leaderboard: Decodable, Equatable {
         min(120, max(15, TimeInterval(ttl - age + 2)))
     }
 
-    static func unit(for board: Board) -> String {
-        switch board {
-        case .spin: String(localized: "Spins")
-        case .flappy, .goop: String(localized: "Points")
-        case .tower, .towerDaily: String(localized: "Floors")
+    static func unit(for board: Board, count: Int = 0) -> String {
+        let one = count == 1
+        return switch board {
+        case .spin: one ? String(localized: "Spin") : String(localized: "Spins")
+        case .flappy, .goop: one ? String(localized: "Point") : String(localized: "Points")
+        case .tower, .towerDaily: one ? String(localized: "Floor") : String(localized: "Floors")
         }
     }
 }

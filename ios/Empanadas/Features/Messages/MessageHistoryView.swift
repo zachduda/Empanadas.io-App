@@ -1083,7 +1083,7 @@ struct MessageHistoryView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(passkey.name.isEmpty ? String(localized: "Passkey") : passkey.name)
-                            Text(passkey.created.map { String(localized: "Added") + " " + $0.formatted(date: .abbreviated, time: .omitted) } ?? String(localized: "Passkey"))
+                            Text(passkey.created.map { String(localized: "Added \($0.formatted(date: .abbreviated, time: .omitted))") } ?? String(localized: "Passkey"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -1124,7 +1124,7 @@ struct MessageHistoryView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.label.isEmpty ? String(localized: "Device") : device.label)
-                        Text(device.current ? String(localized: "This \(AccountAPI.deviceLabel)") : device.seen.map { String(localized: "Last used") + " " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "")
+                        Text(device.current ? String(localized: "This \(AccountAPI.deviceLabel)") : device.seen.map { String(localized: "Last used \($0.formatted(date: .abbreviated, time: .omitted))") } ?? "")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1185,7 +1185,7 @@ struct MessageHistoryView: View {
             if history.keeping {
                 Text((history.keepWithPasskey ? String(localized: "You'll use your backup's passkey next.") + " " : "") + String(localized: "Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it."))
             } else if changing {
-                Text("This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it."
+                Text(String(localized: "This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it.")
                     + (history.state?.otherCopies == true ? " " + String(localized: "Passkeys you added stop restoring it and need to be added again.") : ""))
             } else {
                 Text("You'll need it to restore your messages on a new device. We can't see it or reset it.")
@@ -1212,7 +1212,7 @@ struct MessageHistoryView: View {
             Text("Change Backup PIN")
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text("Enter your current Backup PIN. " + MessageHistoryModel.triesText(left, state: history.state))
+                Text(String(localized: "Enter your current Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state))
             } else {
                 Text("Enter your current Backup PIN.")
             }
@@ -1238,7 +1238,7 @@ struct MessageHistoryView: View {
             Text("Restore Your Messages")
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text("Enter your Backup PIN. " + MessageHistoryModel.triesText(left, state: history.state))
+                Text(String(localized: "Enter your Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state))
             } else {
                 Text("Enter your Backup PIN.")
             }
@@ -1272,7 +1272,7 @@ struct MessageHistoryView: View {
         } header: {
             Text("Save to iCloud Keychain")
         } footer: {
-            Text("Enter your Backup PIN to unlock the backup on this \(AccountAPI.deviceLabel) and save it. " + MessageHistoryView.cloudNote)
+            Text(String(localized: "Enter your Backup PIN to unlock the backup on this \(AccountAPI.deviceLabel) and save it.") + " " + MessageHistoryView.cloudNote)
         }
         Section {
             Button("Save to iCloud Keychain") { history.perform { await history.cloudOn(app: app) } }

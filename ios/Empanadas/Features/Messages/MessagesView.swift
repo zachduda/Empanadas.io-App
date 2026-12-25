@@ -122,7 +122,8 @@ struct MessagesView: View {
         await search.search(q, app: model, people: inbox.shown)
     }
 
-    var body: some View {
+    // In pieces: one long chain is more than the type checker manages.
+    private var listWithDialogs: some View {
         listContent
         .confirmationDialog(muting.map { String(localized: "Mute \($0.with.username)?") } ?? "", isPresented: Binding(
             get: { muting != nil },
@@ -147,6 +148,10 @@ struct MessagesView: View {
         } message: { conversation in
             Text(DeleteConversationText.message(conversation.with.username))
         }
+    }
+
+    private var refreshingList: some View {
+        listWithDialogs
         // Not under a game: it starts over when the game closes.
         .task(id: scenePhase == .active && model.activeGame == nil) {
             guard scenePhase == .active, model.activeGame == nil else { return }
@@ -168,10 +173,11 @@ struct MessagesView: View {
         .sheet(isPresented: $showingHistory) {
             MessageHistoryView(start: inboxHistoryStart) { showingHistory = false; Task { await inbox.load(app: model) } }
         }
-        .alert("New Device Wants Your Messages",
-               isPresented: Binding(get: { inbox.approval != nil && !showingHistory && confirmingNotMe == nil },
-                                    set: { if !$0, let ask = inbox.approval { inbox.answer(ask) } }),
-               presenting: inbox.approval) { ask in
+    }
+
+    private var listWithPairing: some View {
+        refreshingList
+        .alert("New Device Wants Your Messages", isPresented: showsApproval, presenting: inbox.approval) { ask in
             TextField("XXXXX-XXXXX", text: $approvalCode)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
@@ -194,11 +200,9 @@ struct MessagesView: View {
                 inbox.answer(ask)
             }
         } message: { ask in
-            Text("“\(ask.label.isEmpty ? String(localized: "A new device") : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve."
-                + (PairScanner.hasCamera ? " " + String(localized: "Or leave it empty to scan its QR code.") : ""))
+            Text(approvalMessage(ask))
         }
-        .confirmationDialog("Remove \(confirmingNotMe.map { $0.label.isEmpty ? String(localized: "This Device") : $0.label } ?? "")?",
-                            isPresented: Binding(get: { confirmingNotMe != nil }, set: { if !$0 { confirmingNotMe = nil } }),
+        .confirmationDialog(removeTitle, isPresented: Binding(get: { confirmingNotMe != nil }, set: { if !$0 { confirmingNotMe = nil } }),
                             titleVisibility: .visible, presenting: confirmingNotMe) { ask in
             Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
         } message: { _ in
@@ -209,6 +213,10 @@ struct MessagesView: View {
         } message: {
             Text(inbox.removedNote ?? "")
         }
+    }
+
+    var body: some View {
+        listWithPairing
         .fullScreenCover(isPresented: $showingAbout) {
             AboutMessagesView { showingAbout = false }
         }
@@ -229,6 +237,23 @@ struct MessagesView: View {
         } message: {
             Text(inbox.actionError ?? "")
         }
+    }
+
+    private var showsApproval: Binding<Bool> {
+        Binding(get: { inbox.approval != nil && !showingHistory && confirmingNotMe == nil },
+                set: { if !$0, let ask = inbox.approval { inbox.answer(ask) } })
+    }
+
+    private func approvalMessage(_ ask: AccountAPI.PairAsk) -> String {
+        let device = ask.label.isEmpty ? String(localized: "A new device") : ask.label
+        let message = String(localized: "“\(device)” is asking to read your encrypted messages. Enter the code it shows to approve.")
+        guard PairScanner.hasCamera else { return message }
+        return message + " " + String(localized: "Or leave it empty to scan its QR code.")
+    }
+
+    private var removeTitle: String {
+        let label = confirmingNotMe.map { $0.label.isEmpty ? String(localized: "This Device") : $0.label } ?? ""
+        return String(localized: "Remove \(label)?")
     }
 
     /// Turned off, nobody sees that from them and they don't see it from others. The rest is in Encrypted Messages.
@@ -658,7 +683,7 @@ private struct SearchHitRow: View {
                             .foregroundStyle(.secondary)
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
-                    Text((hit.message.fromMe ? AttributedString("You: ") : AttributedString())
+                    Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
                          + MessageSearchModel.marked(hit.message.text, terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -683,7 +708,7 @@ struct PresenceAvatar: View {
                     PresenceDot(state: state)
                         .frame(width: size * 0.28, height: size * 0.28)
                         .overlay(Circle().stroke(ring, lineWidth: 2))
-                        .accessibilityLabel(person.label ?? state)
+                        .accessibilityLabel(person.label ?? PresenceDot.name(for: state))
                 }
             }
     }

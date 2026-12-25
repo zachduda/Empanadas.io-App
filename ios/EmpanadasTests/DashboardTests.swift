@@ -399,6 +399,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(board.dailyDay, 20_261_216)
         XCTAssertEqual(board.place(on: .towerDaily), 9)
         XCTAssertEqual(Leaderboard.unit(for: .towerDaily), "Floors")
+        XCTAssertEqual(Leaderboard.unit(for: .tower, count: 1), "Floor")
         XCTAssertEqual(Leaderboard.Board.towerDaily.game, .tower, "in Tower's colours")
         XCTAssertEqual(Leaderboard.Board(.flappy), .flappy)
 

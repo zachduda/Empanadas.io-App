@@ -478,7 +478,7 @@ private struct PresencePill: View {
         HStack(spacing: 5) {
             PresenceDot(state: presence.state)
                 .frame(width: 8, height: 8)
-            Text(presence.label.isEmpty ? presence.state.capitalized : presence.label)
+            Text(presence.label.isEmpty ? PresenceDot.name(for: presence.state) : presence.label)
         }
         .font(.caption.weight(.semibold))
         .padding(.horizontal, 8)
@@ -495,6 +495,14 @@ struct PresenceDot: View {
         Circle()
             .fill(.ultraThinMaterial)
             .overlay { Circle().fill(color.opacity(0.85)) }
+    }
+
+    static func name(for state: String?) -> String {
+        switch state {
+        case "online": String(localized: "Online")
+        case "idle": String(localized: "Idle")
+        default: String(localized: "Offline")
+        }
     }
 
     private var color: Color {

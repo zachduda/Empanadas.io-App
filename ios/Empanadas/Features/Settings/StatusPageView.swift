@@ -98,6 +98,7 @@ final class StatusPage: NSObject {
     @ObservationIgnored private var host: String?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     @ObservationIgnored private var refreshTimeout: Task<Void, Never>?
+    @ObservationIgnored private var crashes = 0
 
     private static let timeout: TimeInterval = 20
 
@@ -187,7 +188,7 @@ final class StatusPage: NSObject {
             guard let color = CSSColor(part) else { return false }
             return !color.isTransparent
         }
-        let css = found ?? String(localized: "rgb(255, 255, 255)")
+        let css = found ?? "rgb(255, 255, 255)"
         UserDefaults.standard.set(css, forKey: Preferences.statusPageColorKey)
         paint(css)
     }
@@ -312,7 +313,9 @@ extension StatusPage: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        reload()
+        crashes += 1
+        // Not round and round on a page that takes its process down.
+        if crashes > 2 { handle(URLError(.unknown)) } else { reload() }
     }
 }
 

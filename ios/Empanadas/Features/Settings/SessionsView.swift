@@ -44,9 +44,12 @@ struct SessionsView: View {
 
     @ViewBuilder
     private func content(_ data: AccountSessions) -> some View {
-        if !model.isOnline {
+        let failed = sessions.error != nil && sessions.error != .signedOut
+        if !model.isOnline || failed {
             Section {
-                OfflineNotice(isOnline: false, updatedAt: nil, refreshFailed: false)
+                OfflineNotice(isOnline: model.isOnline, updatedAt: nil, refreshFailed: failed) {
+                    Task { await sessions.refresh(app: model) }
+                }
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
