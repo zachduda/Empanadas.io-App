@@ -400,19 +400,9 @@ private struct LeaderboardRow: View {
                     }
                     let details = row.details(for: board)
                     if !details.isEmpty {
-                        // One under the other when they don't fit, with no dot left at the end of a line.
-                        ViewThatFits(in: .horizontal) {
-                            Text(row.detail(for: board))
-                                .lineLimit(1)
-                            VStack(alignment: .leading, spacing: 0) {
-                                ForEach(details, id: \.self) { detail in
-                                    Text(detail)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondaryText)
+                        DottedFacts(details)
+                            .font(.caption)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 // All the width the score leaves: a Spacer would take its share first.

@@ -922,6 +922,8 @@ struct RowButtonLabel: View {
             .foregroundStyle(foreground)
             .scaledSquare(32, relativeTo: .subheadline)
             .background(background, in: Circle())
+            // Two in a row don't touch once they outgrow the 44.
+            .padding(4)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
     }
@@ -1026,6 +1028,28 @@ private struct Ends: UnguidedLayout {
         for (subview, frame) in zip(subviews, arrange(width: bounds.width, subviews).frames) {
             subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
                           proposal: ProposedViewSize(width: frame.width, height: nil))
+        }
+    }
+}
+
+/// Facts with a dot between them, or one under the other when they don't fit, with no dot left at the end of a line.
+struct DottedFacts: View {
+    let facts: [String]
+
+    init(_ facts: [String]) {
+        self.facts = facts
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(facts.joined(separator: " · "))
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(facts, id: \.self) { fact in
+                    Text(fact)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }

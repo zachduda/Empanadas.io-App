@@ -608,8 +608,6 @@ struct Leaderboard: Decodable, Equatable {
                 return [String(localized: "Reached level \(level.formatted())")]
             }
         }
-
-        func detail(for board: Board) -> String { details(for: board).joined(separator: " · ") }
     }
 
     var spin: [Row] = []

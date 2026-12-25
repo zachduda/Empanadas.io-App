@@ -663,7 +663,8 @@ struct RestoreSheet: View {
 
     @ViewBuilder
     private func change(_ stat: SaveStat) -> some View {
-        if point.changes(stat) {
+        let trend = SaveTrend(point.stats[stat], now: now[stat])
+        if point.changes(stat), trend != .same {
             let before = Text(SaveStatsGrid.value(now[stat]))
                 .foregroundStyle(Palette.secondaryText)
             let after = HStack(spacing: 6) {
@@ -674,7 +675,7 @@ struct RestoreSheet: View {
                 Text(SaveStatsGrid.value(point.stats[stat]))
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.primary)
-                TrendArrow(trend: SaveTrend(point.stats[stat], now: now[stat]))
+                TrendArrow(trend: trend)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {

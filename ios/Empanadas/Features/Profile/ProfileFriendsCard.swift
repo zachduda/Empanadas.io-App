@@ -122,7 +122,7 @@ struct ProfileFriendsCard: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.friendsText)
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Sort Friends")
@@ -213,7 +213,8 @@ struct ProfileFriendsCard: View {
                     Image(systemName: "ellipsis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.secondaryText)
-                        .frame(width: 44, height: 44)
+                        .padding(4)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("More for \(friend.username)")

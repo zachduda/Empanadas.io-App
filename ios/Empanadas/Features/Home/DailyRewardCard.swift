@@ -234,6 +234,7 @@ struct DailyRewardCard: View {
                     Text(isClaiming ? String(localized: "Claiming…") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
                 }
                 .font(.body.weight(.bold))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)

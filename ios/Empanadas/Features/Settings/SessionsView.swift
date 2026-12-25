@@ -159,8 +159,8 @@ private struct SessionRow: View {
     let session: AccountSession
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private var details: String {
-        [session.ip, session.current ? "" : SessionTime.ago(session.secondsAgo)].filter { !$0.isEmpty }.joined(separator: " · ")
+    private var details: [String] {
+        [session.ip, session.current ? "" : SessionTime.ago(session.secondsAgo)].filter { !$0.isEmpty }
     }
 
     var body: some View {
@@ -174,7 +174,7 @@ private struct SessionRow: View {
                 WholeWords(session.name)
                     .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 if !details.isEmpty {
-                    Text(details)
+                    DottedFacts(details)
                         .font(.footnote)
                         .foregroundStyle(Palette.secondaryText)
                 }
