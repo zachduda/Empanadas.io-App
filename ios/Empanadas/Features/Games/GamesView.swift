@@ -36,7 +36,10 @@ struct GamesView: View {
                 case .feedback(let reason): FeedbackView(reason: reason)
                 }
             }
-            .refreshable { await refresh(maxAge: 0, asked: true) }
+            .refreshable {
+                await refresh(maxAge: 0, asked: true)
+                Haptics.play(model.dashboard.error == nil ? "light" : "error")
+            }
             // Brought up to date if whatever Home and the Leaderboard tab last read was a while ago.
             .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
             .animation(.smooth, value: model.isOnline)

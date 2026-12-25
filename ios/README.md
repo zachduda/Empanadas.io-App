@@ -70,13 +70,14 @@ on an iPhone simulator and again on the largest iPad one. Its "Build and test"
 job is meant to be a required check on `main`.
 
 Both runs also draw the native screens with a made-up account
-(`EmpanadasTests/ScreenshotTests.swift`): the iPhone's own screen, and on the
-iPad its screen both ways round, Split View and a 1600-point Mac window; both
-devices also draw them with large text. They
-are uploaded as the run's **screenshots** artifact, for checking a layout
-change at every size without a device. To draw them locally, give the test a
-folder (it signs the simulator's copy of the app in as the made-up account,
-so it is skipped otherwise):
+(`EmpanadasTests/ScreenshotTests.swift`): the iPhone's own screen and one tall
+enough for all that scrolls, and on the iPad its screen both ways round, Split
+View and a 1600-point Mac window; both devices also draw them with large text.
+The tall and large ones take in the smaller screens too (a conversation, Find
+Friends, Sessions and more). They are uploaded as the run's **screenshots**
+artifact, for checking a layout change at every size without a device. To draw
+them locally, give the test a folder (it signs the simulator's copy of the app
+in as the made-up account, so it is skipped otherwise):
 
 ```sh
 TEST_RUNNER_SCREENSHOTS_DIR=/tmp/screenshots xcodebuild test -project Empanadas.xcodeproj \
@@ -225,5 +226,5 @@ the game (earned earlier, or somewhere else). One the site adds later is skipped
 - **Notification settings by kind.** Settings has switches for the daily
   reminder, beaten scores and announcements; messages, friend requests and
   challenges still share the system's one switch for the app. Separate ones
-  would need the site to keep the choice per account (the desktop app's is one
-  switch too).
+  would need the site to keep them with the device, as it does the others
+  (`push_tokens` in `_push.php`).

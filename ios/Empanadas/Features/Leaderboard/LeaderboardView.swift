@@ -4,6 +4,7 @@ import SwiftUI
 struct LeaderboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var pulling = false
 
     private var game: Game { model.leaderboardGame }
@@ -23,22 +24,11 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
-                    Picker("Players", selection: $model.leaderboardFriends) {
-                        Text("Everyone").tag(false)
-                        Text("Friends").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
-                    .listRowBackground(Color.clear)
-
-                    if game == .tower {
-                        Picker("Tower board", selection: $model.leaderboardDaily) {
-                            Text("All Time").tag(false)
-                            Text("Today").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
-                        .listRowBackground(Color.clear)
+                    if !textSize.isAccessibilitySize {
+                        pickers
+                            .pickerStyle(.segmented)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
                     }
 
                     let connecting = leaderboard.board != nil && leaderboard.isSlow && !pulling
@@ -50,6 +40,11 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
+                }
+
+                // As segmentedUntilLargeText(), in a card of their own.
+                if textSize.isAccessibilitySize {
+                    Section { pickers.pickerStyle(.menu).tint(Palette.secondaryText) }
                 }
 
                 if let board = leaderboard.board {
@@ -103,7 +98,7 @@ struct LeaderboardView: View {
                 pulling = true
                 defer { pulling = false }
                 await leaderboard.load(app: model)
-                Haptics.play("light")
+                Haptics.play(leaderboard.error == nil ? "light" : "error")
             }
             .task(id: Showing(phase: scenePhase, friends: model.leaderboardFriends)) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
@@ -111,6 +106,21 @@ struct LeaderboardView: View {
             }
             .haptic(on: selection)
             .haptic(on: model.leaderboardFriends)
+        }
+    }
+
+    @ViewBuilder
+    private var pickers: some View {
+        @Bindable var model = model
+        Picker("Players", selection: $model.leaderboardFriends) {
+            Text("Everyone").tag(false)
+            Text("Friends").tag(true)
+        }
+        if game == .tower {
+            Picker("Tower board", selection: $model.leaderboardDaily) {
+                Text("All Time").tag(false)
+                Text("Today").tag(true)
+            }
         }
     }
 
@@ -130,6 +140,14 @@ struct LeaderboardView: View {
                     }
                     .disabled(row.uuid.isEmpty)
                     .listRowBackground(board.isYou(row) ? game.tint.opacity(0.14) : nil)
+                    .contextMenu {
+                        if board.isFriends, !board.isYou(row), PlayerID.isValid(row.uuid) {
+                            Button { model.leaderboardPath.append(MessagesRoute.conversation(id: row.uuid, name: row.username)) } label: {
+                                Label("Message", systemImage: "bubble.left.fill")
+                            }
+                            ChallengeButton(playerID: row.uuid)
+                        }
+                    }
                 }
             }
         } footer: {

@@ -1,8 +1,9 @@
 # App Store art
 
 The screenshots and creative assets (product page header, search results)
-for the iOS app's App Store listing, and the script that draws them. The images are committed, so you can upload them as
-they are. Run the script again after changing a caption, a screen or the app.
+for the iOS app's App Store listing, and the script that draws them. The images
+are committed, so you can upload them as they are. Run the script again after
+changing a caption, a screen or the app.
 
 | Folder | What | Size |
 |---|---|---|
@@ -95,13 +96,13 @@ boxes used, open `templates/creative.html?kind=universal&guides=1`.
 
 ## Where the screens come from
 
-- **Spin, Flappy, Tower and Goop's Galaxy** are the site's own game pages
-  , loaded in Chromium at the device's size
-  with the iPhone's safe areas filled in, as the app shows them. A script
-  plays each one to a good moment: Flappy threading a gap in the 40s, under
-  the day's sky it starts in, Tower 14 floors high (16 on iPad), Goop's Galaxy
-  firing the Purr Cannon through the fleet at level 7. Spin's numbers come from
-  the account, so they are filled in on the page.
+- **Spin, Flappy, Tower and Goop's Galaxy** are the site's own game pages,
+  loaded in Chromium at the device's size with the iPhone's safe areas filled
+  in, as the app shows them. A script plays each one to a good moment: Flappy
+  threading a gap in the 40s, under the day's sky it starts in, Tower 14 floors
+  high (16 on iPad), Goop's Galaxy firing the Purr Cannon through the fleet at
+  level 7. Spin's numbers come from the account, so they are filled in on the
+  page.
 - **Home, Friends, Games, Leaderboard, Manage Game Data and the widgets** are
   `templates/native.html`, a copy in HTML of the SwiftUI screens (`HomeView`,
   `SpinChartCard`, `GamesView`, `GameMenu`, `LeaderboardView`,

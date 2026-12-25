@@ -44,7 +44,7 @@ struct SpinChartCard: View {
                 Picker("Show", selection: $mode) {
                     ForEach(Mode.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .segmentedUntilLargeText()
                 .haptic(on: mode)
 
                 if visible.isEmpty {
@@ -61,7 +61,7 @@ struct SpinChartCard: View {
                 Picker("Range", selection: $range) {
                     ForEach(SpinHistory.Range.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .segmentedUntilLargeText()
                 .haptic(on: range)
             }
 

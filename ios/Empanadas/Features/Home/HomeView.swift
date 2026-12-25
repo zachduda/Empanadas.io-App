@@ -60,7 +60,7 @@ struct HomeView: View {
                 pulling = true
                 defer { pulling = false }
                 await dashboard.reload(app: model)
-                Haptics.play("light")
+                Haptics.play(dashboard.error == nil ? "light" : "error")
             }
             .task(id: scenePhase) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in

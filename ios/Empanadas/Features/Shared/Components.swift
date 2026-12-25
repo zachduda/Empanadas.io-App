@@ -768,6 +768,18 @@ private struct OneLineUntilLargeText: ViewModifier {
     }
 }
 
+private struct SegmentedUntilLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if size.isAccessibilitySize {
+            content.pickerStyle(.menu)
+        } else {
+            content.pickerStyle(.segmented)
+        }
+    }
+}
+
 /// A round button beside a name, with 44 points to tap around it.
 struct RowButtonLabel: View {
     let systemImage: String
@@ -802,6 +814,11 @@ extension String {
 extension View {
     func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
         modifier(OneLineUntilLargeText(lines: lines))
+    }
+
+    /// The system's segments keep their small text, whatever the text size: a menu's grows.
+    func segmentedUntilLargeText() -> some View {
+        modifier(SegmentedUntilLargeText())
     }
 }
 
