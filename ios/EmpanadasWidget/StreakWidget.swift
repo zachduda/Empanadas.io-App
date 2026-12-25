@@ -41,14 +41,14 @@ struct StreakWidgetView: View {
 
     private var state: StreakSnapshot.State? { entry.snapshot?.state(at: entry.date) }
     private var streak: Int { entry.snapshot?.streak(at: entry.date) ?? 0 }
-    private var days: String { streak == 1 ? "1 Day" : "\(streak) Days" }
+    private var days: String { streak == 1 ? String(localized: "1 Day") : String(localized: "\(streak) Days") }
 
     private var status: String {
         switch state {
-        case .claimed: "Claimed today"
-        case .due: "Claim \(entry.snapshot?.reward ?? 0) peppers"
-        case .lapsed: "Claim today's reward"
-        case nil: "Open the app"
+        case .claimed: String(localized: "Claimed today")
+        case .due: String(localized: "Claim \(entry.snapshot?.reward ?? 0) peppers")
+        case .lapsed: String(localized: "Claim today's reward")
+        case nil: String(localized: "Open the app")
         }
     }
 
@@ -57,7 +57,7 @@ struct StreakWidgetView: View {
     private var icon: String { state == .claimed ? "checkmark.circle.fill" : "flame.fill" }
 
     private var spoken: String {
-        entry.snapshot == nil ? "Daily streak. Open the app" : "Daily streak, \(days). \(status)"
+        entry.snapshot == nil ? String(localized: "Daily streak. Open the app") : String(localized: "Daily streak, \(days). \(status)")
     }
 
     var body: some View {
@@ -127,7 +127,7 @@ struct StreakWidgetView: View {
             }
             if canClaim {
                 Button(intent: ClaimRewardIntent()) {
-                    Text(state == .due ? "Claim \(entry.snapshot?.reward ?? 0)" : "Claim")
+                    Text(state == .due ? String(localized: "Claim \(entry.snapshot?.reward ?? 0)") : String(localized: "Claim"))
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
@@ -145,6 +145,7 @@ struct StreakWidgetView: View {
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .containerBackground(for: .widget) { GameBackground(tint: state == .claimed ? 0x0F7A55 : 0xB5382F) }
     }
 }

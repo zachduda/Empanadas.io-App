@@ -172,7 +172,7 @@ final class InboxModel {
         do {
             try await app.account.forgetDevice(ask.device)
             Haptics.play("success")
-            removedNote = "If that wasn't you, change your password: someone may have it."
+            removedNote = String(localized: "If that wasn't you, change your password: someone may have it.")
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
@@ -280,7 +280,7 @@ final class InboxModel {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = (error as? MessageRefusal)?.reason == "unknown_action"
-                ? "Message settings aren't available yet. Try again later." : error.localizedDescription
+                ? String(localized: "Message settings aren't available yet. Try again later.") : error.localizedDescription
         }
     }
 
@@ -739,7 +739,7 @@ final class ConversationModel {
     @ObservationIgnored private var isVisible = false
     private(set) var isFresh = false
 
-    var title: String { with?.username ?? "Messages" }
+    var title: String { with?.username ?? String(localized: "Messages") }
 
     var canSend: Bool {
         let length = MessageText.length(draft)
@@ -915,7 +915,7 @@ final class ConversationModel {
 
     func showLatest(app: AppModel) async {
         guard let thread = try? await app.account.thread(with: playerID) else {
-            actionError = "Couldn't load the latest messages."
+            actionError = String(localized: "Couldn't load the latest messages.")
             return
         }
         replaceWindow(thread)
@@ -1164,7 +1164,7 @@ final class ConversationModel {
             restore = MessageRestore(mine: mine ?? MessageRestore.Mine(), theirs: restore?.theirs)
             copySeen = nil
             Haptics.play("success")
-            copyNote = "Asked \(title). Their copy shows up here once they send it."
+            copyNote = String(localized: "Asked \(title). Their copy shows up here once they send it.")
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
@@ -1193,7 +1193,7 @@ final class ConversationModel {
         copyOpenedAt = Date()
         if finished {
             try? await app.account.restoreCancel(playerID)
-            copyNote = "\(title) sent their copy. Messages they could read are here now."
+            copyNote = String(localized: "\(title) sent their copy. Messages they could read are here now.")
         }
         app.account.historyReceived()
         MessageCache.forget(playerID)
@@ -1208,7 +1208,7 @@ final class ConversationModel {
             try await app.account.restoreDecline(playerID, device: ask.device)
             restore?.theirs = nil
             Haptics.play("success")
-            copyNote = "Declined. \(title) can ask again tomorrow."
+            copyNote = String(localized: "Declined. \(title) can ask again tomorrow.")
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
@@ -1222,7 +1222,7 @@ final class ConversationModel {
             actionError = AccountAPI.historyBusyText
             return
         }
-        copyProgress = "Starting…"
+        copyProgress = String(localized: "Starting…")
         defer { copyProgress = nil }
         var dropped = 0
         do {
@@ -1232,7 +1232,7 @@ final class ConversationModel {
                 do {
                     let step = try await app.account.historyStep()
                     dropped = 0
-                    copyProgress = MessageHistoryModel.progress("Sent", walked: step.walked, total: step.total)
+                    copyProgress = MessageHistoryModel.progress(String(localized: "Sent"), walked: step.walked, total: step.total)
                     guard step.done else { continue }
                     restore?.theirs = nil
                     Haptics.play("success")
@@ -1244,7 +1244,7 @@ final class ConversationModel {
                     try? await Task.sleep(for: .seconds(20))
                 } catch AccountError.network where dropped < MessageHistoryModel.patience {
                     dropped += 1
-                    copyProgress = "Waiting for a connection…"
+                    copyProgress = String(localized: "Waiting for a connection…")
                     try? await Task.sleep(for: .seconds(2 * dropped))
                 }
             }
@@ -1302,7 +1302,7 @@ final class ConversationModel {
                     message.failed = MessageRefusal.text(refused, name: with?.username ?? "", maxLength: maxLength)
                     message.stale = true
                 } else if saved.at < stale {
-                    message.failed = "Not sent yet."
+                    message.failed = String(localized: "Not sent yet.")
                     message.stale = true
                 }
                 return message
@@ -1354,7 +1354,7 @@ final class ConversationModel {
 
     private func markWaiting(_ message: PendingMessage) {
         guard let index = pending.firstIndex(where: { $0.id == message.id }) else { return }
-        pending[index].failed = "Waiting for a connection. It sends once you're back online."
+        pending[index].failed = String(localized: "Waiting for a connection. It sends once you're back online.")
         pending[index].waiting = true
         UnsentMessages.keep(pending[index], for: playerID)
     }

@@ -62,7 +62,7 @@ enum Spotlight {
         let items = entries.map { entry in
             let about = CSSearchableItemAttributeSet(contentType: .contact)
             about.title = entry.name
-            about.contentDescription = kind == .friend ? "Friend on Empanadas.io" : "Messages on Empanadas.io"
+            about.contentDescription = kind == .friend ? String(localized: "Friend on Empanadas.io") : String(localized: "Messages on Empanadas.io")
             return CSSearchableItem(uniqueIdentifier: identifier(kind, entry.playerID), domainIdentifier: kind.rawValue, attributeSet: about)
         }
         try? await CSSearchableIndex.default().indexSearchableItems(items)

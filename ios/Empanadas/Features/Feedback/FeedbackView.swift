@@ -23,8 +23,8 @@ struct FeedbackView: View {
                 formView(form, subject)
             } else if let error = model.loadError {
                 ConnectionErrorView(
-                    title: "Couldn't Load the Form",
-                    message: app.isOnline ? error.localizedDescription : "Feedback can be sent once you're back online.",
+                    title: String(localized: "Couldn't Load the Form"),
+                    message: app.isOnline ? error.localizedDescription : String(localized: "Feedback can be sent once you're back online."),
                     systemImage: app.isOnline ? "exclamationmark.bubble" : "wifi.exclamationmark",
                     background: Color(uiColor: .systemGroupedBackground)
                 ) {
@@ -53,7 +53,7 @@ struct FeedbackView: View {
             if online { Task { await model.load(app: app) } }
         }
         .navigationDestination(isPresented: $model.needsCaptcha) {
-            WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
+            WebDestination(url: SiteURLs.page("/v2/captcha"), title: String(localized: "Quick Check"))
         }
         .alert("Couldn't Send Feedback", isPresented: Binding(
             get: { model.sendError != nil },
@@ -102,7 +102,7 @@ struct FeedbackView: View {
                         .focused($messageFocused)
                 }
             } header: {
-                Text(subject.asksForLink ? "Link to Your .gif" : "Message")
+                Text(subject.asksForLink ? String(localized: "Link to Your .gif") : String(localized: "Message"))
             } footer: {
                 messageFooter(form, subject)
             }
@@ -151,7 +151,7 @@ struct FeedbackView: View {
         if subject.asksForLink {
             if !message.isEmpty && !FeedbackForm.isLink(message) {
                 Text("That doesn't look like a link. It should start with https://")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Palette.warningText)
             } else {
                 Text("No link yet? Upload your .gif to an image host such as imgbb.com, then paste its link here.")
             }
@@ -172,9 +172,9 @@ struct FeedbackView: View {
     }
 
     private func replyNote(_ form: FeedbackForm) -> String {
-        guard !form.email.isEmpty else { return "We typically reply within 3 days." }
-        let note = "We typically reply within 3 days, to \(form.email)."
-        return form.emailVerified ? note : note + " Verify that address so our reply reaches you."
+        guard !form.email.isEmpty else { return String(localized: "We typically reply within 3 days.") }
+        let note = String(localized: "We typically reply within 3 days, to \(form.email).")
+        return form.emailVerified ? note : note + " " + String(localized: "Verify that address so our reply reaches you.")
     }
 
     private func send() {
@@ -194,8 +194,8 @@ struct FeedbackView: View {
             }
         } description: {
             Text(model.replyRequested
-                 ? "Thanks for reaching out! We typically reply within 3 days."
-                 : "Thanks for reaching out! Your feedback is on its way to us.")
+                 ? String(localized: "Thanks for reaching out! We typically reply within 3 days.")
+                 : String(localized: "Thanks for reaching out! Your feedback is on its way to us."))
         } actions: {
             Button("Done") { dismiss() }
                 .buttonStyle(.borderedProminent)

@@ -3,12 +3,12 @@ import SwiftUI
 extension ServerStatus.Level {
     var title: String {
         switch self {
-        case .checking: "Checking…"
-        case .operational: "Server Online"
-        case .minor: "Possible Outage"
-        case .major: "Partial Outage"
-        case .critical: "Website Outage"
-        case .unknown: "Unknown Status"
+        case .checking: String(localized: "Checking…")
+        case .operational: String(localized: "Server Online")
+        case .minor: String(localized: "Possible Outage")
+        case .major: String(localized: "Partial Outage")
+        case .critical: String(localized: "Website Outage")
+        case .unknown: String(localized: "Unknown Status")
         }
     }
 
@@ -32,11 +32,11 @@ extension ServerStatus.Level {
     var warning: String {
         switch self {
         case .minor:
-            "You might run into interruptions or issues: We're working on it!"
+            String(localized: "You might run into interruptions or issues: We're working on it!")
         case .major:
-            "Expect to notice interruptions or issues at this time."
+            String(localized: "Expect to notice interruptions or issues at this time.")
         case .critical:
-            "We're having issues! Please stand by."
+            String(localized: "We're having issues! Please stand by.")
         case .checking, .operational, .unknown:
             ""
         }

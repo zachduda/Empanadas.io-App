@@ -16,8 +16,8 @@ extension View {
     }
 
     /// A screen the app draws (a game, a profile, another post) opens as that screen; another page of the site in a sheet; anywhere else, the browser.
-    func postLinks() -> some View {
-        modifier(PostLinks())
+    func postLinks(webSheet: Bool = true) -> some View {
+        modifier(PostLinks(webSheet: webSheet))
     }
 }
 
@@ -39,8 +39,8 @@ struct UpdatesBell: View {
     private var spokenCount: String {
         switch unread {
         case 0: ""
-        case 1: "1 new post"
-        default: "\(unread) new posts"
+        case 1: String(localized: "1 new post")
+        default: String(localized: "\(unread) new posts")
         }
     }
 }
@@ -89,7 +89,7 @@ struct UpdatesView: View {
     private func footer(_ updates: UpdatesModel) -> some View {
         if updates.error != nil {
             VStack(spacing: 8) {
-                Text(model.isOnline ? "Couldn't load the rest." : "You're offline.")
+                Text(model.isOnline ? String(localized: "Couldn't load the rest.") : String(localized: "You're offline."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if model.isOnline {
@@ -126,12 +126,12 @@ struct UpdatesView: View {
 
     private var loadFailed: some View {
         ContentUnavailableView {
-            Label(model.isOnline ? "Couldn't Load Updates" : "You're Offline",
+            Label(model.isOnline ? String(localized: "Couldn't Load Updates") : String(localized: "You're Offline"),
                   systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
         } description: {
             Text(model.isOnline
-                 ? "We couldn't reach our announcements right now. Give it another go."
-                 : "Updates show up here once you're back online.")
+                 ? String(localized: "We couldn't reach our announcements right now. Give it another go.")
+                 : String(localized: "Updates show up here once you're back online."))
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await model.updates.refresh(app: model) } }
@@ -171,12 +171,12 @@ struct AnnouncementView: View {
                     .padding(.top, 60)
                 } else if failed {
                     ContentUnavailableView {
-                        Label(model.isOnline ? "Couldn't Load It" : "You're Offline",
+                        Label(model.isOnline ? String(localized: "Couldn't Load It") : String(localized: "You're Offline"),
                               systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                     } description: {
                         Text(model.isOnline
-                             ? "We couldn't reach our announcements right now. Give it another go."
-                             : "This shows up once you're back online.")
+                             ? String(localized: "We couldn't reach our announcements right now. Give it another go.")
+                             : String(localized: "This shows up once you're back online."))
                     } actions: {
                         if model.isOnline {
                             Button("Try Again") { Task { await load() } }
@@ -226,7 +226,7 @@ struct AnnouncementCard: View {
     var isNew = false
     var featured = false
 
-    private var title: String { post.title.isEmpty ? "Announcement" : post.title }
+    private var title: String { post.title.isEmpty ? String(localized: "Announcement") : post.title }
 
     var body: some View {
         if featured {
@@ -451,14 +451,17 @@ private struct PostImage: View {
 
 private struct PostLinks: ViewModifier {
     @Environment(AppModel.self) private var model
+    let webSheet: Bool
 
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { url in
             guard SiteURLs.isAppURL(url) else { return .systemAction }
             if let route = NativeRoute.of(url) {
                 model.navigate(to: route)
-            } else {
+            } else if webSheet {
                 model.openWeb(url)
+            } else {
+                return .systemAction
             }
             return .handled
         })

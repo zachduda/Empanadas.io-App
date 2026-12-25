@@ -1,0 +1,505 @@
+import SwiftUI
+import UIKit
+
+extension ConversationView {
+    @ViewBuilder
+    func rowView(_ row: Row) -> some View {
+        switch row {
+        case .encrypted:
+            Label(encryptionNote, systemImage: "lock.fill")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 6)
+        case .devices(let fresh):
+            VStack(spacing: 12) {
+                Label(devicesHeadline(fresh), systemImage: "lock.trianglebadge.exclamationmark")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    Button("Details") { devicesDetails = devicesNote(fresh) }
+                    Button("Got It") { conversation.dismissNewDevices() }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .contain)
+        case .history:
+            VStack(spacing: 12) {
+                Label("Some messages here can't be read on this \(AccountAPI.deviceLabel) yet.",
+                      systemImage: "lock.rotation")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    Button("Restore") {
+                        historyStart = .restore
+                        gettingHistory = true
+                    }
+                    Button("Not Now") { historyHintSeen = true }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
+        case .copy:
+            VStack(spacing: 12) {
+                Label(copyHeadline(), systemImage: "clock.arrow.circlepath")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    if conversation.copyProgress != nil {
+                        ProgressView().controlSize(.small)
+                    } else if let ask = pendingAsk {
+                        Button("Review") { reviewingCopy = ask }
+                        Button("Later") { conversation.copyLater(ask.device) }
+                    } else if let mine = ownAsk, mine.state == "declined" {
+                        Button("OK") { conversation.copyLater("declined:" + mine.device) }
+                    } else if let mine = ownAsk, mine.state != "sending" {
+                        Button("Cancel") { Task { await conversation.cancelAsk(app: model) } }
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .disabled(conversation.working)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background((pendingAsk != nil ? Color.orange : Color.secondary).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
+        case .event(let message):
+            Label(eventText(message), systemImage: message.kind == "e2ee_on" ? "lock.fill" : "lock.open.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+        case .day(let date):
+            HStack(spacing: 10) {
+                VStack { Divider() }
+                Text(MessageTime.day(date))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .layoutPriority(1)
+                VStack { Divider() }
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
+        case .gap(let date):
+            Text(MessageTime.gap(date))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+        case .unread:
+            HStack(spacing: 10) {
+                VStack { Divider().overlay(Color.red.opacity(0.5)) }
+                Text("New Messages")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.red)
+                    .layoutPriority(1)
+                VStack { Divider().overlay(Color.red.opacity(0.5)) }
+            }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+        case .message(let message, let grouping):
+            VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 4) {
+                if let replyTo = message.replyTo, !message.deleted {
+                    quote(replyTo, fromMe: message.fromMe)
+                }
+                Bubble(text: message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
+                       muted: message.deleted || message.sealed,
+                       highlighted: conversation.editing?.id == message.id,
+                       joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext)
+                    .onTapGesture(count: 2) { heart(message) }
+                    .onTapGesture {
+                        withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
+                    }
+                    .contextMenu { messageActions(message) }
+                    .accessibilityActions { voiceOverActions(message) }
+                if revealed == message.id, let sent = message.sent {
+                    Text(sent.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+                if !message.deleted && !message.reactions.isEmpty {
+                    reactionsView(message)
+                }
+                if message.untraced {
+                    Label(untracedNote(message), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.untraced)
+                        .multilineTextAlignment(message.fromMe ? .trailing : .leading)
+                        .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
+                        .padding(.horizontal, 8)
+                }
+                if message.edited != nil && !message.deleted {
+                    Text("Edited")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
+            .offset(x: swipe.id == message.id ? swipe.offset : 0)
+            .overlay(alignment: message.fromMe ? .trailing : .leading) {
+                if swipe.id == message.id && abs(swipe.offset) > 12 {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .foregroundStyle(.secondary)
+                        .opacity(min(1, abs(swipe.offset) / Self.swipeToReply))
+                        .accessibilityHidden(true)
+                }
+            }
+            .simultaneousGesture(replySwipe(message))
+            .padding(.top, grouping.joinsPrevious ? -2 : 4)
+        case .pending(let message):
+            VStack(alignment: .trailing, spacing: 4) {
+                if let replyTo = message.replyTo {
+                    quote(replyTo, fromMe: true)
+                }
+                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
+                       status: message.waiting == true ? String(localized: "Reconnecting...") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
+                       failed: message.failed != nil && message.waiting != true)
+                    .contextMenu { pendingActions(message) }
+                    .accessibilityActions { pendingActions(message) }
+                if let failed = message.failed {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Label(failed, systemImage: message.waiting == true ? "wifi.slash" : "exclamationmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(message.waiting == true ? Color.secondary : Color.red)
+                            .multilineTextAlignment(.trailing)
+                        HStack(spacing: 10) {
+                            Button("Delete", role: .destructive) { conversation.discard(message) }
+                                .buttonStyle(.bordered)
+                            Button(message.stale == true ? String(localized: "Send") : String(localized: "Try Again")) { conversation.retry(message, app: model) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .font(.caption.weight(.semibold))
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                    }
+                    .padding(.top, 4)
+                    .padding(.trailing, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        case .newer:
+            Button {
+                Task { await conversation.showLatest(app: model) }
+            } label: {
+                Label("Show Latest Messages", systemImage: "arrow.down")
+                    .font(.footnote.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+        case .seen:
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Label(MessageTime.seen(conversation.seenAt, now: context.date), systemImage: "checkmark")
+            }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, 4)
+        case .typing:
+            TypingBubble()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("\(name) is typing")
+        }
+    }
+
+    /// Toward the middle.
+    static let swipeToReply: CGFloat = 56
+
+    func replySwipe(_ message: DirectMessage) -> some Gesture {
+        DragGesture(minimumDistance: 16)
+            .updating($swipe) { value, swipe, _ in
+                guard let reach = replyReach(message, value.translation) else { return }
+                if abs(swipe.offset) < Self.swipeToReply && reach >= Self.swipeToReply { Haptics.play("light") }
+                swipe = ReplySwipe(id: message.id, offset: message.fromMe ? -reach : reach)
+            }
+            .onEnded { value in
+                guard let reach = replyReach(message, value.translation), reach >= Self.swipeToReply else { return }
+                conversation.startReplying(message)
+                typing = true
+            }
+    }
+
+    /// Theirs to the right, the viewer's to the left. Nil for a scroll, or a message that can't be replied to.
+    func replyReach(_ message: DirectMessage, _ translation: CGSize) -> CGFloat? {
+        let toward = message.fromMe ? -translation.width : translation.width
+        guard conversation.canMessage, message.id > 0, !message.deleted,
+              toward > 0, abs(translation.width) > abs(translation.height) * 1.5 else { return nil }
+        return min(72, toward)
+    }
+
+    func heart(_ message: DirectMessage) {
+        guard conversation.canMessage && !message.deleted else { return }
+        let love = "\u{2764}\u{FE0F}"
+        Task { await conversation.react(message, emoji: message.reactions.mine == love ? "" : love, app: model) }
+    }
+
+    /// With the viewer's own when it isn't one of the usual.
+    func choices(for message: DirectMessage) -> [String] {
+        guard let mine = message.reactions.mine, !conversation.reactionChoices.contains(mine) else { return conversation.reactionChoices }
+        return conversation.reactionChoices + [mine]
+    }
+
+    @ViewBuilder
+    func messageActions(_ message: DirectMessage) -> some View {
+        if conversation.canMessage && !message.deleted {
+            Button {
+                conversation.startReplying(message)
+                typing = true
+            } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
+            Picker("React", selection: Binding(
+                get: { message.reactions.mine ?? "" },
+                set: { emoji in Task { await conversation.react(message, emoji: emoji, app: model) } }
+            )) {
+                ForEach(choices(for: message), id: \.self) { emoji in
+                    Text(verbatim: emoji).tag(emoji)
+                }
+            }
+            .pickerStyle(.palette)
+            if conversation.anyReaction {
+                Button { reactingTo = message } label: {
+                    Label("More Reactions…", systemImage: "face.smiling")
+                }
+            }
+            if let mine = message.reactions.mine {
+                Button {
+                    Task { await conversation.react(message, emoji: "", app: model) }
+                } label: {
+                    Label("Take Off \(mine)", systemImage: "xmark.circle")
+                }
+            }
+        }
+        if !message.deleted && !message.sealed {
+            Button {
+                UIPasteboard.general.string = message.text
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+                Button {
+                    openURL(url)
+                } label: {
+                    Label("Open \(url.host() ?? "Link")", systemImage: "safari")
+                }
+            }
+        }
+        if message.fromMe && !message.deleted {
+            if conversation.canEdit(message) {
+                Button {
+                    conversation.startEditing(message)
+                    typing = true
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+            }
+            Button(role: .destructive) { deleting = message } label: {
+                Label("Delete…", systemImage: "trash")
+            }
+        }
+        // The site kept it a while for that.
+        if !message.fromMe && message.id > 0 && (message.deleted || !message.sealed) {
+            Menu {
+                ForEach(ReportReason.allCases) { reason in
+                    Button(reason.title) { reporting = (message, reason) }
+                }
+            } label: {
+                Label("Report…", systemImage: "exclamationmark.bubble")
+            }
+        }
+    }
+
+    @ViewBuilder
+    func pendingActions(_ message: PendingMessage) -> some View {
+        Button {
+            UIPasteboard.general.string = message.text
+        } label: {
+            Label("Copy", systemImage: "doc.on.doc")
+        }
+        if message.failed != nil {
+            Button { conversation.retry(message, app: model) } label: {
+                Label(message.stale == true ? String(localized: "Send") : String(localized: "Try Again"), systemImage: "arrow.clockwise")
+            }
+            Button(role: .destructive) { conversation.discard(message) } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+
+    func untracedNote(_ message: DirectMessage) -> String {
+        if message.fromMe { return String(localized: "Can't be traced to one of your devices.") }
+        return String(localized: "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).")
+    }
+
+    @ViewBuilder
+    func voiceOverActions(_ message: DirectMessage) -> some View {
+        if message.sent != nil {
+            Button(revealed == message.id ? String(localized: "Hide Time") : String(localized: "Show Time")) {
+                withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
+            }
+        }
+        if conversation.canMessage && !message.deleted {
+            Button("Reply") {
+                conversation.startReplying(message)
+                typing = true
+            }
+            if conversation.anyReaction { Button("More Reactions") { reactingTo = message } }
+            ForEach(choices(for: message), id: \.self) { emoji in
+                Button(message.reactions.mine == emoji ? String(localized: "Take off \(emoji)") as String : String(localized: "React \(emoji)") as String) {
+                    Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
+                }
+            }
+        }
+        if !message.deleted && !message.sealed {
+            Button("Copy") { UIPasteboard.general.string = message.text }
+            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+                Button("Open \(url.host() ?? "Link")") { openURL(url) }
+            }
+        }
+        if message.fromMe && !message.deleted {
+            if conversation.canEdit(message) {
+                Button("Edit") {
+                    conversation.startEditing(message)
+                    typing = true
+                }
+            }
+            Button("Delete") { deleting = message }
+        }
+        if !message.fromMe && message.id > 0 && (message.deleted || !message.sealed) {
+            ForEach(ReportReason.allCases) { reason in
+                Button("Report as \(reason.title)") { reporting = (message, reason) }
+            }
+        }
+    }
+
+    func quote(_ id: Int, fromMe: Bool) -> some View {
+        let target = conversation.message(id)
+        let who = target.map { $0.fromMe ? String(localized: "You") : name } ?? String(localized: "Reply")
+        let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? String(localized: "An earlier message")
+        return Button { jumpTo = id } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Label(who, systemImage: "arrowshape.turn.up.left.fill")
+                    .font(.caption2.weight(.semibold))
+                Text(verbatim: words)
+                    .font(.caption)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: 280, alignment: fromMe ? .trailing : .leading)
+        .accessibilityLabel(Text("Replying to \(who): \(words)"))
+        .accessibilityHint("Shows the message this answers")
+    }
+
+    /// Tapping the viewer's takes it off; theirs adds the same.
+    func reactionsView(_ message: DirectMessage) -> some View {
+        let r = message.reactions
+        let both = r.mine != nil && r.mine == r.theirs
+        return HStack(spacing: 4) {
+            if both, let emoji = r.mine {
+                reactionPill(message, emoji: emoji, mine: true, count: 2)
+            } else {
+                if let emoji = r.theirs { reactionPill(message, emoji: emoji, mine: false, count: 1) }
+                if let emoji = r.mine { reactionPill(message, emoji: emoji, mine: true, count: 1) }
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    func reactionPill(_ message: DirectMessage, emoji: String, mine: Bool, count: Int) -> some View {
+        let who = count > 1 ? String(localized: "You and \(name)") : (mine ? String(localized: "You") : name)
+        return Button {
+            Task { await conversation.react(message, emoji: mine ? "" : emoji, app: model) }
+        } label: {
+            HStack(spacing: 2) {
+                Text(verbatim: emoji)
+                if count > 1 {
+                    Text("\(count)").font(.caption2.weight(.bold))
+                }
+            }
+            .font(.footnote)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(mine ? Color.accentColor.opacity(0.18) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 2))
+        }
+        .buttonStyle(.plain)
+        // Taking your own off always works, as the site allows; adding theirs needs the box.
+        .disabled(!mine && !conversation.canMessage)
+        .accessibilityLabel("\(who) reacted \(emoji)")
+        .accessibilityHint(mine ? String(localized: "Takes your reaction off") : String(localized: "Adds the same reaction"))
+    }
+
+    func devicesHeadline(_ fresh: NewDevices) -> String {
+        fresh.theirs > 0 && !fresh.theirsRecovery
+            ? (fresh.theirs == 1 ? String(localized: "\(name) has a new device.") : String(localized: "\(name) has new devices."))
+            : String(localized: "\(name)'s devices changed.")
+    }
+
+    var devicesTitle: String {
+        guard let fresh = conversation.newDevices else { return String(localized: "New Device") }
+        return fresh.theirsRecovery && fresh.theirs == 0 ? String(localized: "Backup Turned On") : String(localized: "New Device")
+    }
+
+    /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
+    func devicesNote(_ fresh: NewDevices) -> String {
+        var parts: [String] = []
+        if fresh.theirs > 0 {
+            parts.append(fresh.theirs == 1 ? String(localized: "\(name) has a new device. New messages are encrypted for it too.")
+                : String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
+        }
+        if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
+        parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+        return parts.joined(separator: " ")
+    }
+
+    func eventText(_ message: DirectMessage) -> String {
+        if message.auto { return String(localized: "Messages here are end-to-end encrypted.") }
+        if message.kind == "e2ee_on" {
+            return message.fromMe ? String(localized: "You turned on end-to-end encryption.") : String(localized: "\(name) turned on end-to-end encryption.")
+        }
+        return message.fromMe ? String(localized: "You turned off end-to-end encryption.") : String(localized: "\(name) turned off end-to-end encryption.")
+    }
+
+    var encryptionNote: String {
+        let state = switch conversation.e2ee.by ?? "" {
+        case "me": String(localized: "End-to-end encryption is on (you turned it on).")
+        case "them": String(localized: "End-to-end encryption is on (\(name) turned it on).")
+        default: String(localized: "End-to-end encryption is on.")
+        }
+        let left = conversation.plainLeft
+        let progress = left > 0 ? String(localized: "Encrypting earlier messages (\(left) left)…") : left < 0 ? String(localized: "Encrypting earlier messages…") : ""
+        return [state, String(localized: "New messages can only be read by you and \(name)."), progress].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}

@@ -56,6 +56,13 @@ struct GamesWidgetView: View {
     let entry: GamesEntry
 
     var body: some View {
+        content
+            // The tiles are a fixed size: larger text is cut off.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let snapshot = entry.snapshot, let featured = snapshot.featured {
             switch family {
             case .systemMedium:
@@ -82,11 +89,13 @@ private struct FeaturedGameView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 38, height: 38)
                     .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
                 Spacer(minLength: 4)
                 playBadge
+                    .accessibilityHidden(true)
             }
             Spacer(minLength: 6)
-            Text(game.lastPlayed == nil ? "Play" : "Jump Back In")
+            Text(game.lastPlayed == nil ? String(localized: "Play") : String(localized: "Jump Back In"))
                 .font(.caption2.weight(.bold))
                 .textCase(.uppercase)
             Text(game.title)
@@ -157,6 +166,7 @@ private struct GameTile: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
             Spacer(minLength: 4)
             Text(game.title)
                 .font(.brand(.subheadline, .bold))
@@ -170,7 +180,7 @@ private struct GameTile: View {
                 Text(stat.label)
                     .font(.caption2)
             }
-            Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? "Not played here yet")
+            Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? String(localized: "Not played here yet"))
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
@@ -190,6 +200,7 @@ private struct SignedOutView: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: "gamecontroller.fill")
                 .font(.title2)
+                .accessibilityHidden(true)
             Spacer(minLength: 4)
             Text("Empanadas.io")
                 .font(.brand(.headline, .extraBold))
@@ -228,11 +239,11 @@ extension Color {
 
 private extension GamesSnapshot {
     static let sample = GamesSnapshot(games: [
-        Entry(id: "spin", title: "Spin", subtitle: "Spin the empanada", systemImage: "arrow.triangle.2.circlepath",
+        Entry(id: "spin", title: String(localized: "Spin"), subtitle: String(localized: "Spin the empanada"), systemImage: "arrow.triangle.2.circlepath",
               tint: 0x1F6AD0, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),
-        Entry(id: "flappy", title: "Flappy", subtitle: "Fly between the pipes", systemImage: "bird.fill",
+        Entry(id: "flappy", title: String(localized: "Flappy"), subtitle: String(localized: "Fly between the pipes"), systemImage: "bird.fill",
               tint: 0x0F7A55, stats: [Stat(label: "Best", text: "41")], lastPlayed: Date().addingTimeInterval(-7200)),
-        Entry(id: "tower", title: "Tower", subtitle: "Stack it as high as you can", systemImage: "square.stack.3d.up.fill",
+        Entry(id: "tower", title: String(localized: "Tower"), subtitle: String(localized: "Stack it as high as you can"), systemImage: "square.stack.3d.up.fill",
               tint: 0xA85A0C, stats: [Stat(label: "Tallest", text: "18")], lastPlayed: nil),
     ])
 }

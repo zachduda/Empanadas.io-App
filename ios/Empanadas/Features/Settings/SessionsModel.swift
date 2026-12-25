@@ -42,11 +42,11 @@ final class SessionsModel {
     }
 
     nonisolated static func signedOutNotice(includingApps apps: Bool, keptApps: Bool, trusted: Int) -> (title: String, message: String) {
-        var message = apps ? "Every other device will be signed out within the next 30 minutes."
-            : "Every other browser will be signed out within the next 30 minutes."
-        if !apps && keptApps { message += " Your Empanadas.io apps are still signed in." }
-        if trusted > 0 { message += " Browsers that skipped your 2FA code will ask for it again." }
-        return (apps ? "Signed Out Everywhere" : "Browsers Signed Out", message)
+        var message = apps ? String(localized: "Every other device will be signed out within the next 30 minutes.")
+            : String(localized: "Every other browser will be signed out within the next 30 minutes.")
+        if !apps && keptApps { message += " " + String(localized: "Your Empanadas.io apps are still signed in.") }
+        if trusted > 0 { message += " " + String(localized: "Browsers that skipped your 2FA code will ask for it again.") }
+        return (apps ? String(localized: "Signed Out Everywhere") : String(localized: "Browsers Signed Out"), message)
     }
 
     @discardableResult
@@ -63,7 +63,7 @@ final class SessionsModel {
         } catch {
             let failure = error as? AccountError ?? .network
             if failure == .signedOut { app.observe(.unsure) }
-            notice = ("Couldn't Sign Out", Self.message(for: failure))
+            notice = (String(localized: "Couldn't Sign Out"), Self.message(for: failure))
             Task { await refresh(app: app) }
             return false
         }
@@ -71,10 +71,10 @@ final class SessionsModel {
 
     nonisolated static func message(for failure: AccountError) -> String {
         switch failure {
-        case .network: "Couldn't reach Empanadas.io. Check your connection and try again."
-        case .unavailable("not_found"): "That session has already signed out."
-        case .unavailable("current"): "To sign out this device, use Sign Out in Settings."
-        case .unavailable("tfa_required"): "Open Two-Factor Authentication in Settings and enter your code, then try again."
+        case .network: String(localized: "Couldn't reach Empanadas.io. Check your connection and try again.")
+        case .unavailable("not_found"): String(localized: "That session has already signed out.")
+        case .unavailable("current"): String(localized: "To sign out this device, use Sign Out in Settings.")
+        case .unavailable("tfa_required"): String(localized: "Open Two-Factor Authentication in Settings and enter your code, then try again.")
         default: failure.localizedDescription
         }
     }

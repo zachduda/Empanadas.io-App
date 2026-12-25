@@ -13,10 +13,10 @@ extension AppAlert.Style {
     /// Said first by VoiceOver, as the colour and symbol say it.
     var spoken: String {
         switch self {
-        case .info: "Notice"
-        case .success: "Good news"
-        case .warning: "Warning"
-        case .critical: "Important"
+        case .info: String(localized: "Notice")
+        case .success: String(localized: "Good news")
+        case .warning: String(localized: "Warning")
+        case .critical: String(localized: "Important")
         }
     }
 
@@ -153,6 +153,6 @@ struct AlertBanner: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(SiteURLs.isAppURL(link.url) ? "" : "Opens in Safari")
+        .accessibilityHint(SiteURLs.isAppURL(link.url) ? "" : String(localized: "Opens in Safari"))
     }
 }

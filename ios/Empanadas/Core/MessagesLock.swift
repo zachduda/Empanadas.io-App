@@ -22,7 +22,7 @@ final class MessagesLock {
     func setOn(_ on: Bool) async {
         guard on != isOn, !isAsking else { return }
         if on {
-            guard await ask("Lock your messages") else { return }
+            guard await ask(String(localized: "Lock your messages")) else { return }
         }
         isOn = on
         isLocked = false
@@ -45,7 +45,7 @@ final class MessagesLock {
             isLocked = false
             return
         }
-        if await ask("Unlock your messages") { isLocked = false }
+        if await ask(String(localized: "Unlock your messages")) { isLocked = false }
     }
 
     /// At sign-out.
@@ -81,7 +81,7 @@ final class MessagesLock {
         case .faceID: "Face ID"
         case .touchID: "Touch ID"
         case .opticID: "Optic ID"
-        default: "Passcode"
+        default: String(localized: "Passcode")
         }
     }()
 }

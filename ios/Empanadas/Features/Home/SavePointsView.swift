@@ -54,11 +54,11 @@ struct SavePointsView: View {
                     problem(error) { Task { await saves.refresh(app: model) } }
                 }
 
-                Card("Your Current Save", systemImage: "gamecontroller.fill", tint: Palette.spin) {
+                Card(String(localized: "Your Current Save"), systemImage: "gamecontroller.fill", tint: Palette.spin) {
                     SaveStatsGrid(stats: current)
                 }
 
-                sectionTitle("Save Points", systemImage: "clock.arrow.circlepath")
+                sectionTitle(String(localized: "Save Points"), systemImage: "clock.arrow.circlepath")
                     .padding(.top, 4)
 
                 if saves.points.isEmpty {
@@ -157,7 +157,7 @@ struct SavePointsView: View {
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.isOnline ? message(error) : "You're offline. Save points load once you're back online.")
+                    Text(model.isOnline ? message(error) : String(localized: "You're offline. Save points load once you're back online."))
                         .font(.subheadline)
                     if model.isOnline {
                         Button("Try Again", action: retry)
@@ -172,10 +172,10 @@ struct SavePointsView: View {
 
     private func loadFailed(_ error: AccountError) -> some View {
         ContentUnavailableView {
-            Label(model.isOnline ? "Couldn't Load Your Save Points" : "You're Offline",
+            Label(model.isOnline ? String(localized: "Couldn't Load Your Save Points") : String(localized: "You're Offline"),
                   systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
         } description: {
-            Text(model.isOnline ? message(error) : "Save points load once you're back online.")
+            Text(model.isOnline ? message(error) : String(localized: "Save points load once you're back online."))
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await saves.refresh(app: model) } }
@@ -186,7 +186,7 @@ struct SavePointsView: View {
 
     private func message(_ error: AccountError) -> String {
         if case .unavailable(let detail) = error {
-            return "Your save points couldn't be loaded (\(detail))."
+            return String(localized: "Your save points couldn't be loaded (\(detail)).")
         }
         return error.localizedDescription
     }
@@ -277,7 +277,7 @@ private struct SavePointCard: View {
         Button(action: restore) { card }
             .buttonStyle(PressableCardStyle())
             .disabled(!point.restorable)
-            .accessibilityHint(point.restorable ? "Shows what restoring it changes" : "")
+            .accessibilityHint(point.restorable ? String(localized: "Shows what restoring it changes") : "")
     }
 
     private var card: some View {
@@ -319,10 +319,10 @@ private struct SavePointCard: View {
             if !point.full || !point.restorable {
                 HStack(spacing: 6) {
                     if !point.full {
-                        Tag(text: "Spin Only", systemImage: "arrow.triangle.2.circlepath", tint: Palette.spin)
+                        Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Palette.spin)
                     }
                     if !point.restorable {
-                        Tag(text: "Before an anti-cheat reset", systemImage: "shield.slash.fill", tint: DeltaColor.loss)
+                        Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
                     }
                 }
             }
@@ -467,7 +467,7 @@ private struct SaveStatsGrid: View {
         .background(tiled ? stat.tint.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
-        .accessibilityHint(kept ? "Not in this save point, so restoring it leaves this as it is" : "")
+        .accessibilityHint(kept ? String(localized: "Not in this save point, so restoring it leaves this as it is") : "")
     }
 
     static func value(_ number: Int?) -> String {
@@ -492,7 +492,7 @@ private struct DeltaPill: View {
         .padding(.vertical, 2)
         .background((up ? DeltaColor.gain : DeltaColor.loss).opacity(0.14), in: Capsule())
         .accessibilityElement()
-        .accessibilityLabel(up ? "\(delta.formatted()) higher than now" : "\(abs(delta).formatted()) lower than now")
+        .accessibilityLabel(up ? String(localized: "\(delta.formatted()) higher than now") : String(localized: "\(abs(delta).formatted()) lower than now"))
     }
 }
 
@@ -557,11 +557,11 @@ private struct RestoreSheet: View {
                     question
                 }
             }
-            .navigationTitle(done ? "Save Restored" : "Overwrite Save?")
+            .navigationTitle(done ? String(localized: "Save Restored") : String(localized: "Overwrite Save?"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: done ? .confirmationAction : .cancellationAction) {
-                    Button(done ? "Done" : "Cancel") { dismiss() }
+                    Button(done ? String(localized: "Done") : String(localized: "Cancel")) { dismiss() }
                         .disabled(restoring)
                 }
             }
@@ -597,8 +597,9 @@ private struct RestoreSheet: View {
 
             Section {
                 Text(point.full
-                     ? "Your \(goopOpen && point.changes(.goopBest) ? "Spin, Flappy, Tower and Goop's Galaxy" : "Spin, Flappy and Tower") saves and your pepper balance all go back to this point."
-                     : "This save point is from before the other games and peppers were kept with it, so only the Spin Game changes.")
+                     ? (goopOpen && point.changes(.goopBest) ? String(localized: "Your Spin, Flappy, Tower and Goop's Galaxy saves and your pepper balance all go back to this point.")
+                        : String(localized: "Your Spin, Flappy and Tower saves and your pepper balance all go back to this point."))
+                     : String(localized: "This save point is from before the other games and peppers were kept with it, so only the Spin Game changes."))
                 Text("Your current progress is kept as a new save point first, so you can undo this.")
             }
             .font(.subheadline)

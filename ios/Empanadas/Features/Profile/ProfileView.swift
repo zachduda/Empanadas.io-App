@@ -60,7 +60,7 @@ struct ProfileView: View {
             if online { Task { await profile.load(app: model) } }
         }
         .navigationDestination(isPresented: $profile.needsCaptcha) {
-            WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
+            WebDestination(url: SiteURLs.page("/v2/captcha"), title: String(localized: "Quick Check"))
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { profile.actionError != nil && !editingBio },
@@ -89,10 +89,10 @@ struct ProfileView: View {
 
     private var title: String {
         if let player = profile.profile?.player {
-            return player.isSelf ? "My Profile" : player.username
+            return player.isSelf ? String(localized: "My Profile") : player.username
         }
-        if profile.id == nil { return "My Profile" }
-        return name ?? "Profile"
+        if profile.id == nil { return String(localized: "My Profile") }
+        return name ?? String(localized: "Profile")
     }
 
     @ToolbarContentBuilder
@@ -108,7 +108,7 @@ struct ProfileView: View {
             }
             if let url = data.webURL {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: url, preview: SharePreview("\(data.player.username) on Empanadas.io",
+                    ShareLink(item: url, preview: SharePreview(String(localized: "\(data.player.username) on Empanadas.io"),
                                                                image: Image("LaunchLogo"))) {
                         Image(systemName: "square.and.arrow.up")
                     }
@@ -134,10 +134,10 @@ struct ProfileView: View {
 
     private func loadFailed(_ error: AccountError) -> some View {
         ContentUnavailableView {
-            Label(model.isOnline ? "Couldn't Load This Profile" : "You're Offline",
+            Label(model.isOnline ? String(localized: "Couldn't Load This Profile") : String(localized: "You're Offline"),
                   systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
         } description: {
-            Text(model.isOnline ? error.localizedDescription : "Profiles show up here once you're back online.")
+            Text(model.isOnline ? error.localizedDescription : String(localized: "Profiles show up here once you're back online."))
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await profile.load(app: model) } }
@@ -156,18 +156,18 @@ struct Removal: Identifiable {
     var id: String { playerID }
 
     var question: String {
-        isRequest ? "Cancel your friend request to \(username)?" : "Unfriend \(username)?"
+        isRequest ? String(localized: "Cancel your friend request to \(username)?") : String(localized: "Unfriend \(username)?")
     }
 
     var action: String {
-        isRequest ? "Cancel Request" : "Unfriend"
+        isRequest ? String(localized: "Cancel Request") : String(localized: "Unfriend")
     }
 
     /// pendingFriend() in profile.js.
     var detail: String {
         isRequest
-            ? "You can send another one later."
-            : "You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request."
+            ? String(localized: "You can send another one later.")
+            : String(localized: "You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request.")
     }
 }
 
@@ -188,16 +188,16 @@ fileprivate extension PlayerProfile {
         var items: [ProfileHighlight] = []
         if let friends {
             let total = friends.total
-            items.append(ProfileHighlight(kind: .friends, value: total, label: total == 1 ? "Friend" : "Friends",
-                                          spoken: "\(total.formatted()) friend\(total == 1 ? "" : "s")"))
+            items.append(ProfileHighlight(kind: .friends, value: total, label: total == 1 ? String(localized: "Friend") : String(localized: "Friends"),
+                                          spoken: total == 1 ? String(localized: "1 friend") : String(localized: "\(total.formatted()) friends")))
         }
         if let xp {
             items.append(ProfileHighlight(kind: .xp, value: xp.total, label: "XP",
-                                          spoken: "\(xp.total.formatted()) XP"))
+                                          spoken: String(localized: "\(xp.total.formatted()) XP")))
         }
         if let peppers = stats?.peppers.current {
-            items.append(ProfileHighlight(kind: .peppers, value: peppers, label: peppers == 1 ? "Pepper" : "Peppers",
-                                          spoken: "\(peppers.formatted()) pepper\(peppers == 1 ? "" : "s")"))
+            items.append(ProfileHighlight(kind: .peppers, value: peppers, label: peppers == 1 ? String(localized: "Pepper") : String(localized: "Peppers"),
+                                          spoken: peppers == 1 ? String(localized: "1 pepper") : String(localized: "\(peppers.formatted()) peppers")))
         }
         return items.count >= 2 ? items : []
     }
@@ -290,7 +290,7 @@ private struct ProfileHero: View {
         let avatar = BannerAvatar(url: player.pictureURL, size: centred ? 108 : 128)
         if data.isSelf {
             NavigationLink {
-                WebDestination(url: SiteURLs.profilePicture, title: "Profile Picture")
+                WebDestination(url: SiteURLs.profilePicture, title: String(localized: "Profile Picture"))
                     .onAppear { profile.invalidate() }
             } label: {
                 avatar
@@ -408,7 +408,7 @@ private struct ProfileHero: View {
                     Text("Verify your email to set a status.")
                         .font(.subheadline)
                     NavigationLink {
-                        WebDestination(url: SiteURLs.verifyEmail, title: "Verify Email")
+                        WebDestination(url: SiteURLs.verifyEmail, title: String(localized: "Verify Email"))
                             .onAppear { profile.invalidate() }
                     } label: {
                         Label("Verify Email", systemImage: "envelope.fill")
@@ -446,7 +446,7 @@ private struct ProfileHero: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.isOnline)
-                .accessibilityLabel(player.bio.map { "Status: \($0)" } ?? "Set your status")
+                .accessibilityLabel(player.bio.map { String(localized: "Status: \($0)") } ?? String(localized: "Set your status"))
                 .accessibilityHint("Edits your status")
             }
         } else if let text = player.bio {
@@ -543,18 +543,18 @@ private struct BannerFriendActions: View {
         case .friends:
             return nil
         case .incoming:
-            return "\(name) wants to be your friend."
+            return String(localized: "\(name) wants to be your friend.")
         case .outgoing:
             return player.isPrivate
-                ? "You'll be able to see \(name)'s profile once they accept your friend request."
-                : "Waiting on \(name) to accept your friend request."
+                ? String(localized: "You'll be able to see \(name)'s profile once they accept your friend request.")
+                : String(localized: "Waiting on \(name) to accept your friend request.")
         case .me, .stranger:
             if !data.acceptsRequests {
-                return "It looks like \(name) has turned off new friend requests for now. Bummer!"
+                return String(localized: "It looks like \(name) has turned off new friend requests for now. Bummer!")
             }
             return player.isPrivate
-                ? "You aren't able to view \(name)'s profile until you're friends."
-                : "Become friends to see when \(name) is online."
+                ? String(localized: "You aren't able to view \(name)'s profile until you're friends.")
+                : String(localized: "Become friends to see when \(name) is online.")
         }
     }
 
@@ -595,7 +595,7 @@ private struct BannerFriendActions: View {
                     Label("Cancel Request", systemImage: "xmark")
                 }
             } label: {
-                outlined("Request Sent", systemImage: "paperplane.fill", more: true, spinning: working)
+                outlined(String(localized: "Request Sent"), systemImage: "paperplane.fill", more: true, spinning: working)
             }
             .accessibilityHint("Offers to cancel the request")
         case .me, .stranger:
@@ -603,7 +603,7 @@ private struct BannerFriendActions: View {
                 Button {
                     Task { await profile.addFriend(player.id, app: model) }
                 } label: {
-                    filled("Add Friend", systemImage: "person.badge.plus", spinning: working)
+                    filled(String(localized: "Add Friend"), systemImage: "person.badge.plus", spinning: working)
                 }
                 .buttonStyle(.plain)
             }
@@ -616,21 +616,21 @@ private struct BannerFriendActions: View {
             accepting = true
             Task { await profile.answer(player.id, accept: true, app: model) }
         } label: {
-            filled("Accept", systemImage: "checkmark", spinning: working && accepting)
+            filled(String(localized: "Accept"), systemImage: "checkmark", spinning: working && accepting)
         }
         .buttonStyle(.plain)
         Button {
             accepting = false
             Task { await profile.answer(player.id, accept: false, app: model) }
         } label: {
-            outlined("Decline", systemImage: "xmark", spinning: working && !accepting)
+            outlined(String(localized: "Decline"), systemImage: "xmark", spinning: working && !accepting)
         }
         .buttonStyle(.plain)
     }
 
     private var messageButton: some View {
         NavigationLink(value: MessagesRoute.conversation(id: player.id, name: player.username)) {
-            filled("Message", systemImage: "bubble.left.fill")
+            filled(String(localized: "Message"), systemImage: "bubble.left.fill")
         }
         .buttonStyle(.plain)
         .disabled(player.id.isEmpty)
@@ -641,7 +641,7 @@ private struct BannerFriendActions: View {
         Button {
             if let id = PlayerID.raw(player.id) { model.navigate(to: .game(.tower, .challenge(id))) }
         } label: {
-            outlined("Challenge", systemImage: "bolt.fill")
+            outlined(String(localized: "Challenge"), systemImage: "bolt.fill")
         }
         .buttonStyle(.plain)
         .disabled(!PlayerID.isValid(player.id) || !model.isOnline)
@@ -656,7 +656,7 @@ private struct BannerFriendActions: View {
                 Label("Unfriend", systemImage: "person.badge.minus")
             }
         } label: {
-            outlined("Friends", systemImage: "person.2.fill", more: true, iconOnly: compact, spinning: working)
+            outlined(String(localized: "Friends"), systemImage: "person.2.fill", more: true, iconOnly: compact, spinning: working)
         }
         .disabled(!model.isOnline)
         .accessibilityLabel("Friends with \(player.username)")
@@ -715,14 +715,14 @@ private struct PrivateCard: View {
     private var note: String {
         let name = data.player.username
         switch data.relationship {
-        case .outgoing: return "You'll be able to see \(name)'s stats once your friend request gets approved."
-        case .incoming: return "Accept \(name)'s friend request to view their stats!"
-        default: return data.acceptsRequests ? "Add \(name) as a friend to view their stats!" : "Only \(name)'s friends can view their stats."
+        case .outgoing: return String(localized: "You'll be able to see \(name)'s stats once your friend request gets approved.")
+        case .incoming: return String(localized: "Accept \(name)'s friend request to view their stats!")
+        default: return data.acceptsRequests ? String(localized: "Add \(name) as a friend to view their stats!") : String(localized: "Only \(name)'s friends can view their stats.")
         }
     }
 
     var body: some View {
-        Card("Stats", systemImage: "lock.fill", tint: .secondary) {
+        Card(String(localized: "Stats"), systemImage: "lock.fill", tint: .secondary) {
             Text(note)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -746,19 +746,19 @@ private struct ProfileFriendsCard: View {
 
     private var aside: String? {
         if data.showsHighlight(.friends) { return nil }
-        return "\(friends.total.formatted()) friend\(friends.total == 1 ? "" : "s")"
+        return friends.total == 1 ? String(localized: "1 friend") : String(localized: "\(friends.total.formatted()) friends")
     }
 
     var body: some View {
-        Card(data.isSelf ? "Your Friends" : "\(data.player.username)'s Friends",
+        Card(data.isSelf ? String(localized: "Your Friends") : String(localized: "\(data.player.username)'s Friends"),
              systemImage: "person.2.fill", tint: Palette.friends, aside: aside) {
             if data.isSelf && !friends.incoming.isEmpty {
-                group("Requests") {
+                group(String(localized: "Requests")) {
                     ForEach(friends.incoming) { row($0) }
                 }
             }
             if data.isSelf && !friends.outgoing.isEmpty {
-                group("Sent") {
+                group(String(localized: "Sent")) {
                     ForEach(friends.outgoing) { row($0) }
                 }
             }
@@ -778,7 +778,7 @@ private struct ProfileFriendsCard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } else {
-                group(data.isSelf && friends.list.count > friends.accepted.count ? "Friends" : nil) {
+                group(data.isSelf && friends.list.count > friends.accepted.count ? String(localized: "Friends") : nil) {
                     if friends.accepted.count >= Self.searchableFrom { finder }
                     let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
                     ForEach(found) { row($0) }
@@ -941,8 +941,8 @@ private struct FriendIdentity: View {
 
     private var detail: String? {
         switch friend.relation {
-        case .incoming: return "Wants to be friends"
-        case .outgoing: return "Request sent"
+        case .incoming: return String(localized: "Wants to be friends")
+        case .outgoing: return String(localized: "Request sent")
         default: return friend.label
         }
     }
@@ -992,7 +992,7 @@ private struct ProfileExperienceCard: View {
     @ScaledMetric(relativeTo: .title) private var badgeSize: CGFloat = 52
 
     var body: some View {
-        Card("Experience", systemImage: "star.fill", tint: Palette.experience) {
+        Card(String(localized: "Experience"), systemImage: "star.fill", tint: Palette.experience) {
             HStack(spacing: 12) {
                 Text(xp.icon.isEmpty ? "⭐️" : xp.icon)
                     .font(.title)
@@ -1027,7 +1027,7 @@ private struct ProfileExperienceCard: View {
             .accessibilityElement(children: .combine)
 
             Meter(value: xp.progress, tint: Palette.experience,
-                  label: xp.nextRank.map { "Progress to \($0)" } ?? "Rank progress")
+                  label: xp.nextRank.map { String(localized: "Progress to \($0)") } ?? String(localized: "Rank progress"))
 
             HStack {
                 if let next = xp.next, let nextRank = xp.nextRank {
@@ -1037,7 +1037,7 @@ private struct ProfileExperienceCard: View {
                 }
                 Spacer()
                 if let days {
-                    Text("Member for \(days.formatted()) day\(days == 1 ? "" : "s")")
+                    Text(days == 1 ? String(localized: "Member for 1 day") : String(localized: "Member for \(days.formatted()) days"))
                 }
             }
             .font(.caption)
@@ -1068,7 +1068,7 @@ private struct ProfileExperienceCard: View {
                     .padding(.top, 8)
                 }
                 .font(.subheadline.weight(.semibold))
-                .tint(Palette.experience)
+                .tint(Palette.successText)
             }
         }
     }
@@ -1080,7 +1080,7 @@ private struct ComparisonCard: View {
     let username: String
 
     var body: some View {
-        Card("You and \(username)", systemImage: "chart.bar.fill", tint: Palette.friends) {
+        Card(String(localized: "You and \(username)"), systemImage: "chart.bar.fill", tint: Palette.friends) {
             Text(comparison.summary)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -1134,9 +1134,9 @@ private struct ProfileStatsCard: View {
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 24
 
     var body: some View {
-        Card("Stats", systemImage: "trophy.fill", tint: Color(hex: 0xFF9D47)) {
+        Card(String(localized: "Stats"), systemImage: "trophy.fill", tint: Color(hex: 0xFF9D47)) {
             if !stats.hasPlayed && stats.peppers.lifetime == 0 {
-                Text(isSelf ? "You haven't played any games, yet!" : "\(username) hasn't played any games, yet!")
+                Text(isSelf ? String(localized: "You haven't played any games, yet!") : String(localized: "\(username) hasn't played any games, yet!"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -1144,34 +1144,34 @@ private struct ProfileStatsCard: View {
             } else {
                 VStack(spacing: 10) {
                     game(.spin, stats.spin.map {
-                        [Row(label: "Lifetime manual spins", value: $0.lifetime),
-                         Row(label: "Current spins", value: $0.current),
-                         Row(label: "Ascensions", value: $0.ascends),
-                         Row(label: "Prestige", value: $0.prestige)]
+                        [Row(label: String(localized: "Lifetime manual spins"), value: $0.lifetime),
+                         Row(label: String(localized: "Current spins"), value: $0.current),
+                         Row(label: String(localized: "Ascensions"), value: $0.ascends),
+                         Row(label: String(localized: "Prestige"), value: $0.prestige)]
                     })
                     game(.flappy, stats.flappy.map {
-                        [Row(label: "Highest score", value: $0.high),
-                         Row(label: "Rounds played", value: $0.played),
-                         Row(label: "Most recent", value: $0.recent)]
+                        [Row(label: String(localized: "Highest score"), value: $0.high),
+                         Row(label: String(localized: "Rounds played"), value: $0.played),
+                         Row(label: String(localized: "Most recent"), value: $0.recent)]
                     })
                     game(.tower, stats.tower.map { tower in
-                        var rows = [Row(label: "Tallest tower", value: tower.high),
-                                    Row(label: "Runs played", value: tower.played),
-                                    Row(label: "Most recent", value: tower.recent)]
-                        if let streak = tower.bestStreak { rows.append(Row(label: "Best perfect streak", value: streak)) }
-                        if let perfects = tower.perfects { rows.append(Row(label: "Perfect drops", value: perfects)) }
+                        var rows = [Row(label: String(localized: "Tallest tower"), value: tower.high),
+                                    Row(label: String(localized: "Runs played"), value: tower.played),
+                                    Row(label: String(localized: "Most recent"), value: tower.recent)]
+                        if let streak = tower.bestStreak { rows.append(Row(label: String(localized: "Best perfect streak"), value: streak)) }
+                        if let perfects = tower.perfects { rows.append(Row(label: String(localized: "Perfect drops"), value: perfects)) }
                         return rows
                     })
                     if let cat = stats.goop {
                         game(.goop, goopRows(cat))
                     }
-                    section("Peppers", systemImage: "flame.fill", tint: Palette.peppers, rows: [
-                        Row(label: "Current peppers", value: stats.peppers.current),
-                        Row(label: "Lifetime peppers", value: stats.peppers.lifetime),
+                    section(String(localized: "Peppers"), systemImage: "flame.fill", tint: Palette.peppers, rows: [
+                        Row(label: String(localized: "Current peppers"), value: stats.peppers.current),
+                        Row(label: String(localized: "Lifetime peppers"), value: stats.peppers.lifetime),
                     ])
                     if PumpkinSeason.isNow {
-                        section("Halloween", systemImage: "leaf.fill", tint: Palette.pumpkin, rows: [
-                            Row(label: "Pumpkins collected", value: stats.pumpkins),
+                        section(String(localized: "Halloween"), systemImage: "leaf.fill", tint: Palette.pumpkin, rows: [
+                            Row(label: String(localized: "Pumpkins collected"), value: stats.pumpkins),
                         ])
                     }
                 }
@@ -1180,17 +1180,17 @@ private struct ProfileStatsCard: View {
     }
 
     private func goopRows(_ cat: PlayerProfile.Stats.Score) -> [Row] {
-        var rows = [Row(label: "Highest score", value: cat.high),
-                    Row(label: "Runs played", value: cat.played),
-                    Row(label: "Most recent", value: cat.recent)]
-        if let furthest = cat.furthest { rows.append(Row(label: "Furthest level", value: furthest)) }
-        if let rats = cat.rats { rows.append(Row(label: "Rats blasted", value: rats)) }
+        var rows = [Row(label: String(localized: "Highest score"), value: cat.high),
+                    Row(label: String(localized: "Runs played"), value: cat.played),
+                    Row(label: String(localized: "Most recent"), value: cat.recent)]
+        if let furthest = cat.furthest { rows.append(Row(label: String(localized: "Furthest level"), value: furthest)) }
+        if let rats = cat.rats { rows.append(Row(label: String(localized: "Rats blasted"), value: rats)) }
         return rows
     }
 
     private func game(_ game: Game, _ rows: [Row]?) -> some View {
         section(game.title, systemImage: game.systemImage, tint: game.tint, rows: rows,
-                empty: "No \(game.title) progress yet")
+                empty: String(localized: "No \(game.title) progress yet"))
     }
 
     private func section(_ title: String, systemImage: String, tint: Color, rows: [Row]?,
@@ -1339,8 +1339,8 @@ private struct BioEditor: View {
                             .monospacedDigit()
                             .foregroundStyle(tooLong ? Color.red : Color.secondary)
                             .accessibilityLabel(tooLong
-                                ? "\(length - Self.limit) characters over the \(Self.limit) limit"
-                                : "\(length) of \(Self.limit) characters")
+                                ? String(localized: "\(length - Self.limit) characters over the \(Self.limit) limit")
+                                : String(localized: "\(length) of \(Self.limit) characters"))
                     }
                 }
             }
@@ -1363,7 +1363,7 @@ private struct BioEditor: View {
             .interactiveDismissDisabled(saving)
             .onChange(of: tooLong) { _, over in
                 AccessibilityNotification.Announcement(
-                    over ? "Over the \(Self.limit) character limit" : "Within the character limit"
+                    over ? String(localized: "Over the \(Self.limit) character limit") : String(localized: "Within the character limit")
                 ).post()
             }
             .onAppear { focused = true }

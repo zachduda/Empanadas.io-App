@@ -158,7 +158,7 @@ struct DailyRewardCard: View {
                           time: still ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
             }
             .frame(width: chipFlame * 0.8, height: chipFlame)
-            Text(verbatim: lit ? "\(daily.streak.formatted())-day streak" : "No streak yet")
+            Text(lit ? String(localized: "\(daily.streak.formatted())-day streak") : String(localized: "No streak yet"))
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -169,26 +169,26 @@ struct DailyRewardCard: View {
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: lit ? "\(daily.streak) day streak" : "No streak yet"))
+        .accessibilityLabel(Text(lit ? String(localized: "\(daily.streak) day streak") : String(localized: "No streak yet")))
     }
 
     private func subtitle(now: Date) -> String {
         if daily.isLapsed(asOf: asOf, now: now) {
-            return "You missed a day, so your streak slipped back. Claim today's peppers to build it up again."
+            return String(localized: "You missed a day, so your streak slipped back. Claim today's peppers to build it up again.")
         }
         if daily.isDueAgain(asOf: asOf, now: now) {
-            return "A new day! Claim today's \(daily.tomorrow.formatted()) peppers to keep your streak going."
+            return String(localized: "A new day! Claim today's \(daily.tomorrow.formatted()) peppers to keep your streak going.")
         }
         if daily.claimed {
-            return "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted())."
+            return String(localized: "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted()).")
         }
         if daily.streak > 0 {
-            return "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())-day streak alive."
+            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())-day streak alive.")
         }
         if daily.total > 0 {
-            return "Your streak went out. Light it back up today!"
+            return String(localized: "Your streak went out. Light it back up today!")
         }
-        return "Today's reward is \(daily.reward.formatted()) peppers. Come back every day to build your streak."
+        return String(localized: "Today's reward is \(daily.reward.formatted()) peppers. Come back every day to build your streak.")
     }
 
     private func hint(now: Date) -> String {
@@ -197,18 +197,18 @@ struct DailyRewardCard: View {
         let reward = daily.streakReward.formatted()
         var out: String
         if day >= daily.streakDays {
-            out = "You're on fire! Keep the streak going for \(reward) peppers every day."
+            out = String(localized: "You're on fire! Keep the streak going for \(reward) peppers every day.")
         } else if left == 1 {
-            out = "Tomorrow is day \(daily.streakDays): \(reward) peppers, and every day after it!"
+            out = String(localized: "Tomorrow is day \(daily.streakDays): \(reward) peppers, and every day after it!")
         } else {
-            out = "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go."
+            out = String(localized: "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go.")
         }
         if daily.best > streak(now) {
-            out += " Your best streak: \(daily.best.formatted()) \(daily.best == 1 ? "day" : "days")."
+            out += " " + (daily.best == 1 ? String(localized: "Your best streak: 1 day.") : String(localized: "Your best streak: \(daily.best.formatted()) days."))
         }
         // It is midnight in New York for everyone: said in the player's own time.
         if let at = daily.resetsAt(asOf: asOf) {
-            out += " A new day starts at \(at.formatted(date: .omitted, time: .shortened)) your time."
+            out += " " + String(localized: "A new day starts at \(at.formatted(date: .omitted, time: .shortened)) your time.")
         }
         return out
     }
@@ -224,13 +224,14 @@ struct DailyRewardCard: View {
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
         } else {
-            let amount = daily.isLapsed(asOf: asOf, now: now) ? "Today's" : (dueAgain ? daily.tomorrow : daily.reward).formatted()
+            let lapsed = daily.isLapsed(asOf: asOf, now: now)
+            let amount = (dueAgain ? daily.tomorrow : daily.reward).formatted()
             Button(action: claim) {
                 HStack(spacing: 8) {
                     if isClaiming {
                         ProgressView().tint(.white)
                     }
-                    Text(isClaiming ? "Claiming..." : "Claim \(amount) Peppers")
+                    Text(isClaiming ? String(localized: "Claiming...") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
                 }
                 .font(.body.weight(.bold))
                 .foregroundStyle(.white)
@@ -242,18 +243,18 @@ struct DailyRewardCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isClaiming || !isOnline)
-            .accessibilityHint(isOnline ? "Adds \(amount) peppers to your account" : "Needs a connection")
+            .accessibilityHint(!isOnline ? String(localized: "Needs a connection") : lapsed ? String(localized: "Adds today's peppers to your account") : String(localized: "Adds \(amount) peppers to your account"))
         }
     }
 
     private func nextRewardText(now: Date) -> String {
-        guard let at = daily.nextRewardAt(asOf: asOf) else { return "Claimed today" }
+        guard let at = daily.nextRewardAt(asOf: asOf) else { return String(localized: "Claimed today") }
         let seconds = max(0, Int(at.timeIntervalSince(now)))
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
-        if hours > 0 { return "Next reward in \(hours)h \(minutes)m" }
-        if minutes > 0 { return "Next reward in \(minutes)m" }
-        return "Next reward in less than a minute"
+        if hours > 0 { return String(localized: "Next reward in \(hours)h \(minutes)m") }
+        if minutes > 0 { return String(localized: "Next reward in \(minutes)m") }
+        return String(localized: "Next reward in less than a minute")
     }
 }
 
@@ -267,7 +268,7 @@ private struct DayTile: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(day.today ? "Today" : "Day \(day.day)")
+            Text(day.today ? String(localized: "Today") : String(localized: "Day \(day.day)"))
                 .font(.caption2.weight(day.today ? .bold : .semibold))
                 .foregroundStyle(day.today ? DailyColors.ink : Color.secondary)
                 .lineLimit(1)
@@ -310,7 +311,7 @@ private struct DayTile: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Day \(day.day), \(day.reward) peppers" + (day.done ? ", claimed" : day.today ? ", today" : ""))
+        .accessibilityLabel(String(localized: "Day \(day.day), \(day.reward) peppers") + (day.done ? ", " + String(localized: "claimed") : day.today ? ", " + String(localized: "today") : ""))
     }
 }
 

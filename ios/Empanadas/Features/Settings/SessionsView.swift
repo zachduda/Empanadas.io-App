@@ -80,9 +80,9 @@ struct SessionsView: View {
         } header: {
             Text("Other Sessions")
         } footer: {
-            Text("Swipe a session to sign it out. Sessions inactive for 30 days or longer are signed out automatically.")
+            Text((data.others.isEmpty ? "" : String(localized: "Swipe a session to sign it out.") + " ") + String(localized: "Sessions inactive for 30 days or longer are signed out automatically."))
         }
-        .confirmationDialog("Sign out \(pendingSignOut?.name ?? "this session")?",
+        .confirmationDialog("Sign out \(pendingSignOut?.name ?? String(localized: "this session"))?",
                             isPresented: Binding(get: { pendingSignOut != nil }, set: { if !$0 { pendingSignOut = nil } }),
                             titleVisibility: .visible, presenting: pendingSignOut) { session in
             Button("Sign Out", role: .destructive) {
@@ -116,8 +116,8 @@ struct SessionsView: View {
         } footer: {
             if data.trustedBrowsers > 0 {
                 Text(data.trustedBrowsers == 1
-                     ? "1 browser skips your 2FA code. Signing out everywhere makes it ask again."
-                     : "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again.")
+                     ? String(localized: "1 browser skips your 2FA code. Signing out everywhere makes it ask again.")
+                     : String(localized: "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again."))
             } else {
                 Text("Signs out every device except this one. It can take up to 30 minutes to reach them all.")
             }
@@ -141,8 +141,8 @@ struct SessionsView: View {
     }
 
     private func everywhereMessage(_ data: AccountSessions) -> String {
-        var text = "Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again."
-        if data.hasOtherApps { text += " Web Only signs out browsers and leaves your Empanadas.io apps as they are." }
+        var text = String(localized: "Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again.")
+        if data.hasOtherApps { text += " " + String(localized: "Web Only signs out browsers and leaves your Empanadas.io apps as they are.") }
         return text
     }
 }

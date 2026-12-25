@@ -68,8 +68,8 @@ struct GamesView: View {
 
     private var offlineNotice: some View {
         Label(model.offlineGames.isSaved
-              ? "You're offline. Your games are saved on this device, and your progress syncs when you're back."
-              : "You're offline. Games you've played before still work, and your progress syncs when you're back.",
+              ? String(localized: "You're offline. Your games are saved on this device, and your progress syncs when you're back.")
+              : String(localized: "You're offline. Games you've played before still work, and your progress syncs when you're back."),
               systemImage: "wifi.slash")
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -113,14 +113,14 @@ struct GamesView: View {
             Button {
                 model.navigate(to: .game(.tower, .friends))
             } label: {
-                LinkRow(title: "New! Tower Versus", detail: "Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)",
+                LinkRow(title: String(localized: "New! Tower Versus"), detail: String(localized: "Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)"),
                         systemImage: "bolt.fill", tint: Game.tower.deepTint)
             }
             .accessibilityHint("Opens Tower on your friends list")
             Divider()
                 .padding(.leading, 48)
             NavigationLink(value: GamesRoute.feedback(reason: nil)) {
-                LinkRow(title: "Send Feedback", detail: "Found a bug or got an idea? We'd love to hear it.",
+                LinkRow(title: String(localized: "Send Feedback"), detail: String(localized: "Found a bug or got an idea? We'd love to hear it."),
                         systemImage: "bubble.left.and.bubble.right.fill", tint: Palette.friends)
             }
         }
@@ -219,7 +219,7 @@ private struct GameCard: View {
             case .played(let text)?:
                 pill(text, systemImage: "clock.fill")
             case .new?:
-                pill("Not played yet", systemImage: "sparkles")
+                pill(String(localized: "Not played yet"), systemImage: "sparkles")
             case nil:
                 EmptyView()
             }
@@ -348,14 +348,14 @@ struct GamePlayerView: View {
                 if page.loadError != nil {
                     if page.offlineCopyMissing {
                         ConnectionErrorView(
-                            title: "Not Saved for Offline Yet",
-                            message: "\(game.title) is saved for offline play the next time the app is open with a connection.",
+                            title: String(localized: "Not Saved for Offline Yet"),
+                            message: String(localized: "\(game.title) is saved for offline play the next time the app is open with a connection."),
                             systemImage: "icloud.slash"
                         ) { page.reload() }
                     } else if page.loadError is WebPage.ProcessCrashed {
                         ConnectionErrorView(
-                            title: "\(game.title) Stopped",
-                            message: "It closed unexpectedly, more than once. Try again.",
+                            title: String(localized: "\(game.title) Stopped"),
+                            message: String(localized: "It closed unexpectedly, more than once. Try again."),
                             systemImage: "exclamationmark.triangle"
                         ) { page.reload() }
                     } else {
@@ -369,6 +369,7 @@ struct GamePlayerView: View {
                 closeButton
             }
         }
+        .accessibilityAction(.escape) { model.closeGame() }
         .persistentSystemOverlays(.hidden)
         // A swipe in from an edge shows its grabber first, so a stray one doesn't leave mid-round.
         .defersSystemGestures(on: .all)

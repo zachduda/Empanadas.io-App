@@ -58,13 +58,13 @@ enum SaveStat: CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .prestige: "Prestige"
-        case .ascensions: "Ascensions"
-        case .manualSpins: "Manual spins"
-        case .peppers: "Peppers"
-        case .flappyBest: "Flappy best"
-        case .towerBest: "Tower best"
-        case .goopBest: "Goop's Galaxy best"
+        case .prestige: String(localized: "Prestige")
+        case .ascensions: String(localized: "Ascensions")
+        case .manualSpins: String(localized: "Manual spins")
+        case .peppers: String(localized: "Peppers")
+        case .flappyBest: String(localized: "Flappy best")
+        case .towerBest: String(localized: "Tower best")
+        case .goopBest: String(localized: "Goop's Galaxy best")
         }
     }
 
@@ -184,16 +184,17 @@ struct RestoredSave: Decodable, Equatable, Sendable {
 enum SavePointsReason {
     static func message(_ reason: String) -> String {
         switch reason {
-        case "unavailable": "Accounts are under maintenance right now. Try again in a little while."
-        case "no_point": "That save point couldn't be found. Refresh the list and try again."
-        case "anti_cheat": "That save point is from before an anti-cheat reset, so it can't be restored."
+        case "unavailable": String(localized: "Accounts are under maintenance right now. Try again in a little while.")
+        case "no_point": String(localized: "That save point couldn't be found. Refresh the list and try again.")
+        case "anti_cheat": String(localized: "That save point is from before an anti-cheat reset, so it can't be restored.")
         case _ where reason.contains(" "): reason
-        default: "Something went wrong on our end. Try again in a moment."
+        default: String(localized: "Something went wrong on our end. Try again in a moment.")
         }
     }
 
     static func cooldown(_ seconds: Int) -> String {
         let seconds = max(1, seconds)
-        return "You just restored a save. Give it \(seconds) more \(seconds == 1 ? "second" : "seconds") and try again."
+        return seconds == 1 ? String(localized: "You just restored a save. Give it 1 more second and try again.")
+                : String(localized: "You just restored a save. Give it \(seconds) more seconds and try again.")
     }
 }

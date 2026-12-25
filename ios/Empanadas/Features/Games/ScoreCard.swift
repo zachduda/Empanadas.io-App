@@ -18,7 +18,7 @@ struct ScoreCard: Transferable, Equatable {
     var unit: String { Leaderboard.unit(for: Leaderboard.Board(game)) }
 
     var message: String {
-        "I have \(score.formatted()) \(unit.lowercased()) in \(game.title) on Empanadas.io. Can you beat me? \(game.url.absoluteString)"
+        String(localized: "I have \(score.formatted()) \(unit.lowercased()) in \(game.title) on Empanadas.io. Can you beat me? \(game.url.absoluteString)")
     }
 
     static var transferRepresentation: some TransferRepresentation {
@@ -39,7 +39,7 @@ struct ShareScoreButton: View {
 
     var body: some View {
         ShareLink(item: card, message: Text(card.message),
-                  preview: SharePreview("My best in \(card.game.title)", image: Image("LaunchLogo"))) {
+                  preview: SharePreview(String(localized: "My best in \(card.game.title)"), image: Image("LaunchLogo"))) {
             Label("Share My Best", systemImage: "square.and.arrow.up")
         }
     }

@@ -5,7 +5,7 @@ import UserNotifications
 @main
 struct EmpanadasApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    @State private var model = DemoLaunch.model()
 
     var body: some Scene {
         WindowGroup {
@@ -37,8 +37,8 @@ enum QuickActions {
     /// None while signed out. Set by the app rather than listed in Info.plist so the order can follow the play history (AppModel.updateHomeScreen).
     static func show(_ games: [Game], jumpBackIn: Game?) {
         UIApplication.shared.shortcutItems = games.map { game in
-            UIApplicationShortcutItem(type: playPrefix + game.rawValue, localizedTitle: "Play \(game.title)",
-                                      localizedSubtitle: game == jumpBackIn ? "Jump back in" : nil,
+            UIApplicationShortcutItem(type: playPrefix + game.rawValue, localizedTitle: String(localized: "Play \(game.title)"),
+                                      localizedSubtitle: game == jumpBackIn ? String(localized: "Jump back in") : nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: game.systemImage))
         }
     }

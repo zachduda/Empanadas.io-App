@@ -16,6 +16,13 @@ struct SpinChartCard: View {
         case total = "Total"
         case daily = "Per Day"
 
+        var title: String {
+            switch self {
+            case .total: String(localized: "Total")
+            case .daily: String(localized: "Per Day")
+            }
+        }
+
         var id: Self { self }
     }
 
@@ -28,14 +35,14 @@ struct SpinChartCard: View {
         let now = Date()
         let visible = SpinHistory.points(all, in: range, now: now)
 
-        Card("Spin Progress", systemImage: "chart.line.uptrend.xyaxis", tint: Palette.chart) {
+        Card(String(localized: "Spin Progress"), systemImage: "chart.line.uptrend.xyaxis", tint: Palette.chart) {
             if all.count < 2 {
                 notEnoughYet
             } else {
                 summary(all: all, now: now)
 
                 Picker("Show", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(Mode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .haptic(on: mode)
@@ -52,7 +59,7 @@ struct SpinChartCard: View {
                 }
 
                 Picker("Range", selection: $range) {
-                    ForEach(SpinHistory.Range.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(SpinHistory.Range.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .haptic(on: range)
@@ -214,7 +221,7 @@ struct SpinChartCard: View {
                 }
             }
         }
-        .accessibilityLabel(mode == .total ? "Lifetime spins over time" : "Spins earned each day")
+        .accessibilityLabel(mode == .total ? String(localized: "Lifetime spins over time") : String(localized: "Spins earned each day"))
         .animation(.smooth, value: range)
         .animation(.smooth, value: mode)
     }
@@ -233,7 +240,7 @@ struct SpinChartCard: View {
                 .foregroundStyle(.secondary)
             Text(mode == .total ? point.total : point.gained, format: .number)
                 .font(.subheadline.bold().monospacedDigit())
-            Text(mode == .total ? "total spins" : "new spins")
+            Text(mode == .total ? String(localized: "total spins") : String(localized: "new spins"))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

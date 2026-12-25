@@ -91,7 +91,7 @@ struct SettingsView: View {
                 } label: {
                     // Forgetting the key asks the site first, which can take a while on a poor connection: the dialog has gone by then, so the button says what is happening.
                     HStack {
-                        Text(model.forgettingMessageKey ? "Signing Out…" : "Sign Out")
+                        Text(model.forgettingMessageKey ? String(localized: "Signing Out…") : String(localized: "Sign Out"))
                         if model.forgettingMessageKey {
                             Spacer()
                             ProgressView()
@@ -138,7 +138,7 @@ struct SettingsView: View {
             if online { Task { await settings.load(app: model) } }
         }
         .navigationDestination(isPresented: $settings.needsCaptcha) {
-            WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
+            WebDestination(url: SiteURLs.page("/v2/captcha"), title: String(localized: "Quick Check"))
         }
         .alert("Couldn't Save", isPresented: Binding(
             get: { settings.saveError != nil && !deletingAccount },
@@ -209,6 +209,7 @@ struct SettingsView: View {
                     }
                 }
                 .redacted(reason: settings.snapshot == nil && settings.isLoading ? .placeholder : [])
+                .accessibilityHidden(settings.snapshot == nil && settings.isLoading)
             }
             .padding(.vertical, 4)
 
@@ -286,23 +287,23 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section("Account") {
             NavigationLink {
-                WebDestination(url: SiteURLs.account, title: "Account")
+                WebDestination(url: SiteURLs.account, title: String(localized: "Account"))
                     .onAppear { settings.invalidate() }
             } label: {
                 Label("Email, Username & Sign-In", systemImage: "person.text.rectangle")
             }
             NavigationLink {
-                WebDestination(url: SiteURLs.profilePicture, title: "Profile Picture")
+                WebDestination(url: SiteURLs.profilePicture, title: String(localized: "Profile Picture"))
             } label: {
                 Label("Profile Picture", systemImage: "person.crop.circle")
             }
             NavigationLink {
-                WebDestination(url: SiteURLs.twoFactor, title: "Two-Factor Authentication")
+                WebDestination(url: SiteURLs.twoFactor, title: String(localized: "Two-Factor Authentication"))
                     .onAppear { settings.invalidate() }
             } label: {
                 LabeledContent {
                     if let account = settings.snapshot?.account {
-                        Text(account.twoFactor ? "On" : "Off")
+                        Text(account.twoFactor ? String(localized: "On") : String(localized: "Off"))
                     }
                 } label: {
                     Label("Two-Factor Authentication", systemImage: "lock.shield")
@@ -329,20 +330,20 @@ struct SettingsView: View {
                     Task { await push.requestPermission() }
                 }
             case .on:
-                LabeledContent("Notifications", value: "On")
+                LabeledContent("Notifications", value: String(localized: "On"))
                 Toggle("Daily Reward Reminder", isOn: Bindable(push).reminders)
                 Toggle("Friends Beating Your Best", isOn: Bindable(push).scores)
                 Toggle("Announcements", isOn: Bindable(push).broadcasts)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
-                LabeledContent("Notifications", value: "Off")
+                LabeledContent("Notifications", value: String(localized: "Off"))
                 Button("Turn On in Settings") { push.openSystemSettings() }
             }
         } header: {
             Text("Notifications")
         } footer: {
             Text("Get notified when friends add you, challenge you or message you, plus the occasional update."
-                + (push.permission == .on ? " The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most." : ""))
+                + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : ""))
         }
     }
 
@@ -375,8 +376,8 @@ struct SettingsView: View {
                 Button("Clear Cache", role: .destructive, action: clearCache)
             } message: {
                 Text(model.isOnline
-                     ? "This removes the games saved for offline play. They won't be saved again until Low Data Mode is off."
-                     : "This removes the games saved for offline play. You won't be able to play until you're back online.")
+                     ? String(localized: "This removes the games saved for offline play. They won't be saved again until Low Data Mode is off.")
+                     : String(localized: "This removes the games saved for offline play. You won't be able to play until you're back online."))
             }
         } header: {
             Text("App")
@@ -386,9 +387,9 @@ struct SettingsView: View {
     }
 
     private var appNote: String {
-        let note = "Vibrations in supported games for a more immersive experience."
+        let note = String(localized: "Vibrations in supported games for a more immersive experience.")
         guard model.isSystemLowPowerMode else { return note }
-        return note + " Your \(AccountAPI.deviceLabel) is on Low Power Mode, so your games will show reduced effects by default."
+        return note + " " + String(localized: "Your \(AccountAPI.deviceLabel) is on Low Power Mode, so your games will show reduced effects by default.")
     }
 
     private func askToClearCache() {
@@ -427,7 +428,7 @@ struct SettingsView: View {
             } else if gameCenter.canSignIn {
                 Button("Sync to Game Center") { gameCenter.signIn() }
             } else {
-                LabeledContent("Game Center", value: "Not Synced")
+                LabeledContent("Game Center", value: String(localized: "Not Synced"))
             }
         } header: {
             Text("Game Center")
@@ -445,8 +446,8 @@ struct SettingsView: View {
     private var aboutSection: some View {
         Section("About") {
             NavigationLink("Send Feedback") { FeedbackView() }
-            sheetRow("Privacy Policy", url: SiteURLs.privacy)
-            sheetRow("Terms of Service", url: SiteURLs.terms, title: "Terms")
+            sheetRow(String(localized: "Privacy Policy"), url: SiteURLs.privacy)
+            sheetRow(String(localized: "Terms of Service"), url: SiteURLs.terms, title: String(localized: "Terms"))
             NavigationLink("Advanced") { AdvancedSettingsView() }
         }
     }
@@ -466,7 +467,7 @@ struct SettingsView: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityHint("Opens in a tab")
+        .accessibilityHint("Opens in a sheet")
     }
 
     /// The light from the site's Updates page, pulsing while kept up to date, with the full status page behind it (StatusPageView).
@@ -515,7 +516,7 @@ struct SettingsView: View {
     }
 
     private var statusText: String {
-        statusLevel?.title ?? "No Connection"
+        statusLevel?.title ?? String(localized: "No Connection")
     }
 
     // MARK: - Bindings
