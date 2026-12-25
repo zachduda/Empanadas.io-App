@@ -2,7 +2,7 @@
 # The games are captured from the private site repository, which needs a SITE_REPO_TOKEN secret: a fine-grained token that can only
 # read Empanadas-io's contents. Without it, only the native screens are redrawn and the games' screens stay as committed.
 
-name: App Store art
+name: iOS-Renderings
 
 on:
   workflow_dispatch:
