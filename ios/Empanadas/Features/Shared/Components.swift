@@ -477,13 +477,7 @@ struct OfflineNotice: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(showsConnecting ? String(localized: "Connecting…") : isOnline ? String(localized: "Couldn't Refresh") : String(localized: "You're Offline"))
                         .font(.subheadline.weight(.semibold))
-                    if let updatedAt {
-                        TimelineView(.periodic(from: .now, by: 30)) { _ in
-                            Text("Showing what was saved \(updatedAt, format: .relative(presentation: .named))")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondaryText)
-                    }
+                    if let updatedAt { saved(updatedAt) }
                 }
                 if !stacked { Spacer(minLength: 0) }
                 if isOnline, !connecting, let retry {
@@ -497,6 +491,18 @@ struct OfflineNotice: View {
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    private func saved(_ date: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            if context.date.timeIntervalSince(date) < 60 {
+                Text("Showing what was saved just now")
+            } else {
+                Text("Showing what was saved \(date, format: .relative(presentation: .named))")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Palette.secondaryText)
     }
 }
 
