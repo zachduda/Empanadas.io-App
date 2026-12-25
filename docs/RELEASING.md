@@ -9,15 +9,18 @@ The updater reads the GitHub API directly, so it only needs the assets attached
 to a **published** (not draft) release whose tag matches the version in
 `package.json`.
 
-1. Bump `version` in `package.json`.
-2. `npm run build` — produces `dist/empanadas.io-Setup-<version>.exe`.
-3. Sign the installer. The updater refuses anything without a valid Authenticode
-   signature naming `Empanadas.io`, or matching a pinned thumbprint if one is
-   set.
-4. `gpg --detach-sign dist/empanadas.io-Setup-<version>.exe`
-5. Publish a release tagged `v<version>` with **both** the `.exe` and the
-   `.exe.sig` attached. Once `release-keys.json` exists, a release without the
-   `.sig` will not install.
+1. `npm version <version> --no-git-tag-version` (sets it in `package.json` and
+   `package-lock.json`).
+2. `npm run build:win` makes `dist/empanadas.io-Setup-<version>.exe`, and
+   `npm run build:mac` on a Mac makes `dist/empanadas.io-<version>-mac-<arch>.dmg`
+   and `.zip`.
+3. `gpg --detach-sign <file>` for each file you attach.
+4. Publish a release tagged `v<version>` with each file **and** its `.sig`. The
+   updater won't install one without the `.sig`. `dist/latest.yml` is optional:
+   attached, it must be from the same build as the `.exe`, or the update is
+   refused.
+5. [Publish the screens](#publishing-the-screens), or apps on this version keep
+   the ones they came with.
 
 Upload with **no spaces in the filename**. GitHub rewrites spaces in asset names
 to dots, which breaks anything expecting an exact filename. The `artifactName`
@@ -27,13 +30,12 @@ setting in `package.json` produces dash-separated names so this cannot happen;
 ## Release signing
 
 `updater.js` verifies a detached OpenPGP signature over the downloaded asset
-against keys pinned in `release-keys.json`. That file ships inside the app, so
-nobody can turn the check off remotely — removing it would break the app's own
-code signature.
+against the keys pinned in `release-keys.json` (primary
+`3BFF B247 6A7A 02BE 2600 948B 1388 2805 6A80 F9DE` and its subkeys). That file
+ships inside the app, so nobody can turn the check off remotely.
 
-**The check is skipped until `release-keys.json` exists.** Without it the
-updater logs a warning and carries on, and `npm test` prints a reminder. To
-enable it:
+Changing the key takes two releases: apps only trust the keys they came with, so
+ship the new key in a release signed with the old one first. To write the file:
 
 ```sh
 gpg --export --armor <your release key id> > key.asc
@@ -47,17 +49,29 @@ Check the printed fingerprint against `gpg --fingerprint` and commit
 Supported: RSA keys with SHA-256/384/512, binary `.sig` or armored `.asc`.
 SHA-1 signatures are rejected.
 
-> The 1.10.8 release was already signed this way — `dist/*.exe.sig` is a real
-> detached signature from key
-> `3BFF B247 6A7A 02BE 2600 948B 1388 2805 6A80 F9DE`. The updater had no way to
-> check it until now. If that is still the release key, importing it is the only
-> step left.
+## Publishing the screens
+
+The screens (`shell/`) can be updated between releases, from the site (see *The
+screens over the air* in [NATIVE-APP.md](NATIVE-APP.md)). With the site checked
+out beside this repository:
+
+```sh
+node scripts/publish-resources.js --sign       # add =<key id> to pick the key
+```
+
+It copies `shell/` into the site's `html/Content/Desktop/v<SHELL_API>/` and signs
+the list with the release key. Commit and deploy that folder. Apps ignore an
+unsigned or edited copy and keep their own screens.
+
+`npm test` fails while the site's copy is for this version but isn't this
+`shell/`: publish it, or bump the version.
 
 ## Pinning the signing certificate
 
-By default the Windows check accepts any Authenticode certificate whose subject
-contains `Empanadas.io`, which is weaker than it looks: a certificate issued to
-someone else with that string in its subject would pass. Pinning fixes that.
+Windows builds are unsigned today, so `requireWindowsSignature` in `updater.js`
+is off and the OpenPGP signature is what gates an install. Once they are signed,
+turn it on and pin the certificate: without a pin, any certificate with
+`Empanadas.io` in its subject passes, whoever it was issued to.
 
 ```sh
 node scripts/thumbprint.js dist/empanadas.io-Setup-<version>.exe   # Windows
@@ -65,42 +79,33 @@ node scripts/thumbprint.js "dist/mac-arm64/Empanadas.io.app"       # macOS
 ```
 
 It prints the values to paste into `CONFIG` (`pinnedThumbprints` on Windows,
-`macTeamId` on macOS). Run it against an artifact **you** just signed — reading
-the value off a download would pin whatever signed the download, which is the
-thing the pin exists to catch.
+`macTeamId` on macOS). Run it against a file **you** just signed: reading the
+value off a download would pin whatever signed the download, which is what the
+pin exists to catch.
 
 During a certificate rollover keep both the old and the new thumbprint in the
 list, so clients still on the previous release accept either.
 
 ## macOS
 
-The app runs on macOS: it has an application menu (so Cmd+Q/W/C/V work), the
-window hides its traffic lights (`titleBarStyle: 'hidden'` plus
-`setWindowButtonVisibility(false)`) in favour of the app's own controls, clicking the
-dock icon reopens a closed window, and `empanadas-io://` links arrive through
-`open-url`.
+`build.mac` signs with the hardened runtime and `build/entitlements.mac.plist`,
+then notarizes, which needs a Mac with the Developer ID Application certificate
+and the Apple Developer account's credentials. On any other platform
+`npm run build:mac` silently skips signing, and macOS calls a downloaded arm64
+app without a signature "damaged". See [CI](#ci).
 
-Updates have a macOS path: the updater picks the
-`empanadas.io-<version>-mac-<arch>.zip` asset matching `process.arch`, unpacks
-it with `ditto`, verifies it with `codesign --verify --deep --strict` plus a
-pinned Team ID and a Gatekeeper assessment, then hands off to a script that
-waits for the app to exit, swaps the bundle and reopens it. The swap moves the
-old bundle aside rather than deleting it, so a failure part-way through leaves a
-working app rather than an empty `/Applications` entry.
+**The app doesn't update itself on macOS yet.** Until `CONFIG.macTeamId` is set in
+`updater.js`, it says so and points to the download page, because it couldn't tell
+whose signature it was looking at. After that, a release also needs the `.zip` of
+each arch with its `.sig` (a dmg can't replace the app it is opened from).
 
-Still missing before a macOS release:
-
-- **Signing and notarization.** `build.mac` is configured for the hardened
-  runtime with `build/entitlements.mac.plist`, but a distributable build needs a
-  Developer ID Application certificate, an Apple Developer Program membership,
-  and a macOS runner. `npm run build:mac` on any other platform silently skips
-  signing, and an unsigned build is Gatekeeper-blocked on other people's Macs.
-  On Apple Silicon it is worse than blocked: a downloaded arm64 app with no
-  real signature is "damaged" and can only be thrown away. See [CI](#ci).
-- **A pinned Team ID.** Until `CONFIG.macTeamId` is set, the macOS updater
-  declines up front and points at the download page, because it cannot tell
-  whose signature it would be looking at.
-- **One run on a real Mac.** See *Untested paths* in [SECURITY.md](../SECURITY.md).
+The updater then picks the `empanadas.io-<version>-mac-<arch>.zip` asset matching
+`process.arch`, unpacks it with `ditto`, verifies it with `codesign --verify
+--deep --strict` plus a pinned Team ID and a Gatekeeper assessment, then hands
+off to a script that waits for the app to exit, swaps the bundle and reopens it.
+The swap moves the old bundle aside rather than deleting it, so a failure
+part-way through leaves a working app rather than an empty `/Applications` entry.
+None of this has run on a real Mac yet.
 
 ### Passkeys and iCloud Keychain (optional)
 
@@ -120,22 +125,13 @@ Replacing it with a 1024×1024 source would sharpen the dock icon.
 
 ## Tests
 
-`npm test` runs syntax checks on the main-process files, assertions that the
-hardening settings in `main.js` and `updater.js` are still in place, packaging
-config checks, and the `lib/pgp.js` and `updater.js` suites. It also prints a
-note for each trust step not yet completed (no release key, no thumbprint, no
-Team ID).
+`npm test` runs syntax checks, assertions that the hardening settings are still in
+place, packaging config checks and the unit tests. It also prints a note for each
+trust step not yet completed (no thumbprint, no Team ID). CI runs it.
 
-The browser tests in `test/splash.test.js` need a Chromium and skip themselves
-without one. To run them locally:
-
-```sh
-npm install --no-save playwright-core
-npx playwright install chromium
-npm test
-```
-
-CI installs that browser, so those assertions run on every push and PR.
+`npm run e2e` drives the whole app against a stand-in for the site. CI doesn't run
+it (it needs the site's files), so run it before a release. See *Testing* in
+[NATIVE-APP.md](NATIVE-APP.md).
 
 ## CI
 
@@ -147,10 +143,9 @@ the account's Actions artifact storage is limited. A change only to the iOS
 app (`ios/`, apart from `bridge.js`, which `npm test` checks) does not run it.
 
 CI deliberately does not publish. It passes `--publish never`, because
-electron-builder otherwise detects CI and implicitly tries to upload to the
-GitHub release — which fails the build when no token is set and, when a token
-*is* set, will attempt to add assets to an existing release. Releases stay a
-manual, signed step.
+electron-builder otherwise detects CI and tries to upload to the GitHub release.
+That fails the build without a token and, with one, adds assets to an existing
+release. Releases stay a manual, signed step.
 
 CI artifacts are not release-signed, so the updater will refuse to install them.
 They are for checking that a change packages and launches, not for distribution.
