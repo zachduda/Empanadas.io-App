@@ -233,7 +233,7 @@ struct ProfileHero: View {
                     .font(.subheadline)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -254,7 +254,7 @@ struct ProfileHero: View {
             .font(.subheadline)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         } else if player.isPrivate {
             Text("Only \(player.username)'s friends can see the rest of this profile.")
                 .font(.subheadline)

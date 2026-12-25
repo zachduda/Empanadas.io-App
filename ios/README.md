@@ -88,7 +88,7 @@ The iPhone run also has Apple's accessibility audit check the main screens
 (`EmpanadasUITests/`). It opens the Debug build with `-demoScreen <name>`,
 which shows that screen with the made-up account (`App/DemoData.swift`).
 Findings checked to be false positives are filtered in the test, each with its
-reason; a failing screen is saved with the findings outlined under `audit/` in
+reason (contrast is measured again from the pixels); a failing screen is saved with the findings outlined under `audit/` in
 the screenshots artifact.
 
 ## Text and translations

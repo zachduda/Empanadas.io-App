@@ -242,6 +242,7 @@ struct AnnouncementCard: View {
                 }
                 Text(title)
                     .font(.brand(.title3, .bold))
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 byline(onBanner: false)
                 Divider()
@@ -270,6 +271,7 @@ struct AnnouncementCard: View {
                 }
                 Text(title)
                     .font(.brand(.title2, .extraBold))
+                    .fixedSize(horizontal: false, vertical: true)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 byline(onBanner: true)
@@ -330,7 +332,7 @@ struct AnnouncementCard: View {
                             .foregroundStyle(onBanner ? Color.white : Color.accentColor)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(onBanner ? Color.white.opacity(0.18) : Color.accentColor.opacity(0.12),
+                            .background(onBanner ? Color.black.opacity(0.22) : Color.accentColor.opacity(0.12),
                                         in: Capsule())
                     }
                 }

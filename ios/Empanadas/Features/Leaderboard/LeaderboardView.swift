@@ -310,7 +310,7 @@ private struct LeaderboardBanner: View {
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
-            .background(Color.white.opacity(selected ? 1 : 0.14), in: shape)
+            .background(selected ? Color.white : Color.black.opacity(0.18), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(selected ? 0 : 0.3), lineWidth: 1))
             .contentShape(shape)
         }
@@ -376,7 +376,7 @@ private struct LeaderboardRow: View {
                         Text(detail)
                             .font(.caption)
                             .foregroundStyle(Palette.secondaryText)
-                            .oneLineUntilLargeText()
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
 

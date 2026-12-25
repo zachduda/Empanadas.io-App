@@ -753,13 +753,13 @@ extension View {
     }
 }
 
-/// At accessibility sizes, room to wrap rather than cut a name short.
+/// Above the default size, room to wrap rather than cut a name short.
 private struct OneLineUntilLargeText: ViewModifier {
     let lines: Int
     @Environment(\.dynamicTypeSize) private var size
 
     func body(content: Content) -> some View {
-        content.lineLimit(size.isAccessibilitySize ? lines : 1)
+        content.lineLimit(size > .large ? lines : 1)
     }
 }
 

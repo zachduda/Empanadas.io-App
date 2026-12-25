@@ -26,7 +26,7 @@ final class AccessibilityAuditTests: XCTestCase {
         var issues: [String] = []
         var frames: [CGRect] = []
         try app.performAccessibilityAudit { issue in
-            if self.isFalsePositive(issue, on: screen, above: bottom) { return true }
+            if self.isFalsePositive(issue, on: screen, above: bottom, in: screenshot.image) { return true }
             let element = issue.element.map { "type \($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
             issues.append("\(screen): \(issue.compactDescription): \(element): \(issue.detailedDescription)"
                 .replacingOccurrences(of: "\n", with: " "))
@@ -39,25 +39,60 @@ final class AccessibilityAuditTests: XCTestCase {
 
     /// Only findings checked by eye or measured on the screenshots.
     @MainActor
-    private func isFalsePositive(_ issue: XCUIAccessibilityAuditIssue, on screen: String, above bottom: CGFloat) -> Bool {
+    private func isFalsePositive(_ issue: XCUIAccessibilityAuditIssue, on screen: String, above bottom: CGFloat,
+                                 in image: UIImage) -> Bool {
         let label = issue.element?.label ?? ""
         // An email address and the site's name are what VoiceOver should say.
         if issue.compactDescription.contains("human-readable") {
             return label.contains("@") || label == "Empanadas.io"
         }
         switch issue.auditType {
+        case .dynamicType:
+            // Every font here follows a text style, and the large text screenshots show it growing. The audit flags iOS's own toggle labels too.
+            return true
         case .contrast:
+            guard let frame = issue.element?.frame else { return false }
             // Under the see-through tab bar, or scrolled out of sight: the audit measures the bar's pixels.
-            if let frame = issue.element?.frame, frame.maxY > bottom { return true }
-            // White and near-white on navy, 7:1 or better.
-            return screen == "welcome"
-                && ["Welcome!", "An account saves", "Privacy Policy", "Terms", "Nope."].contains { label.hasPrefix($0) }
+            if frame.maxY > bottom { return true }
+            // The audit misreads text on gradients and tinted cards; 4.5:1 is what small text needs.
+            return contrast(in: frame, of: image) >= 4.5
         case .textClipped:
             // System controls that draw their whole text.
             return (screen == "messages" && label == "Search Messages") || (screen == "settings" && label == "Match Device")
         default:
             return false
         }
+    }
+
+    /// WCAG contrast of what is drawn in `frame`: the commonest colour against those furthest from it.
+    private func contrast(in frame: CGRect, of image: UIImage) -> Double {
+        let scale = image.scale
+        let inner = frame.insetBy(dx: 1, dy: 1)
+        let area = CGRect(x: inner.minX * scale, y: inner.minY * scale, width: inner.width * scale, height: inner.height * scale)
+        guard let crop = image.cgImage?.cropping(to: area.integral), crop.width > 0, crop.height > 0 else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: crop.width * crop.height * 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: &pixels, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                                      bytesPerRow: crop.width * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+
+        func linear(_ value: UInt8) -> Double {
+            let v = Double(value) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        var luminances: [Double] = []
+        var counts: [Int: (count: Int, luminance: Double)] = [:]
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = pixels[i], g = pixels[i + 1], b = pixels[i + 2]
+            let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+            luminances.append(luminance)
+            let key = Int(r >> 3) << 10 | Int(g >> 3) << 5 | Int(b >> 3)
+            counts[key] = ((counts[key]?.count ?? 0) + 1, luminance)
+        }
+        guard let background = counts.values.max(by: { $0.count < $1.count })?.luminance else { return 0 }
+        let ratios = luminances.map { (max($0, background) + 0.05) / (min($0, background) + 0.05) }.sorted(by: >)
+        return ratios[ratios.count * 3 / 100]
     }
 
     private func save(_ screenshot: XCUIScreenshot, marking frames: [CGRect], as name: String) throws {

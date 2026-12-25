@@ -616,7 +616,7 @@ enum DailyColors {
     }
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x7A / 255, alpha: 1)
-        : UIColor(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255, alpha: 1) })
+        : UIColor(red: 0x9A / 255, green: 0x34 / 255, blue: 0x12 / 255, alpha: 1) })
     static let gold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
         : UIColor(red: 0x8A / 255, green: 0x5A / 255, blue: 0x00 / 255, alpha: 1) })
