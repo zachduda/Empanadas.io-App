@@ -94,10 +94,12 @@ and the Apple Developer account's credentials. On any other platform
 `npm run build:mac` silently skips signing, and macOS calls a downloaded arm64
 app without a signature "damaged". See [CI](#ci).
 
-**The app doesn't update itself on macOS yet.** Until `CONFIG.macTeamId` is set in
-`updater.js`, it says so and points to the download page, because it couldn't tell
-whose signature it was looking at. After that, a release also needs the `.zip` of
-each arch with its `.sig` (a dmg can't replace the app it is opened from).
+**The app doesn't update itself on macOS yet.** The Mac builds released so far
+(2.0.4) are ad-hoc signed, so people have to allow them in System Settings and
+there is no Team ID to check an update against: the app points to the download
+page instead. Once a release is signed with the Developer ID certificate, set
+`CONFIG.macTeamId` in `updater.js`. From then on a release also needs the `.zip`
+of each arch with its `.sig` (a dmg can't replace the app it is opened from).
 
 The updater then picks the `empanadas.io-<version>-mac-<arch>.zip` asset matching
 `process.arch`, unpacks it with `ditto`, verifies it with `codesign --verify
