@@ -79,8 +79,8 @@ final class AccessibilityAuditTests: XCTestCase {
             let frames = issue.element.map { [$0.frame] } ?? texts
             return frames.allSatisfy { $0.maxY > visible.maxY || contrast(in: $0, of: image) >= 4.5 }
         case .textClipped:
-            // System controls that draw their whole text.
-            return (screen == "messages" && label == "Search Messages") || (screen == "settings" && label == "Match Device")
+            // The system's search field, which draws its whole text.
+            return screen == "messages" && label == "Search Messages"
         default:
             return false
         }

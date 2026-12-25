@@ -75,10 +75,10 @@ round, and one tall enough for all that scrolls at the usual text size, a larger
 one in dark mode and the largest there is; on the iPad its screen both ways
 round, Split View, a 1600-point Mac window and large text. The sideways, tall and
 large ones take in the smaller screens too (a conversation, a friend's profile,
-Find Friends, Sessions and more). They are uploaded as the run's **screenshots** artifact, for checking
-a layout change at every size without a device. To draw them locally, give the
-test a folder (it signs the simulator's copy of the app in as the made-up
-account, so it is skipped otherwise):
+Find Friends, Sessions and more). They are uploaded as the run's
+**screenshots** artifact, for checking a layout change at every size without a
+device. To draw them locally, give the test a folder (it signs the simulator's
+copy of the app in as the made-up account, so it is skipped otherwise):
 
 ```sh
 TEST_RUNNER_SCREENSHOTS_DIR=/tmp/screenshots xcodebuild test -project Empanadas.xcodeproj \

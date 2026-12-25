@@ -2,21 +2,28 @@ import SwiftUI
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // On a phone on its side, the buttons would be below the edge of the screen.
+        let sideBySide = height == .compact && !textSize.isAccessibilitySize
+        let layout = sideBySide ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(spacing: 0))
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 32)
+                layout {
+                    if !sideBySide { Spacer(minLength: 32) }
                     header
-                    Spacer(minLength: 40)
-                    question
-                    footer
-                        .padding(.top, 15)
+                        .frame(maxWidth: .infinity)
+                    if !sideBySide { Spacer(minLength: 40) }
+                    VStack(spacing: 15) {
+                        question
+                        footer
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)
-                .frame(maxWidth: 460)
+                .frame(maxWidth: sideBySide ? 760 : 460)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
