@@ -17,13 +17,17 @@ export function h(tag, attrs, ...children) {
 	return el;
 }
 
-function append(el, children) {
+function nodesOf(children, out = []) {
 	for (const child of children) {
 		if (child === undefined || child === null || child === false) continue;
-		if (Array.isArray(child)) append(el, child);
-		else if (child instanceof Node) el.appendChild(child);
-		else el.appendChild(document.createTextNode(String(child)));
+		if (Array.isArray(child)) nodesOf(child, out);
+		else out.push(child instanceof Node ? child : document.createTextNode(String(child)));
 	}
+	return out;
+}
+
+function append(el, children) {
+	for (const node of nodesOf(children)) el.appendChild(node);
 }
 
 export function clear(el) {
@@ -35,6 +39,49 @@ export function replace(el, ...children) {
 	clear(el);
 	append(el, children);
 	return el;
+}
+
+const nameOf = (el) => el.dataset.key || el.getAttribute('aria-label') || el.title || el.textContent;
+
+// Runs draw(), then puts the focus back on the control it was on, if that was drawn again.
+export function keepFocus(parent, draw) {
+	const held = document.activeElement;
+	const name = held && held !== parent && parent.contains(held) ? nameOf(held) : null;
+	draw();
+	if (name === null || document.activeElement === held) return;
+	const again = held.isConnected ? held : [...parent.querySelectorAll(held.localName)].find((el) => nameOf(el) === name);
+	if (again) again.focus({ preventScroll: true });
+}
+
+const alike = (a, b) => a.isEqualNode(b) || !!(a.dataset && a.dataset.same && b.dataset && a.dataset.same === b.dataset.same);
+
+// As replace(), but what hasn't changed stays in place, so hover, clicks and animations on it carry on. For parts that show all they are: data-key tells apart two that look alike, and two with one data-same count as equal.
+export function patch(parent, ...children) {
+	const nodes = nodesOf(children);
+	const kept = new Set(nodes);
+	keepFocus(parent, () => {
+		let at = parent.firstChild;
+		const dropUntil = (stop) => {
+			while (at !== stop) {
+				const next = at.nextSibling;
+				at.remove();
+				at = next;
+			}
+		};
+		for (const node of nodes) {
+			const here = node.parentNode === parent;
+			let old = at;
+			while (old && old !== node && (here || kept.has(old) || !alike(old, node))) old = old.nextSibling;
+			if (!old) {
+				parent.insertBefore(node, at);
+				continue;
+			}
+			dropUntil(old);
+			at = old.nextSibling;
+		}
+		dropUntil(null);
+	});
+	return parent;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -162,16 +209,37 @@ export function button(label, onClick, opts = {}) {
 }
 
 export function iconButton(name, label, onClick, opts = {}) {
-	const b = h('button', { type: 'button', class: 'icon-btn' + (opts.class ? ' ' + opts.class : ''), title: label, 'aria-label': label, disabled: opts.disabled }, icon(name));
+	const b = h('button', { type: 'button', class: 'icon-btn' + (opts.class ? ' ' + opts.class : ''), title: opts.title || label, 'aria-label': label, disabled: opts.disabled }, icon(name));
 	if (onClick) b.addEventListener('click', onClick);
 	return b;
 }
 
+// Disabling a button takes the focus off it, so it is given back.
 export async function busy(btn, fn) {
-	if (btn) btn.disabled = true;
+	const held = document.activeElement === btn;
+	btn.disabled = true;
 	try {
 		return await fn();
 	} finally {
-		if (btn) btn.disabled = false;
+		btn.disabled = false;
+		if (held && btn.isConnected && document.activeElement === document.body) btn.focus({ preventScroll: true });
+	}
+}
+
+// Resolves whether it was copied. By selection in apps up to 2.0.4, which refuse the clipboard.
+export async function copyText(text) {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch (err) {
+		const held = document.activeElement;
+		const area = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '-1000px', opacity: '0' } });
+		area.value = text;
+		document.body.appendChild(area);
+		area.select();
+		const ok = document.execCommand('copy');
+		area.remove();
+		if (held) held.focus({ preventScroll: true });
+		return ok;
 	}
 }

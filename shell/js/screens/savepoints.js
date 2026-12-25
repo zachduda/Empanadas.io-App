@@ -1,9 +1,9 @@
 // Save Points: restoring asks first; the site keeps what it replaces as a new save point, so a restore can be undone from the same list. Through /v2/gamehistory.php. Laid out as the iOS app's Manage Game Data (SavePointsView.swift).
 
-import { h, replace, button, icon } from '../dom.js';
+import { h, replace, button, busy, icon } from '../dom.js';
 import { num, ago, goopOpen } from '../format.js';
 import { gameGlyph, cardTitle } from '../components.js';
-import { errorState, skeleton } from '../data.js';
+import { act, get, errorState, skeleton } from '../data.js';
 
 const FIELDS = [
 	{ key: 'prestige', label: 'Prestige', icon: 'crownFill', tint: 't-friends' },
@@ -116,10 +116,10 @@ export function mount(container, { app }) {
 			}));
 	}
 
-	let busy = false;
+	let restoring = false;
 
 	async function restore(point) {
-		if (busy) return;
+		if (restoring) return;
 		const sure = await app.confirm({
 			title: 'Overwrite Save?',
 			message: 'Your saves will be overwritten with the save point from ' + when(point).date + '.',
@@ -133,9 +133,9 @@ export function mount(container, { app }) {
 			danger: true
 		});
 		if (!sure) return;
-		busy = true;
-		const result = await window.native.data.act('restoreSavePoint', { id: point.id });
-		busy = false;
+		restoring = true;
+		const result = await act('restoreSavePoint', { id: point.id });
+		restoring = false;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');
 			return;
@@ -157,7 +157,7 @@ export function mount(container, { app }) {
 				w.ago ? h('div', { class: 'ago' }, w.ago.charAt(0).toUpperCase() + w.ago.slice(1)) : null),
 			point.restorable
 				? h('span', { class: 'sp-restore' }, icon('history'), 'Restore')
-				: h('span', { class: 'sp-lock', title: 'Can’t be restored' }, icon('lock')));
+				: h('span', { class: 'sp-lock', title: "Can't be restored" }, icon('lock')));
 		const body = [head, tags.length ? h('div', { class: 'sp-tags' }, tags) : null, h('div', { class: 'sp-divider' }), stats(point, { now: current, point })];
 		if (!point.restorable) return h('div', { class: 'card sp-point' }, body);
 		return h('button', { type: 'button', class: 'card sp-point clickable', 'aria-label': 'Restore the save point from ' + w.date, onclick: () => restore(point) }, body);
@@ -169,12 +169,16 @@ export function mount(container, { app }) {
 			stats(current));
 		replace(list, points.length
 			? points.map(row)
-			: notice('clock', 't-idle', 'No save points yet', 'They’re recorded as you play the Spin Game, about once a day. Check back after your next session.'));
+			: notice('clock', 't-idle', 'No save points yet', "They're recorded as you play the Spin Game, about once a day. Check back after your next session."));
 		note.hidden = !points.some((p) => !p.full);
 	}
 
+	let run = 0;
+
 	async function page(first) {
-		const result = await window.native.data.load('savePoints', first ? {} : { before });
+		const mine = first ? ++run : run;
+		const result = await get('savePoints', first ? {} : { before });
+		if (mine !== run) return;
 		if (!result.ok) {
 			if (first) replace(inner, header(), errorState(result, start));
 			else app.toast(result.error.message, 'error');
@@ -193,7 +197,7 @@ export function mount(container, { app }) {
 			replace(inner, header(), currentCard, sectionTitle('Save Points', 'history'), list, more, note);
 		}
 		draw();
-		replace(more, d.more ? button('Show Older', () => page(false), { kind: 'small pill' }) : null);
+		replace(more, d.more ? button('Show Older', (e) => busy(e.currentTarget, () => page(false)), { kind: 'small pill' }) : null);
 	}
 
 	function header() {
@@ -207,7 +211,7 @@ export function mount(container, { app }) {
 	function start() {
 		points = [];
 		replace(inner, header(), h('div', { class: 'card' }, skeleton(4, 40)));
-		page(true);
+		return page(true);
 	}
 
 	start();

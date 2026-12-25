@@ -1,7 +1,7 @@
 // The app's own part of Settings, below the account's (settings.js mounts it): updates, cache, kept games, Keep Spinning When Closed, notifications, versions (for bug reports) and Server Status. None needs the site, so it shows offline.
 
-import { h, replace, button, icon } from '../dom.js';
-import { setting, settingsGroup as group, settingSwitch as toggle } from '../components.js';
+import { h, patch, button, busy, icon, copyText } from '../dom.js';
+import { setting, settingsGroup, settingSwitch as toggle } from '../components.js';
 import { num, ago, bytes, GAMES, openGames } from '../format.js';
 import { levelOf, statusDot, openStatusSheet } from '../statussheet.js';
 
@@ -11,14 +11,14 @@ const STATUS_EVERY = 60 * 1000;
 const UPDATE_TEXT = {
 	idle: 'Checks by itself every few hours, and asks before downloading and again before installing.',
 	checking: 'Checking for updates…',
-	'up-to-date': 'You’re up to date.',
+	'up-to-date': "You're up to date.",
 	available: 'A new version is available.',
 	downloading: 'Downloading the update…',
-	verifying: 'Checking the update’s signature…',
+	verifying: "Checking the update's signature…",
 	ready: 'The update is ready to install.',
 	installing: 'Installing. The app will restart.',
 	declined: 'Update postponed.',
-	error: 'Couldn’t check for updates.'
+	error: "Couldn't check for updates."
 };
 
 // The updater asks before it downloads or installs.
@@ -50,17 +50,17 @@ export function mountAppPart(inner, { app }) {
 		if (update.version && ['available', 'declined', 'downloading', 'verifying', 'ready', 'installing'].includes(s)) {
 			text = text.replace(/\.$/, '') + ' (' + update.version + ').';
 		}
-		if (s === 'up-to-date' && info.version) text = 'You’re up to date. ' + info.version + ' is the latest version.';
+		if (s === 'up-to-date' && info.version) text = "You're up to date. " + info.version + ' is the latest version.';
+		// One was found, and it is getting it that failed.
+		if (s === 'error' && update.version && update.version !== info.version) text = "Couldn't update to " + update.version + '.';
 		if (s === 'error' && update.error) text += ' ' + update.error;
 		const rows = [setting('Empanadas.io ' + (info.version || ''), text,
-			button(UPDATE_BUTTON[s] || 'Check for Updates', async (e) => {
-				const btn = e.currentTarget;
-				btn.disabled = true;
-				const r = await window.native.updater.check();
+			button(UPDATE_BUTTON[s] || 'Check for Updates', (e) => busy(e.currentTarget, async () => {
+				const r = await window.native.updater.check().catch(() => ({ status: 'error' }));
 				if (r && r.status) update = r;
 				if (!r || r.status === 'idle') app.toast('Updates are turned off in this copy of the app.', 'info');
 				draw();
-			}, { kind: 'small primary', icon: UPDATE_BUTTON[s] && s !== 'checking' ? 'download' : 'refresh', disabled: WORKING.includes(s) }), 'download')];
+			}), { kind: 'small primary', icon: UPDATE_BUTTON[s] && s !== 'checking' ? 'download' : 'refresh', disabled: WORKING.includes(s) }), 'download')];
 		if (s === 'downloading') {
 			const pct = Math.round((Number(update.progress) || 0) * 100);
 			rows.push(h('div', { class: 'setting' },
@@ -74,45 +74,48 @@ export function mountAppPart(inner, { app }) {
 
 	function storageRows() {
 		const s = games || {};
-		const busy = !!s.syncing;
+		const syncing = !!s.syncing;
 		const rows = [
 			setting('Cache', (cacheBytes === null ? 'Working it out…' : bytes(cacheBytes) + '.') +
-				' Fixes screens or games that look out of date. You stay signed in, and your saves and downloaded games aren’t touched.',
-			button(clearing ? 'Clearing…' : 'Clear Cache', async () => {
-				clearing = true;
-				draw();
-				const r = await window.native.cache.clear();
-				app.toast(r && r.ok ? 'Cache cleared.' : 'Part of the cache couldn’t be cleared.', r && r.ok ? 'success' : 'error');
-				cacheBytes = (await window.native.cache.size()).bytes;
-				clearing = false;
-				draw();
-			}, { kind: 'small', icon: 'trash', disabled: clearing }), 'trash'),
+				" Fixes screens or games that look out of date. You stay signed in, and your saves and downloaded games aren't touched.",
+			button(clearing ? 'Clearing…' : 'Clear Cache', clearCache, { kind: 'small', icon: 'trash', disabled: clearing }), 'trash'),
 			setting('Game Files',
 				(s.files ? num(s.files) + ' files, ' + bytes(s.bytes) : 'Nothing kept yet') +
 				(s.syncedAt ? ' · checked ' + ago(s.syncedAt) : '') +
-				(busy && s.progress ? ' · updating ' + num(s.progress.done) + ' of ' + num(s.progress.total) : '') +
-				(s.lastError ? ' · ' + s.lastError : ''),
-				[canCheckAll ? null : button('Check Now', async (e) => {
-					e.currentTarget.disabled = true;
-					games = await window.native.games.update();
-					draw();
-				}, { kind: 'small', disabled: busy || !navigator.onLine }),
-				button('Download Again', async (e) => {
-					const btn = e.currentTarget;
-					const sure = await app.confirm({ title: 'Download the games again?', message: 'The copy on this computer is deleted and fetched fresh from empanadas.io. Your saves are not touched.', confirm: 'Download Again' });
-					if (!sure) return;
-					btn.disabled = true;
-					games = await window.native.games.clear();
-					draw();
-				}, { kind: 'small', disabled: busy || !navigator.onLine })], 'download')
+				(syncing && s.progress ? ' · updating ' + num(s.progress.done) + ' of ' + num(s.progress.total) : '') +
+				(!syncing && s.lastError ? ' · ' + s.lastError : ''),
+				[canCheckAll ? null : button('Check Now', (e) => fetchGames(e, 'update'), { kind: 'small', disabled: syncing || !navigator.onLine }),
+					button('Download Again', async (e) => {
+						const event = { currentTarget: e.currentTarget };
+						const sure = await app.confirm({ title: 'Download the games again?', message: 'The copy on this computer is deleted and fetched fresh from empanadas.io. Your saves are not touched.', confirm: 'Download Again' });
+						if (sure) fetchGames(event, 'clear');
+					}, { kind: 'small', disabled: syncing || !navigator.onLine })], 'download')
 		];
 		for (const name of openGames(app.state.dashboard)) {
 			const ready = s.games && s.games[name] && s.games[name].ready;
 			rows.push(setting(GAMES[name].full,
-				ready ? 'Downloaded. Plays without a connection.' : (busy ? 'Downloading…' : 'Not fully downloaded yet.'),
-				ready ? h('span', { class: 'badge success' }, icon('check'), 'Ready') : h('span', { class: 'badge' }, busy ? 'Downloading' : 'Online only')));
+				ready ? 'Downloaded. Plays without a connection.' : (syncing ? 'Downloading…' : 'Not fully downloaded yet.'),
+				ready ? h('span', { class: 'badge success' }, icon('check'), 'Ready') : h('span', { class: 'badge' }, syncing ? 'Downloading' : 'Online only')));
 		}
 		return rows;
+	}
+
+	async function clearCache() {
+		clearing = true;
+		draw();
+		const r = await window.native.cache.clear().catch(() => null);
+		app.toast(r && r.ok ? 'Cache cleared.' : "Part of the cache couldn't be cleared.", r && r.ok ? 'success' : 'error');
+		const size = await window.native.cache.size().catch(() => null);
+		cacheBytes = size ? size.bytes : cacheBytes;
+		clearing = false;
+		draw();
+	}
+
+	function fetchGames(e, how) {
+		return busy(e.currentTarget, async () => {
+			games = await window.native.games[how]().catch(() => games);
+			draw();
+		});
 	}
 
 	function looksText(r) {
@@ -139,23 +142,6 @@ export function mountAppPart(inner, { app }) {
 		].filter(([, value]) => value);
 	}
 
-	function copyText(text) {
-		if (navigator.clipboard && navigator.clipboard.writeText) {
-			return navigator.clipboard.writeText(text).catch(() => copyBySelection(text));
-		}
-		return copyBySelection(text);
-	}
-
-	function copyBySelection(text) {
-		const area = h('textarea', { 'aria-hidden': 'true', style: { position: 'fixed', top: '-1000px', opacity: '0' } });
-		area.value = text;
-		document.body.appendChild(area);
-		area.select();
-		const ok = document.execCommand('copy');
-		area.remove();
-		return ok ? Promise.resolve() : Promise.reject(new Error('not copied'));
-	}
-
 	async function checkAll() {
 		checkingAll = true;
 		draw();
@@ -167,13 +153,12 @@ export function mountAppPart(inner, { app }) {
 				const res = r.result || {};
 				if (res.status === 'failed' || (games && games.lastError)) {
 					const why = res.status === 'failed' ? res.error : games.lastError;
-					app.toast('Couldn’t finish checking' + (why ? ': ' + String(why).slice(0, 120) : '') + '. Try again later.', 'error');
-				}
-				else if (res.changed) app.toast('Downloaded new app components. Restart the app to use them.', 'success');
+					app.toast("Couldn't finish checking" + (why ? ': ' + String(why).slice(0, 120) : '') + '. Try again later.', 'error');
+				} else if (res.changed) app.toast('Downloaded new app components. Restart the app to use them.', 'success');
 				else app.toast('Everything is up to date.', 'success');
 			}
 		} catch (err) {
-			app.toast('Couldn’t check right now.', 'error');
+			app.toast("Couldn't check right now.", 'error');
 		}
 		checkingAll = false;
 		draw();
@@ -199,19 +184,15 @@ export function mountAppPart(inner, { app }) {
 			button('Copy', async () => {
 				const text = lines.map(([label, value]) => label + ': ' + value).join('\n') +
 					(ua ? '\nUser Agent: ' + ua : '');
-				try {
-					await copyText(text);
-					app.toast('Copied the version info.', 'success');
-				} catch (err) {
-					app.toast('Couldn’t copy. Select the text instead.', 'error');
-				}
+				if (await copyText(text)) app.toast('Copied the version info.', 'success');
+				else app.toast("Couldn't copy. Select the text instead.", 'error');
 			}, { kind: 'small' }), 'info'));
 		return rows;
 	}
 
 	function statusRows() {
 		const online = navigator.onLine;
-		const text = online ? levelOf(serverLevel).title : 'You’re Offline';
+		const text = online ? levelOf(serverLevel).title : "You're Offline";
 		const row = h('button', {
 			type: 'button', class: 'setting status-row',
 			'aria-label': 'Server status: ' + text + '. Opens the full status page.'
@@ -219,20 +200,25 @@ export function mountAppPart(inner, { app }) {
 		h('span', { class: 'status-light' }, online ? statusDot(serverLevel) : icon('offline')),
 		h('div', { class: 'main' },
 			h('div', { class: 'title' }, text),
-			h('div', { class: 'desc' }, online ? 'View the full status page' : 'The status shows once you’re back online.')),
+			h('div', { class: 'desc' }, online ? 'View the full status page' : "The status shows once you're back online.")),
 		icon('chevron', 'trail'));
 		row.addEventListener('click', () => openStatusSheet());
 		return [row];
 	}
 
 	async function checkStatus(force = false) {
-		if (!hasStatus || !navigator.onLine) return;
+		if (!hasStatus || !navigator.onLine || (document.hidden && !force)) return;
 		const r = await window.native.status.get(force).catch(() => null);
 		const next = r && r.level ? r.level : 'unknown';
 		if (next !== serverLevel) {
 			serverLevel = next;
 			draw();
 		}
+	}
+
+	async function setPref(change) {
+		prefs = await window.native.prefs.set(change);
+		draw();
 	}
 
 	function frameRateRow() {
@@ -245,11 +231,7 @@ export function mountAppPart(inner, { app }) {
 				[[auto, 0]].concat(caps.map((fps) => [String(fps), fps])).map(([label, value]) => h('button', {
 					type: 'button',
 					'aria-pressed': String(current === value),
-					onclick: async () => {
-						if (current === value) return;
-						prefs = await window.native.prefs.set({ frameRate: value });
-						draw();
-					}
+					onclick: () => { if (current !== value) setPref({ frameRate: value }); }
 				}, label))));
 	}
 
@@ -257,13 +239,22 @@ export function mountAppPart(inner, { app }) {
 		if (!('lowPower' in prefs)) return null;
 		return setting('Low Power Mode', 'Games run at up to 30 FPS with fewer effects. Applies from the next game you open.',
 			toggle(prefs.lowPower === true, async (on) => {
-				prefs = await window.native.prefs.set({ lowPower: on });
+				await setPref({ lowPower: on });
 				return prefs.lowPower === on;
 			}, { label: 'Low Power Mode' }));
 	}
 
+	// Each group is made once and only its changed rows are swapped: a download redraws this several times a second, and a click on a row being replaced is lost.
+	const groups = new Map();
+	function group(title, rows) {
+		if (!groups.has(title)) groups.set(title, settingsGroup(title, []));
+		patch(groups.get(title).lastChild, rows);
+		return groups.get(title);
+	}
+
 	function draw() {
-		replace(inner,
+		const notify = prefs.notifications !== false;
+		patch(inner,
 			group('Updates', updateRows()),
 			group('This Computer', [
 				setting('Keep Spinning When Closed', bg.available
@@ -271,16 +262,17 @@ export function mountAppPart(inner, { app }) {
 					: 'Not available on this computer.',
 				toggle(bg.enabled, async (on) => {
 					bg = await window.native.background.set(on);
+					draw();
 					return bg.enabled === on;
 				}, { disabled: !bg.available, label: 'Keep Spinning When Closed' })),
-				setting('Notifications', 'Friend requests and messages, when the app is in the background.', toggle(prefs.notifications !== false, async (on) => {
-					prefs = await window.native.prefs.set({ notifications: on });
-					return true;
+				setting('Notifications', 'Friend requests and messages, when the app is in the background.', toggle(notify, async (on) => {
+					await setPref({ notifications: on });
+					return prefs.notifications === on;
 				}, { label: 'Notifications' })),
-				setting('Message Previews', "What a message says, in its notification. Encrypted conversations never show one.", toggle(prefs.messagePreviews !== false, async (on) => {
-					prefs = await window.native.prefs.set({ messagePreviews: on });
+				setting('Message Previews', 'What a message says, in its notification. Encrypted conversations never show one.', toggle(prefs.messagePreviews !== false, async (on) => {
+					await setPref({ messagePreviews: on });
 					return prefs.messagePreviews === on;
-				}, { label: 'Message Previews' })),
+				}, { disabled: !notify, label: 'Message Previews' })),
 				lowPowerRow(),
 				frameRateRow()
 			]),

@@ -1,53 +1,74 @@
 // A player's profile from /v2/app/profile.php: own (My Profile) without an id, anyone's with one, under the site's rules (a friends-only profile shows a stranger only name and picture).
 
-import { h, replace, button, icon, avatar } from '../dom.js';
+import { h, replace, keepFocus, button, busy, icon, avatar } from '../dom.js';
 import { num, plural, dayLabel, pumpkinSeason } from '../format.js';
-import { load, staleBanner, errorState, skeleton } from '../data.js';
+import { act, load, staleBanner, errorState, skeleton } from '../data.js';
 import { badges, cardTitle, presenceOf, playerRow, xpBreakdown } from '../components.js';
 import { relationButtons, canChallenge, challenge } from '../friendship.js';
 
 // Kept for the session; asked again only if over a minute old.
 const recent = new Map();
 
+const BIO_MAX = 200;
+
 export function mount(container, { app, params }) {
 	const id = params && params.id ? String(params.id).toLowerCase() : null;
 	const inner = h('div', { class: 'content-inner' });
 	replace(container, inner);
 	let last = null;
-	let editing = false;
-	let draft = null;
+	let editor = null;
+	const editButton = button('Edit Status', edit, { kind: 'small', icon: 'pencil' });
 	let gone = false;
 
 	function stat(k, v) {
 		return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', title: num(v) }, num(v)));
 	}
 
-	function bioEditor(p) {
-		const field = h('input', { class: 'field', type: 'text', maxlength: '200', value: draft ?? (p.bio || ''), placeholder: 'Say something about yourself', spellcheck: 'true' });
-		const save = button('Save', async () => {
-			save.disabled = true;
-			const result = await window.native.data.act('updateBio', { text: field.value });
-			save.disabled = false;
+	// Made once per edit, so an answer landing meanwhile leaves the text and the caret alone.
+	function bioEditor(text) {
+		const field = h('input', { class: 'field', type: 'text', value: text, placeholder: 'Say something about yourself', 'aria-label': 'Your status', spellcheck: 'true' });
+		const stop = () => {
+			editor = null;
+			draw();
+			editButton.focus({ preventScroll: true });
+		};
+		const save = button('Save', () => busy(save, async () => {
+			const result = await act('updateBio', { text: field.value });
 			if (!result.ok) {
 				app.toast(result.error.message, 'error');
 				return;
 			}
-			editing = false;
-			draft = null;
+			if (last.data && last.data.profile) last.data.profile.bio = field.value.trim();
 			app.toast('Status updated.', 'success');
+			stop();
 			refresh();
-		}, { kind: 'primary small' });
-		const stop = () => { editing = false; draft = null; draw(); };
-		field.addEventListener('input', () => { draft = field.value; });
+		}), { kind: 'primary small' });
+		// Counted as the site does: an emoji is one character, where maxlength makes it two.
+		field.addEventListener('input', (e) => {
+			const all = [...field.value];
+			if (!e.isComposing && all.length > BIO_MAX) field.value = all.slice(0, BIO_MAX).join('');
+		});
 		field.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' && !e.isComposing) save.click();
 			if (e.key === 'Escape') { e.stopPropagation(); stop(); }
 		});
-		setTimeout(() => field.focus(), 0);
-		return h('div', { class: 'row-flex', style: { marginTop: '8px' } }, field, save, button('Cancel', stop, { kind: 'small' }));
+		return { field, el: h('div', { class: 'row-flex', style: { marginTop: '8px' } }, field, save, button('Cancel', stop, { kind: 'small' })) };
+	}
+
+	function edit() {
+		editor = bioEditor((last.data.profile && last.data.profile.bio) || '');
+		draw();
+		editor.field.focus();
 	}
 
 	function draw() {
+		const field = editor && document.activeElement === editor.field ? editor.field : null;
+		const caret = field && [field.selectionStart, field.selectionEnd];
+		keepFocus(inner, drawAll);
+		if (field) field.setSelectionRange(...caret);
+	}
+
+	function drawAll() {
 		const result = last;
 		if (!result) {
 			replace(inner, skeleton(4, 24));
@@ -66,9 +87,10 @@ export function mount(container, { app, params }) {
 		const friends = d.friends;
 		app.setTitle(self ? 'My Profile' : p.username);
 
+		editButton.disabled = !!editor;
 		const actions = self
 			? [button('Change Picture', () => window.native.site.open('picture'), { kind: 'small' }),
-				button('Edit Status', () => { editing = true; draw(); }, { kind: 'small', icon: 'pencil' })]
+				editButton]
 			: [rel.state === 'friends' ? button('Message', () => app.navigate({ screen: 'messages', id: p.id }), { kind: 'primary small', icon: 'message' }) : null,
 				rel.state === 'friends' && canChallenge() ? button('Challenge', () => challenge(app, p.id), { kind: 'small', icon: 'bolt', title: 'Challenge ' + p.username + ' to Tower Versus' }) : null,
 				relationButtons(app, { id: p.id, username: p.username, relation: rel.state, acceptsRequests: rel.accepts_requests !== false }, () => {
@@ -82,7 +104,7 @@ export function mount(container, { app, params }) {
 				avatar(p.pfp, 'lg', presence),
 				h('div', { class: 'who' },
 					h('h1', null, p.username || 'Player', badges(p)),
-					editing && self ? bioEditor(p) : (p.bio ? h('div', { class: 'bio selectable' }, p.bio) : (self ? h('div', { class: 'bio muted' }, 'No status yet.') : null)),
+					editor && self ? editor.el : (p.bio ? h('div', { class: 'bio selectable' }, p.bio) : (self ? h('div', { class: 'bio muted' }, 'No status yet.') : null)),
 					h('div', { class: 'facts' },
 						p.presence && p.presence.label ? h('span', null, p.presence.label) : null,
 						p.member_since ? h('span', null, 'Joined ' + dayLabel(p.member_since, { month: 'long', year: 'numeric' })) : null,
