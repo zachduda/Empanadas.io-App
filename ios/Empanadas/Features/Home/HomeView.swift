@@ -4,7 +4,6 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var textSize
     /// Pull to refresh has its own spinner.
     @State private var pulling = false
 
@@ -120,6 +119,7 @@ struct HomeView: View {
 
 private struct DashboardContent: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     let data: Dashboard
     let show: (ProfileRoute) -> Void
     let open: (WebLink) -> Void
