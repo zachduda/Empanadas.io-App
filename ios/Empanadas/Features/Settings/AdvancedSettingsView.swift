@@ -121,8 +121,8 @@ struct AdvancedSettingsView: View {
 
     private var offlineGamesStatus: String {
         let offline = model.offlineGames
-        if offline.isSaving { return String(localized: "Saving...") }
-        return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download...")
+        if offline.isSaving { return String(localized: "Saving…") }
+        return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download…")
     }
 
     private var debugRows: [(String, String)] {

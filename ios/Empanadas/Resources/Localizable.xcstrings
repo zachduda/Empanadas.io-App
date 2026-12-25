@@ -344,17 +344,77 @@
       }
     },
     "%lld characters left" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters left"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld characters over" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld character over"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld characters over"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld characters over the %lld limit" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld characters over the %2$lld limit"
+            "state" : "translated",
+            "value" : "%#@over@ over the %2$lld limit"
+          },
+          "substitutions" : {
+            "over" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg character"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg characters"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1060,12 +1120,12 @@
     "Claim Reward" : {
 
     },
-    "Claim today's %@ peppers to keep your %@-day streak alive." : {
+    "Claim today's %@ peppers to keep your %@‑day streak alive." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Claim today's %1$@ peppers to keep your %2$@-day streak alive."
+            "value" : "Claim today's %1$@ peppers to keep your %2$@‑day streak alive."
           }
         }
       }
@@ -1101,7 +1161,7 @@
     "Claimed today" : {
 
     },
-    "Claiming..." : {
+    "Claiming…" : {
 
     },
     "Claims today's peppers and keeps your streak going." : {
@@ -2656,7 +2716,7 @@
     "Recent Activity" : {
 
     },
-    "Reconnecting..." : {
+    "Reconnecting…" : {
 
     },
     "Record Network Requests" : {
@@ -2820,7 +2880,7 @@
     "Saving to iCloud Keychain…" : {
 
     },
-    "Saving..." : {
+    "Saving…" : {
 
     },
     "Say Hi to %@" : {
@@ -2939,6 +2999,9 @@
 
     },
     "Settings" : {
+
+    },
+    "Settings…" : {
 
     },
     "Share" : {
@@ -3755,10 +3818,10 @@
     "Waiting for a connection…" : {
 
     },
-    "Waiting for connection..." : {
+    "Waiting for connection…" : {
 
     },
-    "Waiting for Download..." : {
+    "Waiting for Download…" : {
 
     },
     "Waiting for your other device…" : {
@@ -4048,12 +4111,6 @@
 
     },
     "Your Account" : {
-
-    },
-    "Your account couldn't be loaded (%@)." : {
-
-    },
-    "Your account couldn't be loaded." : {
 
     },
     "Your account has no passkeys yet. Add one in Settings under Passkeys first." : {

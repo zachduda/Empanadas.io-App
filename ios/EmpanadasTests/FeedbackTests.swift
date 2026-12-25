@@ -59,6 +59,12 @@ final class FeedbackTests: XCTestCase {
 
     func testAFormWithNoSubjectsIsNotAForm() {
         XCTAssertThrowsError(try decode(FeedbackForm.self, #"{"ok":true,"api":1,"subjects":[]}"#))
+        XCTAssertThrowsError(try decode(FeedbackForm.self, #"{"ok":true,"api":1,"subjects":[{"id":"x"}]}"#))
+    }
+
+    func testOneBadSubjectDoesNotCostTheForm() throws {
+        let form = try decode(FeedbackForm.self, #"{"ok":true,"api":1,"subjects":[{"id":1},{"id":2,"label":"Asking a Question"}]}"#)
+        XCTAssertEqual(form.subjects.map(\.id), [2])
     }
 
     func testTheBuiltInFormIsTheWebsCodes() {

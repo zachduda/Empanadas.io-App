@@ -184,7 +184,7 @@ struct DailyRewardCard: View {
             return String(localized: "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted()).")
         }
         if daily.streak > 0 {
-            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())-day streak alive.")
+            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())\u{2011}day streak alive.")
         }
         if daily.total > 0 {
             return String(localized: "Your streak went out. Light it back up today!")
@@ -232,7 +232,7 @@ struct DailyRewardCard: View {
                     if isClaiming {
                         ProgressView().tint(.white)
                     }
-                    Text(isClaiming ? String(localized: "Claiming...") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
+                    Text(isClaiming ? String(localized: "Claiming…") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
                 }
                 .font(.body.weight(.bold))
                 .foregroundStyle(.white)

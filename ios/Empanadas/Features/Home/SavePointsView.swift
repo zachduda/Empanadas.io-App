@@ -323,7 +323,7 @@ private struct SavePointCard: View {
             if !point.full || !point.restorable {
                 HStack(spacing: 6) {
                     if !point.full {
-                        Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Palette.spin)
+                        Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
                     }
                     if !point.restorable {
                         Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
@@ -363,7 +363,7 @@ private struct CalendarBadge: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(date?.formatted(.dateTime.month(.abbreviated)).uppercased() ?? "—")
+            Text(date?.formatted(.dateTime.month(.abbreviated)).uppercased() ?? "–")
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -415,7 +415,7 @@ private struct SaveStatsGrid: View {
     private var tiled: Bool { point == nil }
 
     var body: some View {
-        let columns = textSize.isAccessibilitySize ? 1 : 3
+        let columns = textSize.isAccessibilitySize ? 1 : textSize >= .xLarge ? 2 : 3
         let shown: [SaveStat] = [.prestige, .ascensions, .manualSpins, .peppers, .flappyBest, .towerBest]
         Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: tiled ? 10 : 14) {
             ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { start in
@@ -448,11 +448,15 @@ private struct SaveStatsGrid: View {
                 Text(stat.label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.secondaryText)
+                    // A single word shrinks a little rather than break in two.
+                    .lineLimit(stat.label.contains(" ") ? nil : 1)
+                    .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxHeight: tiled ? .infinity : nil, alignment: .top)
             Text(SaveStatsGrid.value(stats[stat]))
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(kept ? HierarchicalShapeStyle.tertiary : .primary)
+                .foregroundStyle(kept ? Palette.secondaryText : Color.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             if kept {
@@ -464,7 +468,7 @@ private struct SaveStatsGrid: View {
             }
         }
         .padding(tiled ? 10 : 0)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: tiled ? .infinity : nil, alignment: .topLeading)
         .background(tiled ? stat.tint.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -472,7 +476,7 @@ private struct SaveStatsGrid: View {
     }
 
     static func value(_ number: Int?) -> String {
-        number?.formatted() ?? "—"
+        number?.formatted() ?? "–"
     }
 }
 

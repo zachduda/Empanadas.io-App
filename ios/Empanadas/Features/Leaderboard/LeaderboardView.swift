@@ -301,6 +301,7 @@ private struct LeaderboardBanner: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.65)
+                .frame(maxHeight: .infinity)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)
@@ -371,12 +372,21 @@ private struct LeaderboardRow: View {
                                 .background(board.game.deepTint, in: Capsule())
                         }
                     }
-                    let detail = row.detail(for: board)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                    let details = row.details(for: board)
+                    if !details.isEmpty {
+                        // One under the other when they don't fit, with no dot left at the end of a line.
+                        ViewThatFits(in: .horizontal) {
+                            Text(row.detail(for: board))
+                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(details, id: \.self) { detail in
+                                    Text(detail)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(Palette.secondaryText)
                     }
                 }
 
@@ -411,8 +421,6 @@ private struct LeaderboardRow: View {
         } else {
             text += String(localized: ", private profile")
         }
-        let detail = row.detail(for: board)
-        if !detail.isEmpty { text += ", \(detail)" }
-        return text
+        return ([text] + row.details(for: board)).joined(separator: ", ")
     }
 }

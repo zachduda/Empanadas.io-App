@@ -87,7 +87,7 @@ struct WebScreen: View {
         if !model.isOnline && (error != nil || !page.hasLoaded) {
             return ConnectionErrorView(
                 title: String(localized: "You're Offline"),
-                message: String(localized: "Waiting for connection..."),
+                message: String(localized: "Waiting for connection…"),
                 systemImage: "wifi.slash"
             ) { page.reload() }
         }

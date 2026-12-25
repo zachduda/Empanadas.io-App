@@ -999,6 +999,21 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "gone at sign-out")
     }
 
+    func testADamagedSearchFileIsStartedAgain() throws {
+        OfflineStore.clear()
+        MessageStore.forget()
+        defer {
+            OfflineStore.clear()
+            MessageStore.forget()
+        }
+        MessageStore.noteOwner(MessagesSite.me)
+        let file = MessageSearchIndex.file(for: MessagesSite.me)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x2A, count: 8192).write(to: file)
+        MessageSearchIndex.add(player: player, message: DirectMessage(id: 3, fromMe: true, text: "still found", sent: nil))
+        XCTAssertEqual(MessageSearchIndex.search("found").hits.map(\.id), [3])
+    }
+
     func testAConversationWithNoCopyIsFoundOnceItIsKept() {
         OfflineStore.clear()
         MessageStore.forget()

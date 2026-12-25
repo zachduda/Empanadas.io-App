@@ -33,12 +33,13 @@ function page(options) {
 	const element = (background, image) => ({
 		background,
 		image,
+		children: [],
 		setAttribute() {},
-		appendChild() {},
+		appendChild(child) { this.children.push(child); },
 		addEventListener() {}
 	});
 	const sandbox = {
-		location: { protocol: 'https:', hostname: opts.host },
+		location: { protocol: 'https:', hostname: opts.host, pathname: opts.path || '/' },
 		Navigator,
 		navigator: new Navigator(),
 		document: {
@@ -76,6 +77,7 @@ function page(options) {
 	return {
 		window: sandbox,
 		sent,
+		css: () => sandbox.document.documentElement.children.map((child) => child.textContent).join('\n'),
 		rumbles: () => sent.filter((m) => m.cmd === 'rumble').map((m) => m.args.ms),
 		haptics: () => sent.filter((m) => m.cmd === 'haptic').map((m) => m.args.style),
 		advance(ms) {
@@ -187,6 +189,11 @@ check('says when the page draws its own close button, and only then', () => {
 	assert.deepStrictEqual(page({ closeButton: true }).sent.filter((m) => m.cmd === 'ownCloseButton').length, 1);
 	assert.deepStrictEqual(page().sent.filter((m) => m.cmd === 'ownCloseButton'), [],
 		'without one the native button stays');
+});
+
+check("hides the site's footer on the legal pages, and only there", () => {
+	for (const path of ['/privacy', '/terms/', '/privacy.php', '/terms.html']) assert.ok(page({ path }).css().includes('footer'), path);
+	for (const path of ['/', '/updates.php', '/privacy/more']) assert.ok(!page({ path }).css().includes('footer'), path);
 });
 
 check('window.empanadasApp is there, frozen, without the old deep link hook', () => {

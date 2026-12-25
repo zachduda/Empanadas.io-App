@@ -177,7 +177,7 @@ extension ConversationView {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? String(localized: "Reconnecting...") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
+                       status: message.waiting == true ? String(localized: "Reconnecting…") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
                        failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }

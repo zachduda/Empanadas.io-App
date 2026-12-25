@@ -1,6 +1,5 @@
 import Foundation
 
-
 extension KeyedDecodingContainer {
     func lenient<T: Decodable>(_ key: Key, _ fallback: T) -> T {
         (try? decodeIfPresent(T.self, forKey: key)) ?? fallback
@@ -586,8 +585,8 @@ struct Leaderboard: Decodable, Equatable {
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
 
         /// As the site's leaderboard.js writes it.
-        func detail(for board: Board) -> String {
-            if isPrivate { return String(localized: "Private profile") }
+        func details(for board: Board) -> [String] {
+            if isPrivate { return [String(localized: "Private profile")] }
             switch board {
             case .spin:
                 var bits: [String] = []
@@ -595,20 +594,22 @@ struct Leaderboard: Decodable, Equatable {
                     bits.append(String(localized: "\(ascends) ascensions"))
                 }
                 if let prestige, prestige > 0 { bits.append(String(localized: "Prestige \(prestige.formatted())")) }
-                return bits.joined(separator: " · ")
+                return bits
             case .flappy:
-                guard let recent, recent > 0 else { return "" }
-                return String(localized: "Last run: \(recent.formatted())")
+                guard let recent, recent > 0 else { return [] }
+                return [String(localized: "Last run: \(recent.formatted())")]
             case .tower:
-                guard let recent, recent > 0 else { return "" }
-                return String(localized: "Last run: \(recent) floors")
+                guard let recent, recent > 0 else { return [] }
+                return [String(localized: "Last run: \(recent) floors")]
             case .towerDaily:
-                return ""
+                return []
             case .goop:
-                guard let level, level > 0 else { return "" }
-                return String(localized: "Reached level \(level.formatted())")
+                guard let level, level > 0 else { return [] }
+                return [String(localized: "Reached level \(level.formatted())")]
             }
         }
+
+        func detail(for board: Board) -> String { details(for: board).joined(separator: " · ") }
     }
 
     var spin: [Row] = []
@@ -667,7 +668,7 @@ struct Leaderboard: Decodable, Equatable {
         init(from decoder: Decoder) throws {
             if let c = try? decoder.singleValueContainer() {
                 if let n = try? c.decode(Int.self) { value = n; return }
-                if let d = try? c.decode(Double.self) { value = Int(d); return }
+                if let d = try? c.decode(Double.self) { value = Int(exactly: d.rounded(.down)); return }
                 if let s = try? c.decode(String.self) { value = Int(s.trimmingCharacters(in: .whitespaces)); return }
             }
             if let c = try? decoder.container(keyedBy: Keys.self) {

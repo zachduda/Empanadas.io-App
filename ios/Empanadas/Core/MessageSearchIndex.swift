@@ -76,12 +76,15 @@ enum MessageSearchIndex {
         close()
         let url = file(for: owner)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var opened: OpaquePointer?
-        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | completeProtection
-        guard sqlite3_open_v2(url.path(percentEncoded: false), &opened, flags, nil) == SQLITE_OK, let opened else {
-            if let opened { sqlite3_close(opened) }
-            return nil
-        }
+        guard let opened = openFile(url.path(percentEncoded: false)) else { return nil }
+        db = Connection(opened)
+        openFor = owner
+        // Counted from zero each launch, so a launch with few adds never reached the trim in add.
+        trim()
+        return opened
+    }
+
+    private static func openFile(_ path: String, startingOver: Bool = false) -> OpaquePointer? {
         let schema = """
             PRAGMA journal_mode = DELETE;
             CREATE TABLE IF NOT EXISTS found (id INTEGER PRIMARY KEY, player TEXT NOT NULL, text TEXT NOT NULL,
@@ -91,15 +94,15 @@ enum MessageSearchIndex {
             CREATE TABLE IF NOT EXISTS people (player TEXT PRIMARY KEY, username TEXT NOT NULL, pfp TEXT);
             CREATE TABLE IF NOT EXISTS walked (player TEXT PRIMARY KEY, before INTEGER, done INTEGER NOT NULL DEFAULT 0);
             """
-        guard sqlite3_exec(opened, schema, nil, nil, nil) == SQLITE_OK else {
-            sqlite3_close(opened)
-            return nil
-        }
-        db = Connection(opened)
-        openFor = owner
-        // Counted from zero each launch, so a launch with few adds never reached the trim in add.
-        trim()
-        return opened
+        var opened: OpaquePointer?
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | completeProtection
+        if sqlite3_open_v2(path, &opened, flags, nil) == SQLITE_OK, sqlite3_exec(opened, schema, nil, nil, nil) == SQLITE_OK { return opened }
+        let damaged = [SQLITE_CORRUPT, SQLITE_NOTADB].contains(sqlite3_errcode(opened))
+        sqlite3_close(opened)
+        guard damaged, !startingOver else { return nil }
+        // Filled again as conversations are read, rather than search failing for good.
+        for file in [path, path + "-journal"] { try? FileManager.default.removeItem(atPath: file) }
+        return openFile(path, startingOver: true)
     }
 
     private static func close() {

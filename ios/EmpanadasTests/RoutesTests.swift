@@ -175,6 +175,14 @@ final class AccountAPITests: XCTestCase {
         XCTAssertEqual(snap.account.connections, [])
     }
 
+    func testASettingTheSiteDoesNotSendHasItsDefault() throws {
+        let snap = try snapshot(#"{"ok":true,"account":{"username":"tester"},"settings":{"theme":2,"promoemails":0},"csrf":"tok"}"#)
+        XCTAssertEqual(snap.settings.theme, 2)
+        XCTAssertEqual(snap.settings.promoemails, 0)
+        XCTAssertEqual(snap.settings.publicaccount, 1)
+        XCTAssertEqual(snap.settings.newsignins, 1)
+    }
+
     func testReadsTheOlderGetDataAnswer() throws {
         let snap = try snapshot("""
             {"result":1,"username":"tester","email":"t@example.com","pfp":"https://cdn.example/x.png",
@@ -195,8 +203,8 @@ final class AccountAPITests: XCTestCase {
 
     func testLoadErrorsSayWhatWentWrong() {
         XCTAssertEqual(AccountError.unavailable("server_error").errorDescription,
-                       "Your account couldn't be loaded (server_error).")
-        XCTAssertEqual(AccountError.unavailable("").errorDescription, "Your account couldn't be loaded.")
+                       "Something went wrong on our end (server_error). Try again!")
+        XCTAssertEqual(AccountError.unavailable("").errorDescription, "Something went wrong on our end. Try again!")
     }
 
     func testSiteReasonsBecomePlainText() {

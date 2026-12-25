@@ -46,6 +46,8 @@ enum SiteURLs {
     static let accountPaths: Set<String> = ["/v2/account", "/v2/account/index.php"]
     /// Without an id in its path: the player's own, or the one named by ?id=.
     static let profilePaths: Set<String> = ["/v2/profile", "/v2/profile.php"]
+    /// The site sends both to its player search.
+    static let searchPaths: Set<String> = ["/search", "/v2/search", "/v2/search.php"]
     static let loginPaths: Set<String> = ["/v2/login", "/v2/login.php"]
     static let logoutPaths: Set<String> = ["/v2/auth/logout", "/v2/auth/logout.php"]
 

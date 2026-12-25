@@ -13,6 +13,14 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
                 .disabled(isOff || !model.isOnline)
         }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                guard !Dialogs.isPresenting else { return }
+                model.navigate(to: .settings)
+            }
+            .keyboardShortcut(",")
+            .disabled(isOff)
+        }
         CommandMenu("Go") {
             tab(String(localized: "Home"), .home, "1")
             tab(String(localized: "Games"), .games, "2")

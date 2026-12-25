@@ -209,6 +209,7 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/profile.php?id=\(id)")), .profile(id))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/profile?search=1")), .findFriends)
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/profile/\(id)?search=1")), .findFriends)
+        XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/search?s=spin")), .findFriends)
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/profile/abc")), "the web says there's no such player")
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/v2/profile/\(id)/more")))
         XCTAssertNil(NativeRoute.of(url("https://example.com/v2/profile/\(id)")))
