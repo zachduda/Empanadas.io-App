@@ -65,15 +65,16 @@ struct ProfileExperienceCard: View {
                     .font(.subheadline)
                     .foregroundStyle(Palette.secondaryText)
             } else {
-                DisclosureGroup("What Earned It", isExpanded: $showsBreakdown) {
+                DisclosureGroup(isExpanded: $showsBreakdown) {
                     ViewThatFits(in: .horizontal) {
                         breakdown(stacked: false)
                         breakdown(stacked: true)
                     }
                     .padding(.top, 8)
+                } label: {
+                    Text("What Earned It").multilineTextAlignment(.leading)
                 }
                 .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.leading)
                 .tint(Palette.successText)
             }
         }
@@ -167,6 +168,7 @@ struct ProfileStatsCard: View {
     }
 
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 24
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Card(String(localized: "Stats"), systemImage: "trophy.fill", tint: Color(hex: 0xFF9D47)) {
@@ -242,7 +244,12 @@ struct ProfileStatsCard: View {
                     .font(.brand(.subheadline, .semibold))
             }
 
-            if let rows {
+            if let rows, textSize >= .accessibility3 {
+                // Half the width would break "Ascensions" in two.
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(rows) { cell($0) }
+                }
+            } else if let rows {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(stride(from: 0, to: rows.count, by: 2)), id: \.self) { start in
                         HStack(alignment: .top, spacing: 12) {
@@ -291,7 +298,7 @@ struct StarSignCard: View {
 
     var body: some View {
         Card {
-            HStack(alignment: .top, spacing: 14) {
+            RowOrStack(alignment: .top, spacing: 14) {
                 Text(sign.symbol.isEmpty ? "✨" : sign.symbol)
                     .font(.largeTitle)
                     .frame(width: tileSize, height: tileSize)

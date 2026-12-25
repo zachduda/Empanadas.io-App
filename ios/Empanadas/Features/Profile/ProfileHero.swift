@@ -308,6 +308,19 @@ struct PresenceDot: View {
     }
 }
 
+extension Avatar {
+    /// The dot grows with the picture, which doesn't grow with the text. Nothing for nil, a state the site doesn't tell.
+    func presence(_ state: String?, ring: Color = Color(uiColor: .secondarySystemGroupedBackground)) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            if let state {
+                PresenceDot(state: state)
+                    .frame(width: size * 0.28, height: size * 0.28)
+                    .overlay(Circle().stroke(ring, lineWidth: 2))
+            }
+        }
+    }
+}
+
 /// On someone else's banner, where it is seen first: white for what moves things forward, outlined for the rest. Letting a friend go and taking a request back are in a menu and asked again before they happen. Under them, profile.php's words for where the two stand.
 private struct BannerFriendActions: View {
     @Environment(AppModel.self) private var model

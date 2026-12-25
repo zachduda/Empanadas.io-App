@@ -164,8 +164,7 @@ private struct SessionRow: View {
     }
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        RowOrStack(spacing: 12, stacked: 6) {
             Image(systemName: session.systemImage)
                 .font(.title3)
                 .foregroundStyle(session.current ? Color.green : session.app ? Color.accentColor : Color.secondary)

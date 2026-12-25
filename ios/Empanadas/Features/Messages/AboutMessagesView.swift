@@ -109,11 +109,9 @@ struct AboutMessagesView: View {
 private struct PointRow: View {
     let point: AboutMessages.Point
     @ScaledMetric(relativeTo: .headline) private var iconSize: CGFloat = 44
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
-        layout {
+        RowOrStack(alignment: .top, spacing: 16, stacked: 10) {
             Image(systemName: point.symbol)
                 .font(.system(size: iconSize * 0.45, weight: .semibold))
                 .foregroundStyle(.white)

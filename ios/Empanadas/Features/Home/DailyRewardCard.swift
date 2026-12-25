@@ -114,7 +114,7 @@ struct DailyRewardCard: View {
     }
 
     private func header(now: Date) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        RowOrStack(alignment: .top, spacing: 12, stacked: 10) {
             Image(systemName: "gift.fill")
                 .font(.system(size: badgeSize * 0.48, weight: .semibold))
                 .foregroundStyle(.white)
@@ -163,8 +163,7 @@ struct DailyRewardCard: View {
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
-        .lineLimit(1)
-        .shrinksToFitWidth(0.5)
+        .oneLineUntilLargeText(2, scale: 0.5)
         .foregroundStyle(lit ? DailyColors.ink : Palette.secondaryText)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -265,9 +264,11 @@ private struct DayTile: View {
     let heat: Double
     let phase: Double
     var time: Double?
-    @ScaledMetric(relativeTo: .caption2) private var flameScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .caption2) private var textScale: CGFloat = 1
 
     var body: some View {
+        // No wider than the tile, which doesn't grow with the text.
+        let flameScale = min(textScale, 1.8)
         VStack(spacing: 6) {
             Text(day.today ? String(localized: "Today") : String(localized: "Day \(day.day)"))
                 .font(.caption2.weight(day.today ? .bold : .semibold))
@@ -306,6 +307,7 @@ private struct DayTile: View {
             if day.done {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2.weight(.bold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, DailyColors.ink)
                     .offset(x: 4, y: -4)

@@ -230,13 +230,10 @@ private struct HeroCard: View {
     let pictureURL: URL?
     let show: (ProfileRoute) -> Void
     let open: (WebLink) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let stacked = textSize.isAccessibilitySize
-        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-        return VStack(alignment: .leading, spacing: 16) {
-            heading {
+        VStack(alignment: .leading, spacing: 16) {
+            RowOrStack(spacing: 16, stacked: 12) {
                 Button { open(.profilePicture) } label: {
                     BannerAvatar(url: pictureURL, size: 72)
                 }
@@ -528,11 +525,7 @@ private struct FriendRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Avatar(url: SiteURLs.resolve(friend.pfp), size: 38)
-                .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(state: friend.state)
-                        .scaledSquare(11, relativeTo: .caption)
-                        .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
-                }
+                .presence(friend.state)
             VStack(alignment: .leading, spacing: 1) {
                 WholeWords(friend.username).font(.subheadline.weight(.semibold))
                 Text(friend.label).font(.caption).foregroundStyle(Palette.secondaryText)
@@ -612,11 +605,14 @@ private struct HomeFooter: View {
         VStack(spacing: 4) {
             Text("Empanadas.io")
                 .font(.brand(.title3, .extraBold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Text("Made with \(heart) by \(Text("Zach").bold())")
                 .font(.caption)
+                .multilineTextAlignment(.center)
                 .opacity(0.9)
         }
-        .padding(.vertical, 20)
+        .padding(20)
         .frame(maxWidth: .infinity)
         .waveBanner(cornerRadius: 18)
         .accessibilityElement(children: .ignore)
@@ -630,7 +626,7 @@ private struct PeppersCard: View {
 
     var body: some View {
         Card {
-            HStack(alignment: .top, spacing: 12) {
+            RowOrStack(alignment: .top, spacing: 12) {
                 Image(systemName: "flame.fill")
                     .foregroundStyle(.white)
                     .scaledSquare(36)

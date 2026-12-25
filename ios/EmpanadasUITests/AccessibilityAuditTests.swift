@@ -28,12 +28,14 @@ final class AccessibilityAuditTests: XCTestCase {
         var visible = app.windows.firstMatch.frame
         if tabBar.exists { visible.size.height = tabBar.frame.minY - 24 - visible.minY }
         let screenshot = app.screenshot()
-        let texts = texts(in: try app.snapshot(), within: visible)
+        let snapshot = try app.snapshot()
+        let texts = texts(in: snapshot, within: visible)
+        let disabled = disabled(in: snapshot)
         var issues: [String] = []
         var frames: [CGRect] = []
         func run(_ types: XCUIAccessibilityAuditType) throws {
             try app.performAccessibilityAudit(for: types) { issue in
-                if self.isFalsePositive(issue, on: screen, among: texts, within: visible, in: screenshot.image) { return true }
+                if self.isFalsePositive(issue, on: screen, among: texts, disabled: disabled, within: visible, in: screenshot.image) { return true }
                 let element = issue.element.map { "type \($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
                 issues.append("\(screen): \(issue.compactDescription): \(element): \(issue.detailedDescription)"
                     .replacingOccurrences(of: "\n", with: " "))
@@ -56,7 +58,13 @@ final class AccessibilityAuditTests: XCTestCase {
         for issue in issues { XCTFail(issue) }
     }
 
-    /// Everything written there, leaving out disabled controls, which may be faint.
+    /// The controls that can't be used right now, which may be faint.
+    @MainActor
+    private func disabled(in element: any XCUIElementSnapshot) -> [CGRect] {
+        element.isEnabled ? element.children.flatMap { disabled(in: $0) } : [element.frame.insetBy(dx: -1, dy: -1)]
+    }
+
+    /// Everything written there, except on disabled controls.
     @MainActor
     private func texts(in element: any XCUIElementSnapshot, within visible: CGRect) -> [CGRect] {
         guard element.isEnabled else { return [] }
@@ -67,7 +75,7 @@ final class AccessibilityAuditTests: XCTestCase {
     /// Only findings checked by eye or measured on the screenshots.
     @MainActor
     private func isFalsePositive(_ issue: XCUIAccessibilityAuditIssue, on screen: String, among texts: [CGRect],
-                                 within visible: CGRect, in image: UIImage) -> Bool {
+                                 disabled: [CGRect], within visible: CGRect, in image: UIImage) -> Bool {
         let label = issue.element?.label ?? ""
         // An email address and the site's name are what VoiceOver should say.
         if issue.compactDescription.contains("human-readable") {
@@ -77,7 +85,9 @@ final class AccessibilityAuditTests: XCTestCase {
         case .contrast:
             // The audit misreads text on gradients and tinted cards, and now and then doesn't say which text it means; 4.5:1 is what small text needs. Under the see-through tab bar, or scrolled out of sight, it measures the bar's pixels.
             let frames = issue.element.map { [$0.frame] } ?? texts
-            return frames.allSatisfy { $0.maxY > visible.maxY || contrast(in: $0, of: image) >= 4.5 }
+            return frames.allSatisfy { frame in
+                frame.maxY > visible.maxY || disabled.contains { $0.contains(frame) } || contrast(in: frame, of: image) >= 4.5
+            }
         case .textClipped:
             // The system's search field, which draws its whole text.
             return screen == "messages" && label == "Search Messages"

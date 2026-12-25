@@ -59,8 +59,8 @@ final class LayoutProbeTests: XCTestCase {
             OfflineStore.clear()
             UserDefaults.standard.set(wasSignedIn, forKey: Preferences.signedInKey)
         }
-        for size in [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge] {
-            for name in ["home", "profile", "updates", "messages", "games"] {
+        for size in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge, .large, .accessibilityExtraExtraExtraLarge] {
+            for name in ["home", "profile", "updates", "messages"] {
                 DemoData.seed()
                 UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
                 let model = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))

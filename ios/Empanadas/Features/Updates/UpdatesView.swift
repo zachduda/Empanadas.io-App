@@ -227,7 +227,6 @@ struct AnnouncementView: View {
 
 struct AnnouncementCard: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var textSize
     let post: Announcement
     var isNew = false
     var featured = false
@@ -260,10 +259,9 @@ struct AnnouncementCard: View {
 
     private var featuredCard: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let tags = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                tags {
+                RowOrStack(spacing: 8) {
                     Label("Announcement", systemImage: "megaphone.fill")
                         .font(.caption.weight(.bold))
                         .lineLimit(1)
@@ -327,13 +325,12 @@ struct AnnouncementCard: View {
     }
 
     private func author(onBanner: Bool) -> some View {
-        let nameLine = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
-        return HStack(spacing: 10) {
+        HStack(spacing: 10) {
             Avatar(url: post.author.pictureURL, size: 34)
                 .background(.white.opacity(onBanner ? 0.9 : 0), in: Circle())
                 .overlay(Circle().stroke(.white.opacity(onBanner ? 0.8 : 0), lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
-                nameLine {
+                RowOrStack(spacing: 6, stacked: 2) {
                     WholeWords(post.author.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()

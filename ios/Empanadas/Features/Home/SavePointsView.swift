@@ -15,7 +15,6 @@ extension View {
 /// The site dashboard's dialog of the same name (dashboard-v2_2.js), opened from the Spin Progress card: the save points the site keeps as the Spin Game saves, newest first, each against the account as it is now, and putting the account back to one after asking (RestoreSheet). Drawn as cards on the grouped background like Home: a brand header, the current save as coloured tiles, and each save point with a tinted Restore button and +/- pills for what restoring changes.
 struct SavePointsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var saves = SavePointsModel()
     @State private var picked: SavePoint?
 
@@ -98,8 +97,7 @@ struct SavePointsView: View {
     }
 
     private var header: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
-        return layout {
+        RowOrStack(alignment: .top, spacing: 14, stacked: 12) {
             Image(systemName: "externaldrive.fill.badge.timemachine")
                 .font(.title2.weight(.semibold))
                 .scaledSquare(48, relativeTo: .title2)

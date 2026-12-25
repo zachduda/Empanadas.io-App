@@ -176,7 +176,7 @@ struct FeedbackView: View {
 
     private func replyNote(_ form: FeedbackForm) -> String {
         guard !form.email.isEmpty else { return String(localized: "We typically reply within 3 days.") }
-        let note = String(localized: "We typically reply within 3 days, to \(form.email).")
+        let note = String(localized: "We typically reply within 3 days, to \(form.email.wrappingAddress).")
         return form.emailVerified ? note : note + " " + String(localized: "Verify that address so our reply reaches you.")
     }
 

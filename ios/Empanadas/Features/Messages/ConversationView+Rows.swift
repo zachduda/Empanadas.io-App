@@ -409,7 +409,7 @@ extension ConversationView {
                     .font(.caption2.weight(.semibold))
                 Text(verbatim: words)
                     .font(.caption)
-                    .lineLimit(1)
+                    .oneLineUntilLargeText(2, scale: 1)
             }
             .foregroundStyle(Palette.secondaryText)
             .padding(.horizontal, 12)

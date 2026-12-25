@@ -166,20 +166,14 @@ private struct TopFriends: View {
 }
 
 private struct TopFriendRow: View {
-    @Environment(\.dynamicTypeSize) private var textSize
     let friend: Dashboard.Friend
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        RowOrStack(spacing: 12, stacked: 4) {
             NavigationLink(value: ProfileRoute.player(id: friend.uuid, name: friend.username)) {
                 HStack(spacing: 12) {
                     Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
-                        .overlay(alignment: .bottomTrailing) {
-                            PresenceDot(state: friend.state)
-                                .scaledSquare(12, relativeTo: .caption)
-                                .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
-                        }
+                        .presence(friend.state)
                     VStack(alignment: .leading, spacing: 2) {
                         WholeWords(friend.username)
                             .font(.body.weight(.semibold))
@@ -240,7 +234,6 @@ struct FriendMessageButton: View {
 
 private struct ResultRow: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var textSize
     let result: PlayerSearch.Result
     let finder: FindFriendsModel
 
@@ -257,8 +250,7 @@ private struct ResultRow: View {
     }
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        RowOrStack(spacing: 12, stacked: 4) {
             NavigationLink(value: ProfileRoute.player(id: result.relation == .me ? nil : result.playerID,
                                                       name: result.username)) {
                 HStack(spacing: 12) {

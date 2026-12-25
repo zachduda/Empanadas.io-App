@@ -26,7 +26,6 @@ struct PrivateCard: View {
 
 struct ProfileFriendsCard: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var textSize
     let data: PlayerProfile
     let friends: PlayerProfile.Friends
     let profile: ProfileModel
@@ -146,8 +145,7 @@ struct ProfileFriendsCard: View {
     }
 
     private func row(_ friend: PlayerProfile.Friend) -> some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
-        return layout {
+        RowOrStack(spacing: 10, stacked: 4) {
             NavigationLink(value: ProfileRoute.player(id: friend.playerID, name: friend.username)) {
                 FriendIdentity(friend: friend)
             }
@@ -238,13 +236,7 @@ private struct FriendIdentity: View {
     var body: some View {
         HStack(spacing: 12) {
             Avatar(url: friend.pictureURL, size: 38)
-                .overlay(alignment: .bottomTrailing) {
-                    if friend.state != nil {
-                        PresenceDot(state: friend.state)
-                            .scaledSquare(11, relativeTo: .caption)
-                            .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
-                    }
-                }
+                .presence(friend.state)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     WholeWords(friend.username)

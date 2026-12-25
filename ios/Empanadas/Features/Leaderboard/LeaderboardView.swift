@@ -364,8 +364,7 @@ private struct LeaderboardRow: View {
 
     var body: some View {
         // At the largest sizes, the place above the name rather than taking a third of its width.
-        let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-        line {
+        RowOrStack(spacing: 12, stacked: 4) {
             Text(row.rank, format: .number)
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .lineLimit(1)

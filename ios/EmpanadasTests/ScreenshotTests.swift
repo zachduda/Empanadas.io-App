@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen, upright and on its side; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen, upright and (in dark mode) on its side; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
@@ -144,7 +144,7 @@ final class ScreenshotTests: XCTestCase {
             device = "iphone"
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
-                Size(name: "landscape", size: landscape, horizontal: .compact, vertical: .compact, everyScreen: true),
+                Size(name: "landscape-dark", size: landscape, horizontal: .compact, vertical: .compact, everyScreen: true, dark: true),
                 Size(name: "whole", size: portrait, horizontal: .compact, everyScreen: true, whole: true),
                 Size(name: "whole-larger-text-dark", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
                      everyScreen: true, whole: true, dark: true),

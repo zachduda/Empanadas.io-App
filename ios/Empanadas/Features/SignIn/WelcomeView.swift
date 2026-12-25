@@ -14,12 +14,14 @@ struct WelcomeView: View {
                 layout {
                     if !sideBySide { Spacer(minLength: 32) }
                     header
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                     if !sideBySide { Spacer(minLength: 40) }
                     VStack(spacing: 15) {
                         question
                         footer
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)

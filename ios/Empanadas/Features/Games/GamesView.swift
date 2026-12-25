@@ -8,6 +8,7 @@ enum GamesRoute: Hashable {
 /// The one played last to jump back into, a card for each game with when it was last played here, the player's place on its leaderboard and three of their numbers (the dashboard's), and Send Feedback at the bottom. A card plays its game in the full-screen player; held, it offers the board, Game Center and Report a Problem.
 struct GamesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         @Bindable var model = model
@@ -121,7 +122,7 @@ struct GamesView: View {
             }
             .accessibilityHint("Opens Tower on your friends list")
             Divider()
-                .padding(.leading, 48)
+                .padding(.leading, textSize.isAccessibilitySize ? 0 : 48)
             NavigationLink(value: GamesRoute.feedback(reason: nil)) {
                 LinkRow(title: String(localized: "Send Feedback"), detail: String(localized: "Found a bug or got an idea? We'd love to hear it."),
                         systemImage: "bubble.left.and.bubble.right.fill", tint: Palette.friends)
@@ -231,9 +232,7 @@ private struct GameCard: View {
     }
 
     private var badges: some View {
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
+        RowOrStack(spacing: 8) {
             switch status {
             case .played(let text)? where isLatest:
                 Label(text, systemImage: "clock.fill")
@@ -322,12 +321,10 @@ private struct LinkRow: View {
     let detail: String
     let systemImage: String
     let tint: Color
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
-            layout {
+            RowOrStack(spacing: 12) {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)

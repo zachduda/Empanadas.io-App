@@ -762,10 +762,14 @@ private struct NotificationsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Know when friends message you", systemImage: "bell.badge.fill")
-                .font(.headline)
-                .fixedSize(horizontal: false, vertical: true)
-                .symbolRenderingMode(.multicolor)
+            RowOrStack(spacing: 8) {
+                Image(systemName: "bell.badge.fill")
+                    .symbolRenderingMode(.multicolor)
+                    .accessibilityHidden(true)
+                Text("Know when friends message you")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.headline)
             Text("Get a notification for each new message, and reply right from it, even when the app is closed.")
                 .font(.subheadline)
                 .foregroundStyle(Palette.secondaryText)
