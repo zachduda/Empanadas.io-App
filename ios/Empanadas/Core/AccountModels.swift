@@ -46,7 +46,7 @@ struct AccountProfile: Decodable, Equatable {
     var createdAt: String?
     var birthday: String?
     var starSign: String?
-    /// Lowercased: "google", "github", "discord".
+    /// Lowercased: "apple", "google", "github", "discord".
     var connections: [String]
     var twoFactor: Bool
     var passkeys: Int

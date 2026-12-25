@@ -1627,6 +1627,9 @@
     "Friend request sent" : {
 
     },
+    "Friend Requests" : {
+
+    },
     "Friends" : {
 
     },
@@ -3593,6 +3596,9 @@
     "Tower challenge" : {
 
     },
+    "Tower Versus Challenges" : {
+
+    },
     "Try Again" : {
 
     },
@@ -3888,6 +3894,9 @@
 
     },
     "When a new device of yours shows a code, approve it here." : {
+
+    },
+    "With Messages off, the app icon still counts them, and you're still told when a new device asks for them." : {
 
     },
     "Within the character limit" : {

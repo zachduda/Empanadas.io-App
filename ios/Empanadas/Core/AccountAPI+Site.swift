@@ -31,16 +31,14 @@ extension AccountAPI {
     /// A token another account had here becomes this one's.
     /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder.
     func registerPush(token: String, environment: String, timeZone: String = TimeZone.current.identifier,
-                      broadcast: Bool = true, reminders: Bool = true, scores: Bool = true) async throws {
+                      off: Set<PushKind> = []) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
-                                              ("environment", environment), ("timezone", timeZone),
-                                              ("broadcast", broadcast ? "1" : "0"),
-                                              ("reminders", reminders ? "1" : "0"),
-                                              ("scores", scores ? "1" : "0"), ("csrf", csrf)])
+                                              ("environment", environment), ("timezone", timeZone), ("csrf", csrf)]
+                                             + PushKind.allCases.map { ($0.rawValue, off.contains($0) ? "0" : "1") })
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
         }

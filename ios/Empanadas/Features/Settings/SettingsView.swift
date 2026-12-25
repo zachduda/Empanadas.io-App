@@ -340,9 +340,12 @@ struct SettingsView: View {
                 }
             case .on:
                 LabeledContent("Notifications", value: String(localized: "On"))
-                Toggle("Daily Reward Reminder", isOn: Bindable(push).reminders)
-                Toggle("Friends Beating Your Best", isOn: Bindable(push).scores)
-                Toggle("Announcements", isOn: Bindable(push).broadcasts)
+                pushSwitch("Messages", .messages)
+                pushSwitch("Friend Requests", .friends)
+                pushSwitch("Tower Versus Challenges", .challenges)
+                pushSwitch("Friends Beating Your Best", .scores)
+                pushSwitch("Daily Reward Reminder", .reminders)
+                pushSwitch("Announcements", .broadcast)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
                 LabeledContent("Notifications", value: String(localized: "Off"))
@@ -352,9 +355,15 @@ struct SettingsView: View {
             Text("Notifications").foregroundStyle(Palette.secondaryText)
         } footer: {
             Text(String(localized: "Get notified when friends add you, challenge you or message you, plus the occasional update.")
-                + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : ""))
+                + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : "")
+                + (push.permission == .on && !push.isOn(.messages) ? " " + String(localized: "With Messages off, the app icon still counts them, and you're still told when a new device asks for them.") : ""))
                 .foregroundStyle(Palette.secondaryText)
         }
+    }
+
+    private func pushSwitch(_ title: LocalizedStringKey, _ kind: PushKind) -> some View {
+        let push = PushNotifications.shared
+        return Toggle(title, isOn: Binding(get: { push.isOn(kind) }, set: { push.set(kind, on: $0) }))
     }
 
     private var appSection: some View {
