@@ -105,7 +105,7 @@ struct AlertBanner: View {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(isCritical ? Color.white.opacity(0.85) : Color.secondary)
+                        .foregroundStyle(isCritical ? Color.white.opacity(0.85) : Palette.secondaryText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

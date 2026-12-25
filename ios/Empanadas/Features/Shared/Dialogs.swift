@@ -46,13 +46,14 @@ enum Dialogs {
     /// A sheet, cover or alert is up over the app, or on its way off.
     static var isPresenting: Bool { root?.presentedViewController != nil }
 
-    private static var root: UIViewController? {
+    static var window: UIWindow? {
         UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
+            .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?
-            .rootViewController
+            .first(where: \.isKeyWindow)
     }
+
+    private static var root: UIViewController? { window?.rootViewController }
 
     static func frontmost() -> UIViewController? {
         guard var top = root else { return nil }

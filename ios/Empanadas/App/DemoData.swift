@@ -82,7 +82,9 @@ enum DemoData {
         case "/v2/app/profile.php": json(profile)
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
-        case "/v2/app/messages.php": json(inbox)
+        case "/v2/app/messages.php": json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation)
+        case "/v2/app/sessions.php": json(sessions)
+        case "/v2/app/feedback.php": json(feedback)
         default: nil
         }
     }
@@ -139,6 +141,52 @@ enum DemoData {
                     row(friends[1], "gg, that last ascension was wild", minutesAgo: 95, fromMe: true, unread: 0),
                     row(friends[2], "see you on the leaderboard 👀", minutesAgo: 60 * 30, fromMe: false, unread: 0),
                 ]]
+    }
+
+    /// With pal, whoever was asked for.
+    static var conversation: [String: Any] {
+        let now = Int(Date().timeIntervalSince1970)
+        func message(_ id: Int, _ text: String, minutesAgo: Int, fromMe: Bool, _ more: [String: Any] = [:]) -> [String: Any] {
+            ["id": id, "from_me": fromMe, "text": text, "sent": now - minutesAgo * 60, "read": id < 498].merging(more) { $1 }
+        }
+        let messages: [[String: Any]] = [
+            message(490, "did you see the new spin game?", minutesAgo: 26 * 60, fromMe: false),
+            message(491, "yeah!! the upgrades are so good", minutesAgo: 26 * 60 - 2, fromMe: true,
+                    ["reactions": ["mine": NSNull(), "theirs": "🔥"]]),
+            message(492, "I'm at prestige 37 already, and I only started last week. Where did you get to?", minutesAgo: 26 * 60 - 3, fromMe: true),
+            message(494, "not telling 🙈", minutesAgo: 25 * 60, fromMe: false, ["edited": now - 24 * 3600]),
+            message(495, "I'll find out: https://empanadas.io/leaderboard", minutesAgo: 24, fromMe: true, ["reply_to": 494]),
+            message(496, "wrong chat, sorry", minutesAgo: 20, fromMe: false, ["deleted": true]),
+            message(498, "race you to 25?", minutesAgo: 4, fromMe: false, ["reactions": ["mine": "👍", "theirs": NSNull()]]),
+            message(499, "loser buys empanadas", minutesAgo: 3, fromMe: false),
+        ]
+        var reply: [String: Any] = ["ok": true, "api": 1, "can_message": true, "reason": NSNull(), "blocked": false,
+                                    "has_more": false, "seen_up_to": 495, "max_length": 1000, "csrf": "screenshots"]
+        reply["with"] = friends[0]
+        reply["messages"] = messages
+        reply["now"] = now
+        return reply
+    }
+
+    static var sessions: [String: Any] {
+        func session(_ id: Int, _ name: String, _ kind: String, app: Bool, secondsAgo: Int) -> [String: Any] {
+            ["id": id, "name": name, "kind": kind, "app": app, "ip": "203.0.113.\(id)", "seconds_ago": secondsAgo, "current": id == 1]
+        }
+        return ["ok": true, "api": 1, "csrf": "screenshots", "trusted_browsers": 2,
+                "sessions": [
+                    session(1, "Empanadas.io on iPhone", "ios", app: true, secondsAgo: 0),
+                    session(2, "Empanadas.io for Windows", "desktop", app: true, secondsAgo: 3 * 3600),
+                    session(3, "Safari on Mac", "browser", app: false, secondsAgo: 9 * 86400),
+                ],
+                "activity": [
+                    ["id": 9, "action": "Signed in on Safari on Mac", "seconds_ago": 9 * 86400],
+                    ["id": 8, "action": "Added a passkey", "seconds_ago": 30 * 86400],
+                ]]
+    }
+
+    static var feedback: [String: Any] {
+        ["ok": true, "api": 1, "csrf": "screenshots", "email": "tester@example.com", "email_verified": true,
+         "subjects": FeedbackForm.builtIn.subjects.map { ["id": $0.id, "key": $0.key, "label": $0.label] as [String: Any] }]
     }
 
     static var posts: [[String: Any]] { [

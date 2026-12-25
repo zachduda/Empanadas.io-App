@@ -70,7 +70,15 @@ struct MessagesView: View {
             }
             ToolbarItem(placement: .topBarLeading) { settingsMenu }
         }
-        .refreshable { await inbox.load(app: model) }
+        .refreshable {
+            await inbox.load(app: model)
+            Haptics.play(inbox.error == nil ? "light" : "error")
+        }
+        .onChange(of: model.isOnline) { _, online in
+            guard online else { return }
+            Task { await inbox.load(app: model) }
+            if isSearching, search.offline { Task { await runSearch() } }
+        }
         // The inbox itself is asked for by the polling .task below, which starts again every time this appears.
         .onAppear { inbox.refreshKept() }
         // A conversation keeps its draft as it goes, after this is back.
@@ -329,6 +337,7 @@ struct MessagesView: View {
         } actions: {
             Button("New Message") { composing = true }
                 .buttonStyle(.borderedProminent)
+                .disabled(!model.isOnline)
         }
     }
 
@@ -399,9 +408,10 @@ struct MessagesView: View {
                         }
                     }
                 } header: {
-                    Text("Blocked")
+                    Text("Blocked").foregroundStyle(Palette.secondaryText)
                 } footer: {
-                    Text("You can't message this person while they are blocked.")
+                    Text(data.blocked.count == 1 ? String(localized: "You can't message this person while they are blocked.")
+                                                 : String(localized: "You can't message these people while they are blocked.")).foregroundStyle(Palette.secondaryText)
                 }
             }
         }
@@ -549,13 +559,13 @@ private struct ConversationRow: View {
                     if asked {
                         Text("Asked for your copy of your messages")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.dangerText)
                             .lineLimit(2)
                     } else if let draft, !draft.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text("Draft: ")
                                 .fontWeight(.semibold)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Palette.dangerText)
                             Text(verbatim: draft.split(whereSeparator: \.isNewline).joined(separator: " "))
                                 .foregroundStyle(Palette.secondaryText)
                         }
@@ -571,7 +581,7 @@ private struct ConversationRow: View {
                     if unsent {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Palette.dangerText)
                             .accessibilityLabel("Message not sent")
                     }
                     if conversation.unread > 0 {
@@ -581,7 +591,7 @@ private struct ConversationRow: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(conversation.isMuted ? Color.secondary : Color.accentColor))
+                            .background(Capsule().fill(conversation.isMuted ? Palette.quietBadge : Color.myBubble))
                             .accessibilityHidden(true)
                     }
                 }
@@ -632,10 +642,10 @@ private struct SearchResults: View {
                             }
                         }
                     }
-                    .disabled(search.isLoadingMore)
+                    .disabled(search.isLoadingMore || !model.isOnline)
                 }
             } footer: {
-                if !notes.isEmpty { Text(notes.joined(separator: "\n")) }
+                if !notes.isEmpty { Text(notes.joined(separator: "\n")).foregroundStyle(Palette.secondaryText) }
             }
         } else if search.isSearching || pending {
             Section {
@@ -650,7 +660,7 @@ private struct SearchResults: View {
                 Text("No messages found.")
                     .foregroundStyle(Palette.secondaryText)
             } footer: {
-                if !notes.isEmpty { Text(notes.joined(separator: "\n")) }
+                if !notes.isEmpty { Text(notes.joined(separator: "\n")).foregroundStyle(Palette.secondaryText) }
             }
         }
     }

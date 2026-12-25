@@ -2,7 +2,6 @@ import Foundation
 import UIKit
 import UserNotifications
 
-
 struct MessageRetraction: Equatable, Sendable {
     let messageID: Int
     let badge: Int?

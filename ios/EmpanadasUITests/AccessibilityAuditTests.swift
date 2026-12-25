@@ -95,6 +95,7 @@ final class AccessibilityAuditTests: XCTestCase {
         return ratios[ratios.count * 3 / 100]
     }
 
+    @MainActor
     private func save(_ screenshot: XCUIScreenshot, marking frames: [CGRect], as name: String) throws {
         guard let path = ProcessInfo.processInfo.environment["SCREENSHOTS_DIR"], !path.isEmpty else { return }
         let image = screenshot.image

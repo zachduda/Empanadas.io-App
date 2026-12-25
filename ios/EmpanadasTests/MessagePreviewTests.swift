@@ -140,17 +140,15 @@ final class MessagesLockTests: XCTestCase {
         let lock = lock(answers: true)
         await lock.setOn(true)
         var asks = 0
-        var answer = false
         lock.authenticate = { _ in
             asks += 1
-            return answer
+            return asks > 1
         }
         lock.lock()
         await lock.unlock(byItself: true)
         await lock.unlock(byItself: true)
         XCTAssertEqual(asks, 1, "turned away: not asked again until a tap")
         XCTAssertTrue(lock.isLocked)
-        answer = true
         await lock.unlock()
         XCTAssertFalse(lock.isLocked)
         lock.lock()

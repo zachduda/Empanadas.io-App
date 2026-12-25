@@ -70,7 +70,6 @@ struct AboutMessagesView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.blue)
             .controlSize(.large)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -101,7 +100,7 @@ struct AboutMessagesView: View {
                 .multilineTextAlignment(.center)
             Text("Chat with friends, privately. Here's how it works.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
         }
     }
@@ -124,7 +123,7 @@ private struct PointRow: View {
                     .font(.brand(.headline, .bold))
                 Text(point.text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

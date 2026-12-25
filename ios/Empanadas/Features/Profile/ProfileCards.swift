@@ -285,8 +285,9 @@ struct StarSignCard: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("STAR SIGN")
+                    Text("Star Sign")
                         .font(.caption2.weight(.bold))
+                        .textCase(.uppercase)
                         .tracking(0.8)
                         .foregroundStyle(Palette.secondaryText)
                     Text(sign.name)

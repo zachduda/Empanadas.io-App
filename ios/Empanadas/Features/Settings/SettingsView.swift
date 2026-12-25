@@ -99,16 +99,16 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(model.forgettingMessageKey)
-                    // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
-                    .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
-                                        titleVisibility: .visible) {
-                        Button("Sign Out", role: .destructive) { model.signOut() }
-                        Button("Sign Out and Forget This \(AccountAPI.deviceLabel)", role: .destructive) {
-                            model.signOutForgettingMessageKey()
-                        }
-                    } message: {
-                        Text("On an \(AccountAPI.deviceLabel) others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
+                .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
+                                    titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) { model.signOut() }
+                    Button("Sign Out and Forget This \(AccountAPI.deviceLabel)", role: .destructive) {
+                        model.signOutForgettingMessageKey()
                     }
+                } message: {
+                    Text("On an \(AccountAPI.deviceLabel) others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                }
             }
 
             Section {
@@ -133,6 +133,7 @@ struct SettingsView: View {
             defer { pulling = false }
             Task { await model.serverStatus.refresh(force: true) }
             await settings.load(app: model)
+            Haptics.play(settings.loadError == nil ? "light" : "error")
         }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await settings.load(app: model) } }
@@ -191,12 +192,13 @@ struct SettingsView: View {
                         Text(account.username)
                             .font(.headline)
                         if !account.email.isEmpty {
-                            Text(account.email)
+                            Text(account.email.wrappingAddress)
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.secondaryText)
+                                .accessibilityLabel(account.email)
                         }
                         if let pending = account.pendingEmail {
-                            Text("Confirm \(pending) from your inbox")
+                            Text("Confirm \(pending.wrappingAddress) from your inbox")
                                 .font(.caption)
                                 .foregroundStyle(Palette.warningText)
                         }
@@ -224,6 +226,7 @@ struct SettingsView: View {
                 Text("Light").tag(1)
                 Text("Dark").tag(2)
             }
+            .tint(Palette.secondaryText)
             .disabled(settings.isSaving("theme"))
         } header: {
             Text("Appearance").foregroundStyle(Palette.secondaryText)
@@ -236,6 +239,7 @@ struct SettingsView: View {
                 Text("Public").tag(1)
                 Text("Friends Only").tag(0)
             }
+            .tint(Palette.secondaryText)
             .disabled(settings.isSaving("publicaccount"))
             if settings.snapshot?.hasBirthday == true {
                 Toggle("Show Star Sign", isOn: toggle(\.starsign, "starsign"))
@@ -438,14 +442,19 @@ struct SettingsView: View {
         } header: {
             Text("Game Center").foregroundStyle(Palette.secondaryText)
         } footer: {
-            if !gameCenter.isSignedIn && !gameCenter.canSignIn {
-                Text("Keep the competition going with your friends by syncing your progress with Game Center.").foregroundStyle(Palette.secondaryText)
-            } else if gameCenter.postsScores {
-                Text("Your best scores are synced as well as your leaderboard placements.").foregroundStyle(Palette.secondaryText)
-            } else {
-                Text("Your account will not sync to Game Center.").foregroundStyle(Palette.secondaryText)
-            }
+            Text(gameCenterNote).foregroundStyle(Palette.secondaryText)
         }
+    }
+
+    /// Once turned down, only the Settings app can sign in.
+    private var gameCenterNote: String {
+        let gameCenter = model.gameCenter
+        guard gameCenter.isSignedIn else {
+            let note = String(localized: "Keep the competition going with your friends by syncing your progress with Game Center.")
+            return gameCenter.canSignIn ? note : note + " " + String(localized: "To turn it on, sign in to Game Center in the Settings app.")
+        }
+        return gameCenter.postsScores ? String(localized: "Your best scores are synced as well as your leaderboard placements.")
+                                      : String(localized: "Your account will not sync to Game Center.")
     }
 
     private var aboutSection: some View {
@@ -562,7 +571,7 @@ private struct DeleteAccountView: View {
     private static let confirmationPhrase = "DELETE"
 
     private var confirmed: Bool {
-        phrase.trimmingCharacters(in: .whitespacesAndNewlines) == Self.confirmationPhrase
+        phrase.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == Self.confirmationPhrase
     }
 
     private var deleting: Bool { settings.isSaving(SettingsModel.deleteField) }
@@ -586,9 +595,9 @@ private struct DeleteAccountView: View {
                         .onSubmit { if confirmed { delete() } }
                         .accessibilityLabel("Type \(Self.confirmationPhrase) to confirm")
                 } header: {
-                    Text("Type \(Self.confirmationPhrase) to confirm")
+                    Text("Type \(Self.confirmationPhrase) to confirm").foregroundStyle(Palette.secondaryText)
                 } footer: {
-                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.")
+                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.").foregroundStyle(Palette.secondaryText)
                 }
                 Section {
                     Button(role: .destructive) {

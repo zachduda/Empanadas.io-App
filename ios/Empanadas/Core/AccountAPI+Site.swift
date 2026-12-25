@@ -146,7 +146,6 @@ extension AccountAPI {
         return form
     }
 
-
     /// As the web form's feedback.js does.
     func sendFeedback(subject: Int, message: String, wantsReply: Bool) async throws {
         let message = FeedbackForm.cleaned(message)

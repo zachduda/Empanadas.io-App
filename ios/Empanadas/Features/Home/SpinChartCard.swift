@@ -50,7 +50,7 @@ struct SpinChartCard: View {
                 if visible.isEmpty {
                     Text("No spins saved \(range.label). Try a longer range.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     chart(visible)
@@ -92,7 +92,7 @@ struct SpinChartCard: View {
                 .font(.headline)
             Text("Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -102,7 +102,7 @@ struct SpinChartCard: View {
     private func manageSavesFooter(_ action: @escaping () -> Void) -> some View {
         let question = Text("Missing or overwrote your progress?")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryText)
         let button = Button(action: action) {
             Label("Manage Game Data", systemImage: "clock.arrow.circlepath")
                 .font(.subheadline.weight(.semibold))
@@ -132,17 +132,17 @@ struct SpinChartCard: View {
                     .contentTransition(.numericText())
                 Text("Lifetime spins")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text("+\(gained.formatted())")
                     .font(.brand(.headline, .bold))
-                    .foregroundStyle(gained > 0 ? Palette.flappy : Color.secondary)
+                    .foregroundStyle(gained > 0 ? Game.flappy.textTint : Palette.secondaryText)
                     .contentTransition(.numericText())
                 Text(range.label.capitalized)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -237,12 +237,12 @@ struct SpinChartCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(point.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
             Text(mode == .total ? point.total : point.gained, format: .number)
                 .font(.subheadline.bold().monospacedDigit())
             Text(mode == .total ? String(localized: "total spins") : String(localized: "new spins"))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

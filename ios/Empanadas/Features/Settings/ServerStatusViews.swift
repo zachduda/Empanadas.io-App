@@ -176,7 +176,7 @@ struct ServerStatusAlert: View {
                     .foregroundStyle(Color.primary)
                 Text(level.warning)
                     .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)

@@ -133,7 +133,7 @@ final class MessageSearchModel {
                         finished = true
                         break
                     }
-                    
+
                     guard let thread = try? await app.account.thread(with: player, before: at.before, peek: true) else { break }
                     guard generation == MessageSearchIndex.generation else { break }
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
@@ -142,13 +142,13 @@ final class MessageSearchModel {
                     await self?.merge()
                     try? await Task.sleep(for: Self.walkPause)
                 }
-                
+
                 if !finished, !Task.isCancelled, generation == MessageSearchIndex.generation, !Self.mayWalk(app) {
                     self?.toWalk.insert(player, at: 0)
                     break
                 }
             }
-            
+
             guard !Task.isCancelled else { return }
             self?.indexing = false
             self?.walking = nil
@@ -162,13 +162,6 @@ final class MessageSearchModel {
 
     private func nextToWalk() -> String? {
         toWalk.isEmpty ? nil : toWalk.removeFirst()
-    }
-
-    func stop() {
-        walking?.cancel()
-        walking = nil
-        toWalk = []
-        indexing = false
     }
 
     static func marked(_ text: String, terms: [String]) -> AttributedString {

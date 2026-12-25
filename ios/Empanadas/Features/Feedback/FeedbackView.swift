@@ -77,7 +77,7 @@ struct FeedbackView: View {
                         .font(.title3.bold())
                     Text("Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                 }
                 .padding(.vertical, 4)
 
@@ -86,6 +86,7 @@ struct FeedbackView: View {
                         Text(subject.label).tag(Optional(subject.id))
                     }
                 }
+                .tint(Palette.secondaryText)
             }
 
             Section {
@@ -102,9 +103,9 @@ struct FeedbackView: View {
                         .focused($messageFocused)
                 }
             } header: {
-                Text(subject.asksForLink ? String(localized: "Link to Your .gif") : String(localized: "Message"))
+                Text(subject.asksForLink ? String(localized: "Link to Your .gif") : String(localized: "Message")).foregroundStyle(Palette.secondaryText)
             } footer: {
-                messageFooter(form, subject)
+                messageFooter(form, subject).foregroundStyle(Palette.secondaryText)
             }
 
             if subject.offersReply {
@@ -112,7 +113,7 @@ struct FeedbackView: View {
                     Toggle("I'd Like a Reply", isOn: $model.wantsReply)
                 } footer: {
                     if model.wantsReply {
-                        Text(replyNote(form))
+                        Text(replyNote(form)).foregroundStyle(Palette.secondaryText)
                     }
                 }
             }
@@ -135,7 +136,7 @@ struct FeedbackView: View {
                 .disabled(!model.canSend || !app.isOnline)
             } footer: {
                 if !app.isOnline {
-                    Text("You're offline. Your feedback can be sent once you're back online.")
+                    Text("You're offline. Your feedback can be sent once you're back online.").foregroundStyle(Palette.secondaryText)
                 }
             }
         }
@@ -166,7 +167,7 @@ struct FeedbackView: View {
                 Spacer(minLength: 8)
                 Text("\(length)/\(form.maxLength)")
                     .monospacedDigit()
-                    .foregroundStyle(length > form.maxLength ? Color.red : Color.secondary)
+                    .foregroundStyle(length > form.maxLength ? Palette.dangerText : Palette.secondaryText)
             }
         }
     }

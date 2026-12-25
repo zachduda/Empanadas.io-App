@@ -3173,7 +3173,7 @@
     "Staff" : {
 
     },
-    "STAR SIGN" : {
+    "Star Sign" : {
 
     },
     "Start Reading" : {
@@ -3404,7 +3404,7 @@
     "There's no activity to show yet." : {
 
     },
-    "These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to takeover your account." : {
+    "These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account." : {
 
     },
     "They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off." : {
@@ -3511,6 +3511,9 @@
 
     },
     "To sign out this device, use Sign Out in Settings." : {
+
+    },
+    "To turn it on, sign in to Game Center in the Settings app." : {
 
     },
     "today" : {
@@ -3932,6 +3935,9 @@
     "You can't message %@." : {
 
     },
+    "You can't message these people while they are blocked." : {
+
+    },
     "You can't message this person while they are blocked." : {
 
     },
@@ -4187,6 +4193,9 @@
 
     },
     "Your Friends" : {
+
+    },
+    "Your friends show up here once you're back online." : {
 
     },
     "Your games are back to how they were on %@." : {

@@ -10,8 +10,6 @@ extension AccountAPI {
         return raw
     }
 
-
-
     func remember(_ csrf: String) {
         if !csrf.isEmpty { token = csrf }
     }
@@ -118,8 +116,6 @@ extension AccountAPI {
         components.queryItems = [URLQueryItem(name: "type", value: type)]
         return components.url!
     }
-
-
 
     func sendNative(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url, let oldURL = SiteURLs.oldNativeAPI(url) else {
@@ -245,6 +241,13 @@ extension AccountAPI {
 
     nonisolated private static func isRead(_ request: URLRequest) -> Bool {
         (request.httpMethod ?? "GET") == "GET"
+    }
+
+    nonisolated static func redirected(_ request: URLRequest) -> URLRequest {
+        guard let url = request.url, !SiteURLs.isAppURL(url) else { return request }
+        var request = request
+        request.setValue(nil, forHTTPHeaderField: "Cookie")
+        return request
     }
 
     nonisolated static func cookie(_ cookie: HTTPCookie, appliesTo url: URL) -> Bool {

@@ -270,7 +270,6 @@ enum SiteURLs {
 
     // MARK: - Browser sign-in
 
-
     static func isBrowserSignInURL(_ url: URL) -> Bool {
         guard isAppURL(url), browserSignInPaths.contains(url.path(percentEncoded: false)) else {
             return false
@@ -304,7 +303,6 @@ enum SiteURLs {
     }
 
     // MARK: - Signing in to the app
-
 
     static func appSignIn(challenge: String, mode: SignInMode) -> URL {
         var components = URLComponents(url: page("/v2/auth/app.php"), resolvingAgainstBaseURL: false)!

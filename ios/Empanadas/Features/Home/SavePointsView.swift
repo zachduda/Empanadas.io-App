@@ -15,6 +15,7 @@ extension View {
 /// The site dashboard's dialog of the same name (dashboard-v2_2.js), opened from the Spin Progress card: the save points the site keeps as the Spin Game saves, newest first, each against the account as it is now, and putting the account back to one after asking (RestoreSheet). Drawn as cards on the grouped background like Home: a brand header, the current save as coloured tiles, and each save point with a tinted Restore button and +/- pills for what restoring changes.
 struct SavePointsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var saves = SavePointsModel()
     @State private var picked: SavePoint?
 
@@ -92,12 +93,13 @@ struct SavePointsView: View {
         }
         .refreshable {
             await saves.refresh(app: model)
-            Haptics.play("light")
+            Haptics.play(saves.error == nil ? "light" : "error")
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        return layout {
             Image(systemName: "externaldrive.fill.badge.timemachine")
                 .font(.title2.weight(.semibold))
                 .scaledSquare(48, relativeTo: .title2)
@@ -235,11 +237,6 @@ private var restoreFill: LinearGradient {
                    startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-/// A step below the solid fill the confirm in RestoreSheet keeps.
-private let restoreInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-    ? UIColor(red: 0x8A / 255, green: 0x9B / 255, blue: 0xFF / 255, alpha: 1)
-    : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
-
 // MARK: - Rows
 
 /// Or as the site wrote it if its date can't be read.
@@ -308,10 +305,10 @@ private struct SavePointCard: View {
                 if point.restorable {
                     Label("Restore", systemImage: "arrow.counterclockwise")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(restoreInk)
+                        .foregroundStyle(Palette.accentText)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(restoreInk.opacity(0.14), in: Capsule())
+                        .background(Palette.accentText.opacity(0.14), in: Capsule())
                 } else {
                     Image(systemName: "lock.fill")
                         .font(.subheadline)
@@ -321,7 +318,8 @@ private struct SavePointCard: View {
             }
 
             if !point.full || !point.restorable {
-                HStack(spacing: 6) {
+                let tags = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+                tags {
                     if !point.full {
                         Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
                     }
@@ -398,7 +396,7 @@ private struct Tag: View {
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(tint.opacity(0.14), in: Capsule())
+        .background(tint.opacity(0.1), in: Capsule())
     }
 }
 
@@ -597,7 +595,7 @@ private struct RestoreSheet: View {
                     LabeledContent(stat.label) { change(stat) }
                 }
             } header: {
-                Text("Now → Save Point")
+                Text("Now → Save Point").foregroundStyle(Palette.secondaryText)
             }
 
             Section {
@@ -631,7 +629,7 @@ private struct RestoreSheet: View {
                 .listRowBackground(Color.clear)
             } footer: {
                 if !model.isOnline {
-                    Text("You're offline. Restoring a save needs a connection.")
+                    Text("You're offline. Restoring a save needs a connection.").foregroundStyle(Palette.secondaryText)
                 }
             }
         }

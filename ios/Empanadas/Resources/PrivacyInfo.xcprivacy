@@ -7,10 +7,11 @@
 	signed in, the haptics/theme/Game Center preferences, and the scores last
 	sent to Game Center): reason CA92.1, data only this app reads. And what
 	the Home Screen widget shows, in the App Group the two share: reason
-	1C8F.1.
+	1C8F.1. The "any emoji" field for reactions opens on the emoji keyboard,
+	found among the active ones: reason 54BD.1.
 
 	The collected data types below are what the site collects through the app
-	for an account (see empanadas.io/privacy.html). Check them against the
+	for an account (see empanadas.io/privacy). Check them against the
 	privacy policy, and keep them in step with the App Privacy answers in App
 	Store Connect, before submitting.
 -->
@@ -29,6 +30,14 @@
 			<array>
 				<string>CA92.1</string>
 				<string>1C8F.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryActiveKeyboards</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>54BD.1</string>
 			</array>
 		</dict>
 	</array>

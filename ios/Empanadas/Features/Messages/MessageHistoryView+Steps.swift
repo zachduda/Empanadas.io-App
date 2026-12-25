@@ -34,9 +34,9 @@ extension MessageHistoryView {
                         BackupAsk.declined()
                     }
                 } header: {
-                    Text("Skip This Step Next Time?")
+                    Text("Skip This Step Next Time?").foregroundStyle(Palette.secondaryText)
                 } footer: {
-                    Text("Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device.")
+                    Text("Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device.").foregroundStyle(Palette.secondaryText)
                 }
             }
             Section {
@@ -65,14 +65,14 @@ extension MessageHistoryView {
                     Button("Use a Passkey Instead") { history.startAddPasskey(app: app) }
                 }
             } footer: {
-                Text(note)
+                Text(note).foregroundStyle(Palette.secondaryText)
             }
         } else if state != nil {
-            Section { Text("Message Backup isn't available right now.").foregroundStyle(.secondary) }
+            Section { Text("Message Backup isn't available right now.").foregroundStyle(Palette.secondaryText) }
         } else if history.loadFailed {
             Section {
                 Text(app.isOnline ? String(localized: "Message Backup couldn't be checked.") : String(localized: "You're offline. Message Backup can be checked once you're back online."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                 if app.isOnline {
                     Button("Try Again") { Task { await history.open(start, app: app) } }
                 }
@@ -84,9 +84,9 @@ extension MessageHistoryView {
             Button("Restore Messages") { history.restoreMessages(app: app) }
                 .disabled(state == nil)
         } header: {
-            Text("This \(AccountAPI.deviceLabel)")
+            Text("This \(AccountAPI.deviceLabel)").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("New here? Bring over your earlier messages.")
+            Text("New here? Bring over your earlier messages.").foregroundStyle(Palette.secondaryText)
         }
         Section {
             NavigationLink("Advanced", value: Page.advanced)
@@ -99,9 +99,9 @@ extension MessageHistoryView {
             Section {
                 Toggle("Encrypt New Conversations", isOn: Binding(get: { encrypt }, set: { on in Task { await setEncrypt(on) } }))
             } header: {
-                Text("Encryption")
+                Text("Encryption").foregroundStyle(Palette.secondaryText)
             } footer: {
-                Text("Off, new conversations aren't encrypted unless you or your friend turn it on in the conversation's menu.")
+                Text("Off, new conversations aren't encrypted unless you or your friend turn it on in the conversation's menu.").foregroundStyle(Palette.secondaryText)
             }
         }
         if let state = history.state, state.available, state.set {
@@ -120,12 +120,12 @@ extension MessageHistoryView {
                     }
                 }
             } header: {
-                Text("Message Backup")
+                Text("Message Backup").foregroundStyle(Palette.secondaryText)
             } footer: {
                 if state.pinOff {
-                    Text("Your passkey restores your messages instead.")
+                    Text("Your passkey restores your messages instead.").foregroundStyle(Palette.secondaryText)
                 } else if !state.pin {
-                    Text("Too many wrong tries locked your PIN.")
+                    Text("Too many wrong tries locked your PIN.").foregroundStyle(Palette.secondaryText)
                 }
             }
             Section {
@@ -135,7 +135,7 @@ extension MessageHistoryView {
                             Text(passkey.name.isEmpty ? String(localized: "Passkey") : passkey.name)
                             Text(passkey.created.map { String(localized: "Added \($0.formatted(date: .abbreviated, time: .omitted))") } ?? String(localized: "Passkey"))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                         Spacer()
                         Button("Remove", role: .destructive) { removingPasskey = passkey }
@@ -147,11 +147,11 @@ extension MessageHistoryView {
                     Button(state.passkeys.isEmpty ? String(localized: "Add a Passkey") : String(localized: "Add Another Passkey")) { history.startAddPasskey(app: app) }
                 }
             } header: {
-                Text("Passkeys")
+                Text("Passkeys").foregroundStyle(Palette.secondaryText)
             } footer: {
                 Text(state.accountPasskeys.isEmpty && MessageHistoryModel.passkeysAvailable
                      ? String(localized: "To restore with a passkey instead of a PIN, first add one in Settings under Passkeys.")
-                     : String(localized: "Restore with a passkey instead of a PIN."))
+                     : String(localized: "Restore with a passkey instead of a PIN.")).foregroundStyle(Palette.secondaryText)
             }
             Section {
                 LabeledContent("iCloud Keychain", value: state.cloud ? (history.cloudReady ? String(localized: "Saved") : String(localized: "Saved, Not on This \(AccountAPI.deviceLabel)")) : String(localized: "Not Saved"))
@@ -161,12 +161,12 @@ extension MessageHistoryView {
                     Button("Save to iCloud Keychain") { history.startCloudOn(app: app) }
                 }
             } footer: {
-                Text(MessageHistoryView.cloudNote)
+                Text(MessageHistoryView.cloudNote).foregroundStyle(Palette.secondaryText)
             }
             Section {
                 Button("Turn Off Message Backup", role: .destructive) { confirmingOff = true }
             } footer: {
-                Text("Deletes the backup. A new device can still restore from one you have.")
+                Text("Deletes the backup. A new device can still restore from one you have.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {
@@ -176,7 +176,7 @@ extension MessageHistoryView {
                         Text(device.label.isEmpty ? String(localized: "Device") : device.label)
                         Text(device.current ? String(localized: "This \(AccountAPI.deviceLabel)") : device.seen.map { String(localized: "Last used \($0.formatted(date: .abbreviated, time: .omitted))") } ?? "")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                     Spacer()
                     if !device.current {
@@ -188,9 +188,9 @@ extension MessageHistoryView {
             }
             Button("Approve a Device") { history.step = .enterCode }
         } header: {
-            Text("Your Devices")
+            Text("Your Devices").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("When a new device of yours shows a code, approve it here.")
+            Text("When a new device of yours shows a code, approve it here.").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -213,9 +213,9 @@ extension MessageHistoryView {
             Button("Use Passkey") { history.perform { await history.backupWithPasskey(app: app) } }
             Button("Use a PIN Instead") { history.step = .newPin(changing: false) }
         } header: {
-            Text("Back Up Your Messages")
+            Text("Back Up Your Messages").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember.")
+            Text("Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember.").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -230,21 +230,21 @@ extension MessageHistoryView {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text(turningOn ? String(localized: "Turn On Backup PIN") : history.keeping ? String(localized: "New Backup PIN") : String(localized: "Set a Backup PIN"))
+            Text(turningOn ? String(localized: "Turn On Backup PIN") : history.keeping ? String(localized: "New Backup PIN") : String(localized: "Set a Backup PIN")).foregroundStyle(Palette.secondaryText)
         } footer: {
             if history.keeping {
-                Text((history.keepWithPasskey ? String(localized: "You'll use your backup's passkey next.") + " " : "") + String(localized: "Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it."))
+                Text((history.keepWithPasskey ? String(localized: "You'll use your backup's passkey next.") + " " : "") + String(localized: "Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it.")).foregroundStyle(Palette.secondaryText)
             } else if changing {
                 Text(String(localized: "This makes a new backup from the messages this \(AccountAPI.deviceLabel) can read. Anything only your other devices could read isn't in it.")
-                    + (history.state?.otherCopies == true ? " " + String(localized: "Passkeys you added stop restoring it and need to be added again.") : ""))
+                    + (history.state?.otherCopies == true ? " " + String(localized: "Passkeys you added stop restoring it and need to be added again.") : "")).foregroundStyle(Palette.secondaryText)
             } else {
-                Text("You'll need it to restore your messages on a new device. We can't see it or reset it.")
+                Text("You'll need it to restore your messages on a new device. We can't see it or reset it.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {
             Toggle("Also Save to iCloud Keychain", isOn: $history.saveToICloud)
         } footer: {
-            Text(MessageHistoryView.cloudNote)
+            Text(MessageHistoryView.cloudNote).foregroundStyle(Palette.secondaryText)
         }
         Section {
             Button(turningOn || !changing ? String(localized: "Turn On") : String(localized: "Change PIN")) { history.perform { await history.setUp(app: app) } }
@@ -259,12 +259,12 @@ extension MessageHistoryView {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text("Change Backup PIN")
+            Text("Change Backup PIN").foregroundStyle(Palette.secondaryText)
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text(String(localized: "Enter your current Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state))
+                Text(String(localized: "Enter your current Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state)).foregroundStyle(Palette.secondaryText)
             } else {
-                Text("Enter your current Backup PIN.")
+                Text("Enter your current Backup PIN.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {
@@ -285,12 +285,12 @@ extension MessageHistoryView {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text("Restore Your Messages")
+            Text("Restore Your Messages").foregroundStyle(Palette.secondaryText)
         } footer: {
             if let left = history.state?.attemptsLeft, left < MessageHistoryModel.tries {
-                Text(String(localized: "Enter your Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state))
+                Text(String(localized: "Enter your Backup PIN.") + " " + MessageHistoryModel.triesText(left, state: history.state)).foregroundStyle(Palette.secondaryText)
             } else {
-                Text("Enter your Backup PIN.")
+                Text("Enter your Backup PIN.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {
@@ -305,9 +305,9 @@ extension MessageHistoryView {
             Button("Use Passkey") { history.perform { await history.restoreWithPasskey(app: app) } }
             Button("Use Another Device") { history.askForHistory(app: app) }
         } header: {
-            Text("Restore Your Messages")
+            Text("Restore Your Messages").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("Use your passkey to restore your encrypted messages on this \(AccountAPI.deviceLabel).")
+            Text("Use your passkey to restore your encrypted messages on this \(AccountAPI.deviceLabel).").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -320,9 +320,9 @@ extension MessageHistoryView {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text("Save to iCloud Keychain")
+            Text("Save to iCloud Keychain").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text(String(localized: "Enter your Backup PIN to unlock the backup on this \(AccountAPI.deviceLabel) and save it.") + " " + MessageHistoryView.cloudNote)
+            Text(String(localized: "Enter your Backup PIN to unlock the backup on this \(AccountAPI.deviceLabel) and save it.") + " " + MessageHistoryView.cloudNote).foregroundStyle(Palette.secondaryText)
         }
         Section {
             Button("Save to iCloud Keychain") { history.perform { await history.cloudOn(app: app) } }
@@ -338,10 +338,10 @@ extension MessageHistoryView {
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
         } header: {
-            Text(first ? String(localized: "Use a Passkey Instead") : String(localized: "Add a Passkey"))
+            Text(first ? String(localized: "Use a Passkey Instead") : String(localized: "Add a Passkey")).foregroundStyle(Palette.secondaryText)
         } footer: {
             Text(first ? String(localized: "Enter your Backup PIN, then choose your passkey. After that your passkey restores your messages and your PIN is turned off.")
-                 : String(localized: "Enter your Backup PIN first. A wrong PIN uses one of your tries. Anyone who can use the passkey, for example in a shared password manager, can restore your messages too."))
+                 : String(localized: "Enter your Backup PIN first. A wrong PIN uses one of your tries. Anyone who can use the passkey, for example in a shared password manager, can restore your messages too.")).foregroundStyle(Palette.secondaryText)
         }
         Section {
             Button("Next") { history.perform { await history.addPasskey(app: app) } }
@@ -359,6 +359,8 @@ extension MessageHistoryView {
             Text(code)
                 .font(.system(.largeTitle, design: .monospaced, weight: .bold))
                 .textSelection(.enabled)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .accessibilityLabel(code.map(String.init).joined(separator: " "))
@@ -367,15 +369,15 @@ extension MessageHistoryView {
                 Text(history.receiving ?? String(localized: "Waiting for your other device…"))
             }
         } header: {
-            Text("Restore Your Messages")
+            Text("Restore Your Messages").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device.")
+            Text("Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this \(AccountAPI.deviceLabel). If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device.").foregroundStyle(Palette.secondaryText)
         }
         if history.receiving != nil {
             Section {
                 Button("Start Reading") { history.startReading(app: app) }
             } footer: {
-                Text("You can read your newest messages now, and the rest keep arriving.")
+                Text("You can read your newest messages now, and the rest keep arriving.").foregroundStyle(Palette.secondaryText)
             }
         } else if history.backupWay != nil || (friend != nil && onAskFriend != nil) {
             Section {
@@ -402,7 +404,7 @@ extension MessageHistoryView {
                     Label("Scan QR Code", systemImage: "qrcode.viewfinder")
                 }
             } footer: {
-                Text("On your new device, open Messages and choose Restore Messages. Scan the QR code it shows, or type its code below.")
+                Text("On your new device, open Messages and choose Restore Messages. Scan the QR code it shows, or type its code below.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {
@@ -413,7 +415,7 @@ extension MessageHistoryView {
                 .font(.body.monospaced())
         } footer: {
             if !PairScanner.hasCamera {
-                Text("On your new device, open Messages and choose Restore Messages. Type the code it shows.")
+                Text("On your new device, open Messages and choose Restore Messages. Type the code it shows.").foregroundStyle(Palette.secondaryText)
             }
         }
         Section {

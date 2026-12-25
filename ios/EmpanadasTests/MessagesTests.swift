@@ -23,7 +23,6 @@ final class MessagesTests: XCTestCase {
 
     private func json(_ string: String) -> Data { Data(string.utf8) }
 
-
     func testReadsTheInbox() throws {
         let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
         {"ok":true,"api":1,"conversations":[
@@ -125,6 +124,9 @@ final class MessagesTests: XCTestCase {
         XCTAssertTrue(MessageTime.short(lastYear, now: now).contains("2025"))
         let thisYear = calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 12))!
         XCTAssertFalse(MessageTime.short(thisYear, now: now).contains("2026"))
+        XCTAssertEqual(MessageTime.seen(now.addingTimeInterval(-86400), now: now), "Seen yesterday")
+        XCTAssertTrue(MessageTime.seen(lastYear, now: now).contains("2025"))
+        XCTAssertFalse(MessageTime.seen(thisYear, now: now).contains("2026"))
     }
 
     func testReadsAMute() throws {

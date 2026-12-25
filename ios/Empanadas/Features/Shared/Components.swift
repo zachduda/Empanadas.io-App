@@ -36,6 +36,11 @@ enum Palette {
 
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
+    static let dangerText = adaptive(light: 0xC62828, dark: Color(hex: 0xFF6961))
+    /// The accent colour, on a tint of itself.
+    static let accentText = adaptive(light: 0x3756E9, dark: Color(hex: 0x8A9BFF))
+    /// Under white, where the badge or accent colour would call for attention.
+    static let quietBadge = Color(hex: 0x6B6B73)
 
     static let friendsText = adaptive(light: 0x7952B3, dark: Color(hex: 0xB79AE6))
     /// The system's secondary label is under 4.5:1 on the cards.
@@ -63,7 +68,7 @@ extension Game {
     }
 
     var tint: Color { Color(hex: tintHex) }
-    
+
     var deepTintHex: UInt32 {
         switch self {
         case .spin: 0x1F6AD0
@@ -387,7 +392,7 @@ struct StatTile: View {
         .accessibilityElement(children: .combine)
     }
 }
-    
+
 @MainActor
 @Observable
 final class SlowRefresh {
@@ -760,6 +765,37 @@ private struct OneLineUntilLargeText: ViewModifier {
 
     func body(content: Content) -> some View {
         content.lineLimit(size > .large ? lines : 1)
+    }
+}
+
+/// A round button beside a name, with 44 points to tap around it.
+struct RowButtonLabel: View {
+    let systemImage: String
+    let foreground: Color
+    let background: Color
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(foreground)
+            .scaledSquare(32, relativeTo: .subheadline)
+            .background(background, in: Circle())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The value in the grey that reads on the cards, for the system's dimmer one.
+struct ReadableValues: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent(configuration).foregroundStyle(.primary, Palette.secondaryText)
+    }
+}
+
+extension String {
+    /// An address that wraps after its @ and dots, where large text would hyphenate a word of it.
+    var wrappingAddress: String {
+        replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: ".\u{200B}")
     }
 }
 

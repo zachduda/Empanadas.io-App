@@ -121,6 +121,17 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .expires: Date.distantPast]), appliesTo: site))
     }
 
+    func testARedirectTakesTheCookiesOnlyWithinTheSite() {
+        func followed(_ address: String) -> String? {
+            var request = URLRequest(url: URL(string: address)!)
+            request.setValue("PHPSESSID=x", forHTTPHeaderField: "Cookie")
+            return AccountAPI.redirected(request).value(forHTTPHeaderField: "Cookie")
+        }
+        XCTAssertEqual(followed("https://www.empanadas.io/v2/app/account.php"), "PHPSESSID=x")
+        XCTAssertNil(followed("https://example.com/"))
+        XCTAssertNil(followed("http://empanadas.io/"))
+    }
+
     func testTheSessionCookieReachesTheAccountEndpoint() {
         let session = cookie([.domain: "empanadas.io", .path: "/v2"])
         XCTAssertTrue(AccountAPI.cookie(session, appliesTo: SiteURLs.appAccount))

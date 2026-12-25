@@ -175,6 +175,7 @@ struct MainTabView: View {
                 .tabItem { TabIconLabel(title: String(localized: "Leaderboards"), tab: .leaderboard, selected: model.selectedTab == .leaderboard) }
                 .tag(AppTab.leaderboard)
         }
+        .labeledContentStyle(ReadableValues())
         .haptic(on: model.selectedTab)
     }
 }

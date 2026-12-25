@@ -75,7 +75,7 @@ struct CaptureGuard: ViewModifier {
             .alert("Don't Get Scammed!", isPresented: $screenshotTaken) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to takeover your account.")
+                Text("These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account.")
             }
     }
 

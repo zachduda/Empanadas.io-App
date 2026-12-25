@@ -35,6 +35,8 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text("Empanadas.io")
                     .font(.brand(.largeTitle, .extraBold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .accessibilityAddTraits(.isHeader)
                 Text("Welcome! Let's get you started.")
                     .font(.subheadline)
@@ -49,6 +51,7 @@ struct WelcomeView: View {
         return VStack(spacing: 12) {
             Text("Got an account? 🤔")
                 .font(.brand(.title2, .bold))
+                .multilineTextAlignment(.center)
                 .accessibilityLabel("Got an account?")
                 .padding(.bottom, 4)
 
@@ -93,6 +96,7 @@ struct WelcomeView: View {
         } else if !model.isOnline {
             Label("You're offline. Signing in needs a connection.", systemImage: "wifi.slash")
                 .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.85))
                 .transition(.opacity)
         } else {

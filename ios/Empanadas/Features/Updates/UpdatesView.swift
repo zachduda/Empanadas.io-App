@@ -76,7 +76,10 @@ struct UpdatesView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await updates.refresh(app: model, fresh: true) }
+        .refreshable {
+            await updates.refresh(app: model, fresh: true)
+            Haptics.play(updates.error == nil ? "light" : "error")
+        }
         .task { await updates.open(app: model) }
         .onChange(of: model.isOnline) { _, online in
             if online, updates.posts.isEmpty || updates.error != nil { retry(updates) }
@@ -196,7 +199,10 @@ struct AnnouncementView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Update")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .refreshable {
+            await load()
+            Haptics.play(failed ? "error" : "light")
+        }
         .task {
             if post == nil { await load() }
         }
@@ -272,7 +278,6 @@ struct AnnouncementCard: View {
                 Text(title)
                     .font(.brand(.title2, .extraBold))
                     .fixedSize(horizontal: false, vertical: true)
-                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 byline(onBanner: true)
             }
@@ -320,6 +325,7 @@ struct AnnouncementCard: View {
     private func author(onBanner: Bool) -> some View {
         HStack(spacing: 10) {
             Avatar(url: post.author.pictureURL, size: 34)
+                .background(.white.opacity(onBanner ? 0.9 : 0), in: Circle())
                 .overlay(Circle().stroke(.white.opacity(onBanner ? 0.8 : 0), lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
@@ -329,7 +335,7 @@ struct AnnouncementCard: View {
                     if post.author.isAdmin {
                         Label("Staff", systemImage: "checkmark.shield.fill")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(onBanner ? Color.white : Color.accentColor)
+                            .foregroundStyle(onBanner ? Color.white : Palette.accentText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(onBanner ? Color.black.opacity(0.22) : Color.accentColor.opacity(0.12),

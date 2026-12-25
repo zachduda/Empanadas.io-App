@@ -28,7 +28,10 @@ struct SessionsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .glassNavigationBar()
         .task { await sessions.refresh(app: model) }
-        .refreshable { await sessions.refresh(app: model) }
+        .refreshable {
+            await sessions.refresh(app: model)
+            Haptics.play(sessions.error == nil ? "light" : "error")
+        }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await sessions.refresh(app: model) } }
         }
@@ -56,15 +59,17 @@ struct SessionsView: View {
         }
 
         if let current = data.current {
-            Section("This Device") {
+            Section {
                 SessionRow(session: current)
+            } header: {
+                Text("This Device").foregroundStyle(Palette.secondaryText)
             }
         }
 
         Section {
             if data.others.isEmpty {
                 Text("You aren't signed in anywhere else.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             } else {
                 ForEach(data.others) { session in
                     SessionRow(session: session)
@@ -81,9 +86,9 @@ struct SessionsView: View {
                 }
             }
         } header: {
-            Text("Other Sessions")
+            Text("Other Sessions").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text((data.others.isEmpty ? "" : String(localized: "Swipe a session to sign it out.") + " ") + String(localized: "Sessions inactive for 30 days or longer are signed out automatically."))
+            Text((data.others.isEmpty ? "" : String(localized: "Swipe a session to sign it out.") + " ") + String(localized: "Sessions inactive for 30 days or longer are signed out automatically.")).foregroundStyle(Palette.secondaryText)
         }
         .confirmationDialog("Sign out \(pendingSignOut?.name ?? String(localized: "this session"))?",
                             isPresented: Binding(get: { pendingSignOut != nil }, set: { if !$0 { pendingSignOut = nil } }),
@@ -118,16 +123,16 @@ struct SessionsView: View {
             }
         } footer: {
             if data.trustedBrowsers > 0 {
-                Text(String(localized: "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again."))
+                Text(String(localized: "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again.")).foregroundStyle(Palette.secondaryText)
             } else {
-                Text("Signs out every device except this one. It can take up to 30 minutes to reach them all.")
+                Text("Signs out every device except this one. It can take up to 30 minutes to reach them all.").foregroundStyle(Palette.secondaryText)
             }
         }
 
-        Section("Recent Activity") {
+        Section {
             if data.activity.isEmpty {
                 Text("There's no activity to show yet.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             } else {
                 ForEach(data.activity) { entry in
                     LabeledContent {
@@ -138,6 +143,8 @@ struct SessionsView: View {
                     }
                 }
             }
+        } header: {
+            Text("Recent Activity").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -169,7 +176,7 @@ private struct SessionRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)

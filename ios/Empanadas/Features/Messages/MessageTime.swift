@@ -11,10 +11,17 @@ enum MessageTime {
             if days == 1 { return String(localized: "Yesterday") }
             if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
         }
-        if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
-            return date.formatted(.dateTime.month(.abbreviated).day().year())
-        }
-        return date.formatted(.dateTime.month(.abbreviated).day())
+        return monthAndDay(date, now: now)
+    }
+
+    private static func monthAndDay(_ date: Date, now: Date) -> String {
+        let format = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return date.formatted(Calendar.current.isDate(date, equalTo: now, toGranularity: .year) ? format : format.year())
+    }
+
+    private static func isYesterday(_ date: Date, now: Date) -> Bool {
+        let calendar = Calendar.current
+        return calendar.date(byAdding: .day, value: -1, to: now).map { calendar.isDate(date, inSameDayAs: $0) } ?? false
     }
 
     static func gap(_ date: Date) -> String {
@@ -24,7 +31,7 @@ enum MessageTime {
     static func day(_ date: Date, now: Date = Date()) -> String {
         let calendar = Calendar.current
         if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today") }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return String(localized: "Yesterday") }
+        if isYesterday(date, now: now) { return String(localized: "Yesterday") }
         if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
             return date.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
         }
@@ -38,7 +45,7 @@ enum MessageTime {
         let calendar = Calendar.current
         if now.timeIntervalSince(date) < 60 { return String(localized: "Seen just now") }
         if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Seen \(date.formatted(date: .omitted, time: .shortened))") }
-        if calendar.isDateInYesterday(date) { return String(localized: "Seen yesterday") }
-        return String(localized: "Seen \(date.formatted(.dateTime.month(.abbreviated).day()))")
+        if isYesterday(date, now: now) { return String(localized: "Seen yesterday") }
+        return String(localized: "Seen \(monthAndDay(date, now: now))")
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are tall enough for everything below the fold. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
@@ -10,6 +10,8 @@ final class ScreenshotTests: XCTestCase {
         let size: CGSize
         let horizontal: UIUserInterfaceSizeClass
         var textSize: UIContentSizeCategory = .large
+        /// `more` too, and no launch.
+        var everyScreen = false
     }
 
     private struct Screen {
@@ -17,6 +19,8 @@ final class ScreenshotTests: XCTestCase {
         var signedIn = true
         var tab: AppTab = .home
         var route: (any Hashable)?
+        /// Instead of the tabs.
+        var view: (@MainActor () -> AnyView)?
         /// Instead of a screen.
         var launchAt: TimeInterval?
     }
@@ -33,6 +37,17 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "welcome", signedIn: false),
         Screen(name: "launch-rising", launchAt: 0.2),
         Screen(name: "launch", launchAt: 0.95),
+    ]
+
+    private static let more = [
+        Screen(name: "conversation", tab: .messages,
+               route: MessagesRoute.conversation(id: "22222222-2222-2222-2222-222222222222", name: "pal")),
+        Screen(name: "find-friends", route: ProfileRoute.findFriends),
+        Screen(name: "sessions", view: { AnyView(NavigationStack { SessionsView() }) }),
+        Screen(name: "feedback", view: { AnyView(NavigationStack { FeedbackView() }) }),
+        Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
+        Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
+        Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
     ]
 
     private var directory: URL!
@@ -75,13 +90,15 @@ final class ScreenshotTests: XCTestCase {
                 Size(name: "split-view", size: CGSize(width: ((landscape.width - 10) / 2).rounded(), height: landscape.height),
                      horizontal: .compact),
                 Size(name: "mac-window", size: CGSize(width: 1600, height: 1000), horizontal: .regular),
-                Size(name: "large-text", size: portrait, horizontal: .regular, textSize: .accessibilityLarge),
+                Size(name: "large-text", size: portrait, horizontal: .regular, textSize: .accessibilityLarge, everyScreen: true),
             ]
         } else {
             device = "iphone"
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
-                Size(name: "large-text", size: portrait, horizontal: .compact, textSize: .accessibilityLarge),
+                Size(name: "whole", size: CGSize(width: portrait.width, height: 2400), horizontal: .compact, everyScreen: true),
+                Size(name: "whole-large-text", size: CGSize(width: portrait.width, height: 4000), horizontal: .compact,
+                     textSize: .accessibilityLarge, everyScreen: true),
             ]
         }
 
@@ -89,7 +106,7 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         for size in sizes {
-            for screen in Self.screens where size.textSize == .large || screen.launchAt == nil {
+            for screen in Self.screens.filter({ !size.everyScreen || $0.launchAt == nil }) + (size.everyScreen ? Self.more : []) {
                 let image = try await draw(screen, size: size, in: scene)
                 let name = "\(screen.name)-\(size.name)"
                 try XCTUnwrap(image.pngData()).write(to: folder.appending(path: name + ".png"))
@@ -106,17 +123,22 @@ final class ScreenshotTests: XCTestCase {
         UserDefaults.standard.set(screen.signedIn, forKey: Preferences.signedInKey)
         let model = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))
         model.selectedTab = screen.tab
-        if let route = screen.route { model.homePath.append(route) }
+        if let route = screen.route {
+            if screen.tab == .messages { model.messagesPath.append(route) } else { model.homePath.append(route) }
+        }
 
         let root: AnyView
         if let launchAt = screen.launchAt {
             root = AnyView(LaunchScene(elapsed: launchAt))
+        } else if let view = screen.view {
+            root = view()
         } else if screen.signedIn {
-            root = AnyView(MainTabView().environment(model))
+            root = AnyView(MainTabView())
         } else {
-            root = AnyView(WelcomeView().environment(model))
+            root = AnyView(WelcomeView())
         }
-        let host = UIHostingController(rootView: root)
+        // Outside a scene it is .background, where the messages wait.
+        let host = UIHostingController(rootView: root.environment(model).environment(\.scenePhase, .active))
         host.traitOverrides.horizontalSizeClass = size.horizontal
         host.traitOverrides.verticalSizeClass = .regular
         host.traitOverrides.preferredContentSizeCategory = size.textSize

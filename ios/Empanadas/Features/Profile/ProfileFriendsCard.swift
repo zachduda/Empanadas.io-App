@@ -26,6 +26,7 @@ struct PrivateCard: View {
 
 struct ProfileFriendsCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     let data: PlayerProfile
     let friends: PlayerProfile.Friends
     let profile: ProfileModel
@@ -133,9 +134,11 @@ struct ProfileFriendsCard: View {
     private func group<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let title {
-                Text(title.uppercased())
+                Text(title)
                     .font(.caption2.weight(.bold))
+                    .textCase(.uppercase)
                     .foregroundStyle(Palette.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
                     .padding(.top, 4)
             }
             content()
@@ -143,7 +146,8 @@ struct ProfileFriendsCard: View {
     }
 
     private func row(_ friend: PlayerProfile.Friend) -> some View {
-        HStack(spacing: 10) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             NavigationLink(value: ProfileRoute.player(id: friend.playerID, name: friend.username)) {
                 FriendIdentity(friend: friend)
             }
@@ -151,22 +155,14 @@ struct ProfileFriendsCard: View {
             .disabled(friend.playerID.isEmpty)
 
             if data.isSelf {
-                actions(friend)
-                    .disabled(profile.working != nil || !model.isOnline)
+                HStack(spacing: 0) {
+                    if friend.relation == .friends { FriendMessageButton(playerID: friend.playerID, name: friend.username) }
+                    actions(friend)
+                        .disabled(profile.working != nil || !model.isOnline)
+                }
             }
         }
         .padding(.vertical, 4)
-    }
-
-    /// 44 points to tap around it.
-    private func answerLabel(_ systemImage: String, foreground: Color, background: Color) -> some View {
-        Image(systemName: systemImage)
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(foreground)
-            .scaledSquare(32, relativeTo: .subheadline)
-            .background(background, in: Circle())
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -180,14 +176,14 @@ struct ProfileFriendsCard: View {
                     Button {
                         Task { await profile.answer(friend.playerID, accept: true, app: model) }
                     } label: {
-                        answerLabel("checkmark", foreground: .white, background: Palette.flappy)
+                        RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Accept \(friend.username)")
                     Button(role: .destructive) {
                         Task { await profile.answer(friend.playerID, accept: false, app: model) }
                     } label: {
-                        answerLabel("xmark", foreground: .red, background: Color.red.opacity(0.15))
+                        RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Decline \(friend.username)")
@@ -209,6 +205,7 @@ struct ProfileFriendsCard: View {
                 .accessibilityLabel("Cancel request to \(friend.username)")
             case .friends, .me, .stranger:
                 Menu {
+                    ChallengeButton(playerID: friend.playerID)
                     Button(role: .destructive) {
                         remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: false))
                     } label: {

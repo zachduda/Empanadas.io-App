@@ -1,6 +1,5 @@
 import Foundation
 
-
 /// The numbers a save point is listed by, and the account's now (gameHistoryStats() on the site). Nil for a game with no save and for peppers when not known.
 struct SaveStats: Decodable, Equatable, Sendable {
     var prestige = 0

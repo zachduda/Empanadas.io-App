@@ -133,15 +133,17 @@ struct LeaderboardView: View {
                 }
             }
         } footer: {
-            Text(footer)
+            Text(footer).foregroundStyle(Palette.secondaryText)
         }
 
         if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
-            Section("Your Place") {
+            Section {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: own.username)) {
                     LeaderboardRow(row: own, board: selection, isYou: true)
                 }
                 .listRowBackground(game.tint.opacity(0.14))
+            } header: {
+                Text("Your Place").foregroundStyle(Palette.secondaryText)
             }
         }
     }
