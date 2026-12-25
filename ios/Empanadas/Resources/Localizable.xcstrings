@@ -1,5 +1,3894 @@
 {
   "sourceLanguage" : "en",
-  "strings" : {},
+  "strings" : {
+    "–" : {
+
+    },
+    ", private profile" : {
+
+    },
+    ", you" : {
+
+    },
+    "·" : {
+
+    },
+    "“%@” is asking to read your encrypted messages. Enter the code it shows to approve." : {
+
+    },
+    "#%@" : {
+
+    },
+    "%@" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · No change" : {
+
+    },
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@ %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@…"
+          }
+        }
+      }
+    },
+    "%@ %lld%% of %@, newest first…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lld%% of %3$@, newest first…"
+          }
+        }
+      }
+    },
+    "%@ ascensions" : {
+
+    },
+    "%@ asked%@ from “%@”. It will be able to read every message between you that this %@ can. Your other conversations aren't included." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ asked%2$@ from “%3$@”. It will be able to read every message between you that this %4$@ can. Your other conversations aren't included."
+          }
+        }
+      }
+    },
+    "%@ backed up." : {
+
+    },
+    "%@ board" : {
+
+    },
+    "%@ can already read everything this %@ can." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ can already read everything this %2$@ can."
+          }
+        }
+      }
+    },
+    "%@ can be read here now." : {
+
+    },
+    "%@ can be read on %@ now." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ can be read on %2$@ now."
+          }
+        }
+      }
+    },
+    "%@ couldn't be sent, because this %@ can't read them either." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ couldn't be sent, because this %2$@ can't read them either."
+          }
+        }
+      }
+    },
+    "%@ couldn't be sent: your other device can't read them either." : {
+
+    },
+    "%@ didn't send their copy." : {
+
+    },
+    "%@ friend request waiting" : {
+
+    },
+    "%@ friend requests waiting" : {
+
+    },
+    "%@ friends" : {
+
+    },
+    "%@ has %lld new devices. New messages are encrypted for them too." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ has %2$lld new devices. New messages are encrypted for them too."
+          }
+        }
+      }
+    },
+    "%@ has a new device." : {
+
+    },
+    "%@ has a new device. New messages are encrypted for it too." : {
+
+    },
+    "%@ has new devices." : {
+
+    },
+    "%@ has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off." : {
+
+    },
+    "%@ hasn't played any games, yet!" : {
+
+    },
+    "%@ higher than now" : {
+
+    },
+    "%@ is on a new device and asked for your copy of these messages." : {
+
+    },
+    "%@ is saved for offline play the next time the app is open with a connection." : {
+
+    },
+    "%@ is sending their copy: received" : {
+
+    },
+    "%@ is still waiting for the rest of your copy of these messages." : {
+
+    },
+    "%@ is typing" : {
+
+    },
+    "%@ lower than now" : {
+
+    },
+    "%@ messages" : {
+
+    },
+    "%@ older messages" : {
+
+    },
+    "%@ older ones couldn't be, because this %@ can't read them. Turn backup on from a device that can to include them." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ older ones couldn't be, because this %2$@ can't read them. Turn backup on from a device that can to include them."
+          }
+        }
+      }
+    },
+    "%@ on Empanadas.io" : {
+
+    },
+    "%@ online" : {
+
+    },
+    "%@ peppers" : {
+
+    },
+    "%@ reacted %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ reacted %2$@"
+          }
+        }
+      }
+    },
+    "%@ sent their copy. Messages they could read are here now." : {
+
+    },
+    "%@ Stopped" : {
+
+    },
+    "%@ turned off end-to-end encryption." : {
+
+    },
+    "%@ turned on end-to-end encryption." : {
+
+    },
+    "%@ turned on Message Backup, so new messages are also encrypted for their backup." : {
+
+    },
+    "%@ wants to be your friend." : {
+
+    },
+    "%@ weren't in your backup: they were sent before it was set up, and the device that set it up couldn't read them." : {
+
+    },
+    "%@ will be asked to send the messages here that their device can read to this %@. Only the messages between the two of you, and only if they agree." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ will be asked to send the messages here that their device can read to this %2$@. Only the messages between the two of you, and only if they agree."
+          }
+        }
+      }
+    },
+    "%@ XP" : {
+
+    },
+    "%@ XP to %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ XP to %2$@"
+          }
+        }
+      }
+    },
+    "%@-day streak" : {
+
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, last of your games" : {
+
+    },
+    "%@, more" : {
+
+    },
+    "%@: you %@, %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: you %2$@, %3$@ %4$@"
+          }
+        }
+      }
+    },
+    "%@'s devices changed." : {
+
+    },
+    "%@'s Friends" : {
+
+    },
+    "%@'s new device" : {
+
+    },
+    "%@%% to Ascension" : {
+
+    },
+    "%lld" : {
+
+    },
+    "%lld browsers skip your 2FA code. Signing out everywhere makes them ask again." : {
+
+    },
+    "%lld characters left" : {
+
+    },
+    "%lld characters over" : {
+
+    },
+    "%lld characters over the %lld limit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld characters over the %2$lld limit"
+          }
+        }
+      }
+    },
+    "%lld day streak" : {
+
+    },
+    "%lld encrypted messages from before this %@ had a key can't be searched here." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld encrypted messages from before this %2$@ had a key can't be searched here."
+          }
+        }
+      }
+    },
+    "%lld FPS" : {
+
+    },
+    "%lld ms" : {
+
+    },
+    "%lld New Messages" : {
+
+    },
+    "%lld new posts" : {
+
+    },
+    "%lld of %lld characters" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld characters"
+          }
+        }
+      }
+    },
+    "%lld percent" : {
+
+    },
+    "%lld Requests" : {
+
+    },
+    "%lld tries left before the backup is deleted." : {
+
+    },
+    "%lld tries left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup." : {
+
+    },
+    "%lld unread" : {
+
+    },
+    "%lld/%lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+
+    },
+    "+%@" : {
+
+    },
+    "🎃 Pumpkin Season" : {
+
+    },
+    "🔒 Can't be read on this device" : {
+
+    },
+    "🔒 Encrypted message" : {
+
+    },
+    "😞 Not Enough Progress, Yet!" : {
+
+    },
+    "1" : {
+
+    },
+    "1 ascension" : {
+
+    },
+    "1 browser skips your 2FA code. Signing out everywhere makes it ask again." : {
+
+    },
+    "1 encrypted message from before this %@ had a key can't be searched here." : {
+
+    },
+    "1 friend" : {
+
+    },
+    "1 message" : {
+
+    },
+    "1 new post" : {
+
+    },
+    "1 older message" : {
+
+    },
+    "1 pepper" : {
+
+    },
+    "1 Request" : {
+
+    },
+    "1 try left before the backup is deleted." : {
+
+    },
+    "1 try left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup." : {
+
+    },
+    "1M" : {
+
+    },
+    "1W" : {
+
+    },
+    "1Y" : {
+
+    },
+    "3M" : {
+
+    },
+    "100%" : {
+
+    },
+    "A friends-only profile hides your profile page and game stats from everyone except accepted friends." : {
+
+    },
+    "A little more, please: at least %lld characters." : {
+
+    },
+    "A new day starts at %@ your time." : {
+
+    },
+    "A new day! Claim today's %@ peppers to keep your streak going." : {
+
+    },
+    "a new device" : {
+
+    },
+    "A new device" : {
+
+    },
+    "A passkey is easier and safer." : {
+
+    },
+    "About" : {
+
+    },
+    "About Messages" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Accept %@" : {
+
+    },
+    "Accept %@'s friend request" : {
+
+    },
+    "Accept %@'s friend request to view their stats!" : {
+
+    },
+    "Account" : {
+
+    },
+    "Account and security emails are always sent." : {
+
+    },
+    "Accounts are switched off right now. Try again later." : {
+
+    },
+    "Accounts are under maintenance right now. Try again in a little while." : {
+
+    },
+    "Activity & Sessions" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add %@ as a friend" : {
+
+    },
+    "Add %@ as a friend to view their stats!" : {
+
+    },
+    "Add a Passkey" : {
+
+    },
+    "Add a passkey first, so something still restores your messages." : {
+
+    },
+    "Add a profile picture so your friends know it's you." : {
+
+    },
+    "Add Another Passkey" : {
+
+    },
+    "Add Friend" : {
+
+    },
+    "Added %@" : {
+
+    },
+    "Adds %@ peppers to your account" : {
+
+    },
+    "Adds the same reaction" : {
+
+    },
+    "Adds today's peppers to your account" : {
+
+    },
+    "Administrator" : {
+
+    },
+    "Advanced" : {
+
+    },
+    "All" : {
+
+    },
+    "All square" : {
+
+    },
+    "all time" : {
+
+    },
+    "All Time" : {
+
+    },
+    "Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead." : {
+
+    },
+    "Allow Friend Requests" : {
+
+    },
+    "Almost there!" : {
+
+    },
+    "Also Save to iCloud Keychain" : {
+
+    },
+    "An account saves your progress on your devices and is free. We also don't share or sell your data." : {
+
+    },
+    "An earlier message" : {
+
+    },
+    "Announcement" : {
+
+    },
+    "Announcements" : {
+
+    },
+    "Anything to add? (optional)" : {
+
+    },
+    "API Related" : {
+
+    },
+    "App" : {
+
+    },
+    "Appearance" : {
+
+    },
+    "Approve" : {
+
+    },
+    "Approve %@ from a device you've had longer, or use Message Backup." : {
+
+    },
+    "Approve %@?" : {
+
+    },
+    "Approve a Device" : {
+
+    },
+    "Approved. %@ can be read on this %@ now." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Approved. %1$@ can be read on this %2$@ now."
+          }
+        }
+      }
+    },
+    "Approved. This %@ can already read everything your other device can." : {
+
+    },
+    "Approved. Your messages can be read on this %@ now." : {
+
+    },
+    "As you play games you'll earn peppers. Spend them in the games to unlock neat features." : {
+
+    },
+    "Ascensions" : {
+
+    },
+    "Ask" : {
+
+    },
+    "Ask %@ for Their Copy?" : {
+
+    },
+    "Asked %@ for their copy. Read them this code by call or in person, so they know it is this %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Asked %1$@ for their copy. Read them this code by call or in person, so they know it is this %2$@: %3$@"
+          }
+        }
+      }
+    },
+    "Asked %@. Their copy shows up here once they send it." : {
+
+    },
+    "Asked for your copy of your messages" : {
+
+    },
+    "Asking a Question" : {
+
+    },
+    "Auto (%lld FPS)" : {
+
+    },
+    "Average Ping" : {
+
+    },
+    "Average time each request took to get a response." : {
+
+    },
+    "Back" : {
+
+    },
+    "Back Up Your Messages" : {
+
+    },
+    "Backed up" : {
+
+    },
+    "Backup PIN" : {
+
+    },
+    "Backup PIN changed. Your backup and its passkeys are unchanged." : {
+
+    },
+    "Backup Turned On" : {
+
+    },
+    "Base" : {
+
+    },
+    "Become friends to see when %@ is online." : {
+
+    },
+    "becomes" : {
+
+    },
+    "Before an anti-cheat reset" : {
+
+    },
+    "Best" : {
+
+    },
+    "Best Flappy" : {
+
+    },
+    "Best Flappy Scores" : {
+
+    },
+    "Best perfect streak" : {
+
+    },
+    "Blast the rat fleet" : {
+
+    },
+    "Block" : {
+
+    },
+    "Block %@" : {
+
+    },
+    "Block %@?" : {
+
+    },
+    "Blocked" : {
+
+    },
+    "Browsers Signed Out" : {
+
+    },
+    "Browsers that skipped your 2FA code will ask for it again." : {
+
+    },
+    "Bug Report" : {
+
+    },
+    "Cache Size" : {
+
+    },
+    "Call or meet %@ and have them read you the 16-character code shown where they asked, then type it here." : {
+
+    },
+    "Camera Not Allowed" : {
+
+    },
+    "Camera Not Working" : {
+
+    },
+    "Can't Be Opened" : {
+
+    },
+    "Can't be restored" : {
+
+    },
+    "Can't be traced to one of %@'s devices. If that's unexpected, check with %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Can't be traced to one of %1$@'s devices. If that's unexpected, check with %2$@."
+          }
+        }
+      }
+    },
+    "Can't be traced to one of your devices." : {
+
+    },
+    "Can't Reach Empanadas.io" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cancel Edit" : {
+
+    },
+    "Cancel Reply" : {
+
+    },
+    "Cancel Request" : {
+
+    },
+    "Cancel request to %@" : {
+
+    },
+    "Cancel your friend request to %@?" : {
+
+    },
+    "Challenge" : {
+
+    },
+    "Challenge %@ to Tower Versus" : {
+
+    },
+    "Challenge in Tower" : {
+
+    },
+    "Change Backup PIN" : {
+
+    },
+    "Change PIN" : {
+
+    },
+    "Change profile picture" : {
+
+    },
+    "Chat with friends, privately. Here's how it works." : {
+
+    },
+    "Check Server Status" : {
+
+    },
+    "Check your connection and try again." : {
+
+    },
+    "Checking your current PIN…" : {
+
+    },
+    "Checking your PIN, then choose a passkey…" : {
+
+    },
+    "Checking your PIN…" : {
+
+    },
+    "Checking…" : {
+
+    },
+    "Choose a PIN instead." : {
+
+    },
+    "Claim %@ Peppers" : {
+
+    },
+    "Claim Daily Reward" : {
+
+    },
+    "Claim Reward" : {
+
+    },
+    "Claim today's %@ peppers to keep your %@-day streak alive." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Claim today's %1$@ peppers to keep your %2$@-day streak alive."
+          }
+        }
+      }
+    },
+    "Claim Today's Peppers" : {
+
+    },
+    "claimed" : {
+
+    },
+    "Claimed %@ peppers." : {
+
+    },
+    "Claimed 1 pepper." : {
+
+    },
+    "Claimed today" : {
+
+    },
+    "Claiming..." : {
+
+    },
+    "Claims today's peppers and keeps your streak going." : {
+
+    },
+    "Clear" : {
+
+    },
+    "Clear Cache" : {
+
+    },
+    "Clear Cache?" : {
+
+    },
+    "Clear search" : {
+
+    },
+    "Close %@" : {
+
+    },
+    "Code" : {
+
+    },
+    "Confirm %@ from your inbox" : {
+
+    },
+    "Confirm PIN" : {
+
+    },
+    "Connecting…" : {
+
+    },
+    "Connection might be unstable. Try again?" : {
+
+    },
+    "Conserving Battery" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Copy Debug Info" : {
+
+    },
+    "Couldn't accept %@'s friend request" : {
+
+    },
+    "Couldn't accept their friend request" : {
+
+    },
+    "Couldn't decline %@'s challenge" : {
+
+    },
+    "Couldn't decline %@'s friend request" : {
+
+    },
+    "Couldn't decline the challenge" : {
+
+    },
+    "Couldn't decline their friend request" : {
+
+    },
+    "Couldn't Delete" : {
+
+    },
+    "Couldn't Do That" : {
+
+    },
+    "Couldn't Forget This %@" : {
+
+    },
+    "Couldn't Load Earlier Messages. Try Again" : {
+
+    },
+    "Couldn't Load It" : {
+
+    },
+    "Couldn't Load Messages" : {
+
+    },
+    "Couldn't load that message. Check your connection and try again." : {
+
+    },
+    "Couldn't Load the Form" : {
+
+    },
+    "Couldn't load the latest messages." : {
+
+    },
+    "Couldn't Load the Leaderboards" : {
+
+    },
+    "Couldn't load the rest." : {
+
+    },
+    "Couldn't Load the Status Page" : {
+
+    },
+    "Couldn't Load This Conversation" : {
+
+    },
+    "Couldn't Load This Page" : {
+
+    },
+    "Couldn't Load This Profile" : {
+
+    },
+    "Couldn't Load Updates" : {
+
+    },
+    "Couldn't Load Your Dashboard" : {
+
+    },
+    "Couldn't Load Your Friends" : {
+
+    },
+    "Couldn't Load Your Save Points" : {
+
+    },
+    "Couldn't reach Empanadas.io. Check your connection and try again." : {
+
+    },
+    "Couldn't reach Empanadas.io. Check your connection." : {
+
+    },
+    "Couldn't reach Empanadas.io. Showing what's saved on this %@." : {
+
+    },
+    "Couldn't Refresh" : {
+
+    },
+    "Couldn't Restore That Save" : {
+
+    },
+    "Couldn't Save" : {
+
+    },
+    "Couldn't Search" : {
+
+    },
+    "Couldn't search on Empanadas.io. Showing encrypted messages found on this %@." : {
+
+    },
+    "Couldn't Send Feedback" : {
+
+    },
+    "Couldn't Sign Out" : {
+
+    },
+    "Current Backup PIN" : {
+
+    },
+    "Current peppers" : {
+
+    },
+    "Current spins" : {
+
+    },
+    "Daily Reward" : {
+
+    },
+    "Daily Reward Reminder" : {
+
+    },
+    "Dark" : {
+
+    },
+    "Day" : {
+
+    },
+    "Day %lld" : {
+
+    },
+    "Day %lld, %lld peppers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Day %1$lld, %2$lld peppers"
+          }
+        }
+      }
+    },
+    "Debugging" : {
+
+    },
+    "Decline" : {
+
+    },
+    "Decline %@" : {
+
+    },
+    "Declined. %@ can ask again tomorrow." : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete Account" : {
+
+    },
+    "Delete Conversation" : {
+
+    },
+    "Delete Conversation with %@?" : {
+
+    },
+    "Delete for Everyone" : {
+
+    },
+    "Delete My Account" : {
+
+    },
+    "Delete My Messages Too" : {
+
+    },
+    "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone." : {
+
+    },
+    "Delete This Message?" : {
+
+    },
+    "Delete…" : {
+
+    },
+    "Deletes the backup. A new device can still restore from one you have." : {
+
+    },
+    "Deleting removes everything. It can't be undone." : {
+
+    },
+    "Details" : {
+
+    },
+    "Device" : {
+
+    },
+    "Dismiss" : {
+
+    },
+    "Do you want to block %@ too? You won't be able to message each other." : {
+
+    },
+    "Don't be shy!" : {
+
+    },
+    "Don't Be Shy!" : {
+
+    },
+    "Don't Get Scammed!" : {
+
+    },
+    "Done" : {
+
+    },
+    "Draft: " : {
+
+    },
+    "Duration" : {
+
+    },
+    "Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation." : {
+
+    },
+    "Edit" : {
+
+    },
+    "Edited" : {
+
+    },
+    "Edited %@" : {
+
+    },
+    "Editing Message" : {
+
+    },
+    "Edits your status" : {
+
+    },
+    "Email" : {
+
+    },
+    "Email, Username & Sign-In" : {
+
+    },
+    "Empanadas shouldn't drain your %@: We're reducing effects and gameplay to save power." : {
+
+    },
+    "empanadas.io" : {
+
+    },
+    "Empanadas.io" : {
+
+    },
+    "Empanadas.io couldn't be told to forget this %@'s message key. Try again, or choose Sign Out." : {
+
+    },
+    "Empanadas.io is having trouble right now (error %@). Try again in a bit." : {
+
+    },
+    "Empanadas.io, made with love by Zach" : {
+
+    },
+    "Encrypt New Conversations" : {
+
+    },
+    "Encrypted Messages" : {
+
+    },
+    "Encrypted, found on this %@" : {
+
+    },
+    "Encrypting earlier messages (%lld left)…" : {
+
+    },
+    "Encrypting earlier messages…" : {
+
+    },
+    "Encryption" : {
+
+    },
+    "End-to-end encrypted" : {
+
+    },
+    "End-to-end encryption is on (%@ turned it on)." : {
+
+    },
+    "End-to-end encryption is on (you turned it on)." : {
+
+    },
+    "End-to-end encryption is on." : {
+
+    },
+    "Endpoint" : {
+
+    },
+    "Enter your Backup PIN first. A wrong PIN uses one of your tries. Anyone who can use the passkey, for example in a shared password manager, can restore your messages too." : {
+
+    },
+    "Enter your Backup PIN to unlock the backup on this %@ and save it." : {
+
+    },
+    "Enter your Backup PIN, then choose your passkey. After that your passkey restores your messages and your PIN is turned off." : {
+
+    },
+    "Enter your Backup PIN." : {
+
+    },
+    "Enter your current Backup PIN." : {
+
+    },
+    "Error" : {
+
+    },
+    "Error %@" : {
+
+    },
+    "Every other browser will be signed out within the next 30 minutes." : {
+
+    },
+    "Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again." : {
+
+    },
+    "Every other device will be signed out within the next 30 minutes." : {
+
+    },
+    "Every request went through." : {
+
+    },
+    "Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then." : {
+
+    },
+    "Everyone" : {
+
+    },
+    "Everything can still be changed under Account below." : {
+
+    },
+    "Everything Else" : {
+
+    },
+    "Expect to notice interruptions or issues at this time." : {
+
+    },
+    "Experience" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Failures Only" : {
+
+    },
+    "Feedback can be sent once you're back online." : {
+
+    },
+    "Feedback Type" : {
+
+    },
+    "Filter" : {
+
+    },
+    "Filter by Endpoint" : {
+
+    },
+    "Find Friends" : {
+
+    },
+    "Find friends, play games, and chat it up!" : {
+
+    },
+    "Find People" : {
+
+    },
+    "Find Your Friends" : {
+
+    },
+    "Finish Backup" : {
+
+    },
+    "Flappy" : {
+
+    },
+    "Flappy best" : {
+
+    },
+    "Flappy Best" : {
+
+    },
+    "Floor" : {
+
+    },
+    "Floors" : {
+
+    },
+    "Fly between the pipes" : {
+
+    },
+    "For 1 Hour" : {
+
+    },
+    "For 1 Week" : {
+
+    },
+    "For 8 Hours" : {
+
+    },
+    "Found a bug or got an idea? We'd love to hear it." : {
+
+    },
+    "Friend" : {
+
+    },
+    "Friend on Empanadas.io" : {
+
+    },
+    "Friend request" : {
+
+    },
+    "Friend request sent" : {
+
+    },
+    "Friends" : {
+
+    },
+    "Friends Beating Your Best" : {
+
+    },
+    "Friends Only" : {
+
+    },
+    "Friends with %@" : {
+
+    },
+    "Furthest" : {
+
+    },
+    "Furthest level" : {
+
+    },
+    "Game" : {
+
+    },
+    "Game Center" : {
+
+    },
+    "Game Frame Rate" : {
+
+    },
+    "Game or Account Problem" : {
+
+    },
+    "Game Recaps" : {
+
+    },
+    "Games" : {
+
+    },
+    "General Feedback" : {
+
+    },
+    "Get a notification for each new message, and reply right from it, even when the app is closed." : {
+
+    },
+    "Get notified when friends add you, challenge you or message you, plus the occasional update." : {
+
+    },
+    "Getting a code…" : {
+
+    },
+    "Getting Your Messages Back" : {
+
+    },
+    "Go" : {
+
+    },
+    "Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)" : {
+
+    },
+    "Good news" : {
+
+    },
+    "Goop's Galaxy" : {
+
+    },
+    "Goop's Galaxy Aces" : {
+
+    },
+    "Goop's Galaxy best" : {
+
+    },
+    "Goop's Galaxy Best" : {
+
+    },
+    "Got an account?" : {
+
+    },
+    "Got an account? 🤔" : {
+
+    },
+    "Got It" : {
+
+    },
+    "Halloween" : {
+
+    },
+    "Haptics" : {
+
+    },
+    "Harassment or Bullying" : {
+
+    },
+    "Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you." : {
+
+    },
+    "Hey %@ 👋" : {
+
+    },
+    "Hey there, what can we do for ya? 👋" : {
+
+    },
+    "Hidden While Recording" : {
+
+    },
+    "Hide Time" : {
+
+    },
+    "higher than now" : {
+
+    },
+    "Highest score" : {
+
+    },
+    "Home" : {
+
+    },
+    "I Forgot It" : {
+
+    },
+    "I have %@ %@ in %@ on Empanadas.io. Can you beat me? %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "I have %1$@ %2$@ in %3$@ on Empanadas.io. Can you beat me? %4$@"
+          }
+        }
+      }
+    },
+    "I'd Like a Reply" : {
+
+    },
+    "iCloud Keychain" : {
+
+    },
+    "iCloud Keychain couldn't be saved to, so only your PIN locks it." : {
+
+    },
+    "iCloud Keychain isn't available right now." : {
+
+    },
+    "iCloud Keychain restores your messages on your Apple devices." : {
+
+    },
+    "Idle" : {
+
+    },
+    "If that wasn't you, change your password: someone may have it." : {
+
+    },
+    "If that's unexpected, check with %@ before sending anything private." : {
+
+    },
+    "Important" : {
+
+    },
+    "in 3 months" : {
+
+    },
+    "Inappropriate Content" : {
+
+    },
+    "It closed unexpectedly, more than once. Try again." : {
+
+    },
+    "It looks like %@ has turned off new friend requests for now. Bummer!" : {
+
+    },
+    "It stopped before all your earlier messages were backed up." : {
+
+    },
+    "It will be able to read every encrypted message this %@ can. Only approve a device that's yours." : {
+
+    },
+    "It will be deleted for you and %@." : {
+
+    },
+    "It won't restore your messages any more. It still signs you in." : {
+
+    },
+    "It's also saved to iCloud Keychain." : {
+
+    },
+    "It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it." : {
+
+    },
+    "It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it." : {
+
+    },
+    "It's still saved to iCloud Keychain." : {
+
+    },
+    "Its passkey was removed from your account. Turn it on again to make a new backup." : {
+
+    },
+    "Jeff" : {
+
+    },
+    "jeff@empanadas.io" : {
+
+    },
+    "Jump back in" : {
+
+    },
+    "Jump Back In" : {
+
+    },
+    "Just now" : {
+
+    },
+    "Just You and Your Friends" : {
+
+    },
+    "Keep It Friendly" : {
+
+    },
+    "Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear." : {
+
+    },
+    "Keep the competition going with your friends by syncing your progress with Game Center." : {
+
+    },
+    "Keep These Messages If You Get a New Device?" : {
+
+    },
+    "Keep your PIN somewhere safe: we can't reset it." : {
+
+    },
+    "Kept locally on your %@ while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent." : {
+
+    },
+    "Know when friends message you" : {
+
+    },
+    "Last" : {
+
+    },
+    "Last round vs. your best" : {
+
+    },
+    "Last run vs. your best" : {
+
+    },
+    "Last run: %@" : {
+
+    },
+    "Last run: %@ floors" : {
+
+    },
+    "Last run: 1 floor" : {
+
+    },
+    "Last tower vs. your best" : {
+
+    },
+    "Last used %@" : {
+
+    },
+    "Later" : {
+
+    },
+    "Latest Messages" : {
+
+    },
+    "Leaderboard" : {
+
+    },
+    "Leaderboards" : {
+
+    },
+    "Learn More" : {
+
+    },
+    "Lifetime manual spins" : {
+
+    },
+    "Lifetime peppers" : {
+
+    },
+    "Lifetime spins" : {
+
+    },
+    "Lifetime Spins" : {
+
+    },
+    "Lifetime spins over time" : {
+
+    },
+    "Light" : {
+
+    },
+    "Link" : {
+
+    },
+    "Link to Your .gif" : {
+
+    },
+    "Load Older Messages" : {
+
+    },
+    "Lock your messages" : {
+
+    },
+    "Locked" : {
+
+    },
+    "Locking the backup with your passkey…" : {
+
+    },
+    "Locking the backup with your PIN…" : {
+
+    },
+    "Low Power Mode" : {
+
+    },
+    "lower than now" : {
+
+    },
+    "Made with %@ by %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Made with %1$@ by %2$@"
+          }
+        }
+      }
+    },
+    "Make it yours." : {
+
+    },
+    "Manage Game Data" : {
+
+    },
+    "Manual spins" : {
+
+    },
+    "Mark as Read" : {
+
+    },
+    "Match Device" : {
+
+    },
+    "Member for %@ days" : {
+
+    },
+    "Member for 1 day" : {
+
+    },
+    "Member since %@" : {
+
+    },
+    "Message" : {
+
+    },
+    "Message %@" : {
+
+    },
+    "Message any player you're friends with. Chats stay between the two of you." : {
+
+    },
+    "Message Backup" : {
+
+    },
+    "Message Backup couldn't be checked." : {
+
+    },
+    "Message Backup is off." : {
+
+    },
+    "Message Backup isn't available right now." : {
+
+    },
+    "Message deleted" : {
+
+    },
+    "Message not sent" : {
+
+    },
+    "Message Security" : {
+
+    },
+    "Message Settings" : {
+
+    },
+    "Message settings aren't available yet. Try again later." : {
+
+    },
+    "Messages" : {
+
+    },
+    "Messages Are Locked" : {
+
+    },
+    "Messages can only be edited for a minute after they're sent." : {
+
+    },
+    "Messages here are end-to-end encrypted." : {
+
+    },
+    "Messages on Empanadas.io" : {
+
+    },
+    "Messages show up here once you're back online." : {
+
+    },
+    "Method" : {
+
+    },
+    "Missing or overwrote your progress?" : {
+
+    },
+    "More for %@" : {
+
+    },
+    "More Reactions" : {
+
+    },
+    "More Reactions…" : {
+
+    },
+    "More Results" : {
+
+    },
+    "Most Manual Spins" : {
+
+    },
+    "Most recent" : {
+
+    },
+    "Mute" : {
+
+    },
+    "Mute %@?" : {
+
+    },
+    "Mute Notifications" : {
+
+    },
+    "Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat." : {
+
+    },
+    "Muted" : {
+
+    },
+    "Muted until %@" : {
+
+    },
+    "My best in %@" : {
+
+    },
+    "My Profile" : {
+
+    },
+    "Name" : {
+
+    },
+    "Needs a connection" : {
+
+    },
+    "Network" : {
+
+    },
+    "Network details are hidden while your screen is recorded or shared." : {
+
+    },
+    "Network Log" : {
+
+    },
+    "New" : {
+
+    },
+    "New Backup PIN" : {
+
+    },
+    "New Backup PIN (%lld or more digits)" : {
+
+    },
+    "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them." : {
+
+    },
+    "New Device" : {
+
+    },
+    "New Device Wants Your Messages" : {
+
+    },
+    "New here? Bring over your earlier messages." : {
+
+    },
+    "New message" : {
+
+    },
+    "New Message" : {
+
+    },
+    "New Messages" : {
+
+    },
+    "New messages are backed up as they arrive." : {
+
+    },
+    "New messages between you and %@ will be sent without encryption, for both of you. Messages already encrypted stay that way." : {
+
+    },
+    "New messages can only be read by you and %@." : {
+
+    },
+    "New Sign-In Alerts" : {
+
+    },
+    "new spins" : {
+
+    },
+    "New Spins" : {
+
+    },
+    "New! Tower Versus" : {
+
+    },
+    "News & Offers" : {
+
+    },
+    "News from Empanadas.io shows up here." : {
+
+    },
+    "Next" : {
+
+    },
+    "Next reward in %lldh %lldm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next reward in %1$lldh %2$lldm"
+          }
+        }
+      }
+    },
+    "Next reward in %lldm" : {
+
+    },
+    "Next reward in less than a minute" : {
+
+    },
+    "No %@ progress yet" : {
+
+    },
+    "No Connection" : {
+
+    },
+    "No Conversation Open" : {
+
+    },
+    "No data" : {
+
+    },
+    "No device is waiting with that code. Check it, or start again on the new device." : {
+
+    },
+    "No Failures" : {
+
+    },
+    "No friends here yet! 😭" : {
+
+    },
+    "No friends match that name." : {
+
+    },
+    "No Friends Yet" : {
+
+    },
+    "No link yet? Upload your .gif to an image host such as imgbb.com, then paste its link here." : {
+
+    },
+    "No message needed. Add one if there's anything we should know." : {
+
+    },
+    "No messages found." : {
+
+    },
+    "No Other Device? Ask %@ for Their Copy" : {
+
+    },
+    "No Requests Yet" : {
+
+    },
+    "No save points yet" : {
+
+    },
+    "No spins saved %@. Try a longer range." : {
+
+    },
+    "No streak yet" : {
+
+    },
+    "No unread messages in your latest conversations." : {
+
+    },
+    "No unread messages." : {
+
+    },
+    "No Updates Yet" : {
+
+    },
+    "No XP earned yet. Play games to earn XP!" : {
+
+    },
+    "Nobody has climbed today's Daily Tower yet. Be the first!" : {
+
+    },
+    "Nobody has made it onto this board yet. Be the first!" : {
+
+    },
+    "Nobody is here, yet! 😭" : {
+
+    },
+    "None" : {
+
+    },
+    "None of your friends are on this board yet. Be the first!" : {
+
+    },
+    "None of your friends have climbed today's Daily Tower yet. Be the first!" : {
+
+    },
+    "Nope. Create One" : {
+
+    },
+    "Not a friend yet" : {
+
+    },
+    "Not Asked" : {
+
+    },
+    "Not Finished" : {
+
+    },
+    "Not Found" : {
+
+    },
+    "Not in this save point, so restoring it leaves this as it is" : {
+
+    },
+    "Not Me" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Not played yet" : {
+
+    },
+    "Not Saved" : {
+
+    },
+    "Not Saved for Offline Yet" : {
+
+    },
+    "Not Sent" : {
+
+    },
+    "Not sent yet." : {
+
+    },
+    "Not sent: encryption was turned off." : {
+
+    },
+    "Not Synced" : {
+
+    },
+    "Not taking friend requests" : {
+
+    },
+    "Nothing could be sent. This %@ can't read the %@ either: they were sent before it had its key." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing could be sent. This %1$@ can't read the %2$@ either: they were sent before it had its key."
+          }
+        }
+      }
+    },
+    "Nothing to restore. Your backup doesn't have your older messages: %@ were sent before it was set up, and the device that set it up couldn't read them. Approve this %@ from another device of yours instead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing to restore. Your backup doesn't have your older messages: %1$@ were sent before it was set up, and the device that set it up couldn't read them. Approve this %2$@ from another device of yours instead."
+          }
+        }
+      }
+    },
+    "Nothing was sent. Your other device can't read your %@ either: they were sent before it had its key. Try a device you've had longer, or Message Backup." : {
+
+    },
+    "Notice" : {
+
+    },
+    "Notification Settings" : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Now" : {
+
+    },
+    "Now → Save Point" : {
+
+    },
+    "Number %@ on the leaderboard" : {
+
+    },
+    "Number %lld, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Number %1$lld, %2$@"
+          }
+        }
+      }
+    },
+    "Off" : {
+
+    },
+    "Off, new conversations aren't encrypted unless you or your friend turn it on in the conversation's menu." : {
+
+    },
+    "Offers to cancel the request" : {
+
+    },
+    "Offers to unfriend them" : {
+
+    },
+    "Offline" : {
+
+    },
+    "Offline Games" : {
+
+    },
+    "OK" : {
+
+    },
+    "On" : {
+
+    },
+    "On an %@ others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out." : {
+
+    },
+    "On This %@" : {
+
+    },
+    "On your new device, open Messages and choose Restore Messages. Scan the QR code it shows, or type its code below." : {
+
+    },
+    "On your new device, open Messages and choose Restore Messages. Type the code it shows." : {
+
+    },
+    "Once you have friends, you can message them here. Search for players above." : {
+
+    },
+    "Online" : {
+
+    },
+    "Online First" : {
+
+    },
+    "Only %@'s friends can see the rest of this profile." : {
+
+    },
+    "Only %@'s friends can view their stats." : {
+
+    },
+    "Only send it if you know %@ got a new device. Anyone signed in to their account can ask." : {
+
+    },
+    "Only you and %@ will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you." : {
+
+    },
+    "Open %@" : {
+
+    },
+    "Open Empanadas.io to claim your reward." : {
+
+    },
+    "Open Messages" : {
+
+    },
+    "Open Settings" : {
+
+    },
+    "Open Two-Factor Authentication in Settings and enter your code, then try again." : {
+
+    },
+    "Opening your backup from iCloud Keychain…" : {
+
+    },
+    "Opening your backup with your passkey…" : {
+
+    },
+    "Opens in a sheet" : {
+
+    },
+    "Opens in Safari" : {
+
+    },
+    "Opens one of the games." : {
+
+    },
+    "Opens the full status page" : {
+
+    },
+    "Opens the game you played last." : {
+
+    },
+    "Opens Tower on your friends list" : {
+
+    },
+    "Opens your messages." : {
+
+    },
+    "Opt Out & Delete" : {
+
+    },
+    "Opt out of analytics?" : {
+
+    },
+    "Or leave it empty to scan its QR code." : {
+
+    },
+    "Other" : {
+
+    },
+    "Other Players" : {
+
+    },
+    "Other Sessions" : {
+
+    },
+    "Over the %lld character limit" : {
+
+    },
+    "Overwrite My Saves" : {
+
+    },
+    "Overwrite Save?" : {
+
+    },
+    "Partial Outage" : {
+
+    },
+    "Passcode" : {
+
+    },
+    "Passkey" : {
+
+    },
+    "Passkeys" : {
+
+    },
+    "Passkeys you added stop restoring it and need to be added again." : {
+
+    },
+    "Pepper" : {
+
+    },
+    "Peppers" : {
+
+    },
+    "Per Day" : {
+
+    },
+    "Perfect drops" : {
+
+    },
+    "Performance" : {
+
+    },
+    "Pick one to read it here." : {
+
+    },
+    "Pin" : {
+
+    },
+    "Pinned" : {
+
+    },
+    "Play" : {
+
+    },
+    "Play %@" : {
+
+    },
+    "Play ${game}" : {
+
+    },
+    "Play a Game" : {
+
+    },
+    "Played %@" : {
+
+    },
+    "Played just now" : {
+
+    },
+    "Player" : {
+
+    },
+    "Players" : {
+
+    },
+    "Players can be searched for once you're back online." : {
+
+    },
+    "Plays %@" : {
+
+    },
+    "Please complete a quick check first." : {
+
+    },
+    "Point" : {
+
+    },
+    "Point your camera at the QR code your new device shows." : {
+
+    },
+    "Points" : {
+
+    },
+    "Poof! They're Gone." : {
+
+    },
+    "Possible Outage" : {
+
+    },
+    "Posted %@" : {
+
+    },
+    "Prestige" : {
+
+    },
+    "Prestige %@" : {
+
+    },
+    "Prestige %@ of 100" : {
+
+    },
+    "Privacy" : {
+
+    },
+    "Privacy Policy" : {
+
+    },
+    "Private" : {
+
+    },
+    "Private by Default" : {
+
+    },
+    "Private profile" : {
+
+    },
+    "Private profiles keep their place, but their scores are hidden." : {
+
+    },
+    "Profile" : {
+
+    },
+    "Profile Picture" : {
+
+    },
+    "Profiles show up here once you're back online." : {
+
+    },
+    "Progress" : {
+
+    },
+    "Progress to %@" : {
+
+    },
+    "Public" : {
+
+    },
+    "Pumpkins" : {
+
+    },
+    "Pumpkins collected" : {
+
+    },
+    "Pumpkins Collected" : {
+
+    },
+    "QR code for the code below" : {
+
+    },
+    "Quick Check" : {
+
+    },
+    "Range" : {
+
+    },
+    "Rank progress" : {
+
+    },
+    "Ranked among you and your friends." : {
+
+    },
+    "Ranked by each player's best run on today's tower." : {
+
+    },
+    "Ranked by each player's best run." : {
+
+    },
+    "Ranked by each player's tallest stack." : {
+
+    },
+    "Ranked by spins made by hand." : {
+
+    },
+    "Rats blasted" : {
+
+    },
+    "Reach day %lld for %@ peppers every day. %lld days to go." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reach day %1$lld for %2$@ peppers every day. %3$lld days to go."
+          }
+        }
+      }
+    },
+    "Reached level %@" : {
+
+    },
+    "React" : {
+
+    },
+    "React %@" : {
+
+    },
+    "Read Receipts" : {
+
+    },
+    "Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'." : {
+
+    },
+    "Read the Latest" : {
+
+    },
+    "Received" : {
+
+    },
+    "Recent Activity" : {
+
+    },
+    "Reconnecting..." : {
+
+    },
+    "Record Network Requests" : {
+
+    },
+    "Refresh Ping" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove %@?" : {
+
+    },
+    "Remove From iCloud Keychain" : {
+
+    },
+    "Remove From iCloud Keychain?" : {
+
+    },
+    "Remove from My Messages" : {
+
+    },
+    "Remove from My Messages hides it for you only. It comes back if you message %@ again or they message you." : {
+
+    },
+    "Remove It" : {
+
+    },
+    "Removed" : {
+
+    },
+    "Reply" : {
+
+    },
+    "Replying to %@" : {
+
+    },
+    "Replying to %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Replying to %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Replying to yourself" : {
+
+    },
+    "Report" : {
+
+    },
+    "Report a Problem" : {
+
+    },
+    "Report as %@" : {
+
+    },
+    "Report it as %@? We'll take a look, and %@ won't know who reported it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Report it as %1$@? We'll take a look, and %2$@ won't know who reported it."
+          }
+        }
+      }
+    },
+    "Report This Message?" : {
+
+    },
+    "Report…" : {
+
+    },
+    "Request" : {
+
+    },
+    "Request Account Data Download" : {
+
+    },
+    "Request sent" : {
+
+    },
+    "Request Sent" : {
+
+    },
+    "Requests" : {
+
+    },
+    "Require %@" : {
+
+    },
+    "Response" : {
+
+    },
+    "Restore" : {
+
+    },
+    "Restore Messages" : {
+
+    },
+    "Restore with a passkey instead of a PIN." : {
+
+    },
+    "Restore Your Messages" : {
+
+    },
+    "Restore Your Messages From iCloud Keychain?" : {
+
+    },
+    "Retry" : {
+
+    },
+    "Review" : {
+
+    },
+    "Rounds" : {
+
+    },
+    "Rounds played" : {
+
+    },
+    "Runs" : {
+
+    },
+    "Runs played" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save Edit" : {
+
+    },
+    "Save Points" : {
+
+    },
+    "Save points load once you're back online." : {
+
+    },
+    "Save Restored" : {
+
+    },
+    "Save to iCloud Keychain" : {
+
+    },
+    "Saved" : {
+
+    },
+    "Saved %@" : {
+
+    },
+    "Saved for offline" : {
+
+    },
+    "Saved, Not on This %@" : {
+
+    },
+    "Saving to iCloud Keychain…" : {
+
+    },
+    "Saving..." : {
+
+    },
+    "Say Hi to %@" : {
+
+    },
+    "Scan QR Code" : {
+
+    },
+    "Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this %@. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device." : {
+
+    },
+    "Search by username to send a friend request. Friends can see each other's stats, and when they're online." : {
+
+    },
+    "Search friends" : {
+
+    },
+    "Search friends and players" : {
+
+    },
+    "Search Messages" : {
+
+    },
+    "Security" : {
+
+    },
+    "Security Warning" : {
+
+    },
+    "See all %@ friends" : {
+
+    },
+    "See All Updates" : {
+
+    },
+    "Seen" : {
+
+    },
+    "Seen %@" : {
+
+    },
+    "Seen just now" : {
+
+    },
+    "Seen yesterday" : {
+
+    },
+    "Send" : {
+
+    },
+    "Send as Plain Text" : {
+
+    },
+    "Send Feedback" : {
+
+    },
+    "Send My Copy" : {
+
+    },
+    "Send Without Encryption?" : {
+
+    },
+    "Send Your Copy to %@?" : {
+
+    },
+    "Sending" : {
+
+    },
+    "Sending your copy to %@: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sending your copy to %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Sent" : {
+
+    },
+    "Sent you a message." : {
+
+    },
+    "Server Error" : {
+
+    },
+    "Server error %@" : {
+
+    },
+    "Server Online" : {
+
+    },
+    "Server Status" : {
+
+    },
+    "Server status: %@" : {
+
+    },
+    "Sessions inactive for 30 days or longer are signed out automatically." : {
+
+    },
+    "Set a Backup PIN" : {
+
+    },
+    "Set a New PIN" : {
+
+    },
+    "Set a passcode for this %@ in the Settings app first." : {
+
+    },
+    "Set your status" : {
+
+    },
+    "Set your status…" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Share" : {
+
+    },
+    "Share Anyway" : {
+
+    },
+    "Share My Best" : {
+
+    },
+    "Share Profile" : {
+
+    },
+    "Show" : {
+
+    },
+    "Show Latest Messages" : {
+
+    },
+    "Show Messages in Notifications" : {
+
+    },
+    "Show Star Sign" : {
+
+    },
+    "Show Time" : {
+
+    },
+    "Show Zach on Leaderboards" : {
+
+    },
+    "Showing %@ of %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Showing %1$@ of %2$@."
+          }
+        }
+      }
+    },
+    "Showing what was saved %@" : {
+
+    },
+    "Shown on your profile, under your name." : {
+
+    },
+    "Shows its leaderboard" : {
+
+    },
+    "Shows the message this answers" : {
+
+    },
+    "Shows their profile" : {
+
+    },
+    "Shows this board in Game Center" : {
+
+    },
+    "Shows what restoring it changes" : {
+
+    },
+    "Sign In" : {
+
+    },
+    "Sign in to Empanadas.io first." : {
+
+    },
+    "Sign Out" : {
+
+    },
+    "Sign out %@?" : {
+
+    },
+    "Sign Out and Forget This %@" : {
+
+    },
+    "Sign Out Everywhere" : {
+
+    },
+    "Sign out everywhere?" : {
+
+    },
+    "Sign out of Empanadas.io?" : {
+
+    },
+    "Sign Out Web Only" : {
+
+    },
+    "Signed Out Everywhere" : {
+
+    },
+    "Signing Out…" : {
+
+    },
+    "Signing you in…" : {
+
+    },
+    "Signs out every device except this one. It can take up to 30 minutes to reach them all." : {
+
+    },
+    "Size" : {
+
+    },
+    "Skip This Step Next Time?" : {
+
+    },
+    "Some messages here can't be read on this %@ yet." : {
+
+    },
+    "Someone" : {
+
+    },
+    "Something Else" : {
+
+    },
+    "Something went wrong (%lld). Try again." : {
+
+    },
+    "Something went wrong on our end (%@). Try again!" : {
+
+    },
+    "Something went wrong on our end. Try again in a moment." : {
+
+    },
+    "Something went wrong on our end. Try again!" : {
+
+    },
+    "Something went wrong. Try again!" : {
+
+    },
+    "Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!" : {
+
+    },
+    "Sort" : {
+
+    },
+    "Sort Friends" : {
+
+    },
+    "Spam" : {
+
+    },
+    "Spin" : {
+
+    },
+    "Spin Only" : {
+
+    },
+    "Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are." : {
+
+    },
+    "Spin Progress" : {
+
+    },
+    "Spin the empanada" : {
+
+    },
+    "Spins" : {
+
+    },
+    "Spins earned each day" : {
+
+    },
+    "Stack it as high as you can" : {
+
+    },
+    "Staff" : {
+
+    },
+    "STAR SIGN" : {
+
+    },
+    "Start Reading" : {
+
+    },
+    "Starting…" : {
+
+    },
+    "Stats" : {
+
+    },
+    "Status" : {
+
+    },
+    "Status: %@" : {
+
+    },
+    "Still looking through encrypted conversations on this %@…" : {
+
+    },
+    "Stop Using" : {
+
+    },
+    "Stop Using %@?" : {
+
+    },
+    "Supporter" : {
+
+    },
+    "Swipe a session to sign it out." : {
+
+    },
+    "Sync to Game Center" : {
+
+    },
+    "Synced with" : {
+
+    },
+    "Take off %@" : {
+
+    },
+    "Take Off %@" : {
+
+    },
+    "Takes your reaction off" : {
+
+    },
+    "Tallest" : {
+
+    },
+    "Tallest tower" : {
+
+    },
+    "Tallest Tower" : {
+
+    },
+    "Tallest Towers" : {
+
+    },
+    "Tap to try again." : {
+
+    },
+    "Terms" : {
+
+    },
+    "Terms of Service" : {
+
+    },
+    "Thank You!" : {
+
+    },
+    "Thanks for reaching out! We typically reply within 3 days." : {
+
+    },
+    "Thanks for reaching out! Your feedback is on its way to us." : {
+
+    },
+    "Thanks for Telling Us" : {
+
+    },
+    "That account was deleted. Contact us if you'd like it back." : {
+
+    },
+    "That announcement isn't around anymore." : {
+
+    },
+    "That code expired. Try again." : {
+
+    },
+    "That couldn't be found." : {
+
+    },
+    "That doesn't look like a link. It should start with https://" : {
+
+    },
+    "That isn't the code on the device that asked. Don't send your copy unless it matches." : {
+
+    },
+    "That message couldn't be sent. Try again." : {
+
+    },
+    "That message is too long. Keep it under %@ characters." : {
+
+    },
+    "That message isn't here any more." : {
+
+    },
+    "That message was deleted." : {
+
+    },
+    "That passkey can restore your messages now." : {
+
+    },
+    "That passkey can restore your messages on this %@. Your Backup PIN stays on, since this passkey doesn't sync to your other devices." : {
+
+    },
+    "That passkey can't lock or unlock Message Backup. Try one saved in iCloud Keychain or a password manager like 1Password." : {
+
+    },
+    "That passkey doesn't match. Try another, or use your Backup PIN." : {
+
+    },
+    "That passkey is saved only on this device, so it couldn't restore your messages on a new one." : {
+
+    },
+    "That passkey isn't on your account. Add it in Settings under Passkeys first." : {
+
+    },
+    "That passkey no longer restores your messages. It still signs you in." : {
+
+    },
+    "That player couldn't be found." : {
+
+    },
+    "That save point couldn't be found. Refresh the list and try again." : {
+
+    },
+    "That save point is from before an anti-cheat reset, so it can't be restored." : {
+
+    },
+    "That session has already signed out." : {
+
+    },
+    "That sign-in didn't finish. Try again." : {
+
+    },
+    "That sign-in took too long or was already used. Try again." : {
+
+    },
+    "That sign-in took too long. Try again." : {
+
+    },
+    "That was already answered." : {
+
+    },
+    "That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can turn on Message Backup again." : {
+
+    },
+    "That was the last try, so the backup is gone. You can turn on Message Backup again." : {
+
+    },
+    "That was the last try, so your message backup was deleted." : {
+
+    },
+    "That's a %lld-day streak." : {
+
+    },
+    "That's a lot at once. Try again in a minute." : {
+
+    },
+    "That's a lot of tries. Wait a minute and try again." : {
+
+    },
+    "That's not your Backup PIN." : {
+
+    },
+    "The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have." : {
+
+    },
+    "The camera couldn't be started. Type the code instead." : {
+
+    },
+    "The copy in iCloud Keychain is out of date." : {
+
+    },
+    "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most." : {
+
+    },
+    "The friends board isn't available yet. Try again later." : {
+
+    },
+    "The page stopped unexpectedly." : {
+
+    },
+    "The passkey didn't work. Try again." : {
+
+    },
+    "The PINs don't match." : {
+
+    },
+    "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern." : {
+
+    },
+    "The scores show up here once you're back online." : {
+
+    },
+    "The sign-in window couldn't open. Try again." : {
+
+    },
+    "The status page will load once you're back online." : {
+
+    },
+    "Their devices changed. Try again." : {
+
+    },
+    "them" : {
+
+    },
+    "Theme" : {
+
+    },
+    "There was an issue connecting to the server. Try again? (%lld)" : {
+
+    },
+    "There were no encrypted messages to send." : {
+
+    },
+    "There's no activity to show yet." : {
+
+    },
+    "These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to takeover your account." : {
+
+    },
+    "They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off." : {
+
+    },
+    "They lead %lld to %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They lead %1$lld to %2$lld"
+          }
+        }
+      }
+    },
+    "They pick up from there the next time you play. What you had before is the newest save point, if you change your mind." : {
+
+    },
+    "They said no to sending their copy. You can ask again tomorrow." : {
+
+    },
+    "They're recorded as you play the Spin Game, about once a day. Check back after your next session." : {
+
+    },
+    "This %@" : {
+
+    },
+    "This %@ can already read everything in your backup." : {
+
+    },
+    "This %@ is already sending messages to a device. Try again once it's done." : {
+
+    },
+    "This %@'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out." : {
+
+    },
+    "This conversation is end-to-end encrypted now. Try again." : {
+
+    },
+    "This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with %@. Plain text can be read by Empanadas.io." : {
+
+    },
+    "This deactivates your account right away. Your friends and messages are removed now, and everything else, game stats included, is erased within 90 days." : {
+
+    },
+    "This deletes the analytics collected for your account. You can opt back in later." : {
+
+    },
+    "This Device" : {
+
+    },
+    "This device can already read everything here." : {
+
+    },
+    "This is a demo account for App Review, so rewards aren't saved." : {
+
+    },
+    "This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup." : {
+
+    },
+    "This makes a new backup from the messages this %@ can read. Anything only your other devices could read isn't in it." : {
+
+    },
+    "this month" : {
+
+    },
+    "This Page Stopped" : {
+
+    },
+    "This Passkey" : {
+
+    },
+    "This player couldn't be found. Their account may have been deactivated." : {
+
+    },
+    "This removes the games saved for offline play. They won't be saved again until Low Data Mode is off." : {
+
+    },
+    "This removes the games saved for offline play. You won't be able to play until you're back online." : {
+
+    },
+    "This save point is from before the other games and peppers were kept with it, so only the Spin Game changes." : {
+
+    },
+    "this session" : {
+
+    },
+    "This shows up once you're back online." : {
+
+    },
+    "this week" : {
+
+    },
+    "This week of your streak" : {
+
+    },
+    "this year" : {
+
+    },
+    "Time" : {
+
+    },
+    "To restore with a passkey instead of a PIN, first add one in Settings under Passkeys." : {
+
+    },
+    "To sign out this device, use Sign Out in Settings." : {
+
+    },
+    "today" : {
+
+    },
+    "Today" : {
+
+    },
+    "Today's %@ peppers are yours. Tomorrow pays %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Today's %1$@ peppers are yours. Tomorrow pays %2$@."
+          }
+        }
+      }
+    },
+    "Today's Daily Tower" : {
+
+    },
+    "Today's reward is %@ peppers. Come back every day to build your streak." : {
+
+    },
+    "Today's reward is already yours. Come back tomorrow!" : {
+
+    },
+    "Tomorrow is day %lld: %@ peppers, and every day after it!" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomorrow is day %1$lld: %2$@ peppers, and every day after it!"
+          }
+        }
+      }
+    },
+    "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does." : {
+
+    },
+    "Too many wrong tries locked your PIN." : {
+
+    },
+    "Top rank reached" : {
+
+    },
+    "Total" : {
+
+    },
+    "total spins" : {
+
+    },
+    "Total XP" : {
+
+    },
+    "Tower" : {
+
+    },
+    "Tower best" : {
+
+    },
+    "Tower Best" : {
+
+    },
+    "Tower board" : {
+
+    },
+    "Tower board, today" : {
+
+    },
+    "Tower challenge" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Turn it on to keep your messages if you get a new phone or computer." : {
+
+    },
+    "Turn Off" : {
+
+    },
+    "Turn Off Backup PIN" : {
+
+    },
+    "Turn Off Encryption" : {
+
+    },
+    "Turn Off Encryption?" : {
+
+    },
+    "Turn Off Message Backup" : {
+
+    },
+    "Turn Off Message Backup?" : {
+
+    },
+    "Turn Off Your Backup PIN?" : {
+
+    },
+    "Turn On" : {
+
+    },
+    "Turn On Again" : {
+
+    },
+    "Turn On Backup PIN" : {
+
+    },
+    "Turn On Encryption" : {
+
+    },
+    "Turn On Encryption?" : {
+
+    },
+    "Turn On in Settings" : {
+
+    },
+    "Turn On Message Backup" : {
+
+    },
+    "Turn on Message Backup in Message Settings > Security, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have." : {
+
+    },
+    "Turn on Message Backup, and a new phone or computer can restore your encrypted messages." : {
+
+    },
+    "Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device." : {
+
+    },
+    "Turn On Notifications" : {
+
+    },
+    "Turning this feature on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!" : {
+
+    },
+    "Two-Factor Authentication" : {
+
+    },
+    "Type %@ to confirm" : {
+
+    },
+    "Type a cool status…" : {
+
+    },
+    "Type a longer word to search every conversation." : {
+
+    },
+    "Type a message first." : {
+
+    },
+    "Type any emoji" : {
+
+    },
+    "Typing Status" : {
+
+    },
+    "typing…" : {
+
+    },
+    "Unable to fetch new messages, here's what's available on this %@." : {
+
+    },
+    "Unblock" : {
+
+    },
+    "Unblock %@" : {
+
+    },
+    "Unchanged" : {
+
+    },
+    "Unfriend" : {
+
+    },
+    "Unfriend %@?" : {
+
+    },
+    "Unknown Device" : {
+
+    },
+    "Unknown Status" : {
+
+    },
+    "Unlock" : {
+
+    },
+    "Unlock your messages" : {
+
+    },
+    "Unlocked" : {
+
+    },
+    "Unmute" : {
+
+    },
+    "Unpin" : {
+
+    },
+    "Unread Only" : {
+
+    },
+    "Until I Turn It Back On" : {
+
+    },
+    "Update" : {
+
+    },
+    "Updated %@" : {
+
+    },
+    "Updated %lldm ago" : {
+
+    },
+    "Updated %llds ago" : {
+
+    },
+    "Updated just now" : {
+
+    },
+    "Updates" : {
+
+    },
+    "Updates show up here once you're back online." : {
+
+    },
+    "Upload Picture" : {
+
+    },
+    "Usage Analytics" : {
+
+    },
+    "Use %lld or more digits." : {
+
+    },
+    "Use a Passkey Instead" : {
+
+    },
+    "Use a PIN Instead" : {
+
+    },
+    "Use Another Device" : {
+
+    },
+    "Use Message Backup Instead" : {
+
+    },
+    "Use Passkey" : {
+
+    },
+    "Use the app and requests will show up here." : {
+
+    },
+    "Use your passkey to restore your encrypted messages on this %@." : {
+
+    },
+    "Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember." : {
+
+    },
+    "Use your passkey, then choose the one to add…" : {
+
+    },
+    "Username" : {
+
+    },
+    "Verify Email" : {
+
+    },
+    "Verify that address so our reply reaches you." : {
+
+    },
+    "Verify your email address to send messages." : {
+
+    },
+    "Verify your email to secure the account and unlock everything." : {
+
+    },
+    "Verify your email to set a status." : {
+
+    },
+    "Versus" : {
+
+    },
+    "Vibrations in supported games for a more immersive experience." : {
+
+    },
+    "View Breakdown" : {
+
+    },
+    "View on %@" : {
+
+    },
+    "View Profile" : {
+
+    },
+    "View Status Page" : {
+
+    },
+    "View the full status page" : {
+
+    },
+    "Waiting for a connection. It sends once you're back online." : {
+
+    },
+    "Waiting for a connection…" : {
+
+    },
+    "Waiting for connection..." : {
+
+    },
+    "Waiting for Download..." : {
+
+    },
+    "Waiting for your other device…" : {
+
+    },
+    "Waiting on %@ to accept your friend request." : {
+
+    },
+    "Wants to be friends" : {
+
+    },
+    "Wants to be your friend" : {
+
+    },
+    "Warning" : {
+
+    },
+    "We couldn't confirm this is the Empanadas app on a real device. Try again!" : {
+
+    },
+    "We couldn't reach our announcements right now. Give it another go." : {
+
+    },
+    "We typically reply within 3 days, to %@." : {
+
+    },
+    "We typically reply within 3 days." : {
+
+    },
+    "We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it." : {
+
+    },
+    "We're having issues! Please stand by." : {
+
+    },
+    "Weak Connection" : {
+
+    },
+    "Web Only signs out browsers and leaves your Empanadas.io apps as they are." : {
+
+    },
+    "Website Outage" : {
+
+    },
+    "Welcome to your very own Empanadas.io account!" : {
+
+    },
+    "Welcome! Let's get you started." : {
+
+    },
+    "What Earned It" : {
+
+    },
+    "What's on your mind?" : {
+
+    },
+    "When a new device of yours shows a code, approve it here." : {
+
+    },
+    "Within the character limit" : {
+
+    },
+    "Working" : {
+
+    },
+    "XXXX-XXXX-XXXX-XXXX" : {
+
+    },
+    "XXXXX-XXXXX" : {
+
+    },
+    "Yesterday" : {
+
+    },
+    "You" : {
+
+    },
+    "You and %@" : {
+
+    },
+    "You and your friends, whether or not your profiles are private." : {
+
+    },
+    "You aren't able to view %@'s profile until you're friends." : {
+
+    },
+    "You aren't signed in anywhere else." : {
+
+    },
+    "You blocked %@. Unblock them to send a message." : {
+
+    },
+    "You can message players once you're friends." : {
+
+    },
+    "You can only message friends. Add %@ as a friend to message them." : {
+
+    },
+    "You can read your newest messages now, and the rest keep arriving." : {
+
+    },
+    "You can send another one later." : {
+
+    },
+    "You can't message %@ right now." : {
+
+    },
+    "You can't message %@." : {
+
+    },
+    "You can't message this person while they are blocked." : {
+
+    },
+    "You can't message yourself." : {
+
+    },
+    "You have %@ peppers" : {
+
+    },
+    "You have 1 pepper" : {
+
+    },
+    "You haven't played any games, yet!" : {
+
+    },
+    "You just restored a save. Give it %lld more seconds and try again." : {
+
+    },
+    "You just restored a save. Give it 1 more second and try again." : {
+
+    },
+    "You lead %lld to %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You lead %1$lld to %2$lld"
+          }
+        }
+      }
+    },
+    "You might run into interruptions or issues: We're working on it!" : {
+
+    },
+    "You missed a day, so your streak slipped back. Claim today's peppers to build it up again." : {
+
+    },
+    "You turned off end-to-end encryption." : {
+
+    },
+    "You turned on end-to-end encryption." : {
+
+    },
+    "You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told." : {
+
+    },
+    "You won't be notified of new messages. They still show here, and they're not told." : {
+
+    },
+    "You: " : {
+
+    },
+    "You: %@" : {
+
+    },
+    "You'll be able to see %@'s profile once they accept your friend request." : {
+
+    },
+    "You'll be able to see %@'s stats once your friend request gets approved." : {
+
+    },
+    "You'll need it to restore your messages on a new device. We can't see it or reset it." : {
+
+    },
+    "You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request." : {
+
+    },
+    "You'll use your backup's passkey next." : {
+
+    },
+    "You're all caught up" : {
+
+    },
+    "You're in Control" : {
+
+    },
+    "You're not on it yet" : {
+
+    },
+    "You're number %@" : {
+
+    },
+    "You're Offline" : {
+
+    },
+    "You're offline." : {
+
+    },
+    "You're offline. Games you've played before still work, and your progress syncs when you're back." : {
+
+    },
+    "You're offline. Message Backup can be checked once you're back online." : {
+
+    },
+    "You're offline. Restoring a save needs a connection." : {
+
+    },
+    "You're offline. Save points load once you're back online." : {
+
+    },
+    "You're offline. Showing encrypted messages found on this %@." : {
+
+    },
+    "You're offline. Signing in needs a connection." : {
+
+    },
+    "You're offline. Your feedback can be sent once you're back online." : {
+
+    },
+    "You're offline. Your games are saved on this device, and your progress syncs when you're back." : {
+
+    },
+    "You're on fire! Keep the streak going for %@ peppers every day." : {
+
+    },
+    "You're sending messages too quickly. Wait a minute and try again." : {
+
+    },
+    "You've been an Empanada for %@ day." : {
+
+    },
+    "You've been an Empanada for %@ days." : {
+
+    },
+    "You've been signed out." : {
+
+    },
+    "Your %@ is on Low Power Mode, so your games will show reduced effects by default." : {
+
+    },
+    "Your Account" : {
+
+    },
+    "Your account couldn't be loaded (%@)." : {
+
+    },
+    "Your account couldn't be loaded." : {
+
+    },
+    "Your account has no passkeys yet. Add one in Settings under Passkeys first." : {
+
+    },
+    "Your account will not sync to Game Center." : {
+
+    },
+    "Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on." : {
+
+    },
+    "Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it." : {
+
+    },
+    "Your backup changed on another device." : {
+
+    },
+    "Your backup changed on another device. Open Encrypted Messages again and try again." : {
+
+    },
+    "Your backup doesn't have any encrypted messages yet." : {
+
+    },
+    "Your Backup PIN is %lld or more digits." : {
+
+    },
+    "Your Backup PIN is off. Your passkey restores your messages." : {
+
+    },
+    "Your Backup PIN is on. Your backup and its passkeys are unchanged." : {
+
+    },
+    "Your Backup PIN restores your messages on a new device." : {
+
+    },
+    "Your best scores are synced as well as your leaderboard placements." : {
+
+    },
+    "Your best streak: %@ days." : {
+
+    },
+    "Your best streak: 1 day." : {
+
+    },
+    "Your current progress is kept as a new save point first, so you can undo this." : {
+
+    },
+    "Your Current Save" : {
+
+    },
+    "Your dashboard shows up here once you're back online. Games you've played before still work offline." : {
+
+    },
+    "Your Devices" : {
+
+    },
+    "Your Empanadas.io apps are still signed in." : {
+
+    },
+    "Your Friends" : {
+
+    },
+    "Your games are back to how they were on %@." : {
+
+    },
+    "Your iPhone, iPad and Mac signed in to the same Apple ID can then restore your messages without a passkey or PIN, if iCloud Keychain is on. Anyone who shares this Apple ID could restore them too." : {
+
+    },
+    "Your Keys Stay With You" : {
+
+    },
+    "Your message backup couldn't be opened." : {
+
+    },
+    "Your Message Backup is no longer saved to iCloud Keychain." : {
+
+    },
+    "Your Message Backup is saved in iCloud Keychain, so this %@ can unlock your older messages without your PIN." : {
+
+    },
+    "Your Message Backup is saved to iCloud Keychain. Your iPhone, iPad and Mac on the same Apple ID can restore it without a passkey or PIN, if iCloud Keychain is turned on there (Settings, your name, iCloud, Passwords and Keychain)." : {
+
+    },
+    "Your messages show up here once you're back online." : {
+
+    },
+    "your new device" : {
+
+    },
+    "Your newest messages can be read now. The rest keep arriving while Messages is open." : {
+
+    },
+    "Your other device approved this %@ but didn't send any messages. It may not be able to read your older messages either." : {
+
+    },
+    "Your other device stopped sending messages. Restore again to get the rest." : {
+
+    },
+    "Your passkey or Backup PIN restores your messages on a new device." : {
+
+    },
+    "Your passkey restores them on a new phone or computer." : {
+
+    },
+    "Your passkey restores your messages instead." : {
+
+    },
+    "Your passkey restores your messages now, so your Backup PIN is turned off." : {
+
+    },
+    "Your passkey restores your messages on a new device." : {
+
+    },
+    "Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here." : {
+
+    },
+    "Your PIN is locked after too many wrong tries. Set a new one first." : {
+
+    },
+    "Your Place" : {
+
+    },
+    "Your Progress, Backed Up" : {
+
+    },
+    "Your reply to %@ wasn't sent" : {
+
+    },
+    "Your reward is already being claimed." : {
+
+    },
+    "Your save points couldn't be loaded (%@)." : {
+
+    },
+    "Your saves will be overwritten with the save point from %@." : {
+
+    },
+    "Your session needs refreshing. Try again." : {
+
+    },
+    "Your settings can be changed again once you're back online." : {
+
+    },
+    "Your Spin, Flappy and Tower saves and your pepper balance all go back to this point." : {
+
+    },
+    "Your Spin, Flappy, Tower and Goop's Galaxy saves and your pepper balance all go back to this point." : {
+
+    },
+    "Your streak went out. Light it back up today!" : {
+
+    },
+    "Yup! Sign In" : {
+
+    },
+    "Zach" : {
+
+    },
+    "Zach has been doing this a while, so he's hidden from leaderboards to give others hope." : {
+
+    }
+  },
   "version" : "1.0"
 }

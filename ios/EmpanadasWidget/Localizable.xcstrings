@@ -1,5 +1,119 @@
 {
   "sourceLanguage" : "en",
-  "strings" : {},
+  "strings" : {
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%lld Days" : {
+
+    },
+    "1 Day" : {
+
+    },
+    "Claim" : {
+
+    },
+    "Claim %lld" : {
+
+    },
+    "Claim %lld peppers" : {
+
+    },
+    "Claim Daily Reward" : {
+
+    },
+    "Claim today's reward" : {
+
+    },
+    "Claimed today" : {
+
+    },
+    "Claims today's peppers and keeps your streak going." : {
+
+    },
+    "Daily Streak" : {
+
+    },
+    "Daily streak, %@. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Daily streak, %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "Daily streak. Open the app" : {
+
+    },
+    "Empanadas.io" : {
+
+    },
+    "Flappy" : {
+
+    },
+    "Fly between the pipes" : {
+
+    },
+    "Games" : {
+
+    },
+    "Jump Back In" : {
+
+    },
+    "Jump back into the game you played last, with your best scores." : {
+
+    },
+    "Not played here yet" : {
+
+    },
+    "Open Empanadas.io to claim your reward." : {
+
+    },
+    "Open the app" : {
+
+    },
+    "Opens the game you played last." : {
+
+    },
+    "Play" : {
+
+    },
+    "Play a Game" : {
+
+    },
+    "Played %@" : {
+
+    },
+    "Played just now" : {
+
+    },
+    "Sign in to see your games here." : {
+
+    },
+    "Spin" : {
+
+    },
+    "Spin the empanada" : {
+
+    },
+    "Stack it as high as you can" : {
+
+    },
+    "Tower" : {
+
+    },
+    "Your streak, and whether today's reward is claimed." : {
+
+    }
+  },
   "version" : "1.0"
 }
