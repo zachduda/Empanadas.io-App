@@ -194,7 +194,6 @@ enum SavePointsReason {
 
     static func cooldown(_ seconds: Int) -> String {
         let seconds = max(1, seconds)
-        return seconds == 1 ? String(localized: "You just restored a save. Give it 1 more second and try again.")
-                : String(localized: "You just restored a save. Give it \(seconds) more seconds and try again.")
+        return String(localized: "You just restored a save. Give it \(seconds) more seconds and try again.")
     }
 }

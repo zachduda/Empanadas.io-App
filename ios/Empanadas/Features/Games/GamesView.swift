@@ -72,7 +72,7 @@ struct GamesView: View {
               : String(localized: "You're offline. Games you've played before still work, and your progress syncs when you're back."),
               systemImage: "wifi.slash")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -157,6 +157,7 @@ private struct GameCard: View {
     let rank: Int?
     /// Its "Played ..." pill stands out, in place of a separate Jump Back In card.
     var isLatest = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     static let cornerRadius: CGFloat = 22
     private static let shape = RoundedRectangle(cornerRadius: GameCard.cornerRadius, style: .continuous)
@@ -192,7 +193,7 @@ private struct GameCard: View {
                     .font(.brand(.title3, .extraBold))
                 Text(game.subtitle)
                     .font(.footnote)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Image(systemName: "play.fill")
@@ -205,12 +206,14 @@ private struct GameCard: View {
     }
 
     private var badges: some View {
-        HStack(spacing: 8) {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
             switch status {
             case .played(let text)? where isLatest:
                 Label(text, systemImage: "clock.fill")
                     .font(.caption.weight(.bold))
-                    .lineLimit(1)
+                    .oneLineUntilLargeText()
                     .foregroundStyle(game.deepTint)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -233,7 +236,7 @@ private struct GameCard: View {
     private func pill(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
             .font(.caption.weight(.semibold))
-            .lineLimit(1)
+            .oneLineUntilLargeText()
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(.black.opacity(0.18), in: Capsule())
@@ -242,9 +245,11 @@ private struct GameCard: View {
     /// On a darker band so they read on every game's colour. Dashes until the dashboard has come.
     private var numbers: some View {
         let shown = stats ?? Dashboard(account: .init()).quickStats(for: game)
-        return HStack(spacing: 0) {
+        let stacked = textSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             ForEach(Array(shown.enumerated()), id: \.element.label) { index, stat in
-                if index > 0 {
+                if index > 0, !stacked {
                     Rectangle()
                         .fill(.white.opacity(0.25))
                         .frame(width: 1, height: 28)
@@ -257,8 +262,7 @@ private struct GameCard: View {
                         .contentTransition(.numericText(value: Double(stat.value)))
                     Text(stat.label)
                         .font(.caption2.weight(.medium))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .oneLineUntilLargeText()
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -305,7 +309,7 @@ private struct LinkRow: View {
                     .font(.body.weight(.semibold))
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")

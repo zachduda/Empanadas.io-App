@@ -48,7 +48,7 @@ struct SettingsView: View {
                     }
                 } footer: {
                     if !model.isOnline {
-                        Text("Your settings can be changed again once you're back online.")
+                        Text("Your settings can be changed again once you're back online.").foregroundStyle(Palette.secondaryText)
                     }
                 }
                 .listRowInsets(EdgeInsets())
@@ -73,7 +73,7 @@ struct SettingsView: View {
                     Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
                     Button("Try Again") { Task { await settings.load(app: model) } }
                 } footer: {
-                    Text("Everything can still be changed under Account below.")
+                    Text("Everything can still be changed under Account below.").foregroundStyle(Palette.secondaryText)
                 }
             }
 
@@ -117,7 +117,7 @@ struct SettingsView: View {
                     deletingAccount = true
                 }
             } footer: {
-                Text("Deleting removes everything. It can't be undone.")
+                Text("Deleting removes everything. It can't be undone.").foregroundStyle(Palette.secondaryText)
             }
         }
         .readableListWidth()
@@ -193,7 +193,7 @@ struct SettingsView: View {
                         if !account.email.isEmpty {
                             Text(account.email)
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                         if let pending = account.pendingEmail {
                             Text("Confirm \(pending) from your inbox")
@@ -218,13 +218,15 @@ struct SettingsView: View {
     }
 
     private var appearanceSection: some View {
-        Section("Appearance") {
+        Section {
             Picker("Theme", selection: setting(\.theme, "theme")) {
                 Text("Match Device").tag(0)
                 Text("Light").tag(1)
                 Text("Dark").tag(2)
             }
             .disabled(settings.isSaving("theme"))
+        } header: {
+            Text("Appearance").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -261,9 +263,9 @@ struct SettingsView: View {
                 Text("This deletes the analytics collected for your account. You can opt back in later.")
             }
         } header: {
-            Text("Privacy")
+            Text("Privacy").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("A friends-only profile hides your profile page and game stats from everyone except accepted friends.")
+            Text("A friends-only profile hides your profile page and game stats from everyone except accepted friends.").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -278,14 +280,14 @@ struct SettingsView: View {
             Toggle("Everything Else", isOn: toggle(\.otheremails, "otheremails"))
                 .disabled(settings.isSaving("otheremails"))
         } header: {
-            Text("Email")
+            Text("Email").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text("Account and security emails are always sent.")
+            Text("Account and security emails are always sent.").foregroundStyle(Palette.secondaryText)
         }
     }
 
     private var accountSection: some View {
-        Section("Account") {
+        Section {
             NavigationLink {
                 WebDestination(url: SiteURLs.account, title: String(localized: "Account"))
                     .onAppear { settings.invalidate() }
@@ -317,6 +319,8 @@ struct SettingsView: View {
             NavigationLink(value: GameDataRoute.savePoints) {
                 Label("Manage Game Data", systemImage: "externaldrive.fill.badge.timemachine")
             }
+        } header: {
+            Text("Account").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -340,10 +344,11 @@ struct SettingsView: View {
                 Button("Turn On in Settings") { push.openSystemSettings() }
             }
         } header: {
-            Text("Notifications")
+            Text("Notifications").foregroundStyle(Palette.secondaryText)
         } footer: {
             Text(String(localized: "Get notified when friends add you, challenge you or message you, plus the occasional update.")
                 + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : ""))
+                .foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -380,9 +385,9 @@ struct SettingsView: View {
                      : String(localized: "This removes the games saved for offline play. You won't be able to play until you're back online."))
             }
         } header: {
-            Text("App")
+            Text("App").foregroundStyle(Palette.secondaryText)
         } footer: {
-            Text(appNote)
+            Text(appNote).foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -431,24 +436,26 @@ struct SettingsView: View {
                 LabeledContent("Game Center", value: String(localized: "Not Synced"))
             }
         } header: {
-            Text("Game Center")
+            Text("Game Center").foregroundStyle(Palette.secondaryText)
         } footer: {
             if !gameCenter.isSignedIn && !gameCenter.canSignIn {
-                Text("Keep the competition going with your friends by syncing your progress with Game Center.")
+                Text("Keep the competition going with your friends by syncing your progress with Game Center.").foregroundStyle(Palette.secondaryText)
             } else if gameCenter.postsScores {
-                Text("Your best scores are synced as well as your leaderboard placements.")
+                Text("Your best scores are synced as well as your leaderboard placements.").foregroundStyle(Palette.secondaryText)
             } else {
-                Text("Your account will not sync to Game Center.")
+                Text("Your account will not sync to Game Center.").foregroundStyle(Palette.secondaryText)
             }
         }
     }
 
     private var aboutSection: some View {
-        Section("About") {
+        Section {
             NavigationLink("Send Feedback") { FeedbackView() }
             sheetRow(String(localized: "Privacy Policy"), url: SiteURLs.privacy)
             sheetRow(String(localized: "Terms of Service"), url: SiteURLs.terms, title: String(localized: "Terms"))
             NavigationLink("Advanced") { AdvancedSettingsView() }
+        } header: {
+            Text("About").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -472,7 +479,7 @@ struct SettingsView: View {
 
     /// The light from the site's Updates page, pulsing while kept up to date, with the full status page behind it (StatusPageView).
     private var serverStatusSection: some View {
-        Section("Server Status") {
+        Section {
             Button {
                 model.showingStatusPage = true
             } label: {
@@ -484,7 +491,7 @@ struct SettingsView: View {
                             .foregroundStyle(Color.primary)
                         Text("View the full status page")
                             .font(.caption)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -497,6 +504,8 @@ struct SettingsView: View {
             .accessibilityLabel("Server status: \(statusText)")
             .accessibilityHint("Opens the full status page")
             .task { await model.watchServerStatus(every: ServerStatus.maxAge) }
+        } header: {
+            Text("Server Status").foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -511,7 +520,7 @@ struct SettingsView: View {
         } else {
             Image(systemName: "wifi.slash")
                 .font(.subheadline)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
     }
 

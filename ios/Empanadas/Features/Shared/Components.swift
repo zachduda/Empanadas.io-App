@@ -38,6 +38,8 @@ enum Palette {
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
 
     static let friendsText = adaptive(light: 0x7952B3, dark: Color(hex: 0xB79AE6))
+    /// The system's secondary label is under 4.5:1 on the cards.
+    static let secondaryText = adaptive(light: 0x5F5F66, dark: Color(hex: 0xA1A1AA))
 
     private static func adaptive(light: UInt32, dark: Color) -> Color {
         let light = UIColor(Color(hex: light))
@@ -289,7 +291,7 @@ struct Card<Content: View>: View {
                     if let aside {
                         Text(aside)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -359,7 +361,7 @@ struct StatTile: View {
                     Text(value, format: .number)
                         .contentTransition(.numericText(value: Double(value)))
                     if let suffix {
-                        Text(suffix).foregroundStyle(.secondary)
+                        Text(suffix).foregroundStyle(Palette.secondaryText)
                     }
                 }
                 .font(.brand(.headline, .bold, size: 18))
@@ -367,8 +369,8 @@ struct StatTile: View {
                 .minimumScaleFactor(0.7)
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .oneLineUntilLargeText()
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if opens {
@@ -440,7 +442,7 @@ struct OfflineNotice: View {
                     } else {
                         Image(systemName: isOnline ? "exclamationmark.arrow.triangle.2.circlepath" : "wifi.slash")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(isOnline ? Color.orange : Color.secondary)
+                            .foregroundStyle(isOnline ? Color.orange : Palette.secondaryText)
                     }
                 }
                 .accessibilityHidden(true)
@@ -452,7 +454,7 @@ struct OfflineNotice: View {
                             Text("Showing what was saved \(updatedAt, format: .relative(presentation: .named))")
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 Spacer(minLength: 0)
@@ -483,7 +485,7 @@ struct LowPowerNotice: View {
                     .font(.subheadline.weight(.semibold))
                 Text("Empanadas shouldn't drain your \(AccountAPI.deviceLabel): We're reducing effects and gameplay to save power.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -491,7 +493,7 @@ struct LowPowerNotice: View {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -724,7 +726,7 @@ struct Avatar: View {
             Image(systemName: "person.crop.circle.fill")
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
@@ -751,13 +753,13 @@ extension View {
     }
 }
 
-/// At accessibility sizes, room to wrap rather than cut a name short.
+/// Above the default size, room to wrap rather than cut a name short.
 private struct OneLineUntilLargeText: ViewModifier {
     let lines: Int
     @Environment(\.dynamicTypeSize) private var size
 
     func body(content: Content) -> some View {
-        content.lineLimit(size.isAccessibilitySize ? lines : 1)
+        content.lineLimit(size > .large ? lines : 1)
     }
 }
 

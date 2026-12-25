@@ -66,7 +66,8 @@ xcodebuild test -project Empanadas.xcodeproj -scheme Empanadas \
 ```
 
 The `iOS` GitHub Actions workflow does the same on every change under `ios/`,
-on an iPhone simulator and again on the largest iPad one.
+on an iPhone simulator and again on the largest iPad one. Its "Build and test"
+job is meant to be a required check on `main`.
 
 Both runs also draw the native screens with a made-up account
 (`EmpanadasTests/ScreenshotTests.swift`): the iPhone's own screen, and on the
@@ -86,13 +87,17 @@ TEST_RUNNER_SCREENSHOTS_DIR=/tmp/screenshots xcodebuild test -project Empanadas.
 The iPhone run also has Apple's accessibility audit check the main screens
 (`EmpanadasUITests/`). It opens the Debug build with `-demoScreen <name>`,
 which shows that screen with the made-up account (`App/DemoData.swift`).
+Findings checked to be false positives are filtered in the test, each with its
+reason (contrast is measured again from the pixels); a failing screen is saved with the findings outlined under `audit/` in
+the screenshots artifact.
 
 ## Text and translations
 
 User-facing text is in String Catalogs (`Localizable.xcstrings` in the app,
 widget and notification folders, and `InfoPlist.xcstrings`). SwiftUI literals
 are picked up by the build; wrap other strings in `String(localized:)`. Text
-the site sends is not translated here.
+the site sends is not translated here. Counts pass the number into the string
+and take their plural forms from the catalog.
 
 ## Before submitting to the App Store
 

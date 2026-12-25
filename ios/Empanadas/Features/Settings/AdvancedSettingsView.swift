@@ -43,7 +43,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Performance")
             } footer: {
-                Text((log.latencyCount == 1 ? String(localized: "1 Request") : String(localized: "\(log.latencyCount) Requests")) + "\n" + String(localized: "Average time each request took to get a response."))
+                Text(String(localized: "\(log.latencyCount) Requests") + "\n" + String(localized: "Average time each request took to get a response."))
             }
 
             Section {

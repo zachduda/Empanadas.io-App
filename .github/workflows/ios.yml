@@ -1,5 +1,7 @@
-# Builds the iOS app and runs its unit tests whenever anything under ios/
+# Builds the iOS app and runs its tests whenever anything under ios/
 # changes. Unsigned: signing and App Store uploads happen from Xcode.
+# "Build and test" is a required check, so pull requests have no paths filter:
+# the job is skipped, which passes, when nothing under ios/ changed.
 
 name: iOS
 
@@ -9,15 +11,37 @@ on:
     paths: [ "ios/**", ".github/workflows/ios.yml" ]
   pull_request:
     branches: [ "main" ]
-    paths: [ "ios/**", ".github/workflows/ios.yml" ]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Find iOS changes
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.files.outputs.ios }}
+    steps:
+    - id: files
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        ios=true
+        if [ -n "$PR" ]; then
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, .previous_filename // empty')
+          grep -qE '^(ios/|\.github/workflows/ios\.yml$)' <<< "$files" || ios=false
+        fi
+        echo "ios=$ios" >> "$GITHUB_OUTPUT"
+
   test:
     name: Build and test
+    needs: changes
+    # Runs if the check above failed, rather than passing as skipped.
+    if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' }}
     # macos-15 jobs sat queued until GitHub gave up ("not acquired by Runner").
     runs-on: macos-26
     timeout-minutes: 60
@@ -63,26 +87,6 @@ jobs:
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.iphone }}" \
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
-
-    - name: Dump string catalogs (temporary)
-      run: |
-        set -o pipefail
-        for t in Empanadas EmpanadasWidget EmpanadasNotifications; do
-          catalog="$t/Localizable.xcstrings"
-          [ "$t" = Empanadas ] && catalog="Empanadas/Resources/Localizable.xcstrings"
-          args=()
-          while IFS= read -r f; do args+=(--stringsdata "$f"); done < <(find ~/Library/Developer/Xcode/DerivedData -path "*/$t.build/*" -name '*.stringsdata')
-          echo "$t: ${#args[@]} arguments"
-          xcrun xcstringstool sync "$catalog" "${args[@]}" 2>&1 | tee -a "$RUNNER_TEMP/strings.log"
-        done
-        python3 - <<'PY'
-        import base64, gzip, json
-        paths = ["Empanadas/Resources/Localizable.xcstrings", "EmpanadasWidget/Localizable.xcstrings", "EmpanadasNotifications/Localizable.xcstrings"]
-        data = base64.b64encode(gzip.compress(json.dumps({p: json.load(open(p)) for p in paths}).encode())).decode()
-        parts = [data[i:i + 4000] for i in range(0, len(data), 4000)]
-        for n, part in enumerate(parts):
-            print(f"::{['notice', 'warning', 'error'][n // 10]} title=catalog-{n:02d}-of-{len(parts)}::{part}")
-        PY
 
     # Both runs also draw the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the

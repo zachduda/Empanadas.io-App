@@ -1,6 +1,294 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ has a new device." : {
+
+    },
+    "%@ has new devices." : {
+
+    },
+    "%lld ascensions" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ascension"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ascensions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friend requests waiting" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend request waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend requests waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friends" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friends"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld older messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld older message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld older messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld peppers" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pepper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld peppers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Claimed %lld peppers." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Claimed %lld pepper."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Claimed %lld peppers."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Floor" : {
+
+    },
+    "Floors" : {
+
+    },
+    "Friend" : {
+
+    },
+    "Last run: %lld floors" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last run: %lld floor"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last run: %lld floors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Member for %lld days" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Member for %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Member for %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Pepper" : {
+
+    },
+    "Point" : {
+
+    },
+    "Points" : {
+
+    },
+    "You have %lld peppers" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You have %lld pepper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You have %lld peppers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "You've been an Empanada for %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've been an Empanada for %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've been an Empanada for %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your best streak: %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your best streak: %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your best streak: %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "–" : {
 
     },
@@ -65,9 +353,6 @@
         }
       }
     },
-    "%@ ascensions" : {
-
-    },
     "%@ asked%@ from “%@”. It will be able to read every message between you that this %@ can. Your other conversations aren't included." : {
       "localizations" : {
         "en" : {
@@ -123,33 +408,37 @@
     "%@ didn't send their copy." : {
 
     },
-    "%@ friend request waiting" : {
-
-    },
-    "%@ friend requests waiting" : {
-
-    },
-    "%@ friends" : {
-
-    },
     "%@ has %lld new devices. New messages are encrypted for them too." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ has %2$lld new devices. New messages are encrypted for them too."
+            "state" : "translated",
+            "value" : "%1$@ has %#@devices@"
+          },
+          "substitutions" : {
+            "devices" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "a new device. New messages are encrypted for it too."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg new devices. New messages are encrypted for them too."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
-    },
-    "%@ has a new device." : {
-
-    },
-    "%@ has a new device. New messages are encrypted for it too." : {
-
-    },
-    "%@ has new devices." : {
-
     },
     "%@ has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off." : {
 
@@ -178,12 +467,6 @@
     "%@ lower than now" : {
 
     },
-    "%@ messages" : {
-
-    },
-    "%@ older messages" : {
-
-    },
     "%@ older ones couldn't be, because this %@ can't read them. Turn backup on from a device that can to include them." : {
       "localizations" : {
         "en" : {
@@ -198,9 +481,6 @@
 
     },
     "%@ online" : {
-
-    },
-    "%@ peppers" : {
 
     },
     "%@ reacted %@" : {
@@ -302,7 +582,26 @@
 
     },
     "%lld browsers skip your 2FA code. Signing out everywhere makes them ask again." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld browser skips your 2FA code. Signing out everywhere makes it ask again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld browsers skip your 2FA code. Signing out everywhere makes them ask again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld characters left" : {
 
@@ -327,8 +626,30 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld encrypted messages from before this %2$@ had a key can't be searched here."
+            "state" : "translated",
+            "value" : "%#@messages@ from before this %2$@ had a key can't be searched here."
+          },
+          "substitutions" : {
+            "messages" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg encrypted message"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg encrypted messages"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -340,10 +661,48 @@
 
     },
     "%lld New Messages" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "New Message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld New Messages"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld new posts" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new posts"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld of %lld characters" : {
       "localizations" : {
@@ -359,13 +718,70 @@
 
     },
     "%lld Requests" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Request"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Requests"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld tries left before the backup is deleted." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld try left before the backup is deleted."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tries left before the backup is deleted."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld tries left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld try left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tries left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld unread" : {
 
@@ -399,39 +815,6 @@
 
     },
     "1" : {
-
-    },
-    "1 ascension" : {
-
-    },
-    "1 browser skips your 2FA code. Signing out everywhere makes it ask again." : {
-
-    },
-    "1 encrypted message from before this %@ had a key can't be searched here." : {
-
-    },
-    "1 friend" : {
-
-    },
-    "1 message" : {
-
-    },
-    "1 new post" : {
-
-    },
-    "1 older message" : {
-
-    },
-    "1 pepper" : {
-
-    },
-    "1 Request" : {
-
-    },
-    "1 try left before the backup is deleted." : {
-
-    },
-    "1 try left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup." : {
 
     },
     "1M" : {
@@ -844,12 +1227,6 @@
 
     },
     "claimed" : {
-
-    },
-    "Claimed %@ peppers." : {
-
-    },
-    "Claimed 1 pepper." : {
 
     },
     "Claimed today" : {
@@ -1288,12 +1665,6 @@
     "Flappy Best" : {
 
     },
-    "Floor" : {
-
-    },
-    "Floors" : {
-
-    },
     "Fly between the pipes" : {
 
     },
@@ -1307,9 +1678,6 @@
 
     },
     "Found a bug or got an idea? We'd love to hear it." : {
-
-    },
-    "Friend" : {
 
     },
     "Friend on Empanadas.io" : {
@@ -1565,12 +1933,6 @@
     "Last run: %@" : {
 
     },
-    "Last run: %@ floors" : {
-
-    },
-    "Last run: 1 floor" : {
-
-    },
     "Last tower vs. your best" : {
 
     },
@@ -1660,12 +2022,6 @@
 
     },
     "Match Device" : {
-
-    },
-    "Member for %@ days" : {
-
-    },
-    "Member for 1 day" : {
 
     },
     "Member since %@" : {
@@ -2185,9 +2541,6 @@
     "Passkeys you added stop restoring it and need to be added again." : {
 
     },
-    "Pepper" : {
-
-    },
     "Peppers" : {
 
     },
@@ -2242,13 +2595,7 @@
     "Please complete a quick check first." : {
 
     },
-    "Point" : {
-
-    },
     "Point your camera at the QR code your new device shows." : {
-
-    },
-    "Points" : {
 
     },
     "Poof! They're Gone." : {
@@ -3597,20 +3944,30 @@
     "You can't message yourself." : {
 
     },
-    "You have %@ peppers" : {
-
-    },
-    "You have 1 pepper" : {
-
-    },
     "You haven't played any games, yet!" : {
 
     },
     "You just restored a save. Give it %lld more seconds and try again." : {
-
-    },
-    "You just restored a save. Give it 1 more second and try again." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You just restored a save. Give it %lld more second and try again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You just restored a save. Give it %lld more seconds and try again."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "You lead %lld to %lld" : {
       "localizations" : {
@@ -3709,12 +4066,6 @@
     "You're sending messages too quickly. Wait a minute and try again." : {
 
     },
-    "You've been an Empanada for %@ day." : {
-
-    },
-    "You've been an Empanada for %@ days." : {
-
-    },
     "You've been signed out." : {
 
     },
@@ -3764,12 +4115,6 @@
 
     },
     "Your best scores are synced as well as your leaderboard placements." : {
-
-    },
-    "Your best streak: %@ days." : {
-
-    },
-    "Your best streak: 1 day." : {
 
     },
     "Your current progress is kept as a new save point first, so you can undo this." : {

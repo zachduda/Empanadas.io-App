@@ -20,7 +20,8 @@ struct DailyRewardCard: View {
     @State private var claims = 0
     @State private var isScrolledAway = false
 
-    private var calm: Bool { reduceMotion || lowPower || scenePhase != .active }
+    /// Still in demo mode too: the UI tests wait for the app to go idle.
+    private var calm: Bool { reduceMotion || lowPower || scenePhase != .active || DemoLaunch.isActive }
 
     /// The flames redraw 30 times a second: not while nobody can see them.
     private var hidden: Bool { isCovered || isScrolledAway }
@@ -69,7 +70,7 @@ struct DailyRewardCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(hint(now: now))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
                 claimButton(now: now)
@@ -137,7 +138,7 @@ struct DailyRewardCard: View {
                 }
                 Text(subtitle(now: now))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -163,7 +164,7 @@ struct DailyRewardCard: View {
         }
         .font(.caption.weight(.bold))
         .lineLimit(1)
-        .foregroundStyle(lit ? DailyColors.ink : Color.secondary)
+        .foregroundStyle(lit ? DailyColors.ink : Palette.secondaryText)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
@@ -204,7 +205,7 @@ struct DailyRewardCard: View {
             out = String(localized: "Reach day \(daily.streakDays) for \(reward) peppers every day. \(left) days to go.")
         }
         if daily.best > streak(now) {
-            out += " " + (daily.best == 1 ? String(localized: "Your best streak: 1 day.") : String(localized: "Your best streak: \(daily.best.formatted()) days."))
+            out += " " + String(localized: "Your best streak: \(daily.best) days.")
         }
         // It is midnight in New York for everyone: said in the player's own time.
         if let at = daily.resetsAt(asOf: asOf) {
@@ -219,7 +220,7 @@ struct DailyRewardCard: View {
         if daily.claimed && !dueAgain {
             Label(nextRewardText(now: now), systemImage: "clock")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
@@ -270,7 +271,7 @@ private struct DayTile: View {
         VStack(spacing: 6) {
             Text(day.today ? String(localized: "Today") : String(localized: "Day \(day.day)"))
                 .font(.caption2.weight(day.today ? .bold : .semibold))
-                .foregroundStyle(day.today ? DailyColors.ink : Color.secondary)
+                .foregroundStyle(day.today ? DailyColors.ink : Palette.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .allowsTightening(true)
@@ -615,7 +616,7 @@ enum DailyColors {
     }
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xB3 / 255, blue: 0x7A / 255, alpha: 1)
-        : UIColor(red: 0xC2 / 255, green: 0x41 / 255, blue: 0x0C / 255, alpha: 1) })
+        : UIColor(red: 0x9A / 255, green: 0x34 / 255, blue: 0x12 / 255, alpha: 1) })
     static let gold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0xFF / 255, green: 0xC8 / 255, blue: 0x61 / 255, alpha: 1)
         : UIColor(red: 0x8A / 255, green: 0x5A / 255, blue: 0x00 / 255, alpha: 1) })

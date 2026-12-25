@@ -592,7 +592,7 @@ struct Leaderboard: Decodable, Equatable {
             case .spin:
                 var bits: [String] = []
                 if let ascends, ascends > 0 {
-                    bits.append(ascends == 1 ? String(localized: "1 ascension") : String(localized: "\(ascends.formatted()) ascensions"))
+                    bits.append(String(localized: "\(ascends) ascensions"))
                 }
                 if let prestige, prestige > 0 { bits.append(String(localized: "Prestige \(prestige.formatted())")) }
                 return bits.joined(separator: " · ")
@@ -601,7 +601,7 @@ struct Leaderboard: Decodable, Equatable {
                 return String(localized: "Last run: \(recent.formatted())")
             case .tower:
                 guard let recent, recent > 0 else { return "" }
-                return recent == 1 ? String(localized: "Last run: 1 floor") : String(localized: "Last run: \(recent.formatted()) floors")
+                return String(localized: "Last run: \(recent) floors")
             case .towerDaily:
                 return ""
             case .goop:
@@ -735,6 +735,7 @@ struct Leaderboard: Decodable, Equatable {
     }
 
     static func unit(for board: Board, count: Int = 0) -> String {
+        // Shown apart from its number, so the catalog can't pick the plural.
         let one = count == 1
         return switch board {
         case .spin: one ? String(localized: "Spin") : String(localized: "Spins")
@@ -765,7 +766,7 @@ struct DailyClaim: Decodable, Equatable {
     var spoken: String {
         guard granted > 0 else { return String(localized: "Today's reward is already yours. Come back tomorrow!") }
         let streak = daily.streak > 1 ? " " + String(localized: "That's a \(daily.streak)-day streak.") : ""
-        return (granted == 1 ? String(localized: "Claimed 1 pepper.") : String(localized: "Claimed \(granted.formatted()) peppers.")) + streak
+        return String(localized: "Claimed \(granted) peppers.") + streak
     }
 
     enum CodingKeys: String, CodingKey { case granted, peppers, daily }

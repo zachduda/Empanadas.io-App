@@ -1,0 +1,274 @@
+import SwiftUI
+
+struct PrivateCard: View {
+    let data: PlayerProfile
+
+    private var note: String {
+        let name = data.player.username
+        switch data.relationship {
+        case .outgoing: return String(localized: "You'll be able to see \(name)'s stats once your friend request gets approved.")
+        case .incoming: return String(localized: "Accept \(name)'s friend request to view their stats!")
+        default: return data.acceptsRequests ? String(localized: "Add \(name) as a friend to view their stats!") : String(localized: "Only \(name)'s friends can view their stats.")
+        }
+    }
+
+    var body: some View {
+        Card(String(localized: "Stats"), systemImage: "lock.fill", tint: .secondary) {
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(Palette.secondaryText)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 12)
+        }
+    }
+}
+
+struct ProfileFriendsCard: View {
+    @Environment(AppModel.self) private var model
+    let data: PlayerProfile
+    let friends: PlayerProfile.Friends
+    let profile: ProfileModel
+    let remove: (Removal) -> Void
+    @State private var query = ""
+    @AppStorage("friends.onlineFirst") private var onlineFirst = true
+
+    private static let searchableFrom = 6
+
+    private var aside: String? {
+        if data.showsHighlight(.friends) { return nil }
+        return String(localized: "\(friends.total) friends")
+    }
+
+    var body: some View {
+        Card(data.isSelf ? String(localized: "Your Friends") : String(localized: "\(data.player.username)'s Friends"),
+             systemImage: "person.2.fill", tint: Palette.friends, aside: aside) {
+            if data.isSelf && !friends.incoming.isEmpty {
+                group(String(localized: "Requests")) {
+                    ForEach(friends.incoming) { row($0) }
+                }
+            }
+            if data.isSelf && !friends.outgoing.isEmpty {
+                group(String(localized: "Sent")) {
+                    ForEach(friends.outgoing) { row($0) }
+                }
+            }
+
+            if friends.accepted.isEmpty {
+                VStack(spacing: 10) {
+                    Text("Nobody is here, yet! 😭")
+                        .foregroundStyle(Palette.secondaryText)
+                    if data.isSelf {
+                        NavigationLink(value: ProfileRoute.findFriends) {
+                            Label("Find People", systemImage: "magnifyingglass")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Palette.friends)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            } else {
+                group(data.isSelf && friends.list.count > friends.accepted.count ? String(localized: "Friends") : nil) {
+                    if friends.accepted.count >= Self.searchableFrom { finder }
+                    let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
+                    ForEach(found) { row($0) }
+                    if found.isEmpty {
+                        Text("No friends match that name.")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
+                }
+            }
+
+            if friends.total > friends.accepted.count {
+                Text("Showing \(friends.accepted.count.formatted()) of \(friends.total.formatted()).")
+                    .font(.caption)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+        }
+    }
+
+    private var finder: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Palette.secondaryText)
+                    .accessibilityHidden(true)
+                TextField("Search friends", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            Menu {
+                Picker("Sort", selection: $onlineFirst) {
+                    Text("Online First").tag(true)
+                    Text("Name").tag(false)
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.friendsText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Sort Friends")
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func group<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let title {
+                Text(title.uppercased())
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.secondaryText)
+                    .padding(.top, 4)
+            }
+            content()
+        }
+    }
+
+    private func row(_ friend: PlayerProfile.Friend) -> some View {
+        HStack(spacing: 10) {
+            NavigationLink(value: ProfileRoute.player(id: friend.playerID, name: friend.username)) {
+                FriendIdentity(friend: friend)
+            }
+            .buttonStyle(.plain)
+            .disabled(friend.playerID.isEmpty)
+
+            if data.isSelf {
+                actions(friend)
+                    .disabled(profile.working != nil || !model.isOnline)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// 44 points to tap around it.
+    private func answerLabel(_ systemImage: String, foreground: Color, background: Color) -> some View {
+        Image(systemName: systemImage)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(foreground)
+            .scaledSquare(32, relativeTo: .subheadline)
+            .background(background, in: Circle())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func actions(_ friend: PlayerProfile.Friend) -> some View {
+        if profile.working == friend.playerID {
+            ProgressView()
+        } else {
+            switch friend.relation {
+            case .incoming:
+                HStack(spacing: 0) {
+                    Button {
+                        Task { await profile.answer(friend.playerID, accept: true, app: model) }
+                    } label: {
+                        answerLabel("checkmark", foreground: .white, background: Palette.flappy)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Accept \(friend.username)")
+                    Button(role: .destructive) {
+                        Task { await profile.answer(friend.playerID, accept: false, app: model) }
+                    } label: {
+                        answerLabel("xmark", foreground: .red, background: Color.red.opacity(0.15))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Decline \(friend.username)")
+                }
+            case .outgoing:
+                Button {
+                    remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: true))
+                } label: {
+                    Text("Cancel")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.friendsText)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Palette.friends.opacity(0.15), in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel request to \(friend.username)")
+            case .friends, .me, .stranger:
+                Menu {
+                    Button(role: .destructive) {
+                        remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: false))
+                    } label: {
+                        Label("Unfriend", systemImage: "person.badge.minus")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.secondaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More for \(friend.username)")
+            }
+        }
+    }
+}
+
+private struct FriendIdentity: View {
+    let friend: PlayerProfile.Friend
+
+    private var detail: String? {
+        switch friend.relation {
+        case .incoming: return String(localized: "Wants to be friends")
+        case .outgoing: return String(localized: "Request sent")
+        default: return friend.label
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Avatar(url: friend.pictureURL, size: 38)
+                .overlay(alignment: .bottomTrailing) {
+                    if friend.state != nil {
+                        PresenceDot(state: friend.state)
+                            .scaledSquare(11, relativeTo: .caption)
+                            .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
+                    }
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(friend.username)
+                        .font(.subheadline.weight(.semibold))
+                        .oneLineUntilLargeText()
+                    if friend.isYou {
+                        Text("You")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Palette.friends, in: Capsule())
+                    }
+                }
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(Palette.secondaryText)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

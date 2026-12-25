@@ -1,0 +1,112 @@
+import CryptoKit
+import Foundation
+import UIKit
+import WebKit
+
+/// Remembered by account and player between launches, so a new device is said in the conversation (MessageThread.newDevices).
+enum MessageDeviceBook {
+    static let key = "messageDevices"
+    static let encryptedKey = "messageEncrypted"
+
+    /// Seen encrypted here, so a plain-text send asks first (the site saying it is off isn't taken alone).
+    @MainActor
+    static func wasEncrypted(account: Int, player: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: encryptedKey) ?? []).contains(String(account) + ":" + player)
+    }
+
+    @MainActor
+    static func setEncrypted(_ on: Bool, account: Int, player: String) {
+        let slot = String(account) + ":" + player
+        var all = UserDefaults.standard.stringArray(forKey: encryptedKey) ?? []
+        guard all.contains(slot) != on else { return }
+        if on { all.append(slot) } else { all.removeAll { $0 == slot } }
+        UserDefaults.standard.set(all, forKey: encryptedKey)
+    }
+
+    private struct Entry: Codable, Equatable {
+        var theirs: [String]
+        var mine: [String]
+    }
+
+    /// The last copy read or written and what it decoded to. A conversation polls every few seconds and each poll asked for the whole book twice and wrote it back unchanged; now it is decoded only when the stored bytes differ (UserDefaults keeps them in memory, so comparing is cheap) and written only when an entry changed.
+    @MainActor private static var cached: (data: Data, all: [String: Entry])?
+
+    @MainActor
+    private static func book() -> [String: Entry] {
+        guard let data = UserDefaults.standard.data(forKey: key) else {
+            cached = nil
+            return [:]
+        }
+        if let cached, cached.data == data { return cached.all }
+        let all = (try? JSONDecoder().decode([String: Entry].self, from: data)) ?? [:]
+        cached = (data, all)
+        return all
+    }
+
+    @MainActor
+    private static func save(_ all: [String: Entry]) {
+        guard let data = try? JSONEncoder().encode(all) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+        cached = (data, all)
+    }
+
+    @MainActor
+    static func known(account: Int, player: String) -> (theirs: [String], mine: [String]) {
+        let entry = book()[String(account) + ":" + player]
+        return (entry?.theirs ?? [], entry?.mine ?? [])
+    }
+
+    /// Every friend's, by their id (MessagePreviews).
+    @MainActor
+    static func theirs(account: Int) -> [String: [String]] {
+        let prefix = String(account) + ":"
+        var out: [String: [String]] = [:]
+        for (slot, entry) in book() where slot.hasPrefix(prefix) { out[String(slot.dropFirst(prefix.count))] = entry.theirs }
+        return out
+    }
+
+    /// Nil the first time; what is seen now is remembered.
+    @MainActor
+    static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
+        var all = book()
+        let slot = String(account) + ":" + player
+        let was = all[slot]
+        let theirs = keys.theirs.map(\.device)
+        let mine = keys.mine.map(\.device).filter { $0 != own }
+        func union(_ a: [String], _ b: [String]) -> [String] {
+            var seen = Set<String>()
+            return Array((a + b).filter { seen.insert($0).inserted }.suffix(40))
+        }
+        let now = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine))
+        if now != was {
+            all[slot] = now
+            save(all)
+            MessagePreviews.sync()
+        }
+        guard let was else { return nil }
+        func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {
+            list.filter { ($0.recovery ?? false) == recovery && $0.device != own && !ownRecovery.contains($0.device) && !seen.contains($0.device) }.count
+        }
+        let fresh = NewDevices(theirs: added(keys.theirs, was.theirs, recovery: false), mine: added(keys.mine, was.mine, recovery: false),
+                               theirsRecovery: added(keys.theirs, was.theirs, recovery: true) > 0,
+                               mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
+        // Only the other player's: the player's own devices and backup are in Encrypted Messages.
+        return fresh.theirs > 0 || fresh.theirsRecovery ? fresh : nil
+    }
+}
+
+/// The backup key this device made and is still filling, by account. Never one the site names: it would be given every message.
+enum UnfinishedBackup {
+    private static let key = "messageBackupUnfinished"
+
+    static func target(account: Int) -> MessageKeys.Device? {
+        guard let left = (UserDefaults.standard.dictionary(forKey: key) as? [String: [String]])?[String(account)], left.count == 2 else { return nil }
+        return MessageKeys.Device(device: left[0], key: left[1])
+    }
+
+    static func set(_ target: MessageKeys.Device?, account: Int) {
+        var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [String]] ?? [:]
+        all[String(account)] = target.map { [$0.device, $0.key] }
+        UserDefaults.standard.set(all, forKey: key)
+    }
+}

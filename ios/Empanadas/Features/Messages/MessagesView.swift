@@ -350,7 +350,7 @@ struct MessagesView: View {
                     Label(model.isOnline ? String(localized: "Weak Connection") : String(localized: "Unable to fetch new messages, here's what's available on this \(AccountAPI.deviceLabel)."),
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                 }
             }
             if !data.conversations.isEmpty {
@@ -360,7 +360,7 @@ struct MessagesView: View {
                     }
                     if unreadOnly && listed.isEmpty {
                         Text(inbox.hasMore ? String(localized: "No unread messages in your latest conversations.") : String(localized: "No unread messages."))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.vertical, 16)
                     }
@@ -527,13 +527,13 @@ private struct ConversationRow: View {
                     if pinned {
                         Image(systemName: "pin.fill")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                             .accessibilityLabel("Pinned")
                     }
                     if conversation.isMuted {
                         Image(systemName: "bell.slash.fill")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                             .accessibilityLabel("Muted")
                     }
                     Spacer(minLength: 6)
@@ -541,7 +541,7 @@ private struct ConversationRow: View {
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             Text(MessageTime.short(sent, now: context.date))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                     }
                 }
@@ -557,14 +557,14 @@ private struct ConversationRow: View {
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.red)
                             Text(verbatim: draft.split(whereSeparator: \.isNewline).joined(separator: " "))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                         .font(.subheadline)
                         .lineLimit(1)
                     } else {
                         Text(verbatim: conversation.last.fromMe ? String(localized: "You: \(conversation.last.preview)") : conversation.last.preview)
                             .font(.subheadline.weight(conversation.unread > 0 ? .semibold : .regular))
-                            .foregroundStyle(conversation.unread > 0 ? Color.primary : Color.secondary)
+                            .foregroundStyle(conversation.unread > 0 ? Color.primary : Palette.secondaryText)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 10)
@@ -607,8 +607,7 @@ private struct SearchResults: View {
         }
         if search.tooShort { out.append(String(localized: "Type a longer word to search every conversation.")) }
         if search.indexing { out.append(String(localized: "Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}")) }
-        if search.unsearchable == 1 { out.append(String(localized: "1 encrypted message from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }
-        if search.unsearchable > 1 { out.append(String(localized: "\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }
+        if search.unsearchable > 0 { out.append(String(localized: "\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }
         return out
     }
 
@@ -649,7 +648,7 @@ private struct SearchResults: View {
         } else {
             Section {
                 Text("No messages found.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             } footer: {
                 if !notes.isEmpty { Text(notes.joined(separator: "\n")) }
             }
@@ -673,20 +672,20 @@ private struct SearchHitRow: View {
                     if let sent = hit.message.sent {
                         Text(MessageTime.short(sent, now: .now))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if hit.onDevice {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
                     Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
                          + MessageSearchModel.marked(hit.message.text, terms: terms))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .lineLimit(2)
                 }
             }
@@ -722,10 +721,11 @@ private struct NotificationsCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Know when friends message you", systemImage: "bell.badge.fill")
                 .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
                 .symbolRenderingMode(.multicolor)
             Text("Get a notification for each new message, and reply right from it, even when the app is closed.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
             Button {
                 asking = true
                 Task {
