@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('assert');
-const { deepLinkRoute, siteRoute, isGameExitUrl, gameOfUrl, gameQuery } = require('../lib/routes');
+const { deepLinkRoute, linkOf, siteRoute, isGameExitUrl, gameOfUrl, gameQuery } = require('../lib/routes');
 const { pictureUrl } = require('../lib/imagecache');
 
 const failures = [];
@@ -35,6 +35,13 @@ check('deep links open the app\'s screens', () => {
 	assert.deepStrictEqual(deepLinkRoute('empanadas-io://messages/' + ID.replace(/-/g, '')), { screen: 'messages', id: ID.replace(/-/g, '') });
 	assert.strictEqual(deepLinkRoute('empanadas-io://messages/nobody'), null);
 	assert.strictEqual(deepLinkRoute('empanadas-io://messages/' + ID + '/more'), null);
+});
+
+check('a route survives as a link, for a notification that restarts the app', () => {
+	for (const route of [{ screen: 'friends' }, { screen: 'messages' }, { screen: 'messages', id: ID }, { screen: 'updates', id: 'abc123' }, { screen: 'feedback', reason: 5 },
+		{ play: 'spin' }, { play: 'tower', query: 'vs=abcdefgh12345678' }]) {
+		assert.deepStrictEqual(deepLinkRoute(linkOf(route)), route);
+	}
 });
 
 check('anything else is not a route', () => {
