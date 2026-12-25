@@ -121,7 +121,8 @@ jobs:
     - name: Summarise failures
       if: failure()
       run: |
-        cat "$RUNNER_TEMP"/*.log | grep -E "error:|Fatal error|Restarting after|\*\* [A-Z ]+ FAILED" | sort -u | head -300 |
+        cat "$RUNNER_TEMP"/*.log | grep -E "error:|Fatal error|Restarting after|\*\* [A-Z ]+ FAILED" |
+          grep -vE '^[0-9-]+ [0-9:.+]+ Empanadas\[' | sort -u | head -300 |
           python3 -c 'import sys; t = sys.stdin.read()[:60000]; print("::error title=${{ matrix.name }}::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
 
     # Pictures to look at, not a check: a full artifact storage quota fails

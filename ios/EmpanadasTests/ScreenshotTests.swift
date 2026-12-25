@@ -173,10 +173,16 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func turn(_ scene: UIWindowScene, to orientation: UIInterfaceOrientationMask) async throws {
-        guard scene.interfaceOrientation.isLandscape == (orientation == .portrait) else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
-        try await Task.sleep(for: .seconds(2))
-        XCTAssertEqual(scene.interfaceOrientation.isLandscape, orientation != .portrait, "the simulator didn't turn")
+        let landscape = orientation != .portrait
+        guard scene.interfaceOrientation.isLandscape != landscape else { return }
+        // A busy runner can take a while, or miss the first request.
+        for attempt in 0..<40 where scene.interfaceOrientation.isLandscape != landscape {
+            if attempt % 10 == 0 { scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTAssertEqual(scene.interfaceOrientation.isLandscape, landscape, "the simulator didn't turn")
+        // The safe area settles.
+        try await Task.sleep(for: .seconds(1))
     }
 
     private func draw(_ screen: Screen, size: Size, in scene: UIWindowScene) async throws -> UIImage {
