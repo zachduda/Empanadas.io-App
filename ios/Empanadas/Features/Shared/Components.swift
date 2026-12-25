@@ -40,6 +40,8 @@ enum Palette {
     /// The accent colour, on a tint of itself or a button's grey.
     static let accentText = adaptive(light: 0x3350E0, dark: Color(hex: 0x8A9BFF))
     static let chartText = adaptive(light: 0x0A6AB0, dark: Color(hex: 0x4FB9FF))
+    /// For large text only.
+    static let pumpkinText = adaptive(light: 0xC75F00, dark: Color(hex: 0xF08000))
     /// Under white, where the badge or accent colour would call for attention.
     static let quietBadge = Color(hex: 0x6B6B73)
 
@@ -792,19 +794,28 @@ struct WholeWords: View {
     var body: some View {
         if textSize.isAccessibilitySize {
             let sizes = DynamicTypeSize.allCases.filter { $0 > .large && $0 <= textSize }.sorted(by: >)
-            let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "\n")
             ViewThatFits(in: .horizontal) {
-                ForEach(sizes, id: \.self) { size in
-                    WidestWord {
-                        Text(text)
-                        Text(words).lineLimit(nil).hidden()
-                    }
-                    .dynamicTypeSize(size)
-                }
+                ForEach(sizes, id: \.self) { WrappingText(text).dynamicTypeSize($0) }
                 Text(text)
             }
         } else {
             Text(text)
+        }
+    }
+}
+
+/// A text `ViewThatFits` takes for as long as its widest word fits, wrapping the rest.
+struct WrappingText: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        WidestWord {
+            Text(text)
+            Text(text.split(whereSeparator: \.isWhitespace).joined(separator: "\n")).lineLimit(nil).hidden()
         }
     }
 }
@@ -819,6 +830,12 @@ private struct WidestWord: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
         subviews[1].place(at: bounds.origin, proposal: .zero)
+    }
+
+    /// The text's baselines, for what stands beside it.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? {
+        bounds.minY + subviews[0].dimensions(in: ProposedViewSize(bounds.size))[guide]
     }
 }
 
@@ -909,7 +926,12 @@ struct EndsRow<Leading: View, Trailing: View>: View {
 /// The value in the grey that reads on the cards, for the system's dimmer one.
 struct ReadableValues: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
-        LabeledContent(configuration).foregroundStyle(.primary, Palette.secondaryText)
+        LabeledContent {
+            configuration.content.foregroundStyle(Palette.secondaryText)
+        } label: {
+            configuration.label
+        }
+        .labeledContentStyle(.automatic)
     }
 }
 

@@ -278,53 +278,34 @@ private struct SavePointCard: View {
     }
 
     private var card: some View {
-        let when = SavedWhen(point: point)
-
-        let stacked = textSize.isAccessibilitySize
-        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
-
-        return VStack(alignment: .leading, spacing: 14) {
-            heading {
-                CalendarBadge(date: point.savedAt, faded: !point.restorable)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(when.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(stacked ? nil : 2)
-                        .shrinksToFitWidth(0.85)
-                    if !when.ago.isEmpty {
-                        Text(when.ago.capitalizedFirst)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.secondaryText)
+        VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                if textSize < .xxxLarge {
+                    HStack(spacing: 12) {
+                        badge
+                        saved
+                        Spacer(minLength: 8)
+                        action
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Saved \(when.sentence)")
-                if !stacked { Spacer(minLength: 8) }
-                if point.restorable {
-                    Label("Restore", systemImage: "arrow.counterclockwise")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.accentText)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Palette.accentText.opacity(0.14), in: Capsule())
-                } else {
-                    Image(systemName: "lock.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.secondaryText)
-                        .accessibilityLabel("Can't be restored")
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        badge
+                        saved
+                    }
+                    action
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    badge
+                    saved
+                    action
                 }
             }
 
             if !point.full || !point.restorable {
-                let tags = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
-                tags {
-                    if !point.full {
-                        Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
-                    }
-                    if !point.restorable {
-                        Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { tags }
+                    VStack(alignment: .leading, spacing: 6) { tags }
                 }
             }
 
@@ -339,6 +320,52 @@ private struct SavePointCard: View {
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private var badge: some View {
+        CalendarBadge(date: point.savedAt, faded: !point.restorable)
+    }
+
+    private var saved: some View {
+        let when = SavedWhen(point: point)
+        return VStack(alignment: .leading, spacing: 3) {
+            WrappingText(when.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+            if !when.ago.isEmpty {
+                WrappingText(when.ago.capitalizedFirst)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.secondaryText)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Saved \(when.sentence)")
+    }
+
+    @ViewBuilder private var action: some View {
+        if point.restorable {
+            Label("Restore", systemImage: "arrow.counterclockwise")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Palette.accentText.opacity(0.14), in: Capsule())
+                .fixedSize()
+        } else {
+            Image(systemName: "lock.fill")
+                .font(.subheadline)
+                .foregroundStyle(Palette.secondaryText)
+                .accessibilityLabel("Can't be restored")
+        }
+    }
+
+    @ViewBuilder private var tags: some View {
+        if !point.full {
+            Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
+        }
+        if !point.restorable {
+            Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
+        }
     }
 }
 
@@ -644,11 +671,11 @@ struct RestoreSheet: View {
             let after = HStack(spacing: 6) {
                 Image(systemName: "arrow.right")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Palette.secondaryText)
                     .accessibilityLabel("becomes")
                 Text(SaveStatsGrid.value(point.stats[stat]))
                     .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 TrendArrow(trend: SaveTrend(point.stats[stat], now: now[stat]))
             }
             ViewThatFits(in: .horizontal) {

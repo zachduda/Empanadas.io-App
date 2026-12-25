@@ -594,7 +594,7 @@ private struct PumpkinCard: View {
                 Text("🎃 Pumpkin Season").font(.headline)
                 Text(pumpkins, format: .number)
                     .font(.custom(Poppins.extraBold.rawValue, fixedSize: countSize))
-                    .foregroundStyle(Palette.pumpkin)
+                    .foregroundStyle(Palette.pumpkinText)
                 Text("Pumpkins Collected").font(.caption).foregroundStyle(Palette.secondaryText)
                 Text("Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!")
                     .font(.subheadline)
