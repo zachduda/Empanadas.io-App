@@ -12,7 +12,7 @@ struct WelcomeView: View {
                     Spacer(minLength: 40)
                     question
                     footer
-                        .padding(.top, 28)
+                        .padding(.top, 15)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)
@@ -35,6 +35,7 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text("Empanadas.io")
                     .font(.brand(.largeTitle, .extraBold))
+                    .accessibilityAddTraits(.isHeader)
                 Text("Welcome! Let's get you started.")
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
@@ -105,14 +106,22 @@ struct WelcomeView: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            Button("Privacy Policy") { model.openWeb(SiteURLs.privacy, title: "Privacy Policy") }
+            legalLink("Privacy Policy", title: "Privacy Policy", url: SiteURLs.privacy)
             Text("·")
                 .accessibilityHidden(true)
-            Button("Terms") { model.openWeb(SiteURLs.terms, title: "Terms") }
+            legalLink("Terms", title: "Terms", url: SiteURLs.terms)
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(.white.opacity(0.7))
         .buttonStyle(.plain)
+    }
+
+    private func legalLink(_ label: String, title: String, url: URL) -> some View {
+        Button { model.openWeb(url, title: title) } label: {
+            Text(label)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
     }
 }
 

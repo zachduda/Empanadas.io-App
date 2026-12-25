@@ -265,6 +265,7 @@ final class AppModel {
             openHeldRoute()
         case .signedOut:
             heldRoute = nil
+            signOutError = nil
             gameAfterSheets?.cancel()
             showingStatusPage = false
             sessionCheckDeferred = false

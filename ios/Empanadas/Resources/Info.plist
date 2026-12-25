@@ -42,6 +42,8 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Empanadas.io uses Face ID to unlock Messages, if you turn that on.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Empanadas.io saves your score card to your photos when you choose Save Image.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>

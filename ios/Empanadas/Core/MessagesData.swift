@@ -779,7 +779,8 @@ enum MessageLinks {
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
     static func urls(in text: String) -> [URL] {
-        matches(in: text).map(\.url)
+        var seen = Set<URL>()
+        return matches(in: text).map(\.url).filter { seen.insert($0).inserted }
     }
 
     static func attributed(_ text: String) -> AttributedString {

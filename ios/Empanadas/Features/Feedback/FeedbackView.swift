@@ -151,7 +151,7 @@ struct FeedbackView: View {
         if subject.asksForLink {
             if !message.isEmpty && !FeedbackForm.isLink(message) {
                 Text("That doesn't look like a link. It should start with https://")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Palette.warningText)
             } else {
                 Text("No link yet? Upload your .gif to an image host such as imgbb.com, then paste its link here.")
             }

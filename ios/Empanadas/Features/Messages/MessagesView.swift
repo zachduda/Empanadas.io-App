@@ -11,6 +11,8 @@ extension View {
                 case .message(let id, let name, let messageID): ConversationView(id: id, name: name, focus: messageID)
                 }
             }
+            // A friend's link only opens screens the app draws, never a page in the signed-in web sheet.
+            .postLinks(webSheet: false)
             // Another picked beside the inbox takes this one's place in the stack: it starts over.
             .id(route)
             .modifier(HidesFirstBack())
@@ -1771,7 +1773,7 @@ struct ConversationView: View {
             .frame(maxWidth: .infinity)
             .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.bottom, 6)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
         case .history:
             VStack(spacing: 12) {
                 Label("Some messages here can't be read on this \(AccountAPI.deviceLabel) yet.",
@@ -2121,6 +2123,9 @@ struct ConversationView: View {
         }
         if !message.deleted && !message.sealed {
             Button("Copy") { UIPasteboard.general.string = message.text }
+            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+                Button("Open \(url.host() ?? "Link")") { openURL(url) }
+            }
         }
         if message.fromMe && !message.deleted {
             if conversation.canEdit(message) {

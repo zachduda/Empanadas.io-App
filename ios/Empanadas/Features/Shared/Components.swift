@@ -503,7 +503,7 @@ struct LowPowerNotice: View {
         .padding(.vertical, 12)
         .padding(.trailing, dismiss == nil ? 10 : 0)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

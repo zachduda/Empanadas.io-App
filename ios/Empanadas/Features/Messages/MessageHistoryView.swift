@@ -1352,6 +1352,7 @@ struct MessageHistoryView: View {
         }
         Section {
             TextField("XXXXX-XXXXX", text: $history.code)
+                .accessibilityLabel("Code")
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
                 .font(.body.monospaced())

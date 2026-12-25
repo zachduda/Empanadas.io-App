@@ -393,6 +393,8 @@ private struct LeaderboardRow: View {
         } else {
             text += ", private profile"
         }
+        let detail = row.detail(for: board)
+        if !detail.isEmpty { text += ", \(detail)" }
         return text
     }
 }

@@ -242,7 +242,7 @@ struct DailyRewardCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isClaiming || !isOnline)
-            .accessibilityHint(isOnline ? "Adds \(amount) peppers to your account" : "Needs a connection")
+            .accessibilityHint(isOnline ? "Adds \(amount.lowercased()) peppers to your account" : "Needs a connection")
         }
     }
 

@@ -16,8 +16,8 @@ extension View {
     }
 
     /// A screen the app draws (a game, a profile, another post) opens as that screen; another page of the site in a sheet; anywhere else, the browser.
-    func postLinks() -> some View {
-        modifier(PostLinks())
+    func postLinks(webSheet: Bool = true) -> some View {
+        modifier(PostLinks(webSheet: webSheet))
     }
 }
 
@@ -451,14 +451,17 @@ private struct PostImage: View {
 
 private struct PostLinks: ViewModifier {
     @Environment(AppModel.self) private var model
+    let webSheet: Bool
 
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { url in
             guard SiteURLs.isAppURL(url) else { return .systemAction }
             if let route = NativeRoute.of(url) {
                 model.navigate(to: route)
-            } else {
+            } else if webSheet {
                 model.openWeb(url)
+            } else {
+                return .systemAction
             }
             return .handled
         })

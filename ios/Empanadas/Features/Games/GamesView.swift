@@ -369,6 +369,7 @@ struct GamePlayerView: View {
                 closeButton
             }
         }
+        .accessibilityAction(.escape) { model.closeGame() }
         .persistentSystemOverlays(.hidden)
         // A swipe in from an edge shows its grabber first, so a stray one doesn't leave mid-round.
         .defersSystemGestures(on: .all)

@@ -209,6 +209,7 @@ struct SettingsView: View {
                     }
                 }
                 .redacted(reason: settings.snapshot == nil && settings.isLoading ? .placeholder : [])
+                .accessibilityHidden(settings.snapshot == nil && settings.isLoading)
             }
             .padding(.vertical, 4)
 
@@ -466,7 +467,7 @@ struct SettingsView: View {
             }
             .contentShape(Rectangle())
         }
-        .accessibilityHint("Opens in a tab")
+        .accessibilityHint("Opens in a sheet")
     }
 
     /// The light from the site's Updates page, pulsing while kept up to date, with the full status page behind it (StatusPageView).

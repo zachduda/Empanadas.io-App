@@ -145,6 +145,7 @@ struct StreakWidgetView: View {
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .containerBackground(for: .widget) { GameBackground(tint: state == .claimed ? 0x0F7A55 : 0xB5382F) }
     }
 }

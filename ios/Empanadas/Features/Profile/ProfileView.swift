@@ -1068,7 +1068,7 @@ private struct ProfileExperienceCard: View {
                     .padding(.top, 8)
                 }
                 .font(.subheadline.weight(.semibold))
-                .tint(Palette.experience)
+                .tint(Palette.successText)
             }
         }
     }

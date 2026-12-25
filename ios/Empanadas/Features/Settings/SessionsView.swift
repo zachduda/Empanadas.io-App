@@ -80,7 +80,7 @@ struct SessionsView: View {
         } header: {
             Text("Other Sessions")
         } footer: {
-            Text("Swipe a session to sign it out. Sessions inactive for 30 days or longer are signed out automatically.")
+            Text((data.others.isEmpty ? "" : "Swipe a session to sign it out. ") + "Sessions inactive for 30 days or longer are signed out automatically.")
         }
         .confirmationDialog("Sign out \(pendingSignOut?.name ?? "this session")?",
                             isPresented: Binding(get: { pendingSignOut != nil }, set: { if !$0 { pendingSignOut = nil } }),

@@ -56,6 +56,13 @@ struct GamesWidgetView: View {
     let entry: GamesEntry
 
     var body: some View {
+        content
+            // The tiles are a fixed size: larger text is cut off.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let snapshot = entry.snapshot, let featured = snapshot.featured {
             switch family {
             case .systemMedium:
@@ -82,8 +89,10 @@ private struct FeaturedGameView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .frame(width: 38, height: 38)
                     .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
                 Spacer(minLength: 4)
                 playBadge
+                    .accessibilityHidden(true)
             }
             Spacer(minLength: 6)
             Text(game.lastPlayed == nil ? "Play" : "Jump Back In")
@@ -157,6 +166,7 @@ private struct GameTile: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 30, height: 30)
                 .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
             Spacer(minLength: 4)
             Text(game.title)
                 .font(.brand(.subheadline, .bold))
@@ -190,6 +200,7 @@ private struct SignedOutView: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: "gamecontroller.fill")
                 .font(.title2)
+                .accessibilityHidden(true)
             Spacer(minLength: 4)
             Text("Empanadas.io")
                 .font(.brand(.headline, .extraBold))
