@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
@@ -13,6 +13,7 @@ final class ScreenshotTests: XCTestCase {
         /// `more` too, and no launch.
         var everyScreen = false
         var whole = false
+        var dark = false
     }
 
     private struct Screen {
@@ -141,8 +142,8 @@ final class ScreenshotTests: XCTestCase {
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
                 Size(name: "whole", size: portrait, horizontal: .compact, everyScreen: true, whole: true),
-                Size(name: "whole-larger-text", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
-                     everyScreen: true, whole: true),
+                Size(name: "whole-larger-text-dark", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
+                     everyScreen: true, whole: true, dark: true),
                 Size(name: "whole-largest-text", size: portrait, horizontal: .compact,
                      textSize: .accessibilityExtraExtraExtraLarge, everyScreen: true, whole: true),
             ]
@@ -190,7 +191,7 @@ final class ScreenshotTests: XCTestCase {
         host.traitOverrides.horizontalSizeClass = size.horizontal
         host.traitOverrides.verticalSizeClass = .regular
         host.traitOverrides.preferredContentSizeCategory = size.textSize
-        host.overrideUserInterfaceStyle = screen.signedIn && screen.launchAt == nil ? .light : .dark
+        host.overrideUserInterfaceStyle = screen.signedIn && screen.launchAt == nil && !size.dark ? .light : .dark
 
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: size.size)
