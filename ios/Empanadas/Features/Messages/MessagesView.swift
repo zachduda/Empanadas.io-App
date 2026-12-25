@@ -99,7 +99,7 @@ struct MessagesView: View {
 
     private func setLock(_ on: Bool) {
         if on, !model.messagesLock.isAvailable() {
-            inbox.actionError = "Set a passcode for this \(AccountAPI.deviceLabel) in the Settings app first."
+            inbox.actionError = String(localized: "Set a passcode for this \(AccountAPI.deviceLabel) in the Settings app first.")
             return
         }
         Task { await model.messagesLock.setOn(on) }
@@ -124,7 +124,7 @@ struct MessagesView: View {
 
     var body: some View {
         listContent
-        .confirmationDialog(muting.map { "Mute \($0.with.username)?" } ?? "", isPresented: Binding(
+        .confirmationDialog(muting.map { String(localized: "Mute \($0.with.username)?") } ?? "", isPresented: Binding(
             get: { muting != nil },
             set: { if !$0 { muting = nil } }
         ), titleVisibility: .visible, presenting: muting) { conversation in
@@ -134,7 +134,7 @@ struct MessagesView: View {
         } message: { _ in
             Text("You won't be notified of new messages. They still show here, and they're not told.")
         }
-        .confirmationDialog(deletingConversation.map { "Delete Conversation with \($0.with.username)?" } ?? "", isPresented: Binding(
+        .confirmationDialog(deletingConversation.map { String(localized: "Delete Conversation with \($0.with.username)?") } ?? "", isPresented: Binding(
             get: { deletingConversation != nil },
             set: { if !$0 { deletingConversation = nil } }
         ), titleVisibility: .visible, presenting: deletingConversation) { conversation in
@@ -194,10 +194,10 @@ struct MessagesView: View {
                 inbox.answer(ask)
             }
         } message: { ask in
-            Text("“\(ask.label.isEmpty ? "A new device" : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve."
-                + (PairScanner.hasCamera ? " Or leave it empty to scan its QR code." : ""))
+            Text("“\(ask.label.isEmpty ? String(localized: "A new device") : ask.label)” is asking to read your encrypted messages. Enter the code it shows to approve."
+                + (PairScanner.hasCamera ? " " + String(localized: "Or leave it empty to scan its QR code.") : ""))
         }
-        .confirmationDialog("Remove \(confirmingNotMe.map { $0.label.isEmpty ? "This Device" : $0.label } ?? "")?",
+        .confirmationDialog("Remove \(confirmingNotMe.map { $0.label.isEmpty ? String(localized: "This Device") : $0.label } ?? "")?",
                             isPresented: Binding(get: { confirmingNotMe != nil }, set: { if !$0 { confirmingNotMe = nil } }),
                             titleVisibility: .visible, presenting: confirmingNotMe) { ask in
             Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
@@ -322,7 +322,7 @@ struct MessagesView: View {
         if let data = inbox.inbox {
             if inbox.error != nil {
                 Section {
-                    Label(model.isOnline ? "Weak Connection" : "Unable to fetch new messages, here's what's available on this \(AccountAPI.deviceLabel).",
+                    Label(model.isOnline ? String(localized: "Weak Connection") : String(localized: "Unable to fetch new messages, here's what's available on this \(AccountAPI.deviceLabel)."),
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -334,7 +334,7 @@ struct MessagesView: View {
                         conversationRow(conversation, asked: data.restoreAsks.contains(PlayerID.raw(conversation.with.playerID) ?? ""))
                     }
                     if unreadOnly && listed.isEmpty {
-                        Text("No unread messages\(inbox.hasMore ? " in your latest conversations" : "").")
+                        Text(inbox.hasMore ? String(localized: "No unread messages in your latest conversations.") : String(localized: "No unread messages."))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.vertical, 16)
@@ -438,7 +438,7 @@ struct MessagesView: View {
         return Button {
             withAnimation(.smooth) { inbox.setPinned(conversation, !on) }
         } label: {
-            Label(on ? "Unpin" : "Pin", systemImage: on ? "pin.slash" : "pin")
+            Label(on ? String(localized: "Unpin") : String(localized: "Pin"), systemImage: on ? "pin.slash" : "pin")
         }
     }
 
@@ -467,10 +467,10 @@ struct MessagesView: View {
             }
         } else if let error = inbox.error {
             ContentUnavailableView {
-                Label(model.isOnline ? "Couldn't Load Messages" : "You're Offline",
+                Label(model.isOnline ? String(localized: "Couldn't Load Messages") : String(localized: "You're Offline"),
                       systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
             } description: {
-                Text(model.isOnline ? error.localizedDescription : "Your messages show up here once you're back online.")
+                Text(model.isOnline ? error.localizedDescription : String(localized: "Your messages show up here once you're back online."))
             } actions: {
                 if model.isOnline {
                     Button("Try Again") { Task { await inbox.load(app: model) } }
@@ -537,7 +537,7 @@ private struct ConversationRow: View {
                         .font(.subheadline)
                         .lineLimit(1)
                     } else {
-                        Text(verbatim: (conversation.last.fromMe ? "You: " : "") + conversation.last.preview)
+                        Text(verbatim: conversation.last.fromMe ? String(localized: "You: \(conversation.last.preview)") : conversation.last.preview)
                             .font(.subheadline.weight(conversation.unread > 0 ? .semibold : .regular))
                             .foregroundStyle(conversation.unread > 0 ? Color.primary : Color.secondary)
                             .lineLimit(2)
@@ -564,7 +564,7 @@ private struct ConversationRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(conversation.unread > 0 ? "\(conversation.unread) unread" : "")
+        .accessibilityValue(conversation.unread > 0 ? String(localized: "\(conversation.unread) unread") : "")
     }
 }
 
@@ -577,13 +577,13 @@ private struct SearchResults: View {
     private var notes: [String] {
         var out: [String] = []
         if search.offline {
-            out.append(model.isOnline ? "Couldn't search on Empanadas.io. Showing encrypted messages found on this \(AccountAPI.deviceLabel)."
-                                      : "You're offline. Showing encrypted messages found on this \(AccountAPI.deviceLabel).")
+            out.append(model.isOnline ? String(localized: "Couldn't search on Empanadas.io. Showing encrypted messages found on this \(AccountAPI.deviceLabel).")
+                                      : String(localized: "You're offline. Showing encrypted messages found on this \(AccountAPI.deviceLabel)."))
         }
-        if search.tooShort { out.append("Type a longer word to search every conversation.") }
-        if search.indexing { out.append("Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}") }
-        if search.unsearchable == 1 { out.append("1 encrypted message from before this \(AccountAPI.deviceLabel) had a key can't be searched here.") }
-        if search.unsearchable > 1 { out.append("\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.") }
+        if search.tooShort { out.append(String(localized: "Type a longer word to search every conversation.")) }
+        if search.indexing { out.append(String(localized: "Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}")) }
+        if search.unsearchable == 1 { out.append(String(localized: "1 encrypted message from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }
+        if search.unsearchable > 1 { out.append(String(localized: "\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }
         return out
     }
 

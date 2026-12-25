@@ -60,7 +60,7 @@ private struct EmojiField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextField {
         let field = Field()
-        field.placeholder = "Type any emoji"
+        field.placeholder = String(localized: "Type any emoji")
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.autocorrectionType = .no

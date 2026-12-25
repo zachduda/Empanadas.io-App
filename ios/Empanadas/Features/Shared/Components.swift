@@ -307,7 +307,7 @@ struct Card<Content: View>: View {
 struct Meter: View {
     let value: Double
     var tint: Color = .accentColor
-    var label: String = "Progress"
+    var label: String = String(localized: "Progress")
 
     private var fraction: Double { min(max(value, 0), 100) / 100 }
 
@@ -445,7 +445,7 @@ struct OfflineNotice: View {
                 }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(showsConnecting ? "Connecting…" : isOnline ? "Couldn't Refresh" : "You're Offline")
+                    Text(showsConnecting ? String(localized: "Connecting…") : isOnline ? String(localized: "Couldn't Refresh") : String(localized: "You're Offline"))
                         .font(.subheadline.weight(.semibold))
                     if let updatedAt {
                         TimelineView(.periodic(from: .now, by: 30)) { _ in

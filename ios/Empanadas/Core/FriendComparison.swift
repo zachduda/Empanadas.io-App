@@ -19,21 +19,21 @@ struct FriendComparison: Equatable {
     init?(_ profile: PlayerProfile, with dashboard: Dashboard?) {
         guard profile.relationship == .friends, !profile.player.isPrivate, let stats = profile.stats, let dashboard else { return nil }
         var all = [
-            Row(label: "Experience", yours: dashboard.xp.total, theirs: profile.xp?.total ?? 0),
-            Row(label: "Lifetime Spins", yours: dashboard.leaderboardScore(for: .spin), theirs: stats.spin?.lifetime ?? 0),
-            Row(label: "Best Flappy", yours: dashboard.leaderboardScore(for: .flappy), theirs: stats.flappy?.high ?? 0),
-            Row(label: "Tallest Tower", yours: dashboard.leaderboardScore(for: .tower), theirs: stats.tower?.high ?? 0),
-            Row(label: "Peppers", yours: dashboard.peppers, theirs: stats.peppers.current),
+            Row(label: String(localized: "Experience"), yours: dashboard.xp.total, theirs: profile.xp?.total ?? 0),
+            Row(label: String(localized: "Lifetime Spins"), yours: dashboard.leaderboardScore(for: .spin), theirs: stats.spin?.lifetime ?? 0),
+            Row(label: String(localized: "Best Flappy"), yours: dashboard.leaderboardScore(for: .flappy), theirs: stats.flappy?.high ?? 0),
+            Row(label: String(localized: "Tallest Tower"), yours: dashboard.leaderboardScore(for: .tower), theirs: stats.tower?.high ?? 0),
+            Row(label: String(localized: "Peppers"), yours: dashboard.peppers, theirs: stats.peppers.current),
         ]
         if dashboard.goopOpen {
-            all.insert(Row(label: "Goop's Galaxy Best", yours: dashboard.leaderboardScore(for: .goop), theirs: stats.goop?.high ?? 0), at: 4)
+            all.insert(Row(label: String(localized: "Goop's Galaxy Best"), yours: dashboard.leaderboardScore(for: .goop), theirs: stats.goop?.high ?? 0), at: 4)
         }
         rows = all.filter { $0.yours > 0 || $0.theirs > 0 }
         if rows.isEmpty { return nil }
     }
 
     var summary: String {
-        if yourWins == theirWins { return "All square" }
-        return yourWins > theirWins ? "You lead \(yourWins) to \(theirWins)" : "They lead \(theirWins) to \(yourWins)"
+        if yourWins == theirWins { return String(localized: "All square") }
+        return yourWins > theirWins ? String(localized: "You lead \(yourWins) to \(theirWins)") : String(localized: "They lead \(theirWins) to \(yourWins)")
     }
 }

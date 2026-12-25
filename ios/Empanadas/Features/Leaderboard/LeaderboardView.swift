@@ -57,10 +57,10 @@ struct LeaderboardView: View {
                 } else if let error = leaderboard.error, !leaderboard.isLoading {
                     Section {
                         ContentUnavailableView {
-                            Label(model.isOnline ? "Couldn't Load the Leaderboards" : "You're Offline",
+                            Label(model.isOnline ? String(localized: "Couldn't Load the Leaderboards") : String(localized: "You're Offline"),
                                   systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                         } description: {
-                            Text(model.isOnline ? error.localizedDescription : "The scores show up here once you're back online.")
+                            Text(model.isOnline ? error.localizedDescription : String(localized: "The scores show up here once you're back online."))
                         } actions: {
                             if model.isOnline {
                                 Button("Try Again") { Task { await leaderboard.load(app: model) } }
@@ -153,17 +153,17 @@ struct LeaderboardView: View {
 
     private var emptyText: String {
         if model.leaderboardFriends {
-            return selection == .towerDaily ? "None of your friends have climbed today's Daily Tower yet. Be the first!"
-                                            : "None of your friends are on this board yet. Be the first!"
+            return selection == .towerDaily ? String(localized: "None of your friends have climbed today's Daily Tower yet. Be the first!")
+                                            : String(localized: "None of your friends are on this board yet. Be the first!")
         }
-        return selection == .towerDaily ? "Nobody has climbed today's Daily Tower yet. Be the first!"
-                                        : "Nobody has made it onto this board yet. Be the first!"
+        return selection == .towerDaily ? String(localized: "Nobody has climbed today's Daily Tower yet. Be the first!")
+                                        : String(localized: "Nobody has made it onto this board yet. Be the first!")
     }
 
     private var footer: String {
-        if selection == .towerDaily { return "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern." }
-        return model.leaderboardFriends ? "You and your friends, whether or not your profiles are private."
-                                        : "Private profiles keep their place, but their scores are hidden."
+        if selection == .towerDaily { return String(localized: "The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern.") }
+        return model.leaderboardFriends ? String(localized: "You and your friends, whether or not your profiles are private.")
+                                        : String(localized: "Private profiles keep their place, but their scores are hidden.")
     }
 
     private func keepFresh() async {
@@ -213,7 +213,7 @@ private struct LeaderboardBanner: View {
                     .oneLineUntilLargeText()
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
-                Text(friends ? "Ranked among you and your friends." : Self.subtitle(for: shown(game)))
+                Text(friends ? String(localized: "Ranked among you and your friends.") : Self.subtitle(for: shown(game)))
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -229,30 +229,30 @@ private struct LeaderboardBanner: View {
 
     static func title(for board: Leaderboard.Board) -> String {
         switch board {
-        case .spin: "Most Manual Spins"
-        case .flappy: "Best Flappy Scores"
-        case .tower: "Tallest Towers"
-        case .towerDaily: "Today's Daily Tower"
-        case .goop: "Goop's Galaxy Aces"
+        case .spin: String(localized: "Most Manual Spins")
+        case .flappy: String(localized: "Best Flappy Scores")
+        case .tower: String(localized: "Tallest Towers")
+        case .towerDaily: String(localized: "Today's Daily Tower")
+        case .goop: String(localized: "Goop's Galaxy Aces")
         }
     }
 
     static func subtitle(for board: Leaderboard.Board) -> String {
         switch board {
-        case .spin: "Ranked by spins made by hand."
-        case .flappy: "Ranked by each player's best run."
-        case .tower: "Ranked by each player's tallest stack."
-        case .towerDaily: "Ranked by each player's best run on today's tower."
-        case .goop: "Ranked by each player's best run."
+        case .spin: String(localized: "Ranked by spins made by hand.")
+        case .flappy: String(localized: "Ranked by each player's best run.")
+        case .tower: String(localized: "Ranked by each player's tallest stack.")
+        case .towerDaily: String(localized: "Ranked by each player's best run on today's tower.")
+        case .goop: String(localized: "Ranked by each player's best run.")
         }
     }
 
     static func freshness(_ generated: Date, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(generated)))
-        if seconds < 10 { return "Updated just now" }
-        if seconds < 90 { return "Updated \(seconds)s ago" }
-        if seconds < 90 * 60 { return "Updated \(Int((Double(seconds) / 60).rounded()))m ago" }
-        return "Updated \(generated.formatted(.relative(presentation: .named)))"
+        if seconds < 10 { return String(localized: "Updated just now") }
+        if seconds < 90 { return String(localized: "Updated \(seconds)s ago") }
+        if seconds < 90 * 60 { return String(localized: "Updated \(Int((Double(seconds) / 60).rounded()))m ago") }
+        return String(localized: "Updated \(generated.formatted(.relative(presentation: .named)))")
     }
 
     @ViewBuilder
@@ -263,7 +263,7 @@ private struct LeaderboardBanner: View {
                     Circle()
                         .fill(isOnline ? Palette.online : Color.white.opacity(0.5))
                         .frame(width: 8, height: 8)
-                    Text(isOnline ? Self.freshness(generated, now: context.date) : "Saved for offline")
+                    Text(isOnline ? Self.freshness(generated, now: context.date) : String(localized: "Saved for offline"))
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
@@ -304,8 +304,8 @@ private struct LeaderboardBanner: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(option == .tower && daily ? "Tower board, today" : "\(option.title) board")
-        .accessibilityValue(rank.map { "You're number \($0.formatted())" } ?? "You're not on it yet")
+        .accessibilityLabel(option == .tower && daily ? String(localized: "Tower board, today") : String(localized: "\(option.title) board"))
+        .accessibilityValue(rank.map { String(localized: "You're number \($0.formatted())") } ?? String(localized: "You're not on it yet"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -386,12 +386,12 @@ private struct LeaderboardRow: View {
     }
 
     private var accessibilityText: String {
-        var text = "Number \(row.rank), \(row.username)"
-        if isYou { text += ", you" }
+        var text = String(localized: "Number \(row.rank), \(row.username)")
+        if isYou { text += String(localized: ", you") }
         if let score = row.score, !row.isPrivate {
             text += ", \(score.formatted()) \(Leaderboard.unit(for: board).lowercased())"
         } else {
-            text += ", private profile"
+            text += String(localized: ", private profile")
         }
         let detail = row.detail(for: board)
         if !detail.isEmpty { text += ", \(detail)" }

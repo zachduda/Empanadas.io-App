@@ -15,24 +15,26 @@ extension ConversationView {
     }
 
     func copyHeadline() -> String {
-        if let progress = conversation.copyProgress { return "Sending your copy to \(name): " + progress }
+        if let progress = conversation.copyProgress { return String(localized: "Sending your copy to \(name): \(progress)") }
         if let ask = pendingAsk {
-            return name + (ask.started ? " is still waiting for the rest of your copy of these messages."
-                : " is on a new device and asked for your copy of these messages.")
+            return ask.started ? String(localized: "\(name) is still waiting for the rest of your copy of these messages.")
+                : String(localized: "\(name) is on a new device and asked for your copy of these messages.")
         }
         guard let mine = ownAsk else { return "" }
         switch mine.state {
-        case "sending": return MessageHistoryModel.progress("\(name) is sending their copy: received", walked: mine.done, total: mine.total)
-        case "declined": return "\(name) didn't send their copy."
-        default: return "Asked \(name) for their copy. Read them this code by call or in person, so they know it is this \(AccountAPI.deviceLabel): \(mine.code)"
+        case "sending": return MessageHistoryModel.progress(String(localized: "\(name) is sending their copy: received"), walked: mine.done, total: mine.total)
+        case "declined": return String(localized: "\(name) didn't send their copy.")
+        default: return String(localized: "Asked \(name) for their copy. Read them this code by call or in person, so they know it is this \(AccountAPI.deviceLabel): \(mine.code)")
         }
     }
 
     func copyWarning(_ ask: MessageRestore.Theirs) -> String {
         let when = ask.created.map { " " + $0.formatted(.relative(presentation: .named)) } ?? ""
-        return "\(name) asked\(when) from \u{201C}\(ask.label.isEmpty ? "a new device" : ask.label)\u{201D}. It will be able to read every message between you that this \(AccountAPI.deviceLabel) can. Your other conversations aren't included.\n\n"
-            + "Only send it if you know \(name) got a new device. Anyone signed in to their account can ask.\n\n"
-            + "Call or meet \(name) and have them read you the 16-character code shown where they asked, then type it here."
+        let device = ask.label.isEmpty ? String(localized: "a new device") : ask.label
+        return [String(localized: "\(name) asked\(when) from \u{201C}\(device)\u{201D}. It will be able to read every message between you that this \(AccountAPI.deviceLabel) can. Your other conversations aren't included."),
+                String(localized: "Only send it if you know \(name) got a new device. Anyone signed in to their account can ask."),
+                String(localized: "Call or meet \(name) and have them read you the 16-character code shown where they asked, then type it here.")]
+            .joined(separator: "\n\n")
     }
 
     func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
@@ -116,7 +118,7 @@ extension ConversationView {
                 }
             } label: {
                 if newBelow > 0 {
-                    Label(newBelow == 1 ? "New Message" : "\(newBelow) New Messages", systemImage: "arrow.down")
+                    Label(newBelow == 1 ? String(localized: "New Message") : String(localized: "\(newBelow) New Messages"), systemImage: "arrow.down")
                         .font(.footnote.weight(.semibold))
                 } else {
                     Image(systemName: "arrow.down")
@@ -218,8 +220,8 @@ extension ConversationView {
                     case .shown:
                         if !showing { try? await Task.sleep(for: .milliseconds(100)) }
                         withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
-                    case .gone: conversation.actionError = "That message isn't here any more."
-                    case .unreachable: conversation.actionError = "Couldn't load that message. Check your connection and try again."
+                    case .gone: conversation.actionError = String(localized: "That message isn't here any more.")
+                    case .unreachable: conversation.actionError = String(localized: "Couldn't load that message. Check your connection and try again.")
                     }
                 }
             }

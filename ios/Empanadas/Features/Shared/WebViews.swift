@@ -71,23 +71,23 @@ struct WebScreen: View {
         let error = page.loadError
         if let server = error as? WebPage.ServerError {
             return ConnectionErrorView(
-                title: "Server Error",
-                message: "There was an issue connecting to the server. Try again? (\(server.status))",
+                title: String(localized: "Server Error"),
+                message: String(localized: "There was an issue connecting to the server. Try again? (\(server.status))"),
                 systemImage: "exclamationmark.icloud",
                 offersStatus: true
             ) { page.reload() }
         }
         if error is WebPage.ProcessCrashed {
             return ConnectionErrorView(
-                title: "This Page Stopped",
-                message: "Connection might be unstable. Try again?",
+                title: String(localized: "This Page Stopped"),
+                message: String(localized: "Connection might be unstable. Try again?"),
                 systemImage: "exclamationmark.triangle"
             ) { page.reload() }
         }
         if !model.isOnline && (error != nil || !page.hasLoaded) {
             return ConnectionErrorView(
-                title: "You're Offline",
-                message: "Waiting for connection...",
+                title: String(localized: "You're Offline"),
+                message: String(localized: "Waiting for connection..."),
                 systemImage: "wifi.slash"
             ) { page.reload() }
         }
@@ -97,8 +97,8 @@ struct WebScreen: View {
         }
         // Its code, so a report says what.
         return ConnectionErrorView(
-            title: "Couldn't Load This Page",
-            message: "Something went wrong (\((error as NSError).code)). Try again.",
+            title: String(localized: "Couldn't Load This Page"),
+            message: String(localized: "Something went wrong (\((error as NSError).code)). Try again."),
             systemImage: "exclamationmark.triangle"
         ) { page.reload() }
     }
@@ -115,8 +115,8 @@ struct WebLink: Identifiable, Hashable {
 
     var id: URL { url }
 
-    static let profilePicture = WebLink(url: SiteURLs.profilePicture, title: "Profile Picture")
-    static let verifyEmail = WebLink(url: SiteURLs.verifyEmail, title: "Verify Email")
+    static let profilePicture = WebLink(url: SiteURLs.profilePicture, title: String(localized: "Profile Picture"))
+    static let verifyEmail = WebLink(url: SiteURLs.verifyEmail, title: String(localized: "Verify Email"))
 }
 
 /// Created only once the screen is shown: a NavigationLink builds its destination early, and nobody wants a web view loading for every row in a list.
@@ -151,8 +151,8 @@ struct WebDestination: View {
 }
 
 struct ConnectionErrorView: View {
-    var title = "Can't Reach Empanadas.io"
-    var message = "Check your connection and try again."
+    var title = String(localized: "Can't Reach Empanadas.io")
+    var message = String(localized: "Check your connection and try again.")
     var systemImage = "wifi.exclamationmark"
     /// Opaque, to cover the page that failed. The grouped background on a native form (Send Feedback), so it matches.
     var background = Color(uiColor: .systemBackground)

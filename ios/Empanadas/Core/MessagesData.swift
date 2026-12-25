@@ -146,8 +146,8 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     }
 
     var shownText: String {
-        if deleted { return "Message deleted" }
-        if sealed { return "\u{1F512} Can't be read on this device" }
+        if deleted { return String(localized: "Message deleted") }
+        if sealed { return String(localized: "\u{1F512} Can't be read on this device") }
         return text
     }
 
@@ -230,11 +230,11 @@ struct ConversationMute: Decodable, Equatable {
     }
 
     var text: String {
-        guard let until else { return "Muted" }
+        guard let until else { return String(localized: "Muted") }
         let time = Calendar.current.isDateInToday(until)
             ? until.formatted(date: .omitted, time: .shortened)
             : until.formatted(date: .abbreviated, time: .shortened)
-        return "Muted until " + time
+        return String(localized: "Muted until \(time)")
     }
 }
 
@@ -246,10 +246,10 @@ enum MuteLength: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .hour: "For 1 Hour"
-        case .eightHours: "For 8 Hours"
-        case .week: "For 1 Week"
-        case .forever: "Until I Turn It Back On"
+        case .hour: String(localized: "For 1 Hour")
+        case .eightHours: String(localized: "For 8 Hours")
+        case .week: String(localized: "For 1 Week")
+        case .forever: String(localized: "Until I Turn It Back On")
         }
     }
 
@@ -322,7 +322,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
             nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
             deleted = c.lenient(.deleted, false)
             resealed = c.lenient(.resealed, false)
-            if deleted { preview = "Message deleted" }
+            if deleted { preview = String(localized: "Message deleted") }
         }
     }
 
@@ -716,42 +716,43 @@ struct MessageRefusal: LocalizedError, Equatable {
     }
 
     var errorDescription: String? {
-        if reason == "locked" && kept { return "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does." }
+        if reason == "locked" && kept { return String(localized: "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does.") }
         return Self.text(reason, name: name, maxLength: maxLength)
     }
 
     static func text(_ reason: String?, name: String = "", maxLength: Int = MessageText.maxLength) -> String {
-        let who = name.isEmpty ? "them" : name
+        let who = name.isEmpty ? String(localized: "them") : name
         switch reason {
-        case "not_friends": return "You can only message friends. Add \(who) as a friend to message them."
-        case "blocked": return "You blocked \(who). Unblock them to send a message."
-        case "unavailable": return "You can't message \(who) right now."
-        case "unverified": return "Verify your email address to send messages."
-        case "rate_limited": return "You're sending messages too quickly. Wait a minute and try again."
-        case "too_long": return "That message is too long. Keep it under \(maxLength.formatted()) characters."
-        case "empty": return "Type a message first."
-        case "not_found": return "That couldn't be found."
-        case "self": return "You can't message yourself."
-        case "no_keys": return (name.isEmpty ? "They have" : name + " has") + " no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off."
-        case "keys_changed": return "Their devices changed. Try again."
-        case "too_late": return "Messages can only be edited for a minute after they're sent."
-        case "deleted": return "That message was deleted."
-        case "encryption_required": return "This conversation is end-to-end encrypted now. Try again."
-        case "encryption_off": return "Not sent: encryption was turned off."
-        case "wrong_code": return "That isn't the code on the device that asked. Don't send your copy unless it matches."
-        case "wrong_pin": return "That's not your Backup PIN."
-        case "locked": return "That was the last try, so your message backup was deleted."
-        case "recovery_unavailable": return "Message Backup isn't available right now."
-        case "nothing": return "This device can already read everything here."
-        case "declined": return "They said no to sending their copy. You can ask again tomorrow."
-        case "answered": return "That was already answered."
-        case "wrong_key": return "That passkey doesn't match. Try another, or use your Backup PIN."
-        case "not_passkey": return "That passkey isn't on your account. Add it in Settings under Passkeys first."
-        case "last_copy": return "This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup."
-        case "no_other_copy": return "Add a passkey first, so something still restores your messages."
-        case "not_synced": return "That passkey is saved only on this device, so it couldn't restore your messages on a new one."
-        case "invalid": return "That message couldn't be sent. Try again."
-        default: return "You can't message \(who)."
+        case "not_friends": return String(localized: "You can only message friends. Add \(who) as a friend to message them.")
+        case "blocked": return String(localized: "You blocked \(who). Unblock them to send a message.")
+        case "unavailable": return String(localized: "You can't message \(who) right now.")
+        case "unverified": return String(localized: "Verify your email address to send messages.")
+        case "rate_limited": return String(localized: "You're sending messages too quickly. Wait a minute and try again.")
+        case "too_long": return String(localized: "That message is too long. Keep it under \(maxLength.formatted()) characters.")
+        case "empty": return String(localized: "Type a message first.")
+        case "not_found": return String(localized: "That couldn't be found.")
+        case "self": return String(localized: "You can't message yourself.")
+        case "no_keys": return name.isEmpty ? String(localized: "They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.")
+            : String(localized: "\(name) has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.")
+        case "keys_changed": return String(localized: "Their devices changed. Try again.")
+        case "too_late": return String(localized: "Messages can only be edited for a minute after they're sent.")
+        case "deleted": return String(localized: "That message was deleted.")
+        case "encryption_required": return String(localized: "This conversation is end-to-end encrypted now. Try again.")
+        case "encryption_off": return String(localized: "Not sent: encryption was turned off.")
+        case "wrong_code": return String(localized: "That isn't the code on the device that asked. Don't send your copy unless it matches.")
+        case "wrong_pin": return String(localized: "That's not your Backup PIN.")
+        case "locked": return String(localized: "That was the last try, so your message backup was deleted.")
+        case "recovery_unavailable": return String(localized: "Message Backup isn't available right now.")
+        case "nothing": return String(localized: "This device can already read everything here.")
+        case "declined": return String(localized: "They said no to sending their copy. You can ask again tomorrow.")
+        case "answered": return String(localized: "That was already answered.")
+        case "wrong_key": return String(localized: "That passkey doesn't match. Try another, or use your Backup PIN.")
+        case "not_passkey": return String(localized: "That passkey isn't on your account. Add it in Settings under Passkeys first.")
+        case "last_copy": return String(localized: "This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup.")
+        case "no_other_copy": return String(localized: "Add a passkey first, so something still restores your messages.")
+        case "not_synced": return String(localized: "That passkey is saved only on this device, so it couldn't restore your messages on a new one.")
+        case "invalid": return String(localized: "That message couldn't be sent. Try again.")
+        default: return String(localized: "You can't message \(who).")
         }
     }
 }
@@ -767,10 +768,10 @@ enum ReportReason: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .spam: "Spam"
-        case .harassment: "Harassment or Bullying"
-        case .inappropriate: "Inappropriate Content"
-        case .other: "Something Else"
+        case .spam: String(localized: "Spam")
+        case .harassment: String(localized: "Harassment or Bullying")
+        case .inappropriate: String(localized: "Inappropriate Content")
+        case .other: String(localized: "Something Else")
         }
     }
 }

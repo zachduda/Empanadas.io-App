@@ -2,7 +2,7 @@ import Foundation
 
 struct Announcement: Decodable, Equatable, Identifiable {
     struct Author: Decodable, Equatable {
-        var username = "Someone"
+        var username = String(localized: "Someone")
         var uuid: String?
         var isAdmin = false
         /// Usually a path.
@@ -24,7 +24,7 @@ struct Announcement: Decodable, Equatable, Identifiable {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            username = c.lenient(.username, "Someone")
+            username = c.lenient(.username, String(localized: "Someone"))
             uuid = try? c.decodeIfPresent(String.self, forKey: .uuid)
             isAdmin = c.lenient(.isAdmin, false)
             pfp = try? c.decodeIfPresent(String.self, forKey: .pfp)
@@ -533,7 +533,7 @@ enum PostHTML {
             var container = AttributeContainer()
             container.link = url
             let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-            blocks.append(.paragraph(AttributedString("View on \(site)", attributes: container)))
+            blocks.append(.paragraph(AttributedString(String(localized: "View on \(site)"), attributes: container)))
         }
 
         private mutating func endBlock() {

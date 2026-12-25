@@ -14,19 +14,19 @@ enum Game: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .spin: "Spin"
-        case .flappy: "Flappy"
-        case .tower: "Tower"
-        case .goop: "Goop's Galaxy"
+        case .spin: String(localized: "Spin")
+        case .flappy: String(localized: "Flappy")
+        case .tower: String(localized: "Tower")
+        case .goop: String(localized: "Goop's Galaxy")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .spin: "Spin the empanada"
-        case .flappy: "Fly between the pipes"
-        case .tower: "Stack it as high as you can"
-        case .goop: "Blast the rat fleet"
+        case .spin: String(localized: "Spin the empanada")
+        case .flappy: String(localized: "Fly between the pipes")
+        case .tower: String(localized: "Stack it as high as you can")
+        case .goop: String(localized: "Blast the rat fleet")
         }
     }
 

@@ -175,7 +175,7 @@ final class AppModel {
         if session == .signedIn { gameCenter.start() }
         updateHomeScreen()
         PushNotifications.shared.app = self
-        IntentWork.claim = { [weak self] in await self?.claimDailyFromOutside() ?? "Open Empanadas.io to claim your reward." }
+        IntentWork.claim = { [weak self] in await self?.claimDailyFromOutside() ?? String(localized: "Open Empanadas.io to claim your reward.") }
         IntentWork.playLast = {
             ShortcutRoutes.open(GamesSnapshot.load()?.featured.flatMap { Game(rawValue: $0.id) }.map { .game($0) } ?? .games)
         }
@@ -438,7 +438,7 @@ final class AppModel {
         case .feedback(let reason):
             guard session == .signedIn else { return }
             // Over the game when one is up (Spin's Report a Problem), so closing goes back to it; over the tabs otherwise.
-            let link = WebLink(url: SiteURLs.feedback(reason: reason), title: "Send Feedback")
+            let link = WebLink(url: SiteURLs.feedback(reason: reason), title: String(localized: "Send Feedback"))
             if activeGame != nil {
                 gameSheet = link
             } else {
@@ -639,7 +639,7 @@ final class AppModel {
         }
         if !opened {
             signInProgress = .idle
-            signInError = "The sign-in window couldn't open. Try again."
+            signInError = String(localized: "The sign-in window couldn't open. Try again.")
         }
     }
 
@@ -653,7 +653,7 @@ final class AppModel {
     }
 
     /// Cleared once the connection is back (setOnline), so the welcome screen doesn't go on saying so.
-    static let offlineSignInError = "You're offline. Signing in needs a connection."
+    static let offlineSignInError = String(localized: "You're offline. Signing in needs a connection.")
 
     private func finishSignIn(_ link: URL) {
         guard session == .signedOut, signInProgress != .finishing else { return }
@@ -668,8 +668,8 @@ final class AppModel {
             signInBrowser.cancel()
             signInProgress = .idle
             signInError = request.isFresh()
-                ? "That sign-in didn't finish. Try again."
-                : "That sign-in took too long. Try again."
+                ? String(localized: "That sign-in didn't finish. Try again.")
+                : String(localized: "That sign-in took too long. Try again.")
             Haptics.play("error")
             return
         }
@@ -689,7 +689,7 @@ final class AppModel {
                 username = try await account.redeemSignIn(code: code, verifier: request.verifier)
             } catch {
                 signInProgress = .idle
-                signInError = (error as? LocalizedError)?.errorDescription ?? "Something went wrong. Try again!"
+                signInError = (error as? LocalizedError)?.errorDescription ?? String(localized: "Something went wrong. Try again!")
                 Haptics.play("error")
                 return
             }
@@ -809,13 +809,13 @@ final class AppModel {
 
     /// The widget's button and Siri, without the app on screen. What it returns is said aloud.
     func claimDailyFromOutside() async -> String {
-        guard session == .signedIn else { return "Sign in to Empanadas.io first." }
+        guard session == .signedIn else { return String(localized: "Sign in to Empanadas.io first.") }
         do {
             let claim = try await dashboard.claimDaily(app: self)
             updateHomeScreen()
             return claim.spoken
         } catch is CancellationError {
-            return "Your reward is already being claimed."
+            return String(localized: "Your reward is already being claimed.")
         } catch {
             if (error as? AccountError) == .signedOut { observe(.unsure) }
             return error.localizedDescription

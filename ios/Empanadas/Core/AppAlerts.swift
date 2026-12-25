@@ -68,7 +68,7 @@ struct AppAlert: Decodable, Equatable, Identifiable, Sendable {
         guard let string, let url = URL(string: string), url.scheme?.lowercased() == "https",
               let host = url.host(), !host.isEmpty, url.user == nil else { return nil }
         let label = (label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return Link(url: url, label: label.isEmpty ? "Learn More" : label)
+        return Link(url: url, label: label.isEmpty ? String(localized: "Learn More") : label)
     }
 
     func isShowing(now: Date = Date()) -> Bool {

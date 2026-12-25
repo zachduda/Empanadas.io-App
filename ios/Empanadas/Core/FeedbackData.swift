@@ -26,7 +26,7 @@ struct FeedbackForm: Decodable, Equatable {
         }
 
         init(id: Int, key: String, label: String, asksForLink: Bool = false,
-             placeholder: String = "What's on your mind?", offersReply: Bool = true, messageRequired: Bool = true) {
+             placeholder: String = String(localized: "What's on your mind?"), offersReply: Bool = true, messageRequired: Bool = true) {
             self.id = id
             self.key = key
             self.label = label
@@ -43,7 +43,7 @@ struct FeedbackForm: Decodable, Equatable {
             label = try c.decode(String.self, forKey: .label)
             key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? ""
             asksForLink = (try? c.decodeIfPresent(String.self, forKey: .input)) == "link"
-            placeholder = (try? c.decodeIfPresent(String.self, forKey: .placeholder)) ?? "What's on your mind?"
+            placeholder = (try? c.decodeIfPresent(String.self, forKey: .placeholder)) ?? String(localized: "What's on your mind?")
             offersReply = (try? c.decodeIfPresent(Bool.self, forKey: .reply)) ?? !asksForLink
             messageRequired = (try? c.decodeIfPresent(Bool.self, forKey: .messageRequired)) ?? true
         }
@@ -84,13 +84,13 @@ struct FeedbackForm: Decodable, Equatable {
 
     /// For a site without /v2/app/feedback.php yet. Without the supporters' animated picture subject: whether the player may ask for one is the site's to say.
     static let builtIn = FeedbackForm(subjects: [
-        Subject(id: 1, key: "general", label: "General Feedback"),
-        Subject(id: 2, key: "question", label: "Asking a Question"),
-        Subject(id: 3, key: "account_problem", label: "Game or Account Problem"),
-        Subject(id: 4, key: "api", label: "API Related"),
-        Subject(id: 5, key: "bug_report", label: "Bug Report"),
-        Subject(id: 6, key: "data_download", label: "Request Account Data Download", messageRequired: false),
-        Subject(id: 8, key: "other", label: "Other"),
+        Subject(id: 1, key: "general", label: String(localized: "General Feedback")),
+        Subject(id: 2, key: "question", label: String(localized: "Asking a Question")),
+        Subject(id: 3, key: "account_problem", label: String(localized: "Game or Account Problem")),
+        Subject(id: 4, key: "api", label: String(localized: "API Related")),
+        Subject(id: 5, key: "bug_report", label: String(localized: "Bug Report")),
+        Subject(id: 6, key: "data_download", label: String(localized: "Request Account Data Download"), messageRequired: false),
+        Subject(id: 8, key: "other", label: String(localized: "Other")),
     ])
 
     /// The subject the games' own Report a Problem links pick (/v2/feedback?reason=3), and the Games tab's too.

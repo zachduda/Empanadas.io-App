@@ -15,7 +15,7 @@ struct ClaimRewardIntent: LiveActivityIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let said = await IntentWork.claim?() ?? "Open Empanadas.io to claim your reward."
+        let said = await IntentWork.claim?() ?? String(localized: "Open Empanadas.io to claim your reward.")
         return .result(dialog: IntentDialog(stringLiteral: said))
     }
 }

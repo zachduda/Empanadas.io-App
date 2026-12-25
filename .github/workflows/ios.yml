@@ -64,6 +64,26 @@ jobs:
           -destination "id=${{ steps.sim.outputs.iphone }}" \
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
 
+    - name: Dump string catalogs (temporary)
+      run: |
+        set -o pipefail
+        for t in Empanadas EmpanadasWidget EmpanadasNotifications; do
+          catalog="$t/Localizable.xcstrings"
+          [ "$t" = Empanadas ] && catalog="Empanadas/Resources/Localizable.xcstrings"
+          args=()
+          while IFS= read -r f; do args+=(--stringsdata "$f"); done < <(find ~/Library/Developer/Xcode/DerivedData -path "*/$t.build/*" -name '*.stringsdata')
+          echo "$t: ${#args[@]} arguments"
+          xcrun xcstringstool sync "$catalog" "${args[@]}" 2>&1 | tee -a "$RUNNER_TEMP/strings.log"
+        done
+        python3 - <<'PY'
+        import base64, gzip, json
+        paths = ["Empanadas/Resources/Localizable.xcstrings", "EmpanadasWidget/Localizable.xcstrings", "EmpanadasNotifications/Localizable.xcstrings"]
+        data = base64.b64encode(gzip.compress(json.dumps({p: json.load(open(p)) for p in paths}).encode())).decode()
+        parts = [data[i:i + 4000] for i in range(0, len(data), 4000)]
+        for n, part in enumerate(parts):
+            print(f"::{['notice', 'warning', 'error'][n // 10]} title=catalog-{n:02d}-of-{len(parts)}::{part}")
+        PY
+
     # Both runs also draw the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the
     # iPad its screen both ways round, Split View and a wide Mac window.

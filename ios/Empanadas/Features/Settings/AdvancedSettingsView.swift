@@ -26,7 +26,7 @@ struct AdvancedSettingsView: View {
                 }
                 LabeledContent("Cache Size", value: cacheSize.map { $0.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)) } ?? "…")
                 LabeledContent("Offline Games", value: offlineGamesStatus)
-                LabeledContent("Average Ping", value: log.averagePing.map { "\($0) ms" } ?? "No data")
+                LabeledContent("Average Ping", value: log.averagePing.map { String(localized: "\($0) ms") } ?? String(localized: "No data"))
                 Button {
                     testingPing = true
                     Task {
@@ -43,7 +43,7 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Performance")
             } footer: {
-                Text("\(log.latencyCount) \(log.latencyCount == 1 ? "Request" : "Requests")\nAverage time each request took to get a response.")
+                Text((log.latencyCount == 1 ? String(localized: "1 Request") : String(localized: "\(log.latencyCount) Requests")) + "\n" + String(localized: "Average time each request took to get a response."))
             }
 
             Section {
@@ -59,7 +59,7 @@ struct AdvancedSettingsView: View {
                         copied = false
                     }
                 } label: {
-                    Label(copied ? "Copied" : "Copy Debug Info", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? String(localized: "Copied") : String(localized: "Copy Debug Info"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
             } header: {
                 Text("Debugging")
@@ -121,15 +121,15 @@ struct AdvancedSettingsView: View {
 
     private var offlineGamesStatus: String {
         let offline = model.offlineGames
-        if offline.isSaving { return "Saving..." }
-        return offline.isSaved ? "Saved" : "Waiting for Download..."
+        if offline.isSaving { return String(localized: "Saving...") }
+        return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download...")
     }
 
     private var debugRows: [(String, String)] {
         let push = switch PushNotifications.shared.permission {
-        case .notAsked: "Not Asked"
-        case .on: "On"
-        case .off: "Off"
+        case .notAsked: String(localized: "Not Asked")
+        case .on: String(localized: "On")
+        case .off: String(localized: "Off")
         }
         return [
             ("App Version", "\(AppConfig.version) (\(AppConfig.build))"),
@@ -220,7 +220,7 @@ private struct NetworkLogRow: View {
             HStack(spacing: 6) {
                 Text(entry.method)
                     .font(.caption.monospaced().weight(.semibold))
-                Text(entry.status.map(String.init) ?? (entry.error ?? "Failed"))
+                Text(entry.status.map(String.init) ?? (entry.error ?? String(localized: "Failed")))
                     .font(.caption.monospaced())
                     .foregroundStyle(entry.succeeded ? Palette.successText : .red)
                 Spacer()
@@ -253,7 +253,7 @@ private struct NetworkLogDetailView: View {
                         Text(entry.endpoint).font(.footnote.monospaced()).textSelection(.enabled)
                     }
                 }
-                LabeledContent("Status", value: entry.status.map(String.init) ?? "None")
+                LabeledContent("Status", value: entry.status.map(String.init) ?? String(localized: "None"))
                 if let error = entry.error {
                     LabeledContent("Error", value: error)
                 }
@@ -262,10 +262,10 @@ private struct NetworkLogDetailView: View {
                 LabeledContent("Size", value: Int64(entry.responseBytes).formatted(.byteCount(style: .file)))
             }
             if let request = entry.requestBody {
-                jsonSection("Request", request)
+                jsonSection(String(localized: "Request"), request)
             }
             if let response = entry.responseBody {
-                jsonSection("Response", response)
+                jsonSection(String(localized: "Response"), response)
             }
         }
         .captureGuard()

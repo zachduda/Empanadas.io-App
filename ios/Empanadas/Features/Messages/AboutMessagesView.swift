@@ -25,18 +25,18 @@ enum AboutMessages {
     }
 
     static let points: [Point] = [
-        Point(symbol: "person.2.fill", color: Palette.friends, title: "Just You and Your Friends",
-              text: "Message any player you're friends with. Chats stay between the two of you."),
-        Point(symbol: "lock.fill", color: .green, title: "Private by Default",
-              text: "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them."),
-        Point(symbol: "key.fill", color: .orange, title: "Your Keys Stay With You",
-              text: "Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."),
-        Point(symbol: "arrow.clockwise.icloud.fill", color: .blue, title: "Getting Your Messages Back",
-              text: "Turn on Message Backup in Message Settings > Security, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have."),
-        Point(symbol: "slider.horizontal.3", color: .indigo, title: "You're in Control",
-              text: "Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'."),
-        Point(symbol: "hand.raised.fill", color: Palette.peppers, title: "Keep It Friendly",
-              text: "Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat."),
+        Point(symbol: "person.2.fill", color: Palette.friends, title: String(localized: "Just You and Your Friends"),
+              text: String(localized: "Message any player you're friends with. Chats stay between the two of you.")),
+        Point(symbol: "lock.fill", color: .green, title: String(localized: "Private by Default"),
+              text: String(localized: "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them.")),
+        Point(symbol: "key.fill", color: .orange, title: String(localized: "Your Keys Stay With You"),
+              text: String(localized: "Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation.")),
+        Point(symbol: "arrow.clockwise.icloud.fill", color: .blue, title: String(localized: "Getting Your Messages Back"),
+              text: String(localized: "Turn on Message Backup in Message Settings > Security, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have.")),
+        Point(symbol: "slider.horizontal.3", color: .indigo, title: String(localized: "You're in Control"),
+              text: String(localized: "Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'.")),
+        Point(symbol: "hand.raised.fill", color: Palette.peppers, title: String(localized: "Keep It Friendly"),
+              text: String(localized: "Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat.")),
     ]
 }
 

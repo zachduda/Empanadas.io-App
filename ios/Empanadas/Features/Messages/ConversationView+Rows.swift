@@ -177,7 +177,7 @@ extension ConversationView {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? "Reconnecting..." : message.failed == nil ? "Sending" : "Not Sent",
+                       status: message.waiting == true ? String(localized: "Reconnecting...") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
                        failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
@@ -190,7 +190,7 @@ extension ConversationView {
                         HStack(spacing: 10) {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
                                 .buttonStyle(.bordered)
-                            Button(message.stale == true ? "Send" : "Try Again") { conversation.retry(message, app: model) }
+                            Button(message.stale == true ? String(localized: "Send") : String(localized: "Try Again")) { conversation.retry(message, app: model) }
                                 .buttonStyle(.borderedProminent)
                         }
                         .font(.caption.weight(.semibold))
@@ -345,7 +345,7 @@ extension ConversationView {
         }
         if message.failed != nil {
             Button { conversation.retry(message, app: model) } label: {
-                Label(message.stale == true ? "Send" : "Try Again", systemImage: "arrow.clockwise")
+                Label(message.stale == true ? String(localized: "Send") : String(localized: "Try Again"), systemImage: "arrow.clockwise")
             }
             Button(role: .destructive) { conversation.discard(message) } label: {
                 Label("Delete", systemImage: "trash")
@@ -354,14 +354,14 @@ extension ConversationView {
     }
 
     func untracedNote(_ message: DirectMessage) -> String {
-        if message.fromMe { return "Can't be traced to one of your devices." }
-        return "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name)."
+        if message.fromMe { return String(localized: "Can't be traced to one of your devices.") }
+        return String(localized: "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).")
     }
 
     @ViewBuilder
     func voiceOverActions(_ message: DirectMessage) -> some View {
         if message.sent != nil {
-            Button(revealed == message.id ? "Hide Time" : "Show Time") {
+            Button(revealed == message.id ? String(localized: "Hide Time") : String(localized: "Show Time")) {
                 withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
             }
         }
@@ -372,7 +372,7 @@ extension ConversationView {
             }
             if conversation.anyReaction { Button("More Reactions") { reactingTo = message } }
             ForEach(choices(for: message), id: \.self) { emoji in
-                Button(message.reactions.mine == emoji ? "Take off \(emoji)" as String : "React \(emoji)" as String) {
+                Button(message.reactions.mine == emoji ? String(localized: "Take off \(emoji)") as String : String(localized: "React \(emoji)") as String) {
                     Task { await conversation.react(message, emoji: message.reactions.mine == emoji ? "" : emoji, app: model) }
                 }
             }
@@ -401,8 +401,8 @@ extension ConversationView {
 
     func quote(_ id: Int, fromMe: Bool) -> some View {
         let target = conversation.message(id)
-        let who = target.map { $0.fromMe ? "You" : name } ?? "Reply"
-        let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? "An earlier message"
+        let who = target.map { $0.fromMe ? String(localized: "You") : name } ?? String(localized: "Reply")
+        let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? String(localized: "An earlier message")
         return Button { jumpTo = id } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Label(who, systemImage: "arrowshape.turn.up.left.fill")
@@ -418,7 +418,7 @@ extension ConversationView {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 280, alignment: fromMe ? .trailing : .leading)
-        .accessibilityLabel(Text(verbatim: "Replying to \(who): \(words)"))
+        .accessibilityLabel(Text("Replying to \(who): \(words)"))
         .accessibilityHint("Shows the message this answers")
     }
 
@@ -438,7 +438,7 @@ extension ConversationView {
     }
 
     func reactionPill(_ message: DirectMessage, emoji: String, mine: Bool, count: Int) -> some View {
-        let who = count > 1 ? "You and \(name)" : (mine ? "You" : name)
+        let who = count > 1 ? String(localized: "You and \(name)") : (mine ? String(localized: "You") : name)
         return Button {
             Task { await conversation.react(message, emoji: mine ? "" : emoji, app: model) }
         } label: {
@@ -458,44 +458,48 @@ extension ConversationView {
         // Taking your own off always works, as the site allows; adding theirs needs the box.
         .disabled(!mine && !conversation.canMessage)
         .accessibilityLabel("\(who) reacted \(emoji)")
-        .accessibilityHint(mine ? "Takes your reaction off" : "Adds the same reaction")
+        .accessibilityHint(mine ? String(localized: "Takes your reaction off") : String(localized: "Adds the same reaction"))
     }
 
     func devicesHeadline(_ fresh: NewDevices) -> String {
-        fresh.theirs > 0 && !fresh.theirsRecovery ? name + (fresh.theirs == 1 ? " has a new device." : " has new devices.") : name + "'s devices changed."
+        fresh.theirs > 0 && !fresh.theirsRecovery
+            ? (fresh.theirs == 1 ? String(localized: "\(name) has a new device.") : String(localized: "\(name) has new devices."))
+            : String(localized: "\(name)'s devices changed.")
     }
 
     var devicesTitle: String {
-        guard let fresh = conversation.newDevices else { return "New Device" }
-        return fresh.theirsRecovery && fresh.theirs == 0 ? "Backup Turned On" : "New Device"
+        guard let fresh = conversation.newDevices else { return String(localized: "New Device") }
+        return fresh.theirsRecovery && fresh.theirs == 0 ? String(localized: "Backup Turned On") : String(localized: "New Device")
     }
 
     /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
     func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
         if fresh.theirs > 0 {
-            parts.append(name + (fresh.theirs == 1 ? " has a new device" : " has \(fresh.theirs) new devices") + ". New messages are encrypted for " + (fresh.theirs == 1 ? "it" : "them") + " too.")
+            parts.append(fresh.theirs == 1 ? String(localized: "\(name) has a new device. New messages are encrypted for it too.")
+                : String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
         }
-        if fresh.theirsRecovery { parts.append(name + " turned on Message Backup, so new messages are also encrypted for their backup.") }
-        return parts.joined(separator: " ") + " If that's unexpected, check with \(name) before sending anything private."
+        if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
+        parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+        return parts.joined(separator: " ")
     }
 
     func eventText(_ message: DirectMessage) -> String {
-        if message.auto { return "Messages here are end-to-end encrypted." }
-        let who = message.fromMe ? "You" : name
-        return message.kind == "e2ee_on"
-            ? "\(who) turned on end-to-end encryption."
-            : "\(who) turned off end-to-end encryption."
+        if message.auto { return String(localized: "Messages here are end-to-end encrypted.") }
+        if message.kind == "e2ee_on" {
+            return message.fromMe ? String(localized: "You turned on end-to-end encryption.") : String(localized: "\(name) turned on end-to-end encryption.")
+        }
+        return message.fromMe ? String(localized: "You turned off end-to-end encryption.") : String(localized: "\(name) turned off end-to-end encryption.")
     }
 
     var encryptionNote: String {
-        let who = switch conversation.e2ee.by ?? "" {
-        case "me": " (you turned it on)"
-        case "them": " (\(name) turned it on)"
-        default: ""
+        let state = switch conversation.e2ee.by ?? "" {
+        case "me": String(localized: "End-to-end encryption is on (you turned it on).")
+        case "them": String(localized: "End-to-end encryption is on (\(name) turned it on).")
+        default: String(localized: "End-to-end encryption is on.")
         }
         let left = conversation.plainLeft
-        let progress = left > 0 ? " Encrypting earlier messages (\(left) left)…" : left < 0 ? " Encrypting earlier messages…" : ""
-        return "End-to-end encryption is on\(who). New messages can only be read by you and \(name).\(progress)"
+        let progress = left > 0 ? String(localized: "Encrypting earlier messages (\(left) left)…") : left < 0 ? String(localized: "Encrypting earlier messages…") : ""
+        return [state, String(localized: "New messages can only be read by you and \(name)."), progress].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

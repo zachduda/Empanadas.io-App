@@ -90,7 +90,7 @@ struct Bubble: View {
             if !fromMe { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((fromMe ? "You" : sender) + ": " + text)
+        .accessibilityLabel((fromMe ? String(localized: "You") : sender) + ": " + text)
         .accessibilityValue([status, sent.map { $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 }.joined(separator: ", "))
     }
 

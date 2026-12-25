@@ -4,7 +4,7 @@ import Foundation
 /// A message's notification as the extension shows it.
 enum MessagePreview {
     /// PUSH_SEALED_BODY on the site.
-    static let hidden = "Sent you a message."
+    static let hidden = String(localized: "Sent you a message.")
     static let maxLength = 240
 
     /// Who a message is from, nil for any other notification and a deleted message's.

@@ -101,7 +101,7 @@ final class SavePointsModel {
             if failure == .signedOut { app.observe(.unsure) }
             Task { await self.refresh(app: app) }
             return failure == .network
-                ? "Couldn't reach Empanadas.io. Check your connection and try again."
+                ? String(localized: "Couldn't reach Empanadas.io. Check your connection and try again.")
                 : failure.localizedDescription
         }
     }

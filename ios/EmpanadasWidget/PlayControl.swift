@@ -18,7 +18,7 @@ struct PlayControl: ControlWidget {
 @available(iOS 18.0, *)
 struct PlayControlProvider: ControlValueProvider {
     struct Value: Sendable {
-        var title = "Play a Game"
+        var title = String(localized: "Play a Game")
         var systemImage = "gamecontroller.fill"
     }
 

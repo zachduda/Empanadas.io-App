@@ -62,12 +62,12 @@ final class WebPage: NSObject, Identifiable {
 
     /// Out of memory, usually. Shown rather than reloaded, which only went round and round.
     struct ProcessCrashed: LocalizedError, Equatable {
-        var errorDescription: String? { "The page stopped unexpectedly." }
+        var errorDescription: String? { String(localized: "The page stopped unexpectedly.") }
     }
 
     struct ServerError: LocalizedError, Equatable {
         let status: Int
-        var errorDescription: String? { "Server error \(status)" }
+        var errorDescription: String? { String(localized: "Server error \(String(status))") }
     }
 
     /// WebKit's own is a minute, all of it under a spinner.

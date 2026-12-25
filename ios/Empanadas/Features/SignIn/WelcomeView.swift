@@ -106,10 +106,10 @@ struct WelcomeView: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            legalLink("Privacy Policy", title: "Privacy Policy", url: SiteURLs.privacy)
+            legalLink(String(localized: "Privacy Policy"), title: String(localized: "Privacy Policy"), url: SiteURLs.privacy)
             Text("·")
                 .accessibilityHidden(true)
-            legalLink("Terms", title: "Terms", url: SiteURLs.terms)
+            legalLink(String(localized: "Terms"), title: String(localized: "Terms"), url: SiteURLs.terms)
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(.white.opacity(0.7))
@@ -175,7 +175,7 @@ struct PopupView: View {
 
     var body: some View {
         NavigationStack {
-            WebScreen(page: page, title: "Sign In")
+            WebScreen(page: page, title: String(localized: "Sign In"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel") { model.dismissPopup(page) }

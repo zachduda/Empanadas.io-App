@@ -98,12 +98,12 @@ struct HomeView: View {
 
     private func loadFailed(_ error: AccountError) -> some View {
         ContentUnavailableView {
-            Label(model.isOnline ? "Couldn't Load Your Dashboard" : "You're Offline",
+            Label(model.isOnline ? String(localized: "Couldn't Load Your Dashboard") : String(localized: "You're Offline"),
                   systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
         } description: {
             Text(model.isOnline
                  ? error.localizedDescription
-                 : "Your dashboard shows up here once you're back online. Games you've played before still work offline.")
+                 : String(localized: "Your dashboard shows up here once you're back online. Games you've played before still work offline."))
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await model.dashboard.load(app: model) } }
@@ -131,13 +131,13 @@ private struct DashboardContent: View {
 
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
             BalancedGrid(minItemWidth: 165, spacing: 12) {
-                StatTile(title: "Peppers", value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
-                boardTile(.spin, "Lifetime Spins", data.spin.lifetime, Palette.spin)
-                boardTile(.flappy, "Flappy Best", data.flappy.high, Palette.flappy)
-                boardTile(.tower, "Tower Best", data.tower.high, Palette.tower)
-                if data.goopOpen { boardTile(.goop, "Goop's Galaxy Best", data.goop.high, Palette.goop) }
+                StatTile(title: String(localized: "Peppers"), value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
+                boardTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
+                boardTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
+                boardTile(.tower, String(localized: "Tower Best"), data.tower.high, Palette.tower)
+                if data.goopOpen { boardTile(.goop, String(localized: "Goop's Galaxy Best"), data.goop.high, Palette.goop) }
                 if PumpkinSeason.isNow {
-                    StatTile(title: "Pumpkins", value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
+                    StatTile(title: String(localized: "Pumpkins"), value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
                 }
             }
@@ -252,8 +252,8 @@ private struct HeroCard: View {
             }
 
             HStack(spacing: 10) {
-                heroButton("My Profile", systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
-                heroButton("Find Friends", systemImage: "magnifyingglass") { show(.findFriends) }
+                heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
+                heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
             }
 
             nudge
@@ -274,13 +274,13 @@ private struct HeroCard: View {
     @ViewBuilder
     private var nudge: some View {
         if !account.emailVerified {
-            HeroNudge(title: "Almost there!",
-                      message: "Verify your email to secure the account and unlock everything.",
-                      button: "Verify Email", systemImage: "envelope.fill") { open(.verifyEmail) }
+            HeroNudge(title: String(localized: "Almost there!"),
+                      message: String(localized: "Verify your email to secure the account and unlock everything."),
+                      button: String(localized: "Verify Email"), systemImage: "envelope.fill") { open(.verifyEmail) }
         } else if !account.hasCustomPfp {
-            HeroNudge(title: "Make it yours.",
-                      message: "Add a profile picture so your friends know it's you.",
-                      button: "Upload Picture", systemImage: "photo.fill") { open(.profilePicture) }
+            HeroNudge(title: String(localized: "Make it yours."),
+                      message: String(localized: "Add a profile picture so your friends know it's you."),
+                      button: String(localized: "Upload Picture"), systemImage: "photo.fill") { open(.profilePicture) }
         }
     }
 
@@ -336,21 +336,21 @@ private struct GameStatsCard: View {
     private var rows: [Row] {
         switch game {
         case .spin:
-            [Row(label: "Manual spins", value: data.spin.lifetime),
-             Row(label: "Prestige", value: data.spin.prestige),
-             Row(label: "Ascensions", value: data.spin.ascends)]
+            [Row(label: String(localized: "Manual spins"), value: data.spin.lifetime),
+             Row(label: String(localized: "Prestige"), value: data.spin.prestige),
+             Row(label: String(localized: "Ascensions"), value: data.spin.ascends)]
         case .flappy:
-            [Row(label: "Highest score", value: data.flappy.high),
-             Row(label: "Most recent", value: data.flappy.recent),
-             Row(label: "Rounds played", value: data.flappy.played)]
+            [Row(label: String(localized: "Highest score"), value: data.flappy.high),
+             Row(label: String(localized: "Most recent"), value: data.flappy.recent),
+             Row(label: String(localized: "Rounds played"), value: data.flappy.played)]
         case .tower:
-            [Row(label: "Tallest tower", value: data.tower.high),
-             Row(label: "Most recent", value: data.tower.recent),
-             Row(label: "Runs played", value: data.tower.played)]
+            [Row(label: String(localized: "Tallest tower"), value: data.tower.high),
+             Row(label: String(localized: "Most recent"), value: data.tower.recent),
+             Row(label: String(localized: "Runs played"), value: data.tower.played)]
         case .goop:
-            [Row(label: "Highest score", value: data.goop.high),
-             Row(label: "Furthest level", value: data.goop.furthest),
-             Row(label: "Runs played", value: data.goop.played)]
+            [Row(label: String(localized: "Highest score"), value: data.goop.high),
+             Row(label: String(localized: "Furthest level"), value: data.goop.furthest),
+             Row(label: String(localized: "Runs played"), value: data.goop.played)]
         }
     }
 
@@ -360,16 +360,16 @@ private struct GameStatsCard: View {
 
     private var meterLabel: String {
         switch game {
-        case .spin: "Prestige \(data.spin.prestige.formatted()) of 100"
-        case .flappy: "Last round vs. your best"
-        case .tower: "Last tower vs. your best"
-        case .goop: "Last run vs. your best"
+        case .spin: String(localized: "Prestige \(data.spin.prestige.formatted()) of 100")
+        case .flappy: String(localized: "Last round vs. your best")
+        case .tower: String(localized: "Last tower vs. your best")
+        case .goop: String(localized: "Last run vs. your best")
         }
     }
 
     private var meterValue: String {
         switch game {
-        case .spin: "\(progress.formatted(.number.precision(.fractionLength(1))))% to Ascension"
+        case .spin: String(localized: "\(progress.formatted(.number.precision(.fractionLength(1))))% to Ascension")
         case .flappy, .tower, .goop: "\(Int(progress.rounded()))%"
         }
     }
@@ -444,12 +444,12 @@ private struct FriendsCard: View {
     }
 
     private var requestsWaiting: String {
-        friends.pending == 1 ? " friend request waiting" : " friend requests waiting"
+        friends.pending == 1 ? " " + String(localized: "friend request waiting") : " " + String(localized: "friend requests waiting")
     }
 
     var body: some View {
-        Card("Friends", systemImage: "person.2.fill", tint: Palette.friends,
-             aside: "\(friends.online.formatted()) online") {
+        Card(String(localized: "Friends"), systemImage: "person.2.fill", tint: Palette.friends,
+             aside: String(localized: "\(friends.online.formatted()) online")) {
             if friends.pending > 0 {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     HStack(spacing: 10) {
@@ -533,7 +533,7 @@ private struct ExperienceCard: View {
     let show: (ProfileRoute) -> Void
 
     var body: some View {
-        Card("Experience", systemImage: "star.fill", tint: Palette.experience, aside: "\(xp.total.formatted()) XP") {
+        Card(String(localized: "Experience"), systemImage: "star.fill", tint: Palette.experience, aside: String(localized: "\(xp.total.formatted()) XP")) {
             HStack(spacing: 8) {
                 Text(xp.icon)
                     .font(.title3)
@@ -618,7 +618,7 @@ private struct PeppersCard: View {
                     .background(Palette.peppers.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("You have \(peppers.formatted()) \(peppers == 1 ? "pepper" : "peppers")").fontWeight(.semibold)
+                    Text(peppers == 1 ? String(localized: "You have 1 pepper") : String(localized: "You have \(peppers.formatted()) peppers")).fontWeight(.semibold)
                     Text("As you play games you'll earn peppers. Spend them in the games to unlock neat features.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

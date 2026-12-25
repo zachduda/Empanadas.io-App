@@ -354,21 +354,21 @@ struct Dashboard: Decodable, Equatable {
     func quickStats(for game: Game) -> [GameStat] {
         switch game {
         case .spin:
-            [GameStat(label: "Spins", value: spin.lifetime),
-             GameStat(label: "Prestige", value: spin.prestige),
-             GameStat(label: "Ascensions", value: spin.ascends)]
+            [GameStat(label: String(localized: "Spins"), value: spin.lifetime),
+             GameStat(label: String(localized: "Prestige"), value: spin.prestige),
+             GameStat(label: String(localized: "Ascensions"), value: spin.ascends)]
         case .flappy:
-            [GameStat(label: "Best", value: flappy.high),
-             GameStat(label: "Last", value: flappy.recent),
-             GameStat(label: "Rounds", value: flappy.played)]
+            [GameStat(label: String(localized: "Best"), value: flappy.high),
+             GameStat(label: String(localized: "Last"), value: flappy.recent),
+             GameStat(label: String(localized: "Rounds"), value: flappy.played)]
         case .tower:
-            [GameStat(label: "Tallest", value: tower.high),
-             GameStat(label: "Last", value: tower.recent),
-             GameStat(label: "Runs", value: tower.played)]
+            [GameStat(label: String(localized: "Tallest"), value: tower.high),
+             GameStat(label: String(localized: "Last"), value: tower.recent),
+             GameStat(label: String(localized: "Runs"), value: tower.played)]
         case .goop:
-            [GameStat(label: "Best", value: goop.high),
-             GameStat(label: "Furthest", value: goop.furthest),
-             GameStat(label: "Runs", value: goop.played)]
+            [GameStat(label: String(localized: "Best"), value: goop.high),
+             GameStat(label: String(localized: "Furthest"), value: goop.furthest),
+             GameStat(label: String(localized: "Runs"), value: goop.played)]
         }
     }
 
@@ -449,13 +449,23 @@ enum SpinHistory {
             }
         }
 
+        var title: String {
+            switch self {
+            case .week: String(localized: "1W")
+            case .month: String(localized: "1M")
+            case .quarter: String(localized: "3M")
+            case .year: String(localized: "1Y")
+            case .all: String(localized: "All")
+            }
+        }
+
         var label: String {
             switch self {
-            case .week: "this week"
-            case .month: "this month"
-            case .quarter: "in 3 months"
-            case .year: "this year"
-            case .all: "all time"
+            case .week: String(localized: "this week")
+            case .month: String(localized: "this month")
+            case .quarter: String(localized: "in 3 months")
+            case .year: String(localized: "this year")
+            case .all: String(localized: "all time")
             }
         }
     }
@@ -577,26 +587,26 @@ struct Leaderboard: Decodable, Equatable {
 
         /// As the site's leaderboard.js writes it.
         func detail(for board: Board) -> String {
-            if isPrivate { return "Private profile" }
+            if isPrivate { return String(localized: "Private profile") }
             switch board {
             case .spin:
                 var bits: [String] = []
                 if let ascends, ascends > 0 {
-                    bits.append("\(ascends.formatted()) ascension\(ascends == 1 ? "" : "s")")
+                    bits.append(ascends == 1 ? String(localized: "1 ascension") : String(localized: "\(ascends.formatted()) ascensions"))
                 }
-                if let prestige, prestige > 0 { bits.append("Prestige \(prestige.formatted())") }
+                if let prestige, prestige > 0 { bits.append(String(localized: "Prestige \(prestige.formatted())")) }
                 return bits.joined(separator: " · ")
             case .flappy:
                 guard let recent, recent > 0 else { return "" }
-                return "Last run: \(recent.formatted())"
+                return String(localized: "Last run: \(recent.formatted())")
             case .tower:
                 guard let recent, recent > 0 else { return "" }
-                return "Last run: \(recent.formatted()) floor\(recent == 1 ? "" : "s")"
+                return recent == 1 ? String(localized: "Last run: 1 floor") : String(localized: "Last run: \(recent.formatted()) floors")
             case .towerDaily:
                 return ""
             case .goop:
                 guard let level, level > 0 else { return "" }
-                return "Reached level \(level.formatted())"
+                return String(localized: "Reached level \(level.formatted())")
             }
         }
     }
@@ -726,9 +736,9 @@ struct Leaderboard: Decodable, Equatable {
 
     static func unit(for board: Board) -> String {
         switch board {
-        case .spin: "Spins"
-        case .flappy, .goop: "Points"
-        case .tower, .towerDaily: "Floors"
+        case .spin: String(localized: "Spins")
+        case .flappy, .goop: String(localized: "Points")
+        case .tower, .towerDaily: String(localized: "Floors")
         }
     }
 }
@@ -752,9 +762,9 @@ struct DailyClaim: Decodable, Equatable {
 
     /// For VoiceOver and Siri.
     var spoken: String {
-        guard granted > 0 else { return "Today's reward is already yours. Come back tomorrow!" }
-        let streak = daily.streak > 1 ? " That's a \(daily.streak)-day streak." : ""
-        return "Claimed \(granted.formatted()) \(granted == 1 ? "pepper" : "peppers")." + streak
+        guard granted > 0 else { return String(localized: "Today's reward is already yours. Come back tomorrow!") }
+        let streak = daily.streak > 1 ? " " + String(localized: "That's a \(daily.streak)-day streak.") : ""
+        return (granted == 1 ? String(localized: "Claimed 1 pepper.") : String(localized: "Claimed \(granted.formatted()) peppers.")) + streak
     }
 
     enum CodingKeys: String, CodingKey { case granted, peppers, daily }

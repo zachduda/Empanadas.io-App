@@ -130,15 +130,15 @@ enum AccountError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: "You've been signed out."
-        case .needsCaptcha: "Please complete a quick check first."
-        case .rateLimited: "That's a lot at once. Try again in a minute."
-        case .staleToken: "Your session needs refreshing. Try again."
+        case .signedOut: String(localized: "You've been signed out.")
+        case .needsCaptcha: String(localized: "Please complete a quick check first.")
+        case .rateLimited: String(localized: "That's a lot at once. Try again in a minute.")
+        case .staleToken: String(localized: "Your session needs refreshing. Try again.")
         case .unavailable(let detail): detail.isEmpty
-            ? "Your account couldn't be loaded."
-            : "Your account couldn't be loaded (\(detail))."
-        case .server(let reason): reason.isEmpty ? "Something went wrong on our end. Try again!" : reason
-        case .network: "Couldn't reach Empanadas.io. Check your connection."
+            ? String(localized: "Your account couldn't be loaded.")
+            : String(localized: "Your account couldn't be loaded (\(detail)).")
+        case .server(let reason): reason.isEmpty ? String(localized: "Something went wrong on our end. Try again!") : reason
+        case .network: String(localized: "Couldn't reach Empanadas.io. Check your connection.")
         }
     }
 }
@@ -149,12 +149,12 @@ struct SignInError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch reason {
-        case "expired": "That sign-in took too long or was already used. Try again."
-        case "deactivated": "That account was deleted. Contact us if you'd like it back."
-        case "unavailable": "Accounts are switched off right now. Try again later."
-        case "rate_limited": "That's a lot of tries. Wait a minute and try again."
-        case "attestation_required": "We couldn't confirm this is the Empanadas app on a real device. Try again!"
-        default: "Something went wrong on our end (\(reason)). Try again!"
+        case "expired": String(localized: "That sign-in took too long or was already used. Try again.")
+        case "deactivated": String(localized: "That account was deleted. Contact us if you'd like it back.")
+        case "unavailable": String(localized: "Accounts are switched off right now. Try again later.")
+        case "rate_limited": String(localized: "That's a lot of tries. Wait a minute and try again.")
+        case "attestation_required": String(localized: "We couldn't confirm this is the Empanadas app on a real device. Try again!")
+        default: String(localized: "Something went wrong on our end (\(reason)). Try again!")
         }
     }
 }
@@ -254,7 +254,7 @@ final class AccountAPI {
         let url = query.isEmpty ? SiteURLs.appLeaderboard : SiteURLs.appLeaderboard.appending(queryItems: query)
         let board = try await nativeGet(url, as: Leaderboard.self, keep: friends ? .friendsLeaderboard : .leaderboard)
         // A site from before friends=1 answers with everyone.
-        guard !friends || board.isFriends else { throw AccountError.server("The friends board isn't available yet. Try again later.") }
+        guard !friends || board.isFriends else { throw AccountError.server(String(localized: "The friends board isn't available yet. Try again later.")) }
         return board
     }
 
@@ -335,7 +335,7 @@ final class AccountAPI {
                last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.late, resealed: last.resealed, partner: partner) {
                 inbox.conversations[index].last.preview = opened.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
-                inbox.conversations[index].last.preview = "\u{1F512} Encrypted message"
+                inbox.conversations[index].last.preview = String(localized: "\u{1F512} Encrypted message")
             }
         }
         return inbox
@@ -592,7 +592,7 @@ final class AccountAPI {
         var account = messageKey?.account ?? MessageKeychain.sessionAccount
         if account == nil { account = try? await accountID() }
         guard let account else {
-            throw HistoryFailure("This \(Self.deviceLabel)'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out.")
+            throw HistoryFailure(String(localized: "This \(Self.deviceLabel)'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out."))
         }
         if let device = messageKey?.key.device ?? MessageKeychain.existing(for: account)?.device {
             do {
@@ -600,7 +600,7 @@ final class AccountAPI {
             } catch AccountError.signedOut {
                 // No session left to ask with, and this device's copy still goes.
             } catch {
-                throw HistoryFailure("Empanadas.io couldn't be told to forget this \(Self.deviceLabel)'s message key. Try again, or choose Sign Out.")
+                throw HistoryFailure(String(localized: "Empanadas.io couldn't be told to forget this \(Self.deviceLabel)'s message key. Try again, or choose Sign Out."))
             }
         }
         MessageKeychain.forget(account)
@@ -717,10 +717,10 @@ final class AccountAPI {
         /// What restores it now, in a sentence. Empty: nothing does (its only passkey was taken off the account).
         var restoresText: String {
             let hasPasskeys = !passkeys.isEmpty
-            if hasPasskeys && pin { return "Your passkey or Backup PIN restores your messages on a new device." }
-            if hasPasskeys { return "Your passkey restores your messages on a new device." }
-            if pin { return "Your Backup PIN restores your messages on a new device." }
-            if cloud { return "iCloud Keychain restores your messages on your Apple devices." }
+            if hasPasskeys && pin { return String(localized: "Your passkey or Backup PIN restores your messages on a new device.") }
+            if hasPasskeys { return String(localized: "Your passkey restores your messages on a new device.") }
+            if pin { return String(localized: "Your Backup PIN restores your messages on a new device.") }
+            if cloud { return String(localized: "iCloud Keychain restores your messages on your Apple devices.") }
             return ""
         }
 
@@ -793,7 +793,7 @@ final class AccountAPI {
     func finishBackup() async throws {
         let key = try await ownMessageKey()
         guard try await recoveryState().unfinished, let account = messageKey?.account, let target = UnfinishedBackup.target(account: account)
-        else { throw HistoryFailure("Your backup changed on another device.") }
+        else { throw HistoryFailure(String(localized: "Your backup changed on another device.")) }
         startBackup(key, target)
     }
 
@@ -884,7 +884,7 @@ final class AccountAPI {
             throw MessageRefusal(reason: "locked", kept: true)
         }
         let account = try await accountID()
-        guard let secret = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure("iCloud Keychain isn't available right now.") }
+        guard let secret = MessageCloudKeychain.makeSecret(for: account) else { throw HistoryFailure(String(localized: "iCloud Keychain isn't available right now.")) }
         let fields = try MessageCrypto.cloudFields(recovery, secret: secret)
         cloudReadyCache = nil
         _ = try await messagesPost([("action", "recovery_cloud_set"), ("device", recovery.device)] + fields)
@@ -922,7 +922,7 @@ final class AccountAPI {
         }
         guard let opened = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
-        else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        else { throw HistoryFailure(String(localized: "Your message backup couldn't be opened.")) }
         try Task.checkCancellation()
         historyJob = HistoryJob(granter: recovery, target: MessageKeys.Device(device: key.device, key: key.publicKey))
     }
@@ -932,7 +932,7 @@ final class AccountAPI {
     func setUpPasskeyRecovery() async throws {
         let own = try await ownMessageKey()
         let state = try await recoveryState()
-        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure("Your account has no passkeys yet. Add one in Settings under Passkeys first.") }
+        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure(String(localized: "Your account has no passkeys yet. Add one in Settings under Passkeys first.")) }
         let answer = try await PasskeyPRF.evaluate(allowing: state.accountPasskeys)
         guard answer.synced else { throw MessageRefusal(reason: "not_synced") }
         let key = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
@@ -954,7 +954,7 @@ final class AccountAPI {
     @discardableResult
     func addBackupPasskey(pin: String?) async throws -> (synced: Bool, pinOff: Bool) {
         let state = try await recoveryState()
-        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure("Your account has no passkeys yet. Add one in Settings under Passkeys first.") }
+        guard !state.accountPasskeys.isEmpty else { throw HistoryFailure(String(localized: "Your account has no passkeys yet. Add one in Settings under Passkeys first.")) }
         let recovery: MessageCrypto.DeviceKey
         if let pin {
             guard state.pin else { throw MessageRefusal(reason: "locked", kept: true) }
@@ -967,7 +967,7 @@ final class AccountAPI {
         do {
             _ = try await messagesPost([("action", "recovery_passkey_set"), ("credential", answer.credential)] + fields)
         } catch let refusal as MessageRefusal where refusal.reason == "not_found" {
-            throw HistoryFailure("Your backup changed on another device. Open Encrypted Messages again and try again.")
+            throw HistoryFailure(String(localized: "Your backup changed on another device. Open Encrypted Messages again and try again."))
         }
         guard answer.synced, state.pin else { return (answer.synced, false) }
         do {
@@ -1006,7 +1006,7 @@ final class AccountAPI {
         }
         guard let opened = reply["device"] as? String, let publicKey = reply["key"] as? String, let sealed = reply["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: opened, key: publicKey, sealed: sealed, wrap: keys.wrap)
-        else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        else { throw HistoryFailure(String(localized: "Your message backup couldn't be opened.")) }
         return recovery
     }
 
@@ -1030,7 +1030,7 @@ final class AccountAPI {
         let answer = Self.object(try await messagesPost([("action", "recovery_open"), ("auth", MessageCrypto.base64URL(keys.0))]))
         guard let device = answer["device"] as? String, let publicKey = answer["key"] as? String, let sealed = answer["sealed"] as? String,
               let recovery = try? MessageCrypto.openRecovery(device: device, key: publicKey, sealed: sealed, wrap: SymmetricKey(data: keys.1))
-        else { throw HistoryFailure("Your message backup couldn't be opened.") }
+        else { throw HistoryFailure(String(localized: "Your message backup couldn't be opened.")) }
         return recovery
     }
 
@@ -1093,7 +1093,7 @@ final class AccountAPI {
         }.value
         guard epoch == keyEpoch, !Task.isCancelled else { throw CancellationError() }
         if let found { return found }
-        throw HistoryFailure("No device is waiting with that code. Check it, or start again on the new device.")
+        throw HistoryFailure(String(localized: "No device is waiting with that code. Check it, or start again on the new device."))
     }
 
     /// Approved: historyStep() then sends it this device's history. `ask`: from pairFind, which proved its key.
@@ -1104,7 +1104,7 @@ final class AccountAPI {
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), pair: ask.device)
     }
 
-    static var historyBusyText: String { "This \(deviceLabel) is already sending messages to a device. Try again once it's done." }
+    static var historyBusyText: String { String(localized: "This \(deviceLabel) is already sending messages to a device. Try again once it's done.") }
 
     /// Asks the player for their copy of the conversation: a device of theirs grants this one what it opens.
     func restoreAsk(_ playerID: String) async throws -> MessageRestore.Mine? {
@@ -1609,12 +1609,12 @@ final class AccountAPI {
         let reply = nativeReply(data)
         switch reply?.reason {
         case "csrf": throw AccountError.staleToken
-        case "review": throw AccountError.server("This is a demo account for App Review, so rewards aren't saved.")
+        case "review": throw AccountError.server(String(localized: "This is a demo account for App Review, so rewards aren't saved."))
         case "claimed":
             guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let raw = object["daily"],
                   let json = try? JSONSerialization.data(withJSONObject: raw) else {
-                throw AccountError.server("Today's reward is already yours. Come back tomorrow!")
+                throw AccountError.server(String(localized: "Today's reward is already yours. Come back tomorrow!"))
             }
             let daily = try decode(Dashboard.Daily.self, json)
             return DailyClaim(granted: 0, peppers: nil, daily: daily)
@@ -1676,7 +1676,7 @@ final class AccountAPI {
 
     /// 32 hex digits, no dashes.
     private nonisolated static func uuidField(_ playerID: String) throws -> String {
-        guard let raw = PlayerID.raw(playerID) else { throw AccountError.server("That player couldn't be found.") }
+        guard let raw = PlayerID.raw(playerID) else { throw AccountError.server(String(localized: "That player couldn't be found.")) }
         return raw
     }
 
@@ -1753,7 +1753,7 @@ final class AccountAPI {
     }
 
     nonisolated static func serverErrorMessage(_ status: Int) -> String {
-        "Empanadas.io is having trouble right now (error \(status)). Try again in a bit."
+        String(localized: "Empanadas.io is having trouble right now (error \(String(status))). Try again in a bit.")
     }
 
     /// A long conversation is a large reply: decoded off the main thread.
@@ -1831,7 +1831,7 @@ final class AccountAPI {
         let (data, response) = try await send(request)
         if response.statusCode == 429 { throw AccountError.rateLimited }
         if (500...599).contains(response.statusCode) { throw AccountError.server(Self.serverErrorMessage(response.statusCode)) }
-        guard response.statusCode == 200 else { throw AccountError.server("Error \(response.statusCode)") }
+        guard response.statusCode == 200 else { throw AccountError.server(String(localized: "Error \(String(response.statusCode))")) }
 
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if Self.intValue(reply["result"]) == 1 { return }

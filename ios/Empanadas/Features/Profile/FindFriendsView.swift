@@ -37,7 +37,7 @@ struct FindFriendsView: View {
             Task { await finder.search(app: model) }
         }
         .navigationDestination(isPresented: $finder.needsCaptcha) {
-            WebDestination(url: SiteURLs.page("/v2/captcha"), title: "Quick Check")
+            WebDestination(url: SiteURLs.page("/v2/captcha"), title: String(localized: "Quick Check"))
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { finder.actionError != nil },
@@ -67,10 +67,10 @@ struct FindFriendsView: View {
                     .frame(maxWidth: .infinity, minHeight: 240)
             } else if let error = finder.error {
                 ContentUnavailableView {
-                    Label(model.isOnline ? "Couldn't Search" : "You're Offline",
+                    Label(model.isOnline ? String(localized: "Couldn't Search") : String(localized: "You're Offline"),
                           systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
                 } description: {
-                    Text(model.isOnline ? error.localizedDescription : "Players can be searched for once you're back online.")
+                    Text(model.isOnline ? error.localizedDescription : String(localized: "Players can be searched for once you're back online."))
                 } actions: {
                     if model.isOnline {
                         Button("Try Again") { Task { await finder.search(app: model) } }
@@ -205,13 +205,13 @@ private struct ResultRow: View {
 
     private var detail: String? {
         switch result.relation {
-        case .me: return "You"
-        case .friends: return "Friends"
-        case .outgoing: return "Request sent"
-        case .incoming: return "Wants to be your friend"
+        case .me: return String(localized: "You")
+        case .friends: return String(localized: "Friends")
+        case .outgoing: return String(localized: "Request sent")
+        case .incoming: return String(localized: "Wants to be your friend")
         case .stranger:
-            if !result.acceptsRequests { return "Not taking friend requests" }
-            return result.isPrivate ? "Private profile" : nil
+            if !result.acceptsRequests { return String(localized: "Not taking friend requests") }
+            return result.isPrivate ? String(localized: "Private profile") : nil
         }
     }
 

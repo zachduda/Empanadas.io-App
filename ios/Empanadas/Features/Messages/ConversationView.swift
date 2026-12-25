@@ -10,8 +10,8 @@ struct ReplySwipe: Equatable {
 
 enum DeleteConversationText {
     static func message(_ name: String) -> String {
-        "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.\n\n"
-            + "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone."
+        String(localized: "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.") + "\n\n"
+            + String(localized: "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.")
     }
 }
 
@@ -171,7 +171,7 @@ struct ConversationView: View {
                     Image(systemName: "bell.slash.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel(conversation.muted?.text ?? "Muted")
+                        .accessibilityLabel(conversation.muted?.text ?? String(localized: "Muted"))
                 }
                 if conversation.loaded && conversation.e2ee.on {
                     Image(systemName: "lock.fill")
@@ -203,7 +203,7 @@ struct ConversationView: View {
                 if conversation.isMuted {
                     Button { Task { await conversation.setMuted(nil, app: model) } } label: {
                         Label("Unmute", systemImage: "bell")
-                        Text(conversation.muted?.text ?? "Muted")
+                        Text(conversation.muted?.text ?? String(localized: "Muted"))
                     }
                 } else {
                     Menu {
@@ -217,7 +217,7 @@ struct ConversationView: View {
                 // Neither can change it for the other once they can't message.
                 if conversation.canMessage {
                     Button { confirmingEncryption = true } label: {
-                        Label(conversation.e2ee.on ? "Turn Off Encryption" : "Turn On Encryption",
+                        Label(conversation.e2ee.on ? String(localized: "Turn Off Encryption") : String(localized: "Turn On Encryption"),
                               systemImage: conversation.e2ee.on ? "lock.open" : "lock")
                     }
                 }

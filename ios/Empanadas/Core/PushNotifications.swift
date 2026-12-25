@@ -350,29 +350,29 @@ enum NotificationActions {
     static var categories: Set<UNNotificationCategory> {
         // Answering for the player needs the phone unlocked: someone holding it locked can read what the lock screen shows, and no more.
         let replyButton = UNTextInputNotificationAction(
-            identifier: reply, title: "Reply", options: [.authenticationRequired],
+            identifier: reply, title: String(localized: "Reply"), options: [.authenticationRequired],
             icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
-            textInputButtonTitle: "Send", textInputPlaceholder: "Message")
-        let readButton = UNNotificationAction(identifier: markRead, title: "Mark as Read", options: [],
+            textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
+        let readButton = UNNotificationAction(identifier: markRead, title: String(localized: "Mark as Read"), options: [],
                                               icon: UNNotificationActionIcon(systemImageName: "envelope.open"))
-        let acceptButton = UNNotificationAction(identifier: accept, title: "Accept", options: [.authenticationRequired],
+        let acceptButton = UNNotificationAction(identifier: accept, title: String(localized: "Accept"), options: [.authenticationRequired],
                                                 icon: UNNotificationActionIcon(systemImageName: "person.crop.circle.badge.checkmark"))
-        let declineButton = UNNotificationAction(identifier: decline, title: "Decline",
+        let declineButton = UNNotificationAction(identifier: decline, title: String(localized: "Decline"),
                                                  options: [.authenticationRequired, .destructive],
                                                  icon: UNNotificationActionIcon(systemImageName: "xmark"))
         // Accept goes straight into the match.
-        let playButton = UNNotificationAction(identifier: accept, title: "Accept", options: [.foreground],
+        let playButton = UNNotificationAction(identifier: accept, title: String(localized: "Accept"), options: [.foreground],
                                               icon: UNNotificationActionIcon(systemImageName: "bolt.fill"))
-        let passButton = UNNotificationAction(identifier: decline, title: "Decline",
+        let passButton = UNNotificationAction(identifier: decline, title: String(localized: "Decline"),
                                               options: [.authenticationRequired, .destructive],
                                               icon: UNNotificationActionIcon(systemImageName: "xmark"))
         return [
             UNNotificationCategory(identifier: messageCategory, actions: [replyButton, readButton], intentIdentifiers: [],
-                                   hiddenPreviewsBodyPlaceholder: "New message", options: []),
+                                   hiddenPreviewsBodyPlaceholder: String(localized: "New message"), options: []),
             UNNotificationCategory(identifier: friendRequestCategory, actions: [acceptButton, declineButton], intentIdentifiers: [],
-                                   hiddenPreviewsBodyPlaceholder: "Friend request", options: []),
+                                   hiddenPreviewsBodyPlaceholder: String(localized: "Friend request"), options: []),
             UNNotificationCategory(identifier: towerChallengeCategory, actions: [playButton, passButton], intentIdentifiers: [],
-                                   hiddenPreviewsBodyPlaceholder: "Tower challenge", options: []),
+                                   hiddenPreviewsBodyPlaceholder: String(localized: "Tower challenge"), options: []),
         ]
     }
 }
@@ -727,7 +727,7 @@ final class PushNotifications: NSObject {
         let why = (failure as? MessageRefusal).map { MessageRefusal.text($0.reason, name: name, maxLength: MessageText.maxLength) }
             ?? failure.localizedDescription
         let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text, nonce: nonce)
-        await Self.post(title: "Your reply to \(name) wasn't sent", body: why + " Tap to try again.", about: .message(unsent))
+        await Self.post(title: String(localized: "Your reply to \(name) wasn't sent"), body: why + " " + String(localized: "Tap to try again."), about: .message(unsent))
     }
 
     private func markRead(_ message: MessageNotification) async {
@@ -749,7 +749,7 @@ final class PushNotifications: NSObject {
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             let name = friend.name.isEmpty ? "their" : friend.name + "'s"
-            await Self.post(title: "Couldn't \(accept ? "accept" : "decline") \(name) friend request",
+            await Self.post(title: accept ? String(localized: "Couldn't accept \(name) friend request") : String(localized: "Couldn't decline \(name) friend request"),
                             body: error.localizedDescription, about: .friend(friend))
         }
     }
@@ -764,7 +764,7 @@ final class PushNotifications: NSObject {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if !accept, let error = error as? AccountError, error == .network || error == .signedOut {
                 let name = versus.name.isEmpty ? "the" : versus.name + "'s"
-                await Self.post(title: "Couldn't decline \(name) challenge", body: error.localizedDescription, about: .versus(versus))
+                await Self.post(title: String(localized: "Couldn't decline \(name) challenge"), body: error.localizedDescription, about: .versus(versus))
             }
         }
         if accept { open(.versus(versus)) }

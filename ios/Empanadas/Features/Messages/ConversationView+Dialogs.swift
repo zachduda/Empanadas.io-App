@@ -46,16 +46,16 @@ extension ConversationView {
 
     var dialogs: some View {
         screen
-        .confirmationDialog(conversation.e2ee.on ? "Turn Off Encryption?" : "Turn On Encryption?",
+        .confirmationDialog(conversation.e2ee.on ? String(localized: "Turn Off Encryption?") : String(localized: "Turn On Encryption?"),
                             isPresented: $confirmingEncryption, titleVisibility: .visible) {
             let on = !conversation.e2ee.on
-            Button(on ? "Turn On" : "Turn Off", role: on ? nil : .destructive) {
+            Button(on ? String(localized: "Turn On") : String(localized: "Turn Off"), role: on ? nil : .destructive) {
                 Task { await conversation.setEncrypted(on, app: model) }
             }
         } message: {
             Text(conversation.e2ee.on
-                 ? "New messages between you and \(name) will be sent without encryption, for both of you. Messages already encrypted stay that way."
-                 : "Only you and \(name) will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you.")
+                 ? String(localized: "New messages between you and \(name) will be sent without encryption, for both of you. Messages already encrypted stay that way.")
+                 : String(localized: "Only you and \(name) will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you."))
         }
         .confirmationDialog("Send Without Encryption?", isPresented: Binding(
             get: { conversation.plainAsk != nil },

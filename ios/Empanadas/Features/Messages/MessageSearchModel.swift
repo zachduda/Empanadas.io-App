@@ -114,7 +114,7 @@ final class MessageSearchModel {
     private func person(_ player: String) -> MessagePerson {
         if let shown = people.first(where: { PlayerID.raw($0.with.playerID) == player }) { return shown.with }
         if let kept = MessageSearchIndex.person(player: player) { return MessagePerson(playerID: player, username: kept.username, pfp: kept.pfp) }
-        return MessagePerson(playerID: player, username: "Player")
+        return MessagePerson(playerID: player, username: String(localized: "Player"))
     }
 
     private func walk(_ players: [String], app: AppModel) {

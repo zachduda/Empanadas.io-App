@@ -50,7 +50,7 @@ struct AccountSession: Decodable, Equatable, Identifiable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
-        name = c.lenient(.name, "Unknown Device")
+        name = c.lenient(.name, String(localized: "Unknown Device"))
         kind = c.lenient(.kind, "")
         app = c.lenient(.app, false)
         ip = c.lenient(.ip, "")
@@ -83,7 +83,7 @@ struct AccountActivity: Decodable, Equatable, Identifiable, Sendable {
 enum SessionTime {
     static func ago(_ seconds: Int?, now: Date = Date()) -> String {
         guard let seconds else { return "" }
-        if seconds < 60 { return "Just now" }
+        if seconds < 60 { return String(localized: "Just now") }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
         return formatter.localizedString(for: now.addingTimeInterval(-Double(seconds)), relativeTo: now)

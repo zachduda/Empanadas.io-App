@@ -62,11 +62,11 @@ enum LastPlayed {
     /// A time ahead of `now` (the clock was changed) is just now, not "in 2 hours".
     static func label(_ date: Date, now: Date = Date(), locale: Locale = .autoupdatingCurrent) -> String {
         let seconds = now.timeIntervalSince(date)
-        guard seconds >= 60 else { return "Played just now" }
+        guard seconds >= 60 else { return String(localized: "Played just now") }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = locale
         formatter.dateTimeStyle = .named
         formatter.unitsStyle = .full
-        return "Played " + formatter.localizedString(for: date, relativeTo: now)
+        return String(localized: "Played \(formatter.localizedString(for: date, relativeTo: now))")
     }
 }

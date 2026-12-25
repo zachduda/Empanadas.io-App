@@ -14,10 +14,10 @@ struct AppCommands: Commands {
                 .disabled(isOff || !model.isOnline)
         }
         CommandMenu("Go") {
-            tab("Home", .home, "1")
-            tab("Games", .games, "2")
-            tab("Messages", .messages, "3")
-            tab("Leaderboards", .leaderboard, "4")
+            tab(String(localized: "Home"), .home, "1")
+            tab(String(localized: "Games"), .games, "2")
+            tab(String(localized: "Messages"), .messages, "3")
+            tab(String(localized: "Leaderboards"), .leaderboard, "4")
             Divider()
             Button("Search Messages") { ask(.search) }
                 .keyboardShortcut("f")

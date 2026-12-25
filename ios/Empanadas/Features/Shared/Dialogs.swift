@@ -17,7 +17,7 @@ enum Dialogs {
         await withCheckedContinuation { continuation in
             let answer = Answer(continuation, otherwise: false)
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.give(false) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer.give(false) })
             alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer.give(true) })
             if !present(alert) { answer.give(false) }
         }
@@ -28,7 +28,7 @@ enum Dialogs {
             let answer = Answer<String?>(continuation, otherwise: nil)
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             alert.addTextField { $0.text = defaultText }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.give(nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer.give(nil) })
             alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
                 answer.give(alert?.textFields?.first?.text ?? "")
             })

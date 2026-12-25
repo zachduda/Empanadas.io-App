@@ -162,9 +162,9 @@ struct NewMessageSheet: View {
 
     private static func note(for relation: Relationship) -> String {
         switch relation {
-        case .outgoing: "Friend request sent"
-        case .incoming: "Wants to be friends"
-        default: "Not a friend yet"
+        case .outgoing: String(localized: "Friend request sent")
+        case .incoming: String(localized: "Wants to be friends")
+        default: String(localized: "Not a friend yet")
         }
     }
 }

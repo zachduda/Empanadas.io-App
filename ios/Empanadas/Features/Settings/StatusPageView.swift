@@ -56,14 +56,14 @@ struct StatusPageView: View {
     private func failure(_ page: StatusPage) -> ConnectionErrorView {
         if !model.isOnline {
             return ConnectionErrorView(
-                title: "You're Offline",
-                message: "The status page will load once you're back online.",
+                title: String(localized: "You're Offline"),
+                message: String(localized: "The status page will load once you're back online."),
                 systemImage: "wifi.slash"
             ) { page.reload() }
         }
         return ConnectionErrorView(
-            title: "Couldn't Load the Status Page",
-            message: "Check your connection and try again.",
+            title: String(localized: "Couldn't Load the Status Page"),
+            message: String(localized: "Check your connection and try again."),
             systemImage: "wifi.exclamationmark"
         ) { page.reload() }
     }
@@ -187,7 +187,7 @@ final class StatusPage: NSObject {
             guard let color = CSSColor(part) else { return false }
             return !color.isTransparent
         }
-        let css = found ?? "rgb(255, 255, 255)"
+        let css = found ?? String(localized: "rgb(255, 255, 255)")
         UserDefaults.standard.set(css, forKey: Preferences.statusPageColorKey)
         paint(css)
     }
