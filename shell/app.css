@@ -797,7 +797,7 @@ select.field { cursor: pointer; }
 /* --- Home ---------------------------------------------------------------- */
 
 .home { position: relative; }
-.home.entering .rise { animation: rise .6s var(--spring) both; animation-delay: calc(var(--i, 0) * 55ms + 40ms); }
+.home.entering .rise { animation: rise .6s var(--spring) backwards; animation-delay: calc(var(--i, 0) * 55ms + 40ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 @keyframes pop-in { from { opacity: 0; transform: scale(.4); } }
 
@@ -806,6 +806,7 @@ select.field { cursor: pointer; }
 .hero-avatar .avatar.lg { width: 76px; height: 76px; }
 .hero-text { min-width: 0; flex: 1 1 260px; }
 .home-hero h1 { font-size: 28px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-hero h1 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .home-hero .wave { display: inline-block; font-size: 26px; transform-origin: 70% 80%; animation: wave 1.6s ease-in-out .5s 2; }
 .home-hero .sub { margin-top: 2px; font-size: 15px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -1062,6 +1063,7 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 	display: flex;
 	gap: 10px;
 	align-items: flex-start;
+	overflow-wrap: anywhere;
 	animation: toast-in .2s ease-out;
 }
 @media (hover: hover) { .toast { cursor: pointer; } }
@@ -1095,7 +1097,7 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .btn.about-done { display: flex; width: 100%; max-width: 520px; height: 50px; margin: 0 auto; background: var(--accent-fill); color: #fff; font: 700 16px var(--font-brand); }
 .btn.about-done:hover { background: var(--accent-hover); }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .44); display: grid; place-items: center; z-index: 60; animation: fade .15s ease-out; }
-.modal { width: min(440px, calc(100vw - 40px)); background: var(--surface); border-radius: 26px; box-shadow: var(--shadow-lg); padding: 24px; }
+.modal { width: min(440px, calc(100vw - 40px)); background: var(--surface); border-radius: 26px; box-shadow: var(--shadow-lg); padding: 24px; max-height: calc(100vh - 32px); overflow-y: auto; }
 .modal h2 { font-size: 19px; margin-bottom: 8px; }
 .modal p { color: var(--text-2); }
 .modal .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
@@ -1200,6 +1202,16 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .status-sheet-error h2 { font-size: 16px; margin-bottom: 6px; }
 .status-sheet-error p { color: var(--muted); font-size: 13px; }
 .status-sheet-error .actions { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* --- Windows contrast themes: these show their state by background alone. --- */
+
+@media (forced-colors: active) {
+	.switch::after { background: CanvasText; }
+	.switch:checked { background: Highlight; forced-color-adjust: none; }
+	.switch:checked::after { background: HighlightText; }
+	.segmented button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+	.nav-item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 /* --- Windows scrollbars -------------------------------------------------- */
 
@@ -1527,7 +1539,7 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .nav-item .count.bump { animation: dm-bump .6s var(--spring); }
 @keyframes dm-bump { 30% { transform: scale(1.45); } 60% { transform: scale(.9); } }
 
-.dm-enter { animation: dm-enter .38s var(--spring) both; animation-delay: var(--d, 0ms); }
+.dm-enter { animation: dm-enter .38s var(--spring) backwards; animation-delay: var(--d, 0ms); }
 @keyframes dm-enter { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 
 .dm-conv { transition: background-color .2s ease, transform .2s var(--spring); }

@@ -181,7 +181,7 @@ export function mount(container, { app }) {
 		const hero = h('section', { class: 'home-hero wave-banner greeting' },
 			h('div', { class: 'hero-avatar' }, avatar(account.pfp, 'lg')),
 			h('div', { class: 'hero-text' },
-				h('h1', null, 'Hey ' + (account.username || 'friend'), h('span', { class: 'wave', 'aria-hidden': 'true' }, '👋')),
+				h('h1', null, h('span', { class: 'name' }, 'Hey ' + (account.username || 'friend')), h('span', { class: 'wave', 'aria-hidden': 'true' }, '👋')),
 				h('div', { class: 'sub' }, days < 1
 					? 'Welcome to your very own Empanadas.io account!'
 					: ["You've been an Empanada for ", h('b', null, num(days)), days === 1 ? ' day.' : ' days.'])),
