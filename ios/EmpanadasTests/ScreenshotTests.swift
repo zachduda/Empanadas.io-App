@@ -42,14 +42,24 @@ final class ScreenshotTests: XCTestCase {
 
     private static let more = [
         Screen(name: "conversation", tab: .messages,
-               route: MessagesRoute.conversation(id: "22222222-2222-2222-2222-222222222222", name: "pal")),
+               route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
         Screen(name: "find-friends", route: ProfileRoute.findFriends),
+        Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
+        Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
+        Screen(name: "restore", view: { AnyView(restoreSheet) }),
         Screen(name: "sessions", view: { AnyView(NavigationStack { SessionsView() }) }),
         Screen(name: "feedback", view: { AnyView(NavigationStack { FeedbackView() }) }),
         Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
     ]
+
+    @ViewBuilder private static var restoreSheet: some View {
+        if let answer = DemoData.answer(for: SiteURLs.page("/v2/gamehistory.php")),
+           let page = try? JSONDecoder().decode(SavePointsPage.self, from: answer), let point = page.points.first {
+            RestoreSheet(point: point, now: page.current, saves: SavePointsModel())
+        }
+    }
 
     private var directory: URL!
     private var wasSignedIn = false

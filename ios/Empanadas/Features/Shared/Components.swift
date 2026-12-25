@@ -291,13 +291,15 @@ struct Card<Content: View>: View {
                                                                             style: .continuous))
                             .accessibilityHidden(true)
                     }
-                    Text(title)
-                        .font(.brand(.headline, .semibold))
-                    Spacer(minLength: 8)
-                    if let aside {
-                        Text(aside)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.secondaryText)
+                    EndsRow {
+                        Text(title)
+                            .font(.brand(.headline, .semibold))
+                    } trailing: {
+                        if let aside {
+                            Text(aside)
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.secondaryText)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -437,11 +439,15 @@ struct OfflineNotice: View {
     var connecting = false
     var retry: (() -> Void)?
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     private var showsConnecting: Bool { isOnline && connecting }
 
     var body: some View {
         if !isOnline || refreshFailed || connecting {
-            HStack(spacing: 10) {
+            let stacked = textSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 Group {
                     if showsConnecting {
                         ProgressView()
@@ -463,7 +469,7 @@ struct OfflineNotice: View {
                         .foregroundStyle(Palette.secondaryText)
                     }
                 }
-                Spacer(minLength: 0)
+                if !stacked { Spacer(minLength: 0) }
                 if isOnline, !connecting, let retry {
                     Button("Retry", action: retry)
                         .buttonStyle(.bordered)
@@ -471,6 +477,7 @@ struct OfflineNotice: View {
                 }
             }
             .padding(12)
+            .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .transition(.move(edge: .top).combined(with: .opacity))
         }
@@ -795,6 +802,30 @@ struct RowButtonLabel: View {
             .background(background, in: Circle())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
+    }
+}
+
+/// A text at either end of the line, or one under the other when they don't both fit.
+struct EndsRow<Leading: View, Trailing: View>: View {
+    var alignment: VerticalAlignment = .firstTextBaseline
+    /// Between the two when one is under the other.
+    var spacing: CGFloat = 2
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: alignment) {
+                leading
+                Spacer(minLength: 8)
+                trailing
+            }
+            VStack(alignment: .leading, spacing: spacing) {
+                leading
+                trailing
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

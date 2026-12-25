@@ -27,12 +27,13 @@ enum DemoLaunch {
             case "updates": model.homePath.append(UpdatesRoute.all)
             case "save-points": model.homePath.append(GameDataRoute.savePoints)
             case "find-friends": model.homePath.append(ProfileRoute.findFriends)
+            case "player": model.homePath.append(ProfileRoute.player(id: DemoData.palID, name: "pal"))
             case "feedback":
                 model.selectedTab = .games
                 model.gamesPath.append(GamesRoute.feedback(reason: nil))
             case "conversation":
                 model.selectedTab = .messages
-                model.messagesPath.append(MessagesRoute.conversation(id: "22222222-2222-2222-2222-222222222222", name: "pal"))
+                model.messagesPath.append(MessagesRoute.conversation(id: DemoData.palID, name: "pal"))
             default: break
             }
             return model
@@ -65,6 +66,7 @@ final class DemoSite: URLProtocol {
 /// A player a few weeks in: friends, a request waiting, scores in all three games, some pumpkins (shown only in September and October, PumpkinSeason), and two announcements posted since the player last looked.
 enum DemoData {
     static let picture = "/Content/Images/defaultpfp.png"
+    static let palID = "22222222-2222-2222-2222-222222222222"
 
     @MainActor
     static func seed() {
@@ -86,7 +88,7 @@ enum DemoData {
         case "/v2/app/dashboard.php": json(dashboard)
         case "/v2/app/leaderboard.php": json(leaderboard)
         case "/v2/app/account.php": json(account)
-        case "/v2/app/profile.php": json(profile)
+        case "/v2/app/profile.php": json(SiteURLs.queryValue("id", in: url) == nil ? profile : palProfile)
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
         case "/v2/app/messages.php": json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation)
@@ -252,7 +254,7 @@ enum DemoData {
     }
 
     private static var friends: [[String: Any]] { [
-        friend("pal", "22222222-2222-2222-2222-222222222222", state: "online", label: "Online"),
+        friend("pal", palID, state: "online", label: "Online"),
         friend("spinmaster", "33333333-3333-3333-3333-333333333333", state: "idle", label: "Idle"),
         friend("flapjack", "66666666-6666-6666-6666-666666666666", state: "offline", label: "Last seen 2h ago"),
         friend("towerqueen", "77777777-7777-7777-7777-777777777777", state: "offline", label: "Last seen yesterday"),
@@ -394,6 +396,32 @@ enum DemoData {
         profile["stats"] = stats
         profile["friends"] = friendsCard
         return profile
+    }
+
+    /// Ahead of the player in some games, behind in others.
+    static var palProfile: [String: Any] {
+        var pal = profile
+        var player = pal["profile"] as? [String: Any] ?? [:]
+        player["id"] = palID
+        player["username"] = "pal"
+        player["is_self"] = false
+        player["supporter"] = false
+        player["bio"] = "Tower or bust."
+        pal["profile"] = player
+        pal["relationship"] = ["state": "friends", "accepts_requests": true] as [String: Any]
+
+        var stats = pal["stats"] as? [String: Any] ?? [:]
+        stats["spin"] = ["lifetime": 690_000, "current": 12_400, "ascends": 4, "prestige": 69]
+        stats["flappy"] = ["high": 33, "played": 58, "recent": 9]
+        stats["tower"] = ["high": 27, "played": 112, "recent": 21, "best_streak": 9, "perfects": 84]
+        pal["stats"] = stats
+
+        var you = friend("tester", "11111111-1111-1111-1111-111111111111", state: "online", label: "Online")
+        you["relation"] = "self"
+        you["is_you"] = true
+        let list: [[String: Any]] = [you] + friends[1...2]
+        pal["friends"] = ["total": 3, "pending": 0, "list": list] as [String: Any]
+        return pal
     }
 }
 #endif

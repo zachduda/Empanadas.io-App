@@ -26,6 +26,7 @@ struct SpinChartCard: View {
         var id: Self { self }
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var range: SpinHistory.Range = .month
     @State private var mode: Mode = .total
     @State private var selectedDate: Date?
@@ -125,7 +126,9 @@ struct SpinChartCard: View {
 
     private func summary(all: [SpinPoint], now: Date) -> some View {
         let gained = SpinHistory.gained(all, in: range, now: now)
-        return HStack(alignment: .firstTextBaseline) {
+        let stacked = textSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(all.last?.total ?? 0, format: .number)
                     .font(.brand(.title2, .extraBold))
@@ -134,8 +137,8 @@ struct SpinChartCard: View {
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+            if !stacked { Spacer() }
+            VStack(alignment: stacked ? .leading : .trailing, spacing: 2) {
                 Text("+\(gained.formatted())")
                     .font(.brand(.headline, .bold))
                     .foregroundStyle(gained > 0 ? Game.flappy.textTint : Palette.secondaryText)

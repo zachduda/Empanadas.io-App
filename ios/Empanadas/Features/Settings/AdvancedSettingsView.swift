@@ -219,13 +219,15 @@ private struct NetworkLogRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(entry.method)
-                    .font(.caption.monospaced().weight(.semibold))
-                Text(entry.status.map(String.init) ?? (entry.error ?? String(localized: "Failed")))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(entry.succeeded ? Palette.successText : Palette.dangerText)
-                Spacer()
+            EndsRow {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(entry.method)
+                        .font(.caption.monospaced().weight(.semibold))
+                    Text(entry.status.map(String.init) ?? (entry.error ?? String(localized: "Failed")))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(entry.succeeded ? Palette.successText : Palette.dangerText)
+                }
+            } trailing: {
                 Text(entry.date, format: .dateTime.hour().minute().second())
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)

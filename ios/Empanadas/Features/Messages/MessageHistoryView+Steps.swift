@@ -130,14 +130,14 @@ extension MessageHistoryView {
             }
             Section {
                 ForEach(state.passkeys) { passkey in
-                    HStack {
+                    EndsRow(alignment: .center, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(passkey.name.isEmpty ? String(localized: "Passkey") : passkey.name)
                             Text(passkey.created.map { String(localized: "Added \($0.formatted(date: .abbreviated, time: .omitted))") } ?? String(localized: "Passkey"))
                                 .font(.caption)
                                 .foregroundStyle(Palette.secondaryText)
                         }
-                        Spacer()
+                    } trailing: {
                         Button("Remove", role: .destructive) { removingPasskey = passkey }
                             .buttonStyle(.borderless)
                     }
@@ -171,14 +171,14 @@ extension MessageHistoryView {
         }
         Section {
             ForEach(history.devices ?? []) { device in
-                HStack {
+                EndsRow(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(device.label.isEmpty ? String(localized: "Device") : device.label)
                         Text(device.current ? String(localized: "This \(AccountAPI.deviceLabel)") : device.seen.map { String(localized: "Last used \($0.formatted(date: .abbreviated, time: .omitted))") } ?? "")
                             .font(.caption)
                             .foregroundStyle(Palette.secondaryText)
                     }
-                    Spacer()
+                } trailing: {
                     if !device.current {
                         Button("Remove", role: .destructive) { removing = device }
                             .buttonStyle(.borderless)

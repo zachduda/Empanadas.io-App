@@ -125,13 +125,13 @@ private struct TopFriends: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            EndsRow {
                 Text("Your Friends")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.secondaryText)
                     .textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
+            } trailing: {
                 Text("\(friends.online.formatted()) online")
                     .font(.footnote)
                     .foregroundStyle(Palette.secondaryText)

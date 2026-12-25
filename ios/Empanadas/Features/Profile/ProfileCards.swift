@@ -47,13 +47,13 @@ struct ProfileExperienceCard: View {
             Meter(value: xp.progress, tint: Palette.experience,
                   label: xp.nextRank.map { String(localized: "Progress to \($0)") } ?? String(localized: "Rank progress"))
 
-            HStack {
+            EndsRow {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
                 } else {
                     Text("Top rank reached")
                 }
-                Spacer()
+            } trailing: {
                 if let days {
                     Text(String(localized: "Member for \(days) days"))
                 }
@@ -67,21 +67,9 @@ struct ProfileExperienceCard: View {
                     .foregroundStyle(Palette.secondaryText)
             } else {
                 DisclosureGroup("What Earned It", isExpanded: $showsBreakdown) {
-                    VStack(spacing: 6) {
-                        ForEach(xp.breakdown) { part in
-                            HStack {
-                                Text(part.label)
-                                Spacer()
-                                Text("\(part.xp.formatted()) XP")
-                                    .fontWeight(.semibold)
-                                    .monospacedDigit()
-                                Text("\(part.percent)%")
-                                    .foregroundStyle(Palette.secondaryText)
-                                    .monospacedDigit()
-                                    .frame(minWidth: 40, alignment: .trailing)
-                            }
-                            .font(.subheadline)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        breakdown(stacked: false)
+                        breakdown(stacked: true)
                     }
                     .padding(.top, 8)
                 }
@@ -90,10 +78,33 @@ struct ProfileExperienceCard: View {
             }
         }
     }
+
+    private func breakdown(stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: stacked ? 10 : 6) {
+            ForEach(xp.breakdown) { part in
+                layout {
+                    Text(part.label)
+                    if !stacked { Spacer() }
+                    HStack {
+                        Text("\(part.xp.formatted()) XP")
+                            .fontWeight(.semibold)
+                        Text("\(part.percent)%")
+                            .foregroundStyle(Palette.secondaryText)
+                            .frame(minWidth: 40, alignment: .trailing)
+                    }
+                    .monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// Two to a row, as the dashboard's tiles are.
 struct ComparisonCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let comparison: FriendComparison
     let username: String
 
@@ -105,7 +116,7 @@ struct ComparisonCard: View {
             VStack(spacing: 10) {
                 HStack {
                     Text("You").frame(maxWidth: .infinity, alignment: .leading)
-                    Text(username).lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(username).lineLimit(1).shrinksToFitWidth(0.6).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.secondaryText)
@@ -116,15 +127,20 @@ struct ComparisonCard: View {
     }
 
     private func row(_ row: FriendComparison.Row) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            number(row.yours, leads: row.yours > row.theirs)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.label)
-                .font(.caption)
-                .foregroundStyle(Palette.secondaryText)
-                .multilineTextAlignment(.center)
-            number(row.theirs, leads: row.theirs > row.yours)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+        let stacked = textSize.isAccessibilitySize
+        let label = Text(row.label)
+            .font(.caption)
+            .foregroundStyle(Palette.secondaryText)
+            .multilineTextAlignment(.center)
+        return VStack(spacing: 2) {
+            if stacked { label }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                number(row.yours, leads: row.yours > row.theirs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !stacked { label }
+                number(row.theirs, leads: row.theirs > row.yours)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.label): you \(row.yours.formatted()), \(username) \(row.theirs.formatted())")
@@ -135,6 +151,7 @@ struct ComparisonCard: View {
             .font(.brand(.headline, leads ? .extraBold : .semibold))
             .foregroundStyle(leads ? Palette.friendsText : Palette.secondaryText)
             .lineLimit(1)
+            .shrinksToFitWidth(0.6)
     }
 }
 

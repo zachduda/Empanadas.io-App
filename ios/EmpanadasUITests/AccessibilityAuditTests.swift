@@ -15,6 +15,7 @@ final class AccessibilityAuditTests: XCTestCase {
     @MainActor func testConversation() throws { try audit("conversation") }
     @MainActor func testFindFriends() throws { try audit("find-friends") }
     @MainActor func testFeedback() throws { try audit("feedback") }
+    @MainActor func testPlayer() throws { try audit("player") }
 
     @MainActor
     private func audit(_ screen: String) throws {

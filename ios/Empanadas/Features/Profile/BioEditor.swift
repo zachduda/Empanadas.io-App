@@ -45,9 +45,10 @@ struct BioEditor: View {
                             }
                         }
                 } footer: {
-                    HStack(alignment: .firstTextBaseline) {
+                    EndsRow {
                         Text("Shown on your profile, under your name.")
-                        Spacer()
+                            .foregroundStyle(Palette.secondaryText)
+                    } trailing: {
                         Text("\(length)/\(Self.limit)")
                             .monospacedDigit()
                             .foregroundStyle(tooLong ? Palette.dangerText : Palette.secondaryText)

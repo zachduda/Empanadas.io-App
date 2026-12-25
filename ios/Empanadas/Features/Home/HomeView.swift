@@ -381,13 +381,13 @@ private struct GameStatsCard: View {
     var body: some View {
         Button(action: play) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                EndsRow {
                     Label {
                         Text(game.title).font(.brand(.headline, .semibold))
                     } icon: {
                         Image(systemName: game.systemImage).foregroundStyle(game.tint)
                     }
-                    Spacer()
+                } trailing: {
                     HStack(spacing: 4) {
                         Text("Play")
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
@@ -396,24 +396,16 @@ private struct GameStatsCard: View {
                     .foregroundStyle(game.textTint)
                 }
 
-                VStack(spacing: 6) {
-                    ForEach(rows) { row in
-                        HStack {
-                            Text(row.label).foregroundStyle(Palette.secondaryText)
-                            Spacer()
-                            Text(row.value, format: .number)
-                                .fontWeight(.semibold)
-                                .monospacedDigit()
-                        }
-                        .font(.subheadline)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    numbers(stacked: false)
+                    numbers(stacked: true)
                 }
 
                 Meter(value: progress, tint: game.tint)
 
-                HStack {
+                EndsRow {
                     Text(meterLabel)
-                    Spacer()
+                } trailing: {
                     Text(meterValue).monospacedDigit()
                 }
                 .font(.caption)
@@ -428,6 +420,23 @@ private struct GameStatsCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Plays \(game.title)")
+    }
+
+    private func numbers(stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: stacked ? 10 : 6) {
+            ForEach(rows) { row in
+                layout {
+                    Text(row.label).foregroundStyle(Palette.secondaryText)
+                    if !stacked { Spacer() }
+                    Text(row.value, format: .number)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -551,16 +560,14 @@ private struct ExperienceCard: View {
 
             Meter(value: xp.progress, tint: Palette.experience)
 
-            HStack {
+            EndsRow {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
-                    Spacer()
-                    Text("\(Int(xp.progress.rounded()))%")
                 } else {
                     Text("Top rank reached")
-                    Spacer()
-                    Text("100%")
                 }
+            } trailing: {
+                Text(xp.next == nil || xp.nextRank == nil ? "100%" : "\(Int(xp.progress.rounded()))%")
             }
             .font(.caption)
             .foregroundStyle(Palette.secondaryText)

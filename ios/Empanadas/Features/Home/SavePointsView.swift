@@ -530,9 +530,10 @@ private struct TrendArrow: View {
 // MARK: - Restoring
 
 /// Shows what each number becomes (gdConfirm() on the web).
-private struct RestoreSheet: View {
+struct RestoreSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     let point: SavePoint
     let saves: SavePointsModel
 
@@ -639,9 +640,9 @@ private struct RestoreSheet: View {
     @ViewBuilder
     private func change(_ stat: SaveStat) -> some View {
         if point.changes(stat) {
-            HStack(spacing: 6) {
-                Text(SaveStatsGrid.value(now[stat]))
-                    .foregroundStyle(Palette.secondaryText)
+            let before = Text(SaveStatsGrid.value(now[stat]))
+                .foregroundStyle(Palette.secondaryText)
+            let after = HStack(spacing: 6) {
                 Image(systemName: "arrow.right")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -650,6 +651,16 @@ private struct RestoreSheet: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
                 TrendArrow(trend: SaveTrend(point.stats[stat], now: now[stat]))
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    before
+                    after
+                }
+                VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    before
+                    after
+                }
             }
             .monospacedDigit()
             .accessibilityElement(children: .combine)
