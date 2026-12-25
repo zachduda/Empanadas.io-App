@@ -1,294 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ has a new device." : {
-
-    },
-    "%@ has new devices." : {
-
-    },
-    "%lld ascensions" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld ascension"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld ascensions"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld friend requests waiting" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld friend request waiting"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld friend requests waiting"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld friends" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld friend"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld friends"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld messages" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld message"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld messages"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld older messages" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld older message"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld older messages"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld peppers" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld pepper"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld peppers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Claimed %lld peppers." : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Claimed %lld pepper."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Claimed %lld peppers."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Floor" : {
-
-    },
-    "Floors" : {
-
-    },
-    "Friend" : {
-
-    },
-    "Last run: %lld floors" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Last run: %lld floor"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Last run: %lld floors"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Member for %lld days" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Member for %lld day"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Member for %lld days"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Pepper" : {
-
-    },
-    "Point" : {
-
-    },
-    "Points" : {
-
-    },
-    "You have %lld peppers" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "You have %lld pepper"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "You have %lld peppers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "You've been an Empanada for %lld days." : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "You've been an Empanada for %lld day."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "You've been an Empanada for %lld days."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Your best streak: %lld days." : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Your best streak: %lld day."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Your best streak: %lld days."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "–" : {
 
     },
@@ -440,6 +152,12 @@
         }
       }
     },
+    "%@ has a new device." : {
+
+    },
+    "%@ has new devices." : {
+
+    },
     "%@ has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off." : {
 
     },
@@ -581,6 +299,28 @@
     "%lld" : {
 
     },
+    "%lld ascensions" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ascension"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ascensions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld browsers skip your 2FA code. Signing out everywhere makes them ask again." : {
       "localizations" : {
         "en" : {
@@ -657,6 +397,72 @@
     "%lld FPS" : {
 
     },
+    "%lld friend requests waiting" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend request waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend requests waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld friends" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friend"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld friends"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld ms" : {
 
     },
@@ -710,6 +516,50 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld of %2$lld characters"
+          }
+        }
+      }
+    },
+    "%lld older messages" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld older message"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld older messages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld peppers" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pepper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld peppers"
+                }
+              }
+            }
           }
         }
       }
@@ -812,9 +662,6 @@
 
     },
     "😞 Not Enough Progress, Yet!" : {
-
-    },
-    "1" : {
 
     },
     "1M" : {
@@ -1228,6 +1075,28 @@
     },
     "claimed" : {
 
+    },
+    "Claimed %lld peppers." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Claimed %lld pepper."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Claimed %lld peppers."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Claimed today" : {
 
@@ -1665,6 +1534,12 @@
     "Flappy Best" : {
 
     },
+    "Floor" : {
+
+    },
+    "Floors" : {
+
+    },
     "Fly between the pipes" : {
 
     },
@@ -1678,6 +1553,9 @@
 
     },
     "Found a bug or got an idea? We'd love to hear it." : {
+
+    },
+    "Friend" : {
 
     },
     "Friend on Empanadas.io" : {
@@ -1933,6 +1811,28 @@
     "Last run: %@" : {
 
     },
+    "Last run: %lld floors" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last run: %lld floor"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Last run: %lld floors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Last tower vs. your best" : {
 
     },
@@ -2023,6 +1923,28 @@
     },
     "Match Device" : {
 
+    },
+    "Member for %lld days" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Member for %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Member for %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Member since %@" : {
 
@@ -2541,6 +2463,9 @@
     "Passkeys you added stop restoring it and need to be added again." : {
 
     },
+    "Pepper" : {
+
+    },
     "Peppers" : {
 
     },
@@ -2595,7 +2520,13 @@
     "Please complete a quick check first." : {
 
     },
+    "Point" : {
+
+    },
     "Point your camera at the QR code your new device shows." : {
+
+    },
+    "Points" : {
 
     },
     "Poof! They're Gone." : {
@@ -3944,6 +3875,28 @@
     "You can't message yourself." : {
 
     },
+    "You have %lld peppers" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You have %lld pepper"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You have %lld peppers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "You haven't played any games, yet!" : {
 
     },
@@ -4066,6 +4019,28 @@
     "You're sending messages too quickly. Wait a minute and try again." : {
 
     },
+    "You've been an Empanada for %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've been an Empanada for %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've been an Empanada for %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "You've been signed out." : {
 
     },
@@ -4116,6 +4091,28 @@
     },
     "Your best scores are synced as well as your leaderboard placements." : {
 
+    },
+    "Your best streak: %lld days." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your best streak: %lld day."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your best streak: %lld days."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Your current progress is kept as a new save point first, so you can undo this." : {
 
