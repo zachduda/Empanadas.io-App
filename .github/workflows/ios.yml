@@ -102,6 +102,14 @@ jobs:
         ONLY: ${{ inputs.only }}
       run: |
         set -o pipefail
+        samples="$TEST_RUNNER_SCREENSHOTS_DIR/samples"
+        if [[ "$ONLY" == *Probe* ]]; then
+          mkdir -p "$samples"
+          (while sleep 0.5; do
+            pid=$(pgrep -x Empanadas | head -1 || true)
+            [ -z "$pid" ] || sudo sample "$pid" 2 2 -file "$samples/$(date +%H%M%S).txt" > /dev/null 2>&1 || true
+          done) &
+        fi
         xcodebuild test-without-building \
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
