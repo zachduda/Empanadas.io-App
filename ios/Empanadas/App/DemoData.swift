@@ -152,12 +152,12 @@ enum DemoData {
         let messages: [[String: Any]] = [
             message(490, "did you see the new spin game?", minutesAgo: 26 * 60, fromMe: false),
             message(491, "yeah!! the upgrades are so good", minutesAgo: 26 * 60 - 2, fromMe: true,
-                    ["reactions": ["mine": NSNull(), "theirs": "🔥"]]),
+                    ["reactions": ["mine": NSNull(), "theirs": "🔥"] as [String: Any]]),
             message(492, "I'm at prestige 37 already, and I only started last week. Where did you get to?", minutesAgo: 26 * 60 - 3, fromMe: true),
             message(494, "not telling 🙈", minutesAgo: 25 * 60, fromMe: false, ["edited": now - 24 * 3600]),
             message(495, "I'll find out: https://empanadas.io/leaderboard", minutesAgo: 24, fromMe: true, ["reply_to": 494]),
             message(496, "wrong chat, sorry", minutesAgo: 20, fromMe: false, ["deleted": true]),
-            message(498, "race you to 25?", minutesAgo: 4, fromMe: false, ["reactions": ["mine": "👍", "theirs": NSNull()]]),
+            message(498, "race you to 25?", minutesAgo: 4, fromMe: false, ["reactions": ["mine": "👍", "theirs": NSNull()] as [String: Any]]),
             message(499, "loser buys empanadas", minutesAgo: 3, fromMe: false),
         ]
         var reply: [String: Any] = ["ok": true, "api": 1, "can_message": true, "reason": NSNull(), "blocked": false,
@@ -179,8 +179,8 @@ enum DemoData {
                     session(3, "Safari on Mac", "browser", app: false, secondsAgo: 9 * 86400),
                 ],
                 "activity": [
-                    ["id": 9, "action": "Signed in on Safari on Mac", "seconds_ago": 9 * 86400],
-                    ["id": 8, "action": "Added a passkey", "seconds_ago": 30 * 86400],
+                    ["id": 9, "action": "Signed in on Safari on Mac", "seconds_ago": 9 * 86400] as [String: Any],
+                    ["id": 8, "action": "Added a passkey", "seconds_ago": 30 * 86400] as [String: Any],
                 ]]
     }
 

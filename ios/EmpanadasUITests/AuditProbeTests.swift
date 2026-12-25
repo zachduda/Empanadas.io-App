@@ -38,7 +38,7 @@ final class AuditProbeTests: XCTestCase {
                 try app.performAccessibilityAudit(for: types) { issue in
                     count += 1
                     let element = issue.element.map { "type \($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
-                    self.log("\(screen) round \(round) #\(count) \(issue.compactDescription) | \(element) | \(Self.fields(of: issue as NSObject))")
+                    self.log("\(screen) round \(round) #\(count) \(issue.compactDescription) | \(element) | \(((issue as AnyObject) as? NSObject).map { Self.fields(of: $0) } ?? ""))")
                     if count <= 2 { self.save("\(screen)-\(size == nil ? "l" : "ax")-\(round)-\(count)") }
                     return true
                 }
