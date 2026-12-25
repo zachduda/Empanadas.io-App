@@ -232,7 +232,7 @@ private struct LeaderboardBanner: View {
                 Text(Self.title(for: shown(game)))
                     .font(.brand(.title2, .extraBold))
                     .oneLineUntilLargeText()
-                    .minimumScaleFactor(0.7)
+                    .shrinksToFitWidth(0.7)
                     .accessibilityAddTraits(.isHeader)
                 Text(friends ? String(localized: "Ranked among you and your friends.") : Self.subtitle(for: shown(game)))
                     .font(.subheadline)
@@ -247,7 +247,7 @@ private struct LeaderboardBanner: View {
     }
 
     private var places: some View {
-        let columns = textSize.isAccessibilitySize ? 2 : max(1, games.count)
+        let columns = textSize >= .xxLarge ? 2 : max(1, games.count)
         return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
             ForEach(Array(stride(from: 0, to: games.count, by: columns)), id: \.self) { start in
                 GridRow {
@@ -318,14 +318,15 @@ private struct LeaderboardBanner: View {
                     Text(option.title)
                 }
                 .font(.caption.weight(.bold))
-                .lineLimit(2)
+                // A single word shrinks rather than break in two.
+                .lineLimit(option.title.contains(" ") ? 2 : 1)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.65)
                 .frame(maxHeight: .infinity)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .shrinksToFitWidth(0.6)
             }
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
@@ -375,7 +376,7 @@ private struct LeaderboardRow: View {
                 Avatar(url: row.pictureURL, size: 42)
             }
 
-            let stacked = textSize.isAccessibilitySize
+            let stacked = textSize >= .xxLarge
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 2) {
@@ -409,8 +410,8 @@ private struct LeaderboardRow: View {
                         .foregroundStyle(Palette.secondaryText)
                     }
                 }
-
-                if !stacked { Spacer(minLength: 8) }
+                // All the width the score leaves: a Spacer would take its share first.
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if row.isPrivate || row.score == nil {
                     Image(systemName: "lock.fill")

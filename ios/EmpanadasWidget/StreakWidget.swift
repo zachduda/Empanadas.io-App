@@ -115,6 +115,7 @@ struct StreakWidgetView: View {
                 .font(.system(size: 20, weight: .semibold))
                 .frame(width: 38, height: 38)
                 .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityHidden(true)
             Spacer(minLength: 6)
             Text("Daily Streak")
                 .font(.caption2.weight(.bold))

@@ -130,6 +130,7 @@ struct FeedbackView: View {
                             ProgressView()
                         } else {
                             Image(systemName: "paperplane.fill")
+                                .accessibilityHidden(true)
                         }
                     }
                 }

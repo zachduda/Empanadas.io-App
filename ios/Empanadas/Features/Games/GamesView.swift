@@ -184,28 +184,50 @@ private struct GameCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: game.systemImage)
-                .font(.title2.weight(.semibold))
-                .scaledSquare(56, relativeTo: .title2)
-                .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(game.title)
-                    .font(.brand(.title3, .extraBold))
-                Text(game.subtitle)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
+        if textSize.isAccessibilitySize {
+            HStack(alignment: .top) {
+                tile
+                Spacer(minLength: 8)
+                playMark
             }
-            Spacer(minLength: 8)
-            Image(systemName: "play.fill")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(game.deepTint)
-                .scaledSquare(36, relativeTo: .subheadline)
-                .background(.white, in: Circle())
-                .accessibilityHidden(true)
+            titles
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                tile
+                titles
+                Spacer(minLength: 8)
+                playMark
+            }
         }
+    }
+
+    private var tile: some View {
+        Image(systemName: game.systemImage)
+            .font(.title2.weight(.semibold))
+            .scaledSquare(56, relativeTo: .title2)
+            .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(game.title)
+                .font(.brand(.title3, .extraBold))
+            Text(game.subtitle)
+                .font(.footnote)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var playMark: some View {
+        Image(systemName: "play.fill")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(game.deepTint)
+            .scaledSquare(36, relativeTo: .subheadline)
+            .background(.white, in: Circle())
+            .accessibilityHidden(true)
     }
 
     private var badges: some View {
@@ -261,7 +283,7 @@ private struct GameCard: View {
                     Text(stats == nil ? "–" : stat.text)
                         .font(.brand(.headline, .extraBold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .shrinksToFitWidth(0.7)
                         .contentTransition(.numericText(value: Double(stat.value)))
                     Text(stat.label)
                         .font(.caption2.weight(.medium))

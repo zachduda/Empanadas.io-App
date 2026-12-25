@@ -480,6 +480,7 @@ struct SettingsView: View {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }

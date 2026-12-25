@@ -394,16 +394,16 @@ struct MessagesView: View {
                     ForEach(data.blocked, id: \.playerID) { person in
                         HStack(spacing: 12) {
                             Avatar(url: person.pictureURL, size: 36)
-                            Text(person.username)
-                                .oneLineUntilLargeText()
-                            Spacer(minLength: 12)
-                            if inbox.working == person.playerID {
-                                ProgressView()
-                            } else {
-                                Button("Unblock") { Task { await inbox.unblock(person, app: model) } }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .disabled(inbox.working != nil)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) {
+                                    Text(person.username)
+                                    Spacer(minLength: 0)
+                                    unblockButton(person)
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(person.username)
+                                    unblockButton(person)
+                                }
                             }
                         }
                     }
@@ -414,6 +414,18 @@ struct MessagesView: View {
                                                  : String(localized: "You can't message these people while they are blocked.")).foregroundStyle(Palette.secondaryText)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func unblockButton(_ person: MessagePerson) -> some View {
+        if inbox.working == person.playerID {
+            ProgressView()
+        } else {
+            Button("Unblock") { Task { await inbox.unblock(person, app: model) } }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(inbox.working != nil)
         }
     }
 
@@ -525,33 +537,35 @@ private struct ConversationRow: View {
     var unsent = false
     var asked = false
     var pinned = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let stacked = textSize.isAccessibilitySize
         HStack(spacing: 12) {
             PresenceAvatar(person: conversation.with, size: 46, ring: Color(uiColor: .secondarySystemGroupedBackground))
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(conversation.with.username)
-                        .font(.body.weight(.semibold))
-                        .oneLineUntilLargeText()
-                    if pinned {
-                        Image(systemName: "pin.fill")
-                            .font(.caption)
-                            .foregroundStyle(Palette.secondaryText)
-                            .accessibilityLabel("Pinned")
+                NameAndTime {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(conversation.with.username)
+                            .font(.body.weight(.semibold))
+                            .oneLineUntilLargeText()
+                        if pinned {
+                            Image(systemName: "pin.fill")
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondaryText)
+                                .accessibilityLabel("Pinned")
+                        }
+                        if conversation.isMuted {
+                            Image(systemName: "bell.slash.fill")
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondaryText)
+                                .accessibilityLabel("Muted")
+                        }
                     }
-                    if conversation.isMuted {
-                        Image(systemName: "bell.slash.fill")
-                            .font(.caption)
-                            .foregroundStyle(Palette.secondaryText)
-                            .accessibilityLabel("Muted")
-                    }
-                    Spacer(minLength: 6)
+                } time: {
                     if let sent = conversation.last.sent {
                         TimelineView(.periodic(from: .now, by: 30)) { context in
                             Text(MessageTime.short(sent, now: context.date))
-                                .font(.caption)
-                                .foregroundStyle(Palette.secondaryText)
                         }
                     }
                 }
@@ -560,7 +574,7 @@ private struct ConversationRow: View {
                         Text("Asked for your copy of your messages")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.dangerText)
-                            .lineLimit(2)
+                            .lineLimit(stacked ? nil : 2)
                     } else if let draft, !draft.isEmpty {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text("Draft: ")
@@ -575,7 +589,7 @@ private struct ConversationRow: View {
                         Text(verbatim: conversation.last.fromMe ? String(localized: "You: \(conversation.last.preview)") : conversation.last.preview)
                             .font(.subheadline.weight(conversation.unread > 0 ? .semibold : .regular))
                             .foregroundStyle(conversation.unread > 0 ? Color.primary : Palette.secondaryText)
-                            .lineLimit(2)
+                            .lineLimit(stacked ? 3 : 2)
                     }
                     Spacer(minLength: 10)
                     if unsent {
@@ -600,6 +614,26 @@ private struct ConversationRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityValue(conversation.unread > 0 ? String(localized: "\(conversation.unread) unread") : "")
+    }
+}
+
+/// The time under the name at the accessibility sizes, where beside it both break mid-word.
+private struct NameAndTime<Name: View, Time: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let time: Time
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let stacked = textSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        layout {
+            name
+            if !stacked { Spacer(minLength: 6) }
+            time
+                .font(.caption)
+                .foregroundStyle(Palette.secondaryText)
+                .fixedSize(horizontal: !stacked, vertical: true)
+        }
     }
 }
 
@@ -669,20 +703,19 @@ private struct SearchResults: View {
 private struct SearchHitRow: View {
     let hit: MessageSearchModel.Hit
     let terms: [String]
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Avatar(url: hit.person.pictureURL, size: 40)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
+                NameAndTime {
                     Text(hit.person.username)
                         .font(.body.weight(.semibold))
                         .oneLineUntilLargeText()
-                    Spacer(minLength: 6)
+                } time: {
                     if let sent = hit.message.sent {
                         Text(MessageTime.short(sent, now: .now))
-                            .font(.caption)
-                            .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -696,7 +729,7 @@ private struct SearchHitRow: View {
                          + MessageSearchModel.marked(hit.message.text, terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(Palette.secondaryText)
-                        .lineLimit(2)
+                        .lineLimit(textSize.isAccessibilitySize ? 3 : 2)
                 }
             }
         }

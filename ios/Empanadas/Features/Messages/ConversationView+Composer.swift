@@ -46,6 +46,7 @@ extension ConversationView {
                     composerBar(cancelLabel: String(localized: "Cancel Reply"), cancel: { conversation.stopReplying() }) {
                         Image(systemName: "arrowshape.turn.up.left")
                             .foregroundStyle(Palette.secondaryText)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(replying.fromMe ? String(localized: "Replying to yourself") : String(localized: "Replying to \(name)"))
                                 .fontWeight(.semibold)

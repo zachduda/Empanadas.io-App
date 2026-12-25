@@ -13,9 +13,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
     inputs:
-      probe:
-        type: boolean
-        default: false
+      only:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -95,27 +95,22 @@ jobs:
     # Both runs also draw the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the
     # iPad its screen both ways round, Split View and a wide Mac window.
-    - name: Probe
-      if: ${{ inputs.probe }}
+    - name: Test only
+      if: ${{ inputs.only }}
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
-        SIM: ${{ steps.sim.outputs.iphone }}
+        ONLY: ${{ inputs.only }}
       run: |
         set -o pipefail
-        mkdir -p "$RUNNER_TEMP/screenshots/frames"
-        xcrun simctl boot "$SIM" || true
-        ( while true; do xcrun simctl io "$SIM" screenshot --type=jpeg "$RUNNER_TEMP/screenshots/frames/$(python3 -c 'import time; print(int(time.time()*10))').jpg" >/dev/null 2>&1; sleep 0.2; done ) &
-        frames=$!
         xcodebuild test-without-building \
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
-          -destination "id=$SIM" \
-          -only-testing:EmpanadasUITests/AuditProbeTests \
-          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-probe.log" || true
-        kill $frames
+          -destination "id=${{ steps.sim.outputs.iphone }}" \
+          $(printf -- '-only-testing:%s ' $ONLY) \
+          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-only.log"
 
     - name: Test on an iPhone
-      if: ${{ !inputs.probe }}
+      if: ${{ !inputs.only }}
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
       run: |
@@ -124,11 +119,10 @@ jobs:
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.iphone }}" \
-          -skip-testing:EmpanadasUITests/AuditProbeTests \
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-iphone.log"
 
     - name: Test on an iPad
-      if: ${{ !cancelled() && !inputs.probe }}
+      if: ${{ !cancelled() && !inputs.only }}
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
       run: |

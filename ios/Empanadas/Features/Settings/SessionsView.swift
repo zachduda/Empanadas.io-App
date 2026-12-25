@@ -157,26 +157,27 @@ struct SessionsView: View {
 
 private struct SessionRow: View {
     let session: AccountSession
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var details: String {
+        [session.ip, session.current ? "" : SessionTime.ago(session.secondsAgo)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: session.systemImage)
                 .font(.title3)
                 .foregroundStyle(session.current ? Color.green : session.app ? Color.accentColor : Color.secondary)
-                .frame(width: 32)
+                .scaledSquare(32, relativeTo: .title3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.name)
-                    .lineLimit(2)
-                HStack(spacing: 6) {
-                    if !session.ip.isEmpty { Text(session.ip) }
-                    if !session.current, let seconds = session.secondsAgo {
-                        if !session.ip.isEmpty { Text("·") }
-                        Text(SessionTime.ago(seconds))
-                    }
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                if !details.isEmpty {
+                    Text(details)
+                        .font(.footnote)
+                        .foregroundStyle(Palette.secondaryText)
                 }
-                .font(.footnote)
-                .foregroundStyle(Palette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)

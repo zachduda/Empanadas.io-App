@@ -38,6 +38,7 @@ extension PlayerProfile {
 struct ProfileHero: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var textSize
     let data: PlayerProfile
     let profile: ProfileModel
     let editBio: () -> Void
@@ -108,7 +109,7 @@ struct ProfileHero: View {
             Text(player.username)
                 .font(.brand(centred ? .title : .largeTitle, .extraBold))
                 .oneLineUntilLargeText()
-                .minimumScaleFactor(0.5)
+                .shrinksToFitWidth(0.5)
             if player.admin {
                 Image(systemName: "crown.fill")
                     .font(.title3)
@@ -159,20 +160,23 @@ struct ProfileHero: View {
     private var highlights: [ProfileHighlight] { data.highlights }
 
     private var highlightStrip: some View {
-        HStack(spacing: 0) {
+        let stacked = textSize.isAccessibilitySize
+        let strip = stacked ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 0))
+        let highlight = stacked ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
+        return strip {
             ForEach(Array(highlights.enumerated()), id: \.element.id) { index, item in
-                if index > 0 {
+                if index > 0, !stacked {
                     Rectangle()
                         .fill(.white.opacity(0.25))
                         .frame(width: 1)
                         .padding(.vertical, 4)
                         .accessibilityHidden(true)
                 }
-                VStack(spacing: 0) {
+                highlight {
                     Text(item.value, format: .number)
                         .font(.brand(.title3, .extraBold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .shrinksToFitWidth(0.6)
                         .contentTransition(.numericText(value: Double(item.value)))
                     Text(item.label)
                         .font(.caption.weight(.semibold))

@@ -248,7 +248,7 @@ private struct HeroCard: View {
                     Text("Hey \(account.username) 👋")
                         .font(.brand(.title, .extraBold))
                         .oneLineUntilLargeText()
-                        .minimumScaleFactor(0.6)
+                        .shrinksToFitWidth(0.6)
                         .accessibilityAddTraits(.isHeader)
                     subtitle
                         .font(.subheadline)
@@ -458,9 +458,12 @@ private struct FriendsCard: View {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "person.badge.plus")
+                            .accessibilityHidden(true)
                         requestsWaiting
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
                     }
                     .font(.subheadline)
                     .foregroundStyle(Palette.friendsText)
@@ -525,6 +528,7 @@ private struct FriendRow: View {
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())

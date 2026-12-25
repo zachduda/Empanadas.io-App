@@ -26,6 +26,13 @@ enum DemoLaunch {
             case "profile": model.homePath.append(ProfileRoute.player(id: nil, name: nil))
             case "updates": model.homePath.append(UpdatesRoute.all)
             case "save-points": model.homePath.append(GameDataRoute.savePoints)
+            case "find-friends": model.homePath.append(ProfileRoute.findFriends)
+            case "feedback":
+                model.selectedTab = .games
+                model.gamesPath.append(GamesRoute.feedback(reason: nil))
+            case "conversation":
+                model.selectedTab = .messages
+                model.messagesPath.append(MessagesRoute.conversation(id: "22222222-2222-2222-2222-222222222222", name: "pal"))
             default: break
             }
             return model

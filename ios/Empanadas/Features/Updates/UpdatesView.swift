@@ -227,6 +227,7 @@ struct AnnouncementView: View {
 
 struct AnnouncementCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     let post: Announcement
     var isNew = false
     var featured = false
@@ -259,11 +260,14 @@ struct AnnouncementCard: View {
 
     private var featuredCard: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let tags = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
+                tags {
                     Label("Announcement", systemImage: "megaphone.fill")
                         .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(.white.opacity(0.18), in: Capsule())
@@ -323,18 +327,20 @@ struct AnnouncementCard: View {
     }
 
     private func author(onBanner: Bool) -> some View {
-        HStack(spacing: 10) {
+        let nameLine = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+        return HStack(spacing: 10) {
             Avatar(url: post.author.pictureURL, size: 34)
                 .background(.white.opacity(onBanner ? 0.9 : 0), in: Circle())
                 .overlay(Circle().stroke(.white.opacity(onBanner ? 0.8 : 0), lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
+                nameLine {
                     Text(post.author.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()
                     if post.author.isAdmin {
                         Label("Staff", systemImage: "checkmark.shield.fill")
                             .font(.caption2.weight(.bold))
+                            .lineLimit(1)
                             .foregroundStyle(onBanner ? Color.white : Palette.accentText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

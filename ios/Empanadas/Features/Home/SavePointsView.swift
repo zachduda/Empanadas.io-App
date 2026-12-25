@@ -291,8 +291,8 @@ private struct SavePointCard: View {
                     Text(when.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
+                        .lineLimit(stacked ? nil : 2)
+                        .shrinksToFitWidth(0.85)
                     if !when.ago.isEmpty {
                         Text(when.ago.capitalizedFirst)
                             .font(.caption.weight(.medium))
@@ -366,7 +366,7 @@ private struct CalendarBadge: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
-                .background(faded ? AnyShapeStyle(Color.gray) : AnyShapeStyle(restoreFill))
+                .background(faded ? AnyShapeStyle(Palette.quietBadge) : AnyShapeStyle(restoreFill))
             Text(date?.formatted(.dateTime.day()) ?? "?")
                 .font(.title3.weight(.bold).monospacedDigit())
                 .foregroundStyle(.primary)
@@ -456,7 +456,7 @@ private struct SaveStatsGrid: View {
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(kept ? Palette.secondaryText : Color.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .shrinksToFitWidth(0.6)
             if kept {
                 Text("Unchanged")
                     .font(.caption2.weight(.medium))
@@ -616,6 +616,7 @@ private struct RestoreSheet: View {
                             ProgressView().tint(.white)
                         } else {
                             Image(systemName: "arrow.counterclockwise")
+                                .accessibilityHidden(true)
                         }
                         Text("Overwrite My Saves")
                     }

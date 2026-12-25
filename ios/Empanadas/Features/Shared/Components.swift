@@ -253,8 +253,9 @@ struct MasonryColumns: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let arrangement = arrange(width: bounds.width, subviews)
         for (subview, frame) in zip(subviews, arrangement.frames) {
+            // At its own height: given one, a card's rows share it out evenly and squeeze the taller ones.
             subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: frame.width, height: frame.height))
+                          proposal: ProposedViewSize(width: frame.width, height: nil))
         }
     }
 }
@@ -371,7 +372,7 @@ struct StatTile: View {
                 }
                 .font(.brand(.headline, .bold, size: 18))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .shrinksToFitWidth(0.7)
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
@@ -814,6 +815,11 @@ extension String {
 extension View {
     func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
         modifier(OneLineUntilLargeText(lines: lines))
+    }
+
+    /// minimumScaleFactor alone shrinks for the height as well, so a number got smaller when its label wrapped.
+    func shrinksToFitWidth(_ scale: CGFloat) -> some View {
+        minimumScaleFactor(scale).fixedSize(horizontal: false, vertical: true)
     }
 
     /// The system's segments keep their small text, whatever the text size: a menu's grows.

@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are tall enough for everything below the fold. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
@@ -12,6 +12,7 @@ final class ScreenshotTests: XCTestCase {
         var textSize: UIContentSizeCategory = .large
         /// `more` too, and no launch.
         var everyScreen = false
+        var whole = false
     }
 
     private struct Screen {
@@ -96,9 +97,11 @@ final class ScreenshotTests: XCTestCase {
             device = "iphone"
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
-                Size(name: "whole", size: CGSize(width: portrait.width, height: 2400), horizontal: .compact, everyScreen: true),
-                Size(name: "whole-large-text", size: CGSize(width: portrait.width, height: 4000), horizontal: .compact,
-                     textSize: .accessibilityLarge, everyScreen: true),
+                Size(name: "whole", size: portrait, horizontal: .compact, everyScreen: true, whole: true),
+                Size(name: "whole-larger-text", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
+                     everyScreen: true, whole: true),
+                Size(name: "whole-largest-text", size: portrait, horizontal: .compact,
+                     textSize: .accessibilityExtraExtraExtraLarge, everyScreen: true, whole: true),
             ]
         }
 
@@ -138,8 +141,9 @@ final class ScreenshotTests: XCTestCase {
         } else {
             root = AnyView(WelcomeView())
         }
-        // Outside a scene it is .background, where the messages wait.
-        let host = UIHostingController(rootView: root.environment(model).environment(\.scenePhase, .active))
+        // Outside a scene it is .background, where the messages wait. The value style is MainTabView's.
+        let host = UIHostingController(rootView: root.environment(model).environment(\.scenePhase, .active)
+            .labeledContentStyle(ReadableValues()))
         host.traitOverrides.horizontalSizeClass = size.horizontal
         host.traitOverrides.verticalSizeClass = .regular
         host.traitOverrides.preferredContentSizeCategory = size.textSize
@@ -157,12 +161,13 @@ final class ScreenshotTests: XCTestCase {
         // The answers from DemoSite, the pictures, the charts' animation.
         try await Task.sleep(for: .seconds(2))
         window.layoutIfNeeded()
+        if size.whole { try await grow(window) }
 
         let screenBounds = scene.screen.bounds
         let format = UIGraphicsImageRendererFormat.preferred()
         format.preferredRange = .standard
         // The tall ones take minutes to encode at 3x.
-        if size.everyScreen { format.scale = 2 }
+        if size.whole { format.scale = 2 }
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
         return renderer.image { context in
             // Where the window fits on the simulator's screen. Wider than that (landscape on a portrait simulator, the Mac window), drawHierarchy leaves out what is off screen, so the layers are drawn instead: right for layout, though blurs come out flat.
@@ -172,5 +177,22 @@ final class ScreenshotTests: XCTestCase {
                 window.layer.render(in: context.cgContext)
             }
         }
+    }
+
+    /// Until nothing is left to scroll to. A few times over, since a list only knows its height once its rows are laid out.
+    private func grow(_ window: UIWindow) async throws {
+        for _ in 0..<6 {
+            guard let scroll = Self.scrollViews(in: window).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+            let insets = scroll.adjustedContentInset
+            let hidden = (scroll.contentSize.height + insets.top + insets.bottom - scroll.bounds.height).rounded(.up)
+            guard hidden > 0 else { return }
+            window.frame.size.height += hidden
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap { scrollViews(in: $0) }
     }
 }
