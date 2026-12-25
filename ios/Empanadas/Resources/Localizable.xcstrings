@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ has a new device." : {
+
+    },
+    "%@ has new devices." : {
+
+    },
     "%lld ascensions" : {
       "localizations" : {
         "en" : {
@@ -155,37 +161,14 @@
         }
       }
     },
-    "devices.headline" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ has %#@devices@"
-          },
-          "substitutions" : {
-            "devices" : {
-              "argNum" : 2,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "a new device."
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "new devices."
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
+    "Floor" : {
+
+    },
+    "Floors" : {
+
+    },
+    "Friend" : {
+
     },
     "Last run: %lld floors" : {
       "localizations" : {
@@ -231,115 +214,14 @@
         }
       }
     },
-    "unit.floors" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Floor"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Floors"
-                }
-              }
-            }
-          }
-        }
-      }
+    "Pepper" : {
+
     },
-    "unit.friends" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Friend"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Friends"
-                }
-              }
-            }
-          }
-        }
-      }
+    "Point" : {
+
     },
-    "unit.peppers" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Pepper"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Peppers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "unit.points" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Point"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Points"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "unit.spins" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Spin"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Spins"
-                }
-              }
-            }
-          }
-        }
-      }
+    "Points" : {
+
     },
     "You have %lld peppers" : {
       "localizations" : {

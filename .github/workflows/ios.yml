@@ -1,5 +1,7 @@
-# Builds the iOS app and runs its unit tests whenever anything under ios/
+# Builds the iOS app and runs its tests whenever anything under ios/
 # changes. Unsigned: signing and App Store uploads happen from Xcode.
+# "Build and test" is a required check, so pull requests have no paths filter:
+# the job is skipped, which passes, when nothing under ios/ changed.
 
 name: iOS
 
@@ -9,15 +11,37 @@ on:
     paths: [ "ios/**", ".github/workflows/ios.yml" ]
   pull_request:
     branches: [ "main" ]
-    paths: [ "ios/**", ".github/workflows/ios.yml" ]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Find iOS changes
+    runs-on: ubuntu-latest
+    outputs:
+      ios: ${{ steps.files.outputs.ios }}
+    steps:
+    - id: files
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        ios=true
+        if [ -n "$PR" ]; then
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | .filename, .previous_filename // empty')
+          grep -qE '^(ios/|\.github/workflows/ios\.yml$)' <<< "$files" || ios=false
+        fi
+        echo "ios=$ios" >> "$GITHUB_OUTPUT"
+
   test:
     name: Build and test
+    needs: changes
+    # Runs if the check above failed, rather than passing as skipped.
+    if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' }}
     # macos-15 jobs sat queued until GitHub gave up ("not acquired by Runner").
     runs-on: macos-26
     timeout-minutes: 60

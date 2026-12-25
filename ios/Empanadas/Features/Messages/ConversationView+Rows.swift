@@ -463,7 +463,7 @@ extension ConversationView {
 
     func devicesHeadline(_ fresh: NewDevices) -> String {
         fresh.theirs > 0 && !fresh.theirsRecovery
-            ? String(localized: "devices.headline", defaultValue: "\(name) has \(fresh.theirs) new devices.")
+            ? (fresh.theirs == 1 ? String(localized: "\(name) has a new device.") : String(localized: "\(name) has new devices."))
             : String(localized: "\(name)'s devices changed.")
     }
 

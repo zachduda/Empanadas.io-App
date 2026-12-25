@@ -15,7 +15,7 @@ extension PlayerProfile {
         var items: [ProfileHighlight] = []
         if let friends {
             let total = friends.total
-            items.append(ProfileHighlight(kind: .friends, value: total, label: String(localized: "unit.friends", defaultValue: "\(total) Friends"),
+            items.append(ProfileHighlight(kind: .friends, value: total, label: total == 1 ? String(localized: "Friend") : String(localized: "Friends"),
                                           spoken: String(localized: "\(total) friends")))
         }
         if let xp {
@@ -23,7 +23,7 @@ extension PlayerProfile {
                                           spoken: String(localized: "\(xp.total.formatted()) XP")))
         }
         if let peppers = stats?.peppers.current {
-            items.append(ProfileHighlight(kind: .peppers, value: peppers, label: String(localized: "unit.peppers", defaultValue: "\(peppers) Peppers"),
+            items.append(ProfileHighlight(kind: .peppers, value: peppers, label: peppers == 1 ? String(localized: "Pepper") : String(localized: "Peppers"),
                                           spoken: String(localized: "\(peppers) peppers")))
         }
         return items.count >= 2 ? items : []

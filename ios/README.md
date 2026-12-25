@@ -66,7 +66,8 @@ xcodebuild test -project Empanadas.xcodeproj -scheme Empanadas \
 ```
 
 The `iOS` GitHub Actions workflow does the same on every change under `ios/`,
-on an iPhone simulator and again on the largest iPad one.
+on an iPhone simulator and again on the largest iPad one. Its "Build and test"
+job is meant to be a required check on `main`.
 
 Both runs also draw the native screens with a made-up account
 (`EmpanadasTests/ScreenshotTests.swift`): the iPhone's own screen, and on the

@@ -735,11 +735,12 @@ struct Leaderboard: Decodable, Equatable {
     }
 
     static func unit(for board: Board, count: Int = 0) -> String {
-        // The catalog picks the plural form; the number is shown apart.
-        switch board {
-        case .spin: String(localized: "unit.spins", defaultValue: "\(count) Spins")
-        case .flappy, .goop: String(localized: "unit.points", defaultValue: "\(count) Points")
-        case .tower, .towerDaily: String(localized: "unit.floors", defaultValue: "\(count) Floors")
+        // Shown apart from its number, so the catalog can't pick the plural.
+        let one = count == 1
+        return switch board {
+        case .spin: one ? String(localized: "Spin") : String(localized: "Spins")
+        case .flappy, .goop: one ? String(localized: "Point") : String(localized: "Points")
+        case .tower, .towerDaily: one ? String(localized: "Floor") : String(localized: "Floors")
         }
     }
 }
