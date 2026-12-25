@@ -771,6 +771,16 @@ check('a deleted conversation\'s words go from this computer\'s copy and search'
 	assert.strictEqual(keys.read(7).status, 'missing');
 });
 
+check('conversations are kept under the site\'s numeric account id', () => {
+	const cache = dmcache.createMessageCache(fs.mkdtempSync(path.join(tmp, 'numeric-')));
+	const p = 'ab12cd34000011112222333344445555';
+	cache.record('7', p, { messages: [{ id: 1, from_me: true, text: 'mine' }], has_more: false });
+	assert.ok(cache.thread(7, p));
+	cache.forgetAccount('7');
+	assert.strictEqual(cache.thread('7', p), null);
+	assert.deepStrictEqual(cache.record('../7', p, { messages: [] }), { joined: false, since: null });
+});
+
 check('the site\'s reasons for a message become sentences the screen can switch on', () => {
 	const refused = (reason, extra = {}, status = 403) => {
 		try {

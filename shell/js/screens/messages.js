@@ -18,8 +18,8 @@ const STALE_UNSENT = 600;
 function tidy(text) {
 	return String(text === undefined || text === null ? '' : text)
 		.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u2028\u2029]/g, '\n')
-		.replace(/(\p{M}{4})\p{M}+/gu, '$1')
 		.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\uFEFF\u200B\u2060\u180E]/g, '')
+		.replace(/(\p{M}{4})\p{M}+/gu, '$1')
 		.replace(/[ \u00A0]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
@@ -76,11 +76,27 @@ export const DRAFTS_KEY = 'dm-drafts';
 
 // From the site's answers (me). Until known they are kept unscoped and move to the account once it is.
 let owner = null;
+// Moves on at sign-out, so nothing still on its way is kept for whoever signs in next.
+let epoch = 0;
 
 function noteOwner(data) {
 	const me = data && typeof data.me === 'string' && /^[0-9a-f]{32}$/.test(data.me) ? data.me : null;
 	if (!me || me === owner) return;
 	owner = me;
+	adopt();
+}
+
+// What was kept before the account was known moves to it.
+function adopt() {
+	if (!owner) return;
+	for (const base of [UNSENT_KEY, DRAFTS_KEY]) {
+		const loose = getKept(base);
+		if (loose === null) continue;
+		let merged = null;
+		try { merged = Object.assign(JSON.parse(loose), readKept(base)); } catch (err) { /* unreadable: dropped */ }
+		if (merged) writeKept(base, merged, true);
+		setKept(base, null, true);
+	}
 }
 
 function keyed(base) {
@@ -110,6 +126,7 @@ function keptReady() {
 				}
 			} catch (err) { /* nothing there */ }
 			if (moved) saveKept(true);
+			adopt();
 		})();
 	}
 	return store.ready;
@@ -151,6 +168,7 @@ function writeKept(base, all, now) {
 
 // The main process empties its file too.
 export function forgetKept() {
+	epoch++;
 	owner = null;
 	clearTimeout(store.timer);
 	store.data = {};
@@ -377,6 +395,7 @@ function newestOwnCandidate(messages) {
 export function mount(container, { app, params, onClose }) {
 	// The site's answer for what it can read, plus encrypted conversations this computer opened (main.js searchMessages). null while nothing is typed.
 	let searching = null;
+	const mountedIn = epoch;
 	let searchField = null;
 	const list = h('div', { class: 'dm-list' });
 	const newButton = iconButton('pencil', 'New Message', () => startPicking(), { class: 'dm-new' });
@@ -792,6 +811,7 @@ export function mount(container, { app, params, onClose }) {
 		const s = sheet(title, 'Starting…');
 		try {
 			for (let i = 0; i < 2000; i++) {
+				if (destroyed) break;
 				const result = await window.native.data.act('historyStep', {});
 				if (!result.ok) {
 					if (result.error && result.error.code === 'rate_limited') { s.set('Waiting a moment…'); await new Promise((r) => setTimeout(r, 20000)); continue; }
@@ -2544,8 +2564,9 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function deliverNow(convo, pending) {
-		if (pending.state !== 'pending') return;
+		if (mountedIn !== epoch || pending.state !== 'pending') return;
 		const result = await plainAsked(convo, (plainOk) => window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
+		if (mountedIn !== epoch) return;
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
 		else {
@@ -2645,6 +2666,8 @@ export function mount(container, { app, params, onClose }) {
 			app.toast(result.error.message, 'error');
 			return false;
 		}
+		// Asked twice, or jumped elsewhere, while it was on its way.
+		if ((convo.messages.length ? convo.messages[0].id : 0) !== first) return true;
 		const box = convo.scroller;
 		const fromEnd = box.scrollHeight - box.scrollTop;
 		const older = result.data.messages || [];

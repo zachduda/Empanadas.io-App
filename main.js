@@ -236,6 +236,11 @@ function handleDeepLink(url) {
 		return;
 	}
 
+	// The tray-only process has no window or stores: a full one takes the link.
+	if (LEAN_BACKGROUND) {
+		if (bg) leaveBackground({ open: true, link: url });
+		return;
+	}
 	if (isPasskeyLink(url)) {
 		if (api) api.passkeyLink(url).catch(() => {});
 		if (!bg) showWindow();
@@ -247,10 +252,6 @@ function handleDeepLink(url) {
 	}
 	if (isAuthDeepLink(url)) {
 		finishBrowserConnect(url);
-		return;
-	}
-	if (LEAN_BACKGROUND) {
-		if (bg) leaveBackground({ open: true, link: url });
 		return;
 	}
 	const route = routes.deepLinkRoute(url);
@@ -564,6 +565,8 @@ async function finishSignIn(link) {
 	const code = signin.signInCode(link);
 	const request = pendingSignIn.get();
 	showWindow();
+	// The same link delivered again after it signed in.
+	if (code && !request && isSignedIn()) return;
 	if (!code || !request) {
 		log('[signin] ignored a sign-in link the app was not waiting for');
 		sendToShell('signin', { state: 'failed', error: { code: 'expired', message: 'That sign-in link has expired. Sign in again from here.' } });
@@ -636,8 +639,9 @@ async function signOut() {
 		await closeGame();
 		for (const w of [...siteWindows]) if (!w.isDestroyed()) w.close();
 		await api.signOut();
-		await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)]);
-		await setAppCookie();
+		await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)])
+			.then(setAppCookie)
+			.catch((err) => console.warn('[signout] cookies not cleared: ' + err.message));
 		markSignedOut('signed_out');
 	} finally {
 		signingOut = false;
@@ -703,9 +707,20 @@ function keptAccountId() {
 	return id ? String(id) : null;
 }
 
+// Only the Settings screen loads the account otherwise, and nothing is kept or searched without its id.
+async function ownAccountId() {
+	if (!keptAccountId() && isSignedIn()) {
+		const generation = answers.generation;
+		try {
+			answers.save('account', await api.account(), generation);
+		} catch (err) { /* offline: asked again next time */ }
+	}
+	return keptAccountId();
+}
+
 // Older pages come from this computer when it has them, else the site, kept as they come. After the newest page meets what was kept, edits and deletions among the kept ones are asked for, so older pages are current too.
 async function loadThread({ id, before, after, since, around }) {
-	const account = keptAccountId();
+	const account = await ownAccountId();
 	// A page from the middle (search result, quote) isn't kept: what is kept is one unbroken run of the newest.
 	if (around) return api.thread(id, { around });
 	if (before && account) {
@@ -733,7 +748,7 @@ let lastSiteSearch = null;
 
 async function searchMessages({ q, id, before, refresh }) {
 	if (!searchTerms(q)) throw new ApiError('invalid', 'Type something to search for.');
-	const account = keptAccountId();
+	const account = await ownAccountId();
 	if (account) api.knowAccount(account);
 	let site = null;
 	let failed = null;
@@ -867,6 +882,8 @@ async function loadScreen(key, params) {
 	const generation = answers.generation;
 	try {
 		const body = await loader(params || {});
+		// Signed out or another account in while it was on its way.
+		if (generation !== answers.generation) return { ok: false, error: { code: 'signed_out', message: 'Signed out.' } };
 		const kept = keepAs(key, params);
 		const before = goopOpen();
 		if (kept) answers.save(kept, key === 'conversations' ? withoutOpenedPreviews(body) : body, generation);
@@ -933,7 +950,7 @@ const ACTIONS = {
 		return api.historyReceived();
 	},
 	keptRead: async () => dmCache.kept(),
-	keptWrite: async (p) => ({ saved: dmCache.keep(p.data) }),
+	keptWrite: async (p) => ({ saved: isSignedIn() && dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
 	muteConversation: (p) => api.muteConversation(p.id, p.for),
 	hideConversation: async (p) => {
@@ -1626,7 +1643,10 @@ function guardGame(contents) {
 		}
 		const other = routes.gameOfUrl(url);
 		if (other) {
-			if (game && game.view.webContents === contents) game.name = other;
+			if (game && game.view.webContents === contents && game.name !== other) {
+				game.name = other;
+				sendGameState();
+			}
 			return;
 		}
 		event.preventDefault();
@@ -2725,6 +2745,8 @@ async function handOffToBackground() {
 		await closeGame();
 		closingForReal = true;
 		if (win && !win.isDestroyed()) win.close();
+		// A quit during the hand-over was held back with the window.
+		if (quitting) app.quit();
 	}
 }
 

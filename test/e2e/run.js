@@ -307,6 +307,9 @@ async function main() {
 		await win.waitForSelector('.dm-bubble:has-text("race starts now")', { timeout: 15000 });
 		const html = await win.$$eval('.dm-bubble', (els) => els.map((e) => e.innerHTML).join(''));
 		assert.ok(!html.includes('<b>'), 'a message was drawn as HTML');
+		// Kept without Settings ever having been opened.
+		await until('the conversation to be kept on this computer', () => (fs.existsSync(path.join(userData, 'Messages', '7')) ? fs.readdirSync(path.join(userData, 'Messages', '7')) : [])
+			.some((f) => /^[0-9a-f]{32}\.json$/.test(f)));
 		await shot('06-messages');
 	});
 

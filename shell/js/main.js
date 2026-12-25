@@ -64,7 +64,7 @@ function holdBehindModal() {
 function dismissModal() {
 	const root = $('modal-root');
 	if (closeConfirm) closeConfirm();
-	const cancel = root.querySelector('.modal .actions .btn');
+	const cancel = root.querySelector('.modal .actions .btn, .status-sheet-bar .btn.primary');
 	if (cancel) cancel.click();
 	return !root.querySelector('.modal');
 }
@@ -534,14 +534,18 @@ function applySession(session) {
 	if (!state.session.signedIn) {
 		if (was) dismissModal();
 		messages.forgetKept();
+		profile.forgetProfiles();
 		state.stack = [];
 		state.dashboard = null;
+		state.pendingFriends = 0;
+		state.unreadMessages = 0;
 		closeMessages(true);
 		if (state.current && state.current.destroy) state.current.destroy();
 		state.current = welcome.mount($('content'), { app, session: state.session, signin: state.signin });
 		drawTitlebar();
 		return;
 	}
+	state.signin = null;
 	if (!was || !state.current || state.route.screen === 'welcome' || session.justSignedIn) {
 		state.route = { screen: 'home' };
 		show(state.route);

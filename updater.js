@@ -778,10 +778,18 @@ function isDisabled() {
 	return process.argv.includes('--no-update') || process.env.EMPANADAS_NO_UPDATE === '1';
 }
 
+// Rejects when it can't start, so the app stays open and says so.
+function launch(file, args) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+		child.once('error', reject);
+		child.once('spawn', () => { child.unref(); resolve(); });
+	});
+}
+
 async function runInstaller(file) {
 	log('launching installer', file);
-	const child = spawn(file, CONFIG.installerArgs, { detached: true, stdio: 'ignore' });
-	child.unref();
+	await launch(file, CONFIG.installerArgs);
 	setTimeout(() => app.quit(), 1000);
 }
 
@@ -853,8 +861,7 @@ async function installMacUpdate(newBundle, staging) {
 	].join('\n'), { mode: 0o700 });
 
 	log('handing off to', script);
-	const child = spawn('/bin/sh', [script], { detached: true, stdio: 'ignore' });
-	child.unref();
+	await launch('/bin/sh', [script]);
 	setTimeout(() => app.quit(), 500);
 }
 

@@ -15,13 +15,15 @@ export function mount(container, { app, params }) {
 	replace(container, inner);
 	let last = null;
 	let editing = false;
+	let draft = null;
+	let gone = false;
 
 	function stat(k, v) {
 		return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', title: num(v) }, num(v)));
 	}
 
 	function bioEditor(p) {
-		const field = h('input', { class: 'field', type: 'text', maxlength: '200', value: p.bio || '', placeholder: 'Say something about yourself', spellcheck: 'true' });
+		const field = h('input', { class: 'field', type: 'text', maxlength: '200', value: draft ?? (p.bio || ''), placeholder: 'Say something about yourself', spellcheck: 'true' });
 		const save = button('Save', async () => {
 			save.disabled = true;
 			const result = await window.native.data.act('updateBio', { text: field.value });
@@ -31,15 +33,18 @@ export function mount(container, { app, params }) {
 				return;
 			}
 			editing = false;
+			draft = null;
 			app.toast('Status updated.', 'success');
 			refresh();
 		}, { kind: 'primary small' });
+		const stop = () => { editing = false; draft = null; draw(); };
+		field.addEventListener('input', () => { draft = field.value; });
 		field.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') save.click();
-			if (e.key === 'Escape') { editing = false; draw(); }
+			if (e.key === 'Enter' && !e.isComposing) save.click();
+			if (e.key === 'Escape') { e.stopPropagation(); stop(); }
 		});
 		setTimeout(() => field.focus(), 0);
-		return h('div', { class: 'row-flex', style: { marginTop: '8px' } }, field, save, button('Cancel', () => { editing = false; draw(); }, { kind: 'small' }));
+		return h('div', { class: 'row-flex', style: { marginTop: '8px' } }, field, save, button('Cancel', stop, { kind: 'small' }));
 	}
 
 	function draw() {
@@ -134,7 +139,7 @@ export function mount(container, { app, params }) {
 	}
 
 	function render(result) {
-		if (!result || (!result.data && last && last.data)) return;
+		if (gone || !result || (!result.data && last && last.data)) return;
 		last = result;
 		if (id && result.ok && result.data) recent.set(id, { result, at: Date.now() });
 		draw();
@@ -154,7 +159,7 @@ export function mount(container, { app, params }) {
 		load('profile', id ? { id } : {}, render);
 	}
 
-	return { title: id ? 'Profile' : 'My Profile', refresh };
+	return { title: id ? 'Profile' : 'My Profile', refresh, destroy() { gone = true; } };
 }
 
 export function forgetProfiles() {
