@@ -25,17 +25,20 @@ function assert(condition, message) {
 
 console.log('syntax');
 
-const sources = ['main.js', 'updater.js', 'lib/pgp.js', 'lib/urls.js', 'lib/background.js',
-	'lib/api.js', 'lib/answers.js', 'lib/signin.js', 'lib/jsonfile.js', 'lib/gamebundle.js', 'lib/gameprotocol.js',
-	'lib/cookiebridge.js', 'lib/imagecache.js', 'lib/routes.js', 'lib/windowstate.js', 'lib/resources.js',
-	'lib/serverstatus.js', 'lib/messagenotes.js', 'lib/sealedfile.js', 'lib/dmcache.js', 'lib/dmsearch.js', 'lib/versushub.js', 'lib/badge.js',
-	'Content/JS/shell-preload.js', 'Content/JS/game-preload.js', 'Content/JS/auth-preload.js', 'Content/JS/overlay-preload.js',
-	'Content/Loading/loading.js',
-	'scripts/validate.js', 'scripts/import-release-key.js', 'scripts/thumbprint.js', 'scripts/publish-resources.js', 'scripts/check-eol.js'];
+const scriptsIn = (dir) => fs.readdirSync(path.join(root, dir)).filter((name) => name.endsWith('.js')).map((name) => dir + '/' + name);
+const sources = ['main.js', 'updater.js', ...['lib', 'Content/JS', 'Content/Loading', 'scripts'].flatMap(scriptsIn)];
+const screens = [...scriptsIn('shell/js'), ...scriptsIn('shell/js/screens')];
 
 for (const file of sources) {
 	check(file, () => {
 		execFileSync(process.execPath, ['--check', path.join(root, file)], { stdio: 'pipe' });
+	});
+}
+
+// Through stdin: given a file name, --check lets a broken ES module through.
+for (const file of screens) {
+	check(file, () => {
+		execFileSync(process.execPath, ['--check', '--input-type=module', '-'], { input: fs.readFileSync(path.join(root, file)), stdio: 'pipe' });
 	});
 }
 
@@ -69,6 +72,17 @@ check('WebGL is switched off', () => {
 	for (const name of ['disable-webgl', 'disable-webgl2']) {
 		assert(mainSrc.includes("appendSwitch('" + name + "')"), 'main.js no longer appends ' + name);
 	}
+});
+
+check('pages can copy to the clipboard but never read it', () => {
+	const allowed = /const ALLOWED = new Set\(\[([^\]]*)\]\)/.exec(mainSrc);
+	assert(allowed && /'clipboard-sanitized-write'/.test(allowed[1]), 'Copy no longer works in the screens');
+	assert(!/clipboard-read/.test(mainSrc), 'main.js lets a page read the clipboard');
+});
+
+// The loading screen's address stayed in the history, so a mouse's back button left the app on it.
+check('nothing is behind the screens to go back to', () => {
+	assert(/'did-navigate', \(\) => self\.webContents\.navigationHistory\.clear\(\)/.test(mainSrc), 'the window\'s history is no longer cleared');
 });
 
 // `npm start` once ran with the GPU process unsandboxed and in the browser process.
@@ -224,10 +238,7 @@ check('the app\'s screens set a strict Content-Security-Policy', () => {
 });
 
 check('the app\'s screens put the site\'s words on the page as text', () => {
-	const files = fs.readdirSync(path.join(root, 'shell', 'js', 'screens')).map((f) => path.join('shell', 'js', 'screens', f))
-		.concat(['shell/js/main.js', 'shell/js/dom.js', 'shell/js/components.js', 'shell/js/chart.js', 'shell/js/friendship.js',
-		'shell/js/statussheet.js']);
-	for (const file of files) {
+	for (const file of screens) {
 		const src = fs.readFileSync(path.join(root, file), 'utf8');
 		assert(!/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=|document\.write/.test(src), file + ' writes markup');
 	}
@@ -353,7 +364,7 @@ check('mac hardened runtime is on', () => {
 });
 
 check('mac ships a zip target', () => {
-	// A macOS updater would need a zip (a dmg can't install itself); the updater is Windows-only today.
+	// What the updater installs from (a dmg can't install itself).
 	const targets = (build.mac && build.mac.target) || [];
 	const names = targets.map((t) => typeof t === 'string' ? t : t.target);
 	assert(names.includes('zip'), 'no zip target: found ' + (names.join(', ') || 'none'));
@@ -375,8 +386,8 @@ check('the packaged app includes what it needs at runtime and nothing else', () 
 		assert(!excluded.some((e) => needed === e || needed.startsWith(e + '/')),
 			needed + ' is excluded from the package but is needed at runtime');
 	}
-	for (const unwanted of ['test', 'scripts']) {
-		assert(excluded.includes(unwanted), unwanted + '/ should not ship inside the app');
+	for (const unwanted of ['test', 'scripts', 'ios', 'docs', 'Poppins.ttf', 'Empanadas.io-iOS.xcworkspace']) {
+		assert(excluded.includes(unwanted), unwanted + ' should not ship inside the app');
 	}
 });
 
@@ -508,7 +519,7 @@ console.log('format');
 try {
 	execFileSync(process.execPath, [path.join(root, 'test', 'format.test.js')], { stdio: 'inherit' });
 } catch (err) {
-	failures.push('shell/js/format.js test suite failed');
+	failures.push('shell/js/format.js and shell/js/chart.js test suite failed');
 }
 
 console.log('links');
@@ -552,7 +563,7 @@ try {
 	failures.push('updater.js test suite failed');
 }
 
-for (const name of ['updateprompts', 'badge']) {
+for (const name of ['updateprompts', 'badge', 'files']) {
 	try {
 		execFileSync(process.execPath, [path.join(root, 'test', name + '.test.js')], { stdio: 'inherit' });
 	} catch (err) {

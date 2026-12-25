@@ -140,6 +140,17 @@ check('a bio is one line of at most 200 characters', () => {
 	assert.strictEqual(api.bioLine('x'.repeat(300)).length, 200);
 });
 
+check('an emoji at the end of a long bio is kept whole or not at all', () => {
+	assert.strictEqual(api.bioLine('a'.repeat(199) + '🥟🥟'), 'a'.repeat(199) + '🥟');
+	assert.strictEqual(api.bioLine('🥟'.repeat(200)), '🥟'.repeat(200));
+});
+
+check('too many requests is said in words, however the site answers', () => {
+	for (const [body, status] of [['{"ok":false,"reason":"rate_limited"}', 429], ['{"ok":false,"reason":"rate_limited"}', 200], ['slow down', 429]]) {
+		assert.throws(() => api.nativeBody(body, status), (e) => e.code === 'rate_limited' && !/rate_limited/.test(e.message));
+	}
+});
+
 check('a search is 2 to 16 characters', () => {
 	assert.strictEqual(api.searchTerm(' a '), null);
 	assert.strictEqual(api.searchTerm('  em  pa '), 'em pa');
@@ -274,9 +285,11 @@ check('the native API is asked for at /v2/app/', async () => {
 	await client.dashboard();
 	await client.profile('ab12cd34-0000-1111-2222-333344445555');
 	await client.search('spin', 2);
+	await client.leaderboard();
+	await client.leaderboard({ friends: true });
 	assert.deepStrictEqual(site.calls.map((c) => new URL(c.url).pathname),
-		['/v2/app/dashboard.php', '/v2/app/profile.php', '/v2/app/search.php']);
-	assert.strictEqual(new URL(site.calls[2].url).search, '?q=spin&p=2');
+		['/v2/app/dashboard.php', '/v2/app/profile.php', '/v2/app/search.php', '/v2/app/leaderboard.php', '/v2/app/leaderboard.php']);
+	assert.deepStrictEqual(site.calls.slice(2).map((c) => new URL(c.url).search), ['?q=spin&p=2', '', '?friends=1']);
 	assert.strictEqual(client.nativeApi, '/v2/app/');
 });
 
@@ -896,6 +909,24 @@ check('a device that appears in an encrypted conversation is said once', async (
 	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 0, mine: 0, theirsRecovery: true, mineRecovery: false }, 'a recovery key is said as such');
 	mine = [{ device: 'd'.repeat(32), key: 'w' }];
 	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'a new device of the player\'s own is not said');
+});
+
+check('a device first seen on a walk for search is still said when the conversation is opened', async () => {
+	const book = new Map();
+	const deviceBook = { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) };
+	let theirs = [{ device: 'a'.repeat(32), key: 'x' }];
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, (url, init) => init.body ? json({ ok: true, api: 1 })
+			: json({ ok: true, api: 1, me: ME, messages: [], keys: { mine: [], theirs }, e2ee: { on: true }, csrf: 't' })]
+	]);
+	const store = new Map();
+	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	await client.prepareMessages();
+	await client.thread(THEM);
+	theirs = theirs.concat([{ device: 'b'.repeat(32), key: 'y' }]);
+	assert.strictEqual((await client.thread(THEM, { peek: true })).new_devices, undefined);
+	assert.strictEqual((await client.thread(THEM)).new_devices.theirs, 1);
 });
 
 check('a device added while encryption is off is said once it is on again', async () => {

@@ -8,7 +8,8 @@
 //   xvfb-run -a -s "-screen 0 1440x960x24" node test/e2e/run.js
 //
 // Playwright (npm install --no-save playwright), for its Electron driver,
-// and xdotool to move the pointer in full screen.
+// xdotool to move the pointer, ImageMagick for the screenshots, and gpg to
+// sign the screens the fake site publishes.
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -17,6 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createFakeSite, SHELL_API } = require('./fakesite');
+const pgp = require('../../lib/pgp');
 
 const root = path.join(__dirname, '..', '..');
 const siteDir = path.resolve(process.env.EMPANADAS_SITE_DIR || path.join(root, '..', 'Empanadas-io', 'html'));
@@ -42,6 +44,21 @@ function certificate(dir) {
 		'-addext', 'subjectAltName=DNS:empanadas.io,DNS:api.empanadas.io'], { stdio: 'ignore' });
 }
 
+// The app only takes screens signed by a release key: this run's own, which app/entry.js trusts.
+function releaseKey(dir) {
+	const home = path.join(dir, 'gpg');
+	const file = path.join(dir, 'release-keys.json');
+	fs.mkdirSync(home, { mode: 0o700 });
+	const gpg = (args, input) => execFileSync('gpg', ['--homedir', home, '--batch', '--yes', ...args], { input, stdio: ['pipe', 'pipe', 'ignore'] });
+	gpg(['--pinentry-mode', 'loopback', '--passphrase', '', '--quick-generate-key', 'e2e', 'rsa2048', 'sign', '1d']);
+	fs.writeFileSync(file, JSON.stringify(pgp.parsePublicKeys(gpg(['--export']))));
+	return {
+		file,
+		sign: (statement) => gpg(['--detach-sign', '--digest-algo', 'SHA256'], statement),
+		close: () => execFileSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'], { stdio: 'ignore' })
+	};
+}
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(what, fn, timeout = 20000) {
@@ -65,12 +82,13 @@ async function main() {
 	fs.mkdirSync(out, { recursive: true });
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'empanadas-e2e-'));
 	certificate(tmp);
-	const site = createFakeSite({ siteDir, certDir: tmp });
+	const key = releaseKey(tmp);
+	const site = createFakeSite({ siteDir, certDir: tmp, sign: key.sign });
 	await site.listen(port);
 
 	// A deploy since the app shipped: the app should fetch it behind the loading screen and show it.
-	const siteCss = fs.readFileSync(path.join(siteDir, 'Content', 'Desktop', 'v' + SHELL_API, 'app.css'), 'utf8');
-	site.state.resourceOverrides.set('app.css', siteCss + '\n:root { --e2e-over-the-air: deployed; }\n');
+	const css = fs.readFileSync(path.join(root, 'shell', 'app.css'), 'utf8');
+	site.state.resourceOverrides.set('app.css', css + '\n:root { --e2e-over-the-air: deployed; }\n');
 	site.state.resourcesDelay = 2000;
 
 	const userData = path.join(tmp, 'userData');
@@ -79,7 +97,7 @@ async function main() {
 		executablePath: require(path.join(root, 'node_modules', 'electron')),
 		// Electron won't start as root with its sandbox on, as in a container. Never in the app itself.
 		args: [...(asRoot ? ['--no-sandbox'] : []), path.join(__dirname, 'app'), '--no-update'],
-		env: Object.assign({}, process.env, { E2E_PORT: String(port), E2E_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1', EMPANADAS_RESOURCES: 'on' })
+		env: Object.assign({}, process.env, { E2E_PORT: String(port), E2E_USER_DATA: userData, E2E_RELEASE_KEYS: key.file, ELECTRON_ENABLE_LOGGING: '1', EMPANADAS_RESOURCES: 'on' })
 	});
 
 	const consoleErrors = [];
@@ -103,6 +121,26 @@ async function main() {
 
 	const requests = (p) => site.state.requests.filter((r) => r.path === p);
 	const nav = (label) => win.click('.sidebar .nav-item:has-text("' + label + '")');
+	const openLink = (link) => electronApp.evaluate(({ app }, url) => app.emit('second-instance', {}, ['electron', url], '/'), link);
+	const signInFrom = (address) => openLink('empanadas-io://signin?code=' + site.mint(new URL(address).searchParams.get('challenge')));
+	const mouseBack = async () => {
+		const b = await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).getContentBounds());
+		execFileSync('xdotool', ['mousemove', String(b.x + 700), String(b.y + 400), 'click', '8']);
+		await wait(700);
+	};
+	// Native menus can't be clicked from here: the next one to pop up picks the item starting with label.
+	const pickFromMenu = (label) => electronApp.evaluate(({ Menu }, wanted) => {
+		const build = Menu.buildFromTemplate;
+		Menu.buildFromTemplate = (template) => {
+			const menu = build.call(Menu, template);
+			menu.popup = ({ callback } = {}) => {
+				Menu.buildFromTemplate = build;
+				template.find((item) => item.label && item.label.startsWith(wanted)).click();
+				if (callback) callback();
+			};
+			return menu;
+		};
+	}, label);
 
 	await step('the loading screen shows while the screens are checked against the site', async () => {
 		assert.match(win.url(), /^app:\/\/loading\//, 'the window did not open on the loading screen');
@@ -143,13 +181,13 @@ async function main() {
 		assert.strictEqual(url.origin + url.pathname, 'https://empanadas.io/v2/auth/app.php');
 		assert.match(url.searchParams.get('challenge'), /^[A-Za-z0-9_-]{43}$/);
 		assert.strictEqual(url.searchParams.get('mode'), 'login');
-		await win.waitForSelector('text=Finish signing in in your browser');
+		await win.waitForSelector('text=Finish in your browser');
 		await shot('02-waiting-for-browser');
 	});
 
 	await step('a sign-in link for someone else\'s challenge signs nobody in', async () => {
 		const wrong = site.mint(crypto.randomBytes(32).toString('base64url'));
-		await electronApp.evaluate(({ app }, link) => app.emit('second-instance', {}, ['electron', link], '/'), 'empanadas-io://signin?code=' + wrong);
+		await openLink('empanadas-io://signin?code=' + wrong);
 		await win.waitForSelector('.welcome .error', { timeout: 15000 });
 		assert.ok(!site.state.sessions.size, 'a session was made');
 	});
@@ -160,8 +198,7 @@ async function main() {
 			const list = await electronApp.evaluate(() => global.__e2eOpened);
 			return list.length >= 2 ? list : null;
 		});
-		const code = site.mint(new URL(all[all.length - 1]).searchParams.get('challenge'));
-		await electronApp.evaluate(({ app }, link) => app.emit('second-instance', {}, ['electron', link], '/'), 'empanadas-io://signin?code=' + code);
+		await signInFrom(all[all.length - 1]);
 		await win.waitForSelector('.greeting', { timeout: 20000 });
 		if (await win.locator('.about-messages').count()) {
 			await wait(400);
@@ -219,6 +256,30 @@ async function main() {
 		}
 	});
 
+	await step('a refresh changes only what is new: the rest, and the focus, stays', async () => {
+		const parts = '.home-hero, .tile, .mini-game, .friend-chip, .chart, .daily-card, .sidebar .nav-item, .sidebar .nav-friend';
+		await win.evaluate((selector) => { for (const el of document.querySelectorAll(selector)) el.e2eKept = true; }, parts);
+		await win.focus('.friend-chip:nth-child(2)');
+		const asked = requests('/v2/app/dashboard.php').length;
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).webContents.send('native:refresh'));
+		await until('the dashboard to be asked for again', () => requests('/v2/app/dashboard.php').length > asked);
+		await wait(1000);
+		const redrawn = await win.evaluate((selector) => [...document.querySelectorAll(selector)].filter((el) => !el.e2eKept).map((el) => el.className), parts);
+		assert.deepStrictEqual(redrawn, [], 'drawn again though nothing changed');
+		assert.ok(await win.evaluate(() => document.activeElement === document.querySelectorAll('.friend-chip')[1]), 'the focus was lost');
+	});
+
+	await step('the mouse\'s back button goes back, and stops at the first screen', async () => {
+		await mouseBack();
+		assert.match(win.url(), /^app:\/\/shell\//, 'it left the screens');
+		await win.click('.sidebar .nav-friend:not(.empty)');
+		await win.waitForSelector('.profile-head');
+		await wait(400);
+		await mouseBack();
+		await win.waitForSelector('.greeting');
+		assert.match(win.url(), /^app:\/\/shell\//, 'it left the screens');
+	});
+
 	await step('the games are downloaded to this computer', async () => {
 		const status = await until('the games to download', async () => {
 			const s = await win.evaluate(() => window.native.games.status());
@@ -257,6 +318,15 @@ async function main() {
 		await win.click('.segmented button:has-text("Goop")');
 		await win.waitForSelector('text=Reached level 24');
 		await shot('05c-leaderboards-goop');
+		await win.click('.board-scope button:has-text("This Week")');
+		await win.waitForSelector('.board-own:has-text("8,200")');
+		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the player\'s own place is not under a board they are not on');
+		await win.click('.board-scope button:has-text("All Time")');
+		await win.click('.board-scope button:has-text("Friends")');
+		await until('the friends\' board', async () => (await win.locator('.list-row').count()) === 3);
+		assert.ok(requests('/v2/app/leaderboard.php').some((r) => r.query === '?friends=1'), 'the site was not asked for friends only');
+		await shot('05d-leaderboards-friends');
+		await win.click('.board-scope button:has-text("Everyone")');
 	});
 
 	await step("Goop's Galaxy is hidden from players without early access", async () => {
@@ -322,6 +392,20 @@ async function main() {
 		await win.waitForSelector('.dm-row.flash .dm-bubble:has-text("want to race to 25?")');
 		await win.fill('.dm-search .field', '');
 		await win.waitForSelector('.dm-conv:has-text("SpinQueen"):not(.dm-hit)');
+	});
+
+	await step('Messages: Copy copies, and Escape on a dialog closes only the dialog', async () => {
+		await pickFromMenu('Copy');
+		await win.click('.dm-bubble:has-text("want to race to 25?")', { button: 'right' });
+		await win.waitForSelector('.toast.success:has-text("Copied.")');
+		assert.match(await electronApp.evaluate(({ clipboard }) => clipboard.readText()), /want to race to 25\?$/);
+		await pickFromMenu('Report as Spam');
+		await win.click('.dm-bubble:has-text("want to race to 25?")', { button: 'right' });
+		await win.waitForSelector('.modal:has-text("Report this message?")');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.modal', { state: 'detached' });
+		assert.strictEqual(await win.locator('.dm-sheet').count(), 1, 'Messages closed with the dialog');
+		assert.strictEqual(site.state.reports.length, 0, 'a report was sent');
 	});
 
 	await step('My Profile', async () => {
@@ -600,6 +684,25 @@ async function main() {
 		assert.strictEqual(cookies, 0, 'the session cookie is still kept');
 	});
 
+	await step('a link opened while signed out opens after signing in', async () => {
+		await openLink('empanadas-io://leaderboard');
+		await win.waitForSelector('.toast:has-text("Sign in to open that link.")');
+		const before = (await electronApp.evaluate(() => global.__e2eOpened)).length;
+		await win.click('text=Yup! Sign In');
+		const all = await until('the browser to open', async () => {
+			const list = await electronApp.evaluate(() => global.__e2eOpened);
+			return list.length > before ? list : null;
+		});
+		await signInFrom(all[all.length - 1]);
+		await win.waitForSelector('.board-scope', { timeout: 20000 });
+	});
+
+	await step('a session the site ended goes back to the welcome screen, which says so', async () => {
+		site.state.sessions.clear();
+		await win.click('[aria-label="Refresh"]');
+		await win.waitForSelector('.welcome .lead:has-text("been signed out")', { timeout: 15000 });
+	});
+
 	if (consoleErrors.length) console.log('\n  console errors in the app\'s window:\n    ' + consoleErrors.join('\n    '));
 	await electronApp.close();
 
@@ -608,7 +711,7 @@ async function main() {
 		const again = await _electron.launch({
 			executablePath: require(path.join(root, 'node_modules', 'electron')),
 			args: [...(asRoot ? ['--no-sandbox'] : []), path.join(__dirname, 'app'), '--no-update'],
-			env: Object.assign({}, process.env, { E2E_PORT: String(port), E2E_USER_DATA: userData, EMPANADAS_RESOURCES: 'on' })
+			env: Object.assign({}, process.env, { E2E_PORT: String(port), E2E_USER_DATA: userData, E2E_RELEASE_KEYS: key.file, EMPANADAS_RESOURCES: 'on' })
 		});
 		try {
 			const w = await again.firstWindow();
@@ -624,6 +727,7 @@ async function main() {
 		}
 	});
 	await site.close();
+	key.close();
 	fs.rmSync(tmp, { recursive: true, force: true });
 
 	const failed = results.filter((r) => r[0] === 'FAIL');

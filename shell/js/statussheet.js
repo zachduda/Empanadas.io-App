@@ -76,8 +76,8 @@ export function openStatusSheet(kind = 'status') {
 			const offline = state.error.offline || !navigator.onLine;
 			replace(placeholder, h('div', { class: 'status-sheet-error' },
 				icon(offline ? 'offline' : 'alert'),
-				h('h2', null, offline ? 'You’re Offline' : 'Couldn’t Load ' + (kind === 'status' ? 'the Status Page' : 'This Page')),
-				h('p', null, offline ? 'It will load once you’re back online.' : 'Check your connection and try again.'),
+				h('h2', null, offline ? "You're Offline" : "Couldn't Load " + (kind === 'status' ? 'the Status Page' : 'This Page')),
+				h('p', null, offline ? "It will load once you're back online." : 'Check your connection and try again.'),
 				h('div', { class: 'actions' },
 					button('Try Again', () => native.status.reload(), { kind: 'primary small', icon: 'refresh' }),
 					button('Open in Browser', () => native.status.openInBrowser(kind), { kind: 'small', icon: 'external' }))));

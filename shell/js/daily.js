@@ -1,5 +1,5 @@
 
-import { h, replace, button, icon } from './dom.js';
+import { h, patch, button, icon } from './dom.js';
 import { num } from './format.js';
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,14 +74,13 @@ export function dailyCard({ claim, toast, stale }) {
 	}
 
 	function footer(now) {
-		countdown = null;
 		if (now === 'wait') {
 			const next = secs(daily.next_in);
-			countdown = h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000));
-			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'), countdown);
+			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'),
+				h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000)));
 		}
 		const amount = now === 'lapsed' ? "Today's" : num(now === 'due' ? daily.tomorrow : daily.reward);
-		const b = button(claiming ? 'Claiming...' : 'Claim ' + amount + ' Peppers', onClaim,
+		const b = button(claiming ? 'Claiming…' : 'Claim ' + amount + ' Peppers', onClaim,
 			{ kind: 'primary pill large daily-claim' + (claiming ? '' : ' is-ready'), disabled: claiming || !navigator.onLine });
 		if (!navigator.onLine) b.title = 'Needs a connection';
 		return b;
@@ -92,11 +91,11 @@ export function dailyCard({ claim, toast, stale }) {
 		const d = daily;
 		const now = state();
 		drawn = now + (navigator.onLine ? '' : ':offline');
-		const refocus = el.contains(document.activeElement);
+		const held = el.contains(document.activeElement);
 		const week = Array.isArray(d.week) ? d.week : [];
 		el.classList.toggle('is-hot', d.streak >= d.streak_days);
 		el.style.setProperty('--heat', (d.streak > 0 ? heatOf(d.streak, d) : 0).toFixed(3));
-		replace(el,
+		patch(el,
 			h('div', { class: 'daily-head' },
 				h('span', { class: 'daily-badge', 'aria-hidden': 'true' }, icon('giftFill')),
 				h('div', { class: 'daily-heading' },
@@ -117,10 +116,9 @@ export function dailyCard({ claim, toast, stale }) {
 				h('span', { class: 'daily-day-reward' }, num(day.reward)));
 			})),
 			h('div', { class: 'daily-foot' }, h('div', { class: 'daily-hint' }, hint(d, asOf)), footer(now)));
-		if (refocus) {
-			const back = el.querySelector('.daily-claim, .daily-wait');
-			if (back) back.focus({ preventScroll: true });
-		}
+		// The one on the page, which patch() may have kept.
+		countdown = el.querySelector('.daily-wait span');
+		if (held && !el.contains(document.activeElement)) focusBack();
 		if (lit) embers();
 	}
 
@@ -159,12 +157,12 @@ export function dailyCard({ claim, toast, stale }) {
 
 	async function onClaim() {
 		if (claiming || !daily) return;
-		const keep = el.contains(document.activeElement);
+		const held = el.contains(document.activeElement);
 		claiming = true;
 		draw(false);
 		const result = await claim();
 		claiming = false;
-		if (keep) setTimeout(focusBack, 0);
+		if (held) setTimeout(focusBack, 0);
 		if (result && result.ok && result.data && result.data.daily) {
 			daily = result.data.daily;
 			asOf = Date.now();

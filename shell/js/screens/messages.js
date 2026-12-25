@@ -1,8 +1,8 @@
 // Messages: the inbox beside the open conversation, from /v2/app/messages.php. Friends only. An open conversation polls every few seconds, the inbox every twenty. Player text goes on the page as text. Encryption is on for both players once either turns it on; the main process seals and opens (lib/api.js), so text here is plain. Own messages can be edited for a minute and deleted any time.
 // { screen: 'messages' } opens the inbox, { screen: 'messages', id } the conversation with that player.
 
-import { h, replace, icon, iconButton, avatar, button } from '../dom.js';
-import { load, errorState, skeleton } from '../data.js';
+import { h, replace, icon, iconButton, avatar, button, copyText } from '../dom.js';
+import { act, get, load, errorState, skeleton } from '../data.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
@@ -111,7 +111,7 @@ const store = { data: {}, native: false, ready: null, timer: null };
 function keptReady() {
 	if (!store.ready) {
 		store.ready = (async () => {
-			const result = await window.native.data.act('keptRead', {}).catch(() => null);
+			const result = await act('keptRead', {}).catch(() => null);
 			if (!result || !result.ok) return;
 			store.native = true;
 			store.data = result.data && typeof result.data === 'object' ? Object.assign({}, result.data) : {};
@@ -135,7 +135,7 @@ function keptReady() {
 // now: at once (a message on its way); else a moment later, so typing isn't a write per key.
 function saveKept(now) {
 	clearTimeout(store.timer);
-	const write = () => window.native.data.act('keptWrite', { data: store.data }).catch(() => {});
+	const write = () => act('keptWrite', { data: store.data }).catch(() => {});
 	if (now) write();
 	else store.timer = setTimeout(write, 400);
 }
@@ -357,7 +357,7 @@ export function linked(text) {
 	const out = [];
 	let at = 0;
 	for (const match of words.matchAll(LINK)) {
-		let url = match[0].replace(/[.,!?;:'"]+$/, '');
+		let url = match[0].replace(/[.,!?;:'"\u2019\u201D\u2026]+$/, '');
 		if (url.endsWith(')') && !url.includes('(')) url = url.slice(0, -1);
 		let href = null;
 		let host = '';
@@ -440,7 +440,7 @@ export function mount(container, { app, params, onClose }) {
 		s.loadingMore = more;
 		s.wrap.classList.add('busy');
 		if (!more && !s.results.length) drawSearch();
-		const result = await window.native.data.load('messageSearch', more ? { q: s.q, before: s.next } : refresh ? { q, refresh: true } : { q });
+		const result = await get('messageSearch', more ? { q: s.q, before: s.next } : refresh ? { q, refresh: true } : { q });
 		if (searching !== s || seq !== s.seq || destroyed) return;
 		s.wrap.classList.remove('busy');
 		s.busy = false;
@@ -546,7 +546,7 @@ export function mount(container, { app, params, onClose }) {
 		if (older.busy || !from) return;
 		older.busy = true;
 		drawInbox();
-		const result = await window.native.data.load('conversations', { before: from });
+		const result = await get('conversations', { before: from });
 		older.busy = false;
 		if (destroyed) return;
 		if (result.ok && result.fresh !== false && result.data) {
@@ -711,7 +711,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function markConversationRead(c) {
 		const p = c.with || {};
-		const result = await window.native.data.act('readMessages', { id: p.id });
+		const result = await act('readMessages', { id: p.id });
 		if (destroyed) return;
 		if (!result.ok) {
 			app.toast((result.error && result.error.message) || "Couldn't mark that read.", 'error');
@@ -751,7 +751,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 	async function changeSettings(fields) {
-		const result = await window.native.data.act('messageSettings', fields);
+		const result = await act('messageSettings', fields);
 		if (destroyed) return null;
 		if (!result.ok || !result.data || !result.data.settings) {
 			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to change message settings.'
@@ -788,10 +788,11 @@ export function mount(container, { app, params, onClose }) {
 		const root = document.getElementById('modal-root');
 		const text = h('p', null, message);
 		let onCancel = null;
+		const returnFocus = document.activeElement;
 		const onKey = (e) => { if (e.key === 'Escape' && cancel) { e.preventDefault(); e.stopPropagation(); if (onCancel) onCancel(); } };
 		document.addEventListener('keydown', onKey, true);
 		replace(root, h('div', { class: 'modal-backdrop' },
-			h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+			h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' },
 				h('h2', null, title),
 				intro,
 				qr ? h('div', { class: 'dm-pair-qr' }, qr) : null,
@@ -800,31 +801,36 @@ export function mount(container, { app, params, onClose }) {
 				h('p', { role: 'status' }, text),
 				foot,
 				cancel ? h('div', { class: 'actions' }, button(cancel, () => { if (onCancel) onCancel(); })) : null)));
+		(root.querySelector('.modal > .actions .btn') || root.querySelector('.modal')).focus();
 		return {
 			set(more) { text.textContent = more; },
 			onCancel(fn) { onCancel = fn; },
-			close() { document.removeEventListener('keydown', onKey, true); replace(root); }
+			close() {
+				document.removeEventListener('keydown', onKey, true);
+				replace(root);
+				document.getElementById('app').inert = false;
+				if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+			}
 		};
 	}
 
 	async function runHistory(title, verb) {
 		const s = sheet(title, 'Starting…');
-		try {
-			for (let i = 0; i < 2000; i++) {
-				if (destroyed) break;
-				const result = await window.native.data.act('historyStep', {});
-				if (!result.ok) {
-					if (result.error && result.error.code === 'rate_limited') { s.set('Waiting a moment…'); await new Promise((r) => setTimeout(r, 20000)); continue; }
-					s.close();
-					app.toast(errorText(result, "Couldn't finish that. Try again."), 'error');
-					return null;
-				}
-				const step = result.data || {};
-				s.set(progressText(verb, step));
-				if (step.done) { s.close(); return step; }
+		const failed = "Couldn't finish that. Try again.";
+		for (let i = 0; i < 2000 && !destroyed; i++) {
+			const result = await act('historyStep', {});
+			if (!result.ok) {
+				if (result.error && result.error.code === 'rate_limited') { s.set('Waiting a moment…'); await new Promise((r) => setTimeout(r, 20000)); continue; }
+				s.close();
+				app.toast(errorText(result, failed), 'error');
+				return null;
 			}
-		} catch (err) { /* below */ }
+			const step = result.data || {};
+			s.set(progressText(verb, step));
+			if (step.done) { s.close(); return step; }
+		}
 		s.close();
+		if (!destroyed) app.toast(failed, 'error');
 		return null;
 	}
 
@@ -880,7 +886,7 @@ export function mount(container, { app, params, onClose }) {
 	// Turn On: a passkey when the account has one that syncs (nothing to remember, and stronger than a PIN), else a Backup PIN.
 	async function turnOnBackup() {
 		if (historyBusy) return;
-		const found = await window.native.data.act('recoveryState', {});
+		const found = await act('recoveryState', {});
 		if (destroyed) return;
 		if (!found.ok || !found.data || !found.data.available) { app.toast(errorText(found, "Message Backup isn't available right now."), 'error'); return; }
 		if (!(found.data.account_passkeys || []).length) return backupWithPin();
@@ -909,7 +915,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function finishBackup() {
 		if (historyBusy) return;
-		const ready = await window.native.data.act('finishBackup', {});
+		const ready = await act('finishBackup', {});
 		if (destroyed) return;
 		if (!ready.ok) { app.toast(errorText(ready, "Couldn't finish that. Try again."), 'error'); return; }
 		return backupDone('Message Backup is finished', '');
@@ -923,7 +929,7 @@ export function mount(container, { app, params, onClose }) {
 		let made;
 		try {
 			const s = sheet('Backing up…', 'Locking the backup with your PIN…');
-			made = await window.native.data.act('setUpRecovery', { pin });
+			made = await act('setUpRecovery', { pin });
 			s.close();
 		} finally {
 			historyBusy = false;
@@ -936,7 +942,7 @@ export function mount(container, { app, params, onClose }) {
 	// Advanced: a new PIN for the same backup (or the first one, when it has only passkeys), so its passkeys and iCloud Keychain copy stay.
 	async function changePin() {
 		if (historyBusy) return;
-		const found = await window.native.data.act('recoveryState', {});
+		const found = await act('recoveryState', {});
 		if (destroyed) return;
 		if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't check your message backup."), 'error'); return; }
 		const state = found.data;
@@ -954,7 +960,7 @@ export function mount(container, { app, params, onClose }) {
 			if (by.passkey) changed = await withPasskey('changeRecoveryPin', payload, state.pin_off ? 'Turn on Backup PIN' : 'Change Backup PIN');
 			else {
 				const s = sheet('Changing your PIN…', 'Checking your current PIN…');
-				changed = await window.native.data.act('changeRecoveryPin', payload);
+				changed = await act('changeRecoveryPin', payload);
 				s.close();
 			}
 		} finally {
@@ -971,14 +977,14 @@ export function mount(container, { app, params, onClose }) {
 	async function turnPinOff() {
 		if (!(await app.confirm({ title: 'Turn off your Backup PIN?', confirm: 'Turn Off', danger: true,
 			message: 'Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here.' }))) return advancedPanel();
-		const off = await window.native.data.act('recoveryPinOff', {});
+		const off = await act('recoveryPinOff', {});
 		app.toast(off.ok ? 'Your Backup PIN is off. Your passkey restores your messages.' : errorText(off, "Couldn't turn it off."), off.ok ? 'success' : 'error');
 		return advancedPanel();
 	}
 
 	async function turnOffBackup() {
 		if (!(await app.confirm({ title: 'Turn off Message Backup?', message: 'The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.', confirm: 'Turn Off', danger: true }))) return advancedPanel();
-		const off = await window.native.data.act('recoveryOff', {});
+		const off = await act('recoveryOff', {});
 		app.toast(off.ok ? 'Message Backup is off.' : errorText(off, "Couldn't turn it off."), off.ok ? 'success' : 'error');
 		if (off.ok) backupState = { available: true, set: false };
 		return off.ok ? encryptedMessages() : advancedPanel();
@@ -987,8 +993,8 @@ export function mount(container, { app, params, onClose }) {
 	// The Mac's passkey sheet, or the player's browser when this computer can't ask itself (lib/api.js passkeyAnswer()).
 	async function withPasskey(action, payload, title, message) {
 		const s = sheet(title, (message ? message + ' ' : '') + 'Use your passkey to continue. If your browser opens, finish there and come back.', { cancel: 'Cancel' });
-		s.onCancel(() => window.native.data.act('passkeyCancel', {}));
-		const result = await window.native.data.act(action, payload);
+		s.onCancel(() => act('passkeyCancel', {}));
+		const result = await act(action, payload);
 		s.close();
 		return result;
 	}
@@ -1039,7 +1045,7 @@ export function mount(container, { app, params, onClose }) {
 	async function removeBackupPasskey(p) {
 		if (!(await app.confirm({ title: 'Stop using ' + (p.name || 'this passkey') + ' for Message Backup?', danger: true, confirm: 'Stop Using',
 			message: "It won't restore your messages any more. It still signs you in." }))) return advancedPanel();
-		const gone = await window.native.data.act('removeBackupPasskey', { credential: p.credential });
+		const gone = await act('removeBackupPasskey', { credential: p.credential });
 		app.toast(gone.ok ? 'That passkey no longer restores your messages.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 		return advancedPanel();
 	}
@@ -1047,7 +1053,7 @@ export function mount(container, { app, params, onClose }) {
 	async function removeCloudCopy() {
 		if (!(await app.confirm({ title: 'Remove the iCloud Keychain copy?', danger: true, confirm: 'Remove',
 			message: 'Your Apple devices will need your Backup PIN or a passkey to restore your messages. The backup itself stays on.' }))) return advancedPanel();
-		const gone = await window.native.data.act('recoveryCloudOff', {});
+		const gone = await act('recoveryCloudOff', {});
 		app.toast(gone.ok ? 'The iCloud Keychain copy was removed.' : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 		return advancedPanel();
 	}
@@ -1060,7 +1066,7 @@ export function mount(container, { app, params, onClose }) {
 			if (kind === 'passkey') opened = await withPasskey('openPasskeyRecovery', {}, 'Restore your messages');
 			else {
 				const s = sheet('Restoring…', 'Reading your iCloud Keychain…');
-				opened = await window.native.data.act('openCloudRecovery', {});
+				opened = await act('openCloudRecovery', {});
 				s.close();
 			}
 		} finally {
@@ -1119,7 +1125,7 @@ export function mount(container, { app, params, onClose }) {
 	// Settings > Encrypted Messages: whether the backup is on and how it restores, and this computer. The rest is under Advanced.
 	async function encryptedMessages() {
 		if (historyBusy) return;
-		const found = await window.native.data.act('recoveryState', {});
+		const found = await act('recoveryState', {});
 		if (destroyed) return;
 		if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't check your encrypted messages."), 'error'); return; }
 		const state = found.data;
@@ -1150,14 +1156,14 @@ export function mount(container, { app, params, onClose }) {
 	// Encrypted Messages > Advanced: what few people need. Encrypting new conversations, the backup's PIN, passkeys and iCloud Keychain copy, devices, and forgetting this computer.
 	async function advancedPanel() {
 		if (historyBusy) return;
-		let found = await window.native.data.act('messageDevices', {});
+		let found = await act('messageDevices', {});
 		let devices = null, own = null, state;
 		if (found.ok && found.data) {
 			devices = Array.isArray(found.data.devices) ? found.data.devices : [];
 			own = found.data.own || null;
 			state = found.data.recovery || { available: false };
 		} else if (unknownAction(found)) {
-			found = await window.native.data.act('recoveryState', {});
+			found = await act('recoveryState', {});
 			if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't check your encrypted messages."), 'error'); return; }
 			state = found.data;
 		} else {
@@ -1218,7 +1224,7 @@ export function mount(container, { app, params, onClose }) {
 	async function forgetThisComputer() {
 		if (!(await app.confirm({ title: 'Sign out and forget this computer?', danger: true, confirm: 'Sign Out and Forget',
 			message: 'It stops getting your encrypted messages, and what it could read is gone from it. Signing in here again needs another device or Message Backup to restore them.' }))) return advancedPanel();
-		await window.native.data.act('forgetMessageKey', {}).catch(() => null);
+		await act('forgetMessageKey', {}).catch(() => null);
 		await window.native.session.signOut();
 	}
 
@@ -1226,7 +1232,7 @@ export function mount(container, { app, params, onClose }) {
 		const name = d.label || 'this device';
 		if (!(await app.confirm({ title: 'Remove ' + name + '?', danger: true, confirm: 'Remove',
 			message: "It's signed out and stops getting your encrypted messages. If you don't recognize it, change your password too." }))) return advancedPanel();
-		const gone = await window.native.data.act('forgetDevice', { device: d.device });
+		const gone = await act('forgetDevice', { device: d.device });
 		app.toast(gone.ok ? name + (gone.data && gone.data.signed_out ? ' was removed and signed out.' : " was removed. If it's still signed in, sign out on it too.") : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 		return advancedPanel();
 	}
@@ -1269,7 +1275,7 @@ export function mount(container, { app, params, onClose }) {
 	// This computer can read more now: what it kept sealed goes and everything is fetched again. done: from the backup; else
 	// result: what the approving device said (pairState()).
 	async function afterReceived(done, result) {
-		if (!done) await window.native.data.act('historyReceived', {});
+		if (!done) await act('historyReceived', {});
 		const said = done ? grantResult('restored', done) : grantResult('received', result ? { granted: result.sent, unopenable: result.unopenable } : {});
 		await app.confirm({ title: said.title, cancel: 'Close', confirm: 'OK', message: said.text });
 		if (destroyed) return;
@@ -1285,14 +1291,14 @@ export function mount(container, { app, params, onClose }) {
 		const name = (convo.with && convo.with.username) || 'them';
 		if (!(await app.confirm({ title: 'Ask ' + name + ' for their copy?', confirm: 'Ask',
 			message: name + ' will be asked to send the messages here that their device can read to this computer. Only the messages between the two of you, and only if they agree.' }))) return;
-		const result = await window.native.data.act('restoreAsk', { id: convo.raw });
+		const result = await act('restoreAsk', { id: convo.raw });
 		if (!result.ok) { app.toast(errorText(result, "Couldn't ask. Try again."), 'error'); return; }
 		convo.restore = Object.assign({ theirs: null }, convo.restore || {}, { mine: result.data.restore || null });
 		if (current === convo) drawMessages(false);
 		app.toast('Asked ' + name + '. Their copy shows up here once they send it.', 'success');
 	}
 	async function cancelAsk(convo) {
-		const result = await window.native.data.act('restoreCancel', { id: convo.raw });
+		const result = await act('restoreCancel', { id: convo.raw });
 		if (!result.ok) { app.toast(errorText(result, "Couldn't cancel. Try again."), 'error'); return; }
 		if (convo.restore) convo.restore.mine = null;
 		if (current === convo) drawMessages(false);
@@ -1309,7 +1315,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!finished && !convo.messages.some((m) => m.sealed && !m.deleted)) return false;
 		convo.restore.mine = null;
 		convo.copyOpened = Date.now();
-		const cleared = finished ? window.native.data.act('restoreCancel', { id: convo.raw }) : Promise.resolve();
+		const cleared = finished ? act('restoreCancel', { id: convo.raw }) : Promise.resolve();
 		if (finished) app.toast(((convo.with && convo.with.username) || 'They') + ' sent their copy. Messages they could read are here now.', 'success');
 		cleared.then(() => { if (!destroyed && current === convo) fetchThread(convo, null); });
 		return true;
@@ -1329,7 +1335,7 @@ export function mount(container, { app, params, onClose }) {
 				h('p', null, 'Call or meet ' + name + ' and have them read you the 16-character code shown where they asked, then type it here.')),
 			input: { placeholder: 'XXXX-XXXX-XXXX-XXXX' } });
 		if (choice === 'other') {
-			const result = await window.native.data.act('restoreDecline', { id: convo.raw, device: ask.device });
+			const result = await act('restoreDecline', { id: convo.raw, device: ask.device });
 			if (!result.ok) { app.toast(errorText(result, "Couldn't decline. Try again."), 'error'); return; }
 			if (convo.restore) convo.restore.theirs = null;
 			if (current === convo) drawMessages(false);
@@ -1340,7 +1346,7 @@ export function mount(container, { app, params, onClose }) {
 		if (typeof choice !== 'string') { copyLater.add(convo.id + ':' + ask.device); if (current === convo) drawMessages(false); return; }
 		historyBusy = true;
 		try {
-			const started = await window.native.data.act('restoreStart', { id: convo.raw, device: ask.device, code: choice });
+			const started = await act('restoreStart', { id: convo.raw, device: ask.device, code: choice });
 			if (!started.ok) { app.toast(errorText(started, "Couldn't send your copy. Try again."), 'error'); return; }
 			const done = await runHistory('Sending your copy…', 'Sent');
 			if (done) {
@@ -1362,7 +1368,7 @@ export function mount(container, { app, params, onClose }) {
 	 */
 	async function restoreMessages(convo) {
 		if (historyBusy) return;
-		const state = await window.native.data.act('recoveryState', {});
+		const state = await act('recoveryState', {});
 		if (destroyed) return;
 		if (!state.ok) { app.toast(errorText(state, "Couldn't check your message backup."), 'error'); return; }
 		return restoreFrom(state.data && state.data.available && state.data.set ? state.data : null, convo || null);
@@ -1392,13 +1398,13 @@ export function mount(container, { app, params, onClose }) {
 			if (pin === null || destroyed) return;
 			historyBusy = true;
 			const s = sheet('Restoring…', 'Checking your PIN…');
-			const opened = await window.native.data.act('openRecovery', { pin: digits(pin) });
+			const opened = await act('openRecovery', { pin: digits(pin) });
 			s.close();
 			historyBusy = false;
 			if (opened.ok) break;
 			const code = opened.error && opened.error.code;
 			if (code === 'locked' && opened.error.kept) {
-				const fresh = await window.native.data.act('recoveryState', {});
+				const fresh = await act('recoveryState', {});
 				if (destroyed) return;
 				const backup = fresh.ok && fresh.data && fresh.data.set ? Object.assign({}, fresh.data, { pin: false }) : null;
 				return restoreFrom(backup, convo, 'Too many wrong PINs, so your PIN no longer opens the backup.');
@@ -1424,7 +1430,7 @@ export function mount(container, { app, params, onClose }) {
 	// opts: { backup, convo, said }. Once the other device starts sending, newest first, Start
 	// Reading lets the player in while the rest arrives (watchReceiving()).
 	async function pairThisComputer(opts = {}) {
-		const asked = await window.native.data.act('pairRequest', {});
+		const asked = await act('pairRequest', {});
 		if (destroyed) return;
 		if (!asked.ok || !asked.data) { app.toast(errorText(asked, "Couldn't ask for your messages."), 'error'); return; }
 		const until = Date.now() + (asked.data.seconds || 900) * 1000;
@@ -1456,7 +1462,7 @@ export function mount(container, { app, params, onClose }) {
 			await new Promise((r) => { wake = r; setTimeout(r, 3000); });
 			wake = null;
 			if (stopped || destroyed) break;
-			const now = await window.native.data.act('pairState', {});
+			const now = await act('pairState', {});
 			if (stopped || destroyed) break;
 			if (!now.ok || !now.data) continue;
 			if (now.data.state === 'sending') {
@@ -1471,13 +1477,13 @@ export function mount(container, { app, params, onClose }) {
 		s.close();
 		if (destroyed) return;
 		if (state === 'sending') {
-			await window.native.data.act('historyReceived', {});
+			await act('historyReceived', {});
 			loadInbox();
 			if (current) open(current.raw, current.with);
 			watchReceiving();
 			return;
 		}
-		window.native.data.act('pairCancel', {});
+		act('pairCancel', {});
 		if (state === 'done') {
 			await afterReceived(null, result);
 			return;
@@ -1492,7 +1498,7 @@ export function mount(container, { app, params, onClose }) {
 		let seen = -1, reopened = Date.now();
 		const check = async () => {
 			if (destroyed) return;
-			const now = await window.native.data.act('pairState', {});
+			const now = await act('pairState', {});
 			if (destroyed) return;
 			if (!now.ok || !now.data) { setTimeout(check, 10000); return; }
 			const done = now.data.progress ? now.data.progress.done : 0;
@@ -1500,13 +1506,13 @@ export function mount(container, { app, params, onClose }) {
 			// At most every 30 seconds, so reading isn't interrupted.
 			if ((seen >= 0 && done !== seen && Date.now() - reopened > 30000) || finished) {
 				reopened = Date.now();
-				await window.native.data.act('historyReceived', {});
+				await act('historyReceived', {});
 				loadInbox();
 				if (current && current.messages && current.messages.some((m) => m.sealed && !m.deleted)) open(current.raw, current.with);
 			}
 			seen = done;
 			if (!finished) { setTimeout(check, 5000); return; }
-			window.native.data.act('pairCancel', {});
+			act('pairCancel', {});
 			const said = now.data.state === 'done' && now.data.result ? grantResult('received', { granted: now.data.result.sent, unopenable: now.data.result.unopenable }) : null;
 			if (now.data.state === 'done') app.toast(said && said.warn ? said.text : 'All your messages are restored.', said && said.warn ? 'error' : 'success');
 			else app.toast('Your other device stopped sending messages. Restore again to get the rest.', 'error');
@@ -1570,13 +1576,13 @@ export function mount(container, { app, params, onClose }) {
 			input: { placeholder: 'XXXXX-XXXXX' }, other: scan ? 'Scan QR Code' : null });
 		if (code === 'other') code = await scanPairCode();
 		if (code === null || destroyed) return;
-		const found = await window.native.data.act('pairFind', { code });
+		const found = await act('pairFind', { code });
 		if (destroyed) return;
 		if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't find that device."), 'error'); return; }
 		const label = found.data.label || 'this device';
 		if (!(await app.confirm({ title: 'Approve ' + label + '?', confirm: 'Approve',
 			message: "It will be able to read every encrypted message this computer can. Only do this for a device that's yours." }))) {
-			window.native.data.act('cancelHistory', {});
+			act('cancelHistory', {});
 			return;
 		}
 		return approveFound(label);
@@ -1589,7 +1595,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!waiting || checkingApprovals || historyBusy || destroyed || document.querySelector('#modal-root .modal')) return;
 		checkingApprovals = true;
 		try {
-			const asks = await window.native.data.act('pairAsks', {});
+			const asks = await act('pairAsks', {});
 			// An app from before pairAsks: one prompt a launch, without the device's name.
 			const list = asks.ok && asks.data && Array.isArray(asks.data.asks) ? asks.data.asks : unknownAction(asks) ? [{ device: '', label: '' }] : [];
 			const ask = list.find((a) => !approvalsLater.has(a.device));
@@ -1605,14 +1611,14 @@ export function mount(container, { app, params, onClose }) {
 					approvalsLater.add(ask.device);
 					return;
 				}
-				const gone = await window.native.data.act('forgetDevice', { device: ask.device });
+				const gone = await act('forgetDevice', { device: ask.device });
 				app.toast(gone.ok ? "Removed. If that wasn't you, change your password." : errorText(gone, "Couldn't remove it."), gone.ok ? 'success' : 'error');
 				return;
 			}
 			if (code === null) { approvalsLater.add(ask.device); return; }
 			if (!digits(code) && scan) code = await scanPairCode();
 			if (!code || destroyed) { approvalsLater.add(ask.device); return; }
-			const found = await window.native.data.act('pairFind', { code });
+			const found = await act('pairFind', { code });
 			if (!found.ok || !found.data) { app.toast(errorText(found, "Couldn't find that device."), 'error'); return; }
 			await approveFound(found.data.label || name);
 		} finally {
@@ -1639,7 +1645,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!linked && declined.times && Date.now() - declined.at < BACKUP_ASK_AGAIN * 86400000) { backupAsked = true; return; }
 		backupAsked = true;
 		if (!backupState || linked) {
-			const state = await window.native.data.act('recoveryState', {});
+			const state = await act('recoveryState', {});
 			backupState = state.ok ? state.data : null;
 		}
 		if (!backupState || !backupState.available || backupState.set || destroyed || document.querySelector('#modal-root .modal')) return;
@@ -1696,7 +1702,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		p.wrap.classList.add('busy');
-		const result = await window.native.data.load('search', { q });
+		const result = await get('search', { q });
 		if (picking !== p || seq !== p.seq) return;
 		p.wrap.classList.remove('busy');
 		const ids = new Set((p.friends || []).map((f) => key(f.id)));
@@ -1819,7 +1825,7 @@ export function mount(container, { app, params, onClose }) {
 	async function fetchThread(convo, retry) {
 		if (convo.fetching) return;
 		convo.fetching = true;
-		const result = await window.native.data.load('messages', { id: convo.raw });
+		const result = await get('messages', { id: convo.raw });
 		convo.fetching = false;
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
@@ -2006,11 +2012,11 @@ export function mount(container, { app, params, onClose }) {
 						drawMessages(false);
 					})));
 			} else if (!historyHintSeen && all.some((m) => m.sealed && !m.deleted)) {
-				const get = h('button', { type: 'button', class: 'link', 'data-fk': 'history-get' }, 'Restore');
-				get.addEventListener('click', () => restoreMessages(convo));
+				const restore = h('button', { type: 'button', class: 'link', 'data-fk': 'history-get' }, 'Restore');
+				restore.addEventListener('click', () => restoreMessages(convo));
 				const later = h('button', { type: 'button', class: 'link', 'data-fk': 'history-later' }, 'Not Now');
 				later.addEventListener('click', () => { historyHintSeen = true; drawMessages(false); });
-				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), "Some messages here can't be read on this computer yet. ", get, ' ', later));
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), "Some messages here can't be read on this computer yet. ", restore, ' ', later));
 			} else if (current.e2ee.on && current.newDevices) {
 				const n = current.newDevices;
 				const details = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-details' }, 'Details');
@@ -2175,7 +2181,7 @@ export function mount(container, { app, params, onClose }) {
 		const convo = current;
 		if (!convo) return;
 		const find = () => convo.scroller.querySelector('.dm-row[data-id="' + Number(id) + '"]');
-		if (!find() && convo.hasMore) await showAround(convo, id);
+		if (!find() && (convo.hasMore || convo.hasNewer) && !(await showAround(convo, id))) return;
 		if (current !== convo || destroyed) return;
 		const row = find();
 		if (!row) {
@@ -2263,7 +2269,7 @@ export function mount(container, { app, params, onClose }) {
 		const before = m.reactions || { mine: null, theirs: null };
 		m.reactions = Object.assign({}, before, { mine: emoji || null });
 		drawMessages(false);
-		const result = await window.native.data.act('reactMessage', { id: convo.raw, message: m.id, emoji });
+		const result = await act('reactMessage', { id: convo.raw, message: m.id, emoji });
 		if (destroyed || current !== convo) return;
 		if (result.ok && result.data && result.data.message) {
 			replaceMessage(result.data.message);
@@ -2308,10 +2314,10 @@ export function mount(container, { app, params, onClose }) {
 		if (text.trim()) {
 			if (Date.now() - convo.typingSent < TYPING_EVERY) return;
 			convo.typingSent = Date.now();
-			window.native.data.act('typingMessage', { id: convo.raw, on: true });
+			act('typingMessage', { id: convo.raw, on: true });
 		} else if (convo.typingSent) {
 			convo.typingSent = 0;
-			window.native.data.act('typingMessage', { id: convo.raw, on: false });
+			act('typingMessage', { id: convo.raw, on: false });
 		}
 	}
 
@@ -2319,7 +2325,7 @@ export function mount(container, { app, params, onClose }) {
 	function stopTyping(convo) {
 		if (!convo || !convo.typingSent) return;
 		convo.typingSent = 0;
-		Promise.resolve(window.native.data.act('typingMessage', { id: convo.raw, on: false })).catch(() => {});
+		Promise.resolve(act('typingMessage', { id: convo.raw, on: false })).catch(() => {});
 	}
 
 	async function setEncrypted(on) {
@@ -2334,7 +2340,7 @@ export function mount(container, { app, params, onClose }) {
 			danger: !on
 		});
 		if (!ok) return;
-		const result = await window.native.data.act('setEncrypted', { id: convo.raw, on });
+		const result = await act('setEncrypted', { id: convo.raw, on });
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
 			app.toast(result.error.code === 'no_keys' ? reasonText('no_keys', name)
@@ -2357,7 +2363,7 @@ export function mount(container, { app, params, onClose }) {
 		let after = 0;
 		try {
 			for (let i = 0; i < 200 && !destroyed && current === convo && convo.e2ee.on; i++) {
-				const result = await window.native.data.act('sealHistory', { id: convo.raw, after });
+				const result = await act('sealHistory', { id: convo.raw, after });
 				if (!result.ok || !result.data) break;
 				convo.plainLeft = result.data.plain_left;
 				after = result.data.after;
@@ -2412,7 +2418,7 @@ export function mount(container, { app, params, onClose }) {
 		const before = m.text;
 		m.text = text;
 		drawMessages(false);
-		const result = await plainAsked(convo, (plainOk) => window.native.data.act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
+		const result = await plainAsked(convo, (plainOk) => act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
 		if (destroyed || current !== convo) return;
 		if (result.ok && result.data && result.data.message) {
 			replaceMessage(result.data.message);
@@ -2440,7 +2446,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 		if (!ok) return;
 		const convo = current;
-		const result = await window.native.data.act('deleteMessage', { message: m.id, id: convo.raw });
+		const result = await act('deleteMessage', { message: m.id, id: convo.raw });
 		if (destroyed || current !== convo) return;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');
@@ -2565,7 +2571,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function deliverNow(convo, pending) {
 		if (mountedIn !== epoch || pending.state !== 'pending') return;
-		const result = await plainAsked(convo, (plainOk) => window.native.data.act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
+		const result = await plainAsked(convo, (plainOk) => act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
 		if (mountedIn !== epoch) return;
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
@@ -2617,10 +2623,14 @@ export function mount(container, { app, params, onClose }) {
 		deliver(m);
 	}
 
-	// Replaces what shows; the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer).
+	// Replaces what shows; the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when it couldn't, having said why.
 	async function showAround(convo, id) {
-		const result = await window.native.data.load('messages', { id: convo.raw, around: id });
-		if (destroyed || current !== convo || !result.ok) return false;
+		const result = await get('messages', { id: convo.raw, around: id });
+		if (destroyed || current !== convo) return false;
+		if (!result.ok) {
+			app.toast((result.error && result.error.message) || "Couldn't load that message.", 'error');
+			return false;
+		}
 		const list = Array.isArray(result.data.messages) ? result.data.messages : [];
 		if (!list.some((m) => m.id === id)) {
 			// An older app hands back the newest page: earlier ones until it's there.
@@ -2637,7 +2647,7 @@ export function mount(container, { app, params, onClose }) {
 
 	// So what is sent or comes next follows on.
 	async function showLatest(convo) {
-		const result = await window.native.data.load('messages', { id: convo.raw });
+		const result = await get('messages', { id: convo.raw });
 		if (destroyed || current !== convo) return false;
 		if (!result.ok) {
 			app.toast((result.error && result.error.message) || "Couldn't load the latest messages.", 'error');
@@ -2660,7 +2670,7 @@ export function mount(container, { app, params, onClose }) {
 	// Kept in place on screen. Returns whether it came.
 	async function olderPage(convo) {
 		const first = convo.messages.length ? convo.messages[0].id : 0;
-		const result = await window.native.data.load('messages', { id: convo.raw, before: first });
+		const result = await get('messages', { id: convo.raw, before: first });
 		if (destroyed || current !== convo) return false;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');
@@ -2685,7 +2695,7 @@ export function mount(container, { app, params, onClose }) {
 		const theirs = current.messages.filter((m) => !m.from_me && !m.read);
 		if (!theirs.length) return;
 		const convo = current;
-		const result = await window.native.data.act('readMessages', { id: convo.raw, upTo: theirs[theirs.length - 1].id });
+		const result = await act('readMessages', { id: convo.raw, upTo: theirs[theirs.length - 1].id });
 		if (destroyed || !result.ok) return;
 		for (const m of theirs) m.read = true;
 		const row = inbox && Array.isArray(inbox.conversations) && inbox.conversations.find((c) => key(c.with && c.with.id) === convo.id);
@@ -2702,7 +2712,7 @@ export function mount(container, { app, params, onClose }) {
 		const convo = current;
 		if (convo.cached) return fetchThread(convo, null);
 		const last = convo.reached || 0;
-		const result = await window.native.data.load('messages', { id: convo.raw, after: last, since: convo.since || undefined });
+		const result = await get('messages', { id: convo.raw, after: last, since: convo.since || undefined });
 		// Answered from somewhere else since (another poll, or a jump).
 		if (destroyed || current !== convo || (convo.reached || 0) !== last) return;
 		if (!result.ok) {
@@ -2799,6 +2809,11 @@ export function mount(container, { app, params, onClose }) {
 		if (threadTimer && pollWait > THREAD_POLL) schedulePoll(THREAD_POLL);
 	}
 
+	async function copyMessage(m) {
+		if (await copyText(m.text)) app.toast('Copied.', 'success');
+		else app.toast("Couldn't copy that. Select the text instead.", 'error');
+	}
+
 	function messageMenu(m) {
 		const items = m.sealed || m.deleted ? [] : [{ id: 'copy', label: 'Copy' }];
 		if (m.id && !m.deleted && current.canMessage) items.unshift({ id: 'reply', label: 'Reply' });
@@ -2814,11 +2829,8 @@ export function mount(container, { app, params, onClose }) {
 			if (choice === 'reply') startReplying(m);
 			else if (choice === 'edit') startEditing(m);
 			else if (choice === 'delete') deleteMessage(m);
-			else if (choice === 'copy') {
-				navigator.clipboard.writeText(m.text).then(() => app.toast('Copied.', 'success')).catch(() => {});
-			} else if (String(choice).startsWith('report:')) {
-				report(m, String(choice).slice(7));
-			}
+			else if (choice === 'copy') copyMessage(m);
+			else if (String(choice).startsWith('report:')) report(m, String(choice).slice(7));
 		});
 	}
 
@@ -2826,7 +2838,7 @@ export function mount(container, { app, params, onClose }) {
 		const items = [{ id: 'copy', label: 'Copy' }];
 		if (m.state === 'failed') items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
 		app.contextMenu(items, (choice) => {
-			if (choice === 'copy') navigator.clipboard.writeText(m.text).then(() => app.toast('Copied.', 'success')).catch(() => {});
+			if (choice === 'copy') copyMessage(m);
 			else if (choice === 'retry') retry(m);
 			else if (choice === 'discard') discard(m);
 		});
@@ -2843,12 +2855,12 @@ export function mount(container, { app, params, onClose }) {
 		});
 		if (note === null) return;
 		// The site can't read it: the report carries it as this computer opened it.
-		const result = await window.native.data.act('reportMessage', { message: m.id, reason, note, text: m.encrypted && !m.sealed && !m.deleted ? m.text : '' });
+		const result = await act('reportMessage', { message: m.id, reason, note, text: m.encrypted && !m.sealed && !m.deleted ? m.text : '' });
 		if (!result.ok) {
 			app.toast(result.error.code === 'rate_limited' ? "You've reported a lot today. Try again tomorrow, or write to us from Feedback." : result.error.message, 'error');
 			return;
 		}
-		app.toast('Thanks for telling us. We’ll take a look.', 'success');
+		app.toast("Thanks for telling us. We'll take a look.", 'success');
 		if (current && current.with && !current.blocked) {
 			const block = await app.confirm({ title: 'Block ' + current.with.username + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
 			if (block) setBlocked(current.with, true, null, true);
@@ -2859,7 +2871,7 @@ export function mount(container, { app, params, onClose }) {
 	async function muteConversation(person, length) {
 		const id = key(person && person.id);
 		if (!id) return;
-		const result = await window.native.data.act('muteConversation', { id: person.id, for: length === 'forever' ? 'forever' : Number(length) });
+		const result = await act('muteConversation', { id: person.id, for: length === 'forever' ? 'forever' : Number(length) });
 		if (destroyed) return;
 		if (!result.ok) {
 			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to mute conversations.'
@@ -2889,7 +2901,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 		if (!choice || destroyed) return;
 		const mine = choice === 'other';
-		const result = await window.native.data.act('hideConversation', { id: person.id, delete: mine });
+		const result = await act('hideConversation', { id: person.id, delete: mine });
 		if (destroyed) return;
 		if (!result.ok) {
 			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to delete conversations.'
@@ -2924,7 +2936,7 @@ export function mount(container, { app, params, onClose }) {
 			if (!ok) return;
 		}
 		if (btn) btn.disabled = true;
-		const result = await window.native.data.act('blockPlayer', { id: person.id, block });
+		const result = await act('blockPlayer', { id: person.id, block });
 		if (btn) btn.disabled = false;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');

@@ -198,6 +198,42 @@ check('a file the site no longer has is dropped', async () => {
 	assert.strictEqual(bundle.lookup(SITE + '/Content/Images/empanada.webp'), null);
 });
 
+check('a game the site no longer has does not keep the rest from being complete', async () => {
+	const other = bundleLib.createBundle({ dir: path.join(tmp, 'no-goop'), fetch: async (url, init) =>
+		url === SITE + '/goop' ? new Response('not found', { status: 404 }) : site.fetch(url, init) });
+	const status = await other.sync();
+	assert.ok(status.complete, 'not complete: ' + status.lastError);
+	assert.ok(status.games.spin.ready && !status.games.goop.ready);
+	const none = bundleLib.createBundle({ dir: path.join(tmp, 'no-pages'), fetch: async () => new Response('not found', { status: 404 }) });
+	assert.ok(!(await none.sync()).complete, 'complete without any game');
+});
+
+check('a kept file that went missing from disk is fetched whole at the next sync', async () => {
+	const url = SITE + '/Content/Code/JS/core.js';
+	fs.rmSync(bundle.lookup(url).path);
+	site.requests.length = 0;
+	await bundle.sync();
+	assert.strictEqual(site.requests.find((r) => r.url === url).headers['If-None-Match'], undefined);
+	assert.strictEqual(fs.readFileSync(bundle.lookup(url).path, 'utf8'), 'core(2)');
+});
+
+check('a file learnt while a sync tidies up stays on disk', async () => {
+	const url = SITE + '/Content/Images/SpinGame/during.png';
+	const readdir = fs.promises.readdir;
+	let learnt = null;
+	fs.promises.readdir = async (...args) => {
+		learnt = await bundle.learn(url, new Response('during', { status: 200, headers: { 'content-type': 'image/png' } }));
+		return readdir(...args);
+	};
+	try {
+		await bundle.sync();
+	} finally {
+		fs.promises.readdir = readdir;
+	}
+	assert.strictEqual(learnt, true);
+	assert.strictEqual(fs.readFileSync(bundle.lookup(url).path, 'utf8'), 'during');
+});
+
 check('the copy is still there after a restart', () => {
 	bundle.flush();
 	bundle = bundleLib.createBundle({ dir, fetch: site.fetch });

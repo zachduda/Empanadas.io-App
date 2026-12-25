@@ -1,5 +1,6 @@
 
-import { button } from './dom.js';
+import { button, busy } from './dom.js';
+import { act } from './data.js';
 
 const DONE = {
 	add: 'Friend request sent.',
@@ -13,22 +14,22 @@ export async function friendAction(app, kind, id, name) {
 	if (kind === 'unfriend') {
 		const sure = await app.confirm({
 			title: 'Unfriend ' + (name || 'this player') + '?',
-			message: 'They won’t be told, and you can send a new request later.',
+			message: "They won't be told, and you can send a new request later.",
 			confirm: 'Unfriend',
 			danger: true
 		});
 		if (!sure) return false;
 	}
 	const actions = {
-		add: () => window.native.data.act('addFriend', { id }),
-		accept: () => window.native.data.act('answerFriend', { id, accept: true }),
-		decline: () => window.native.data.act('answerFriend', { id, accept: false }),
-		cancel: () => window.native.data.act('removeFriend', { id }),
-		unfriend: () => window.native.data.act('removeFriend', { id })
+		add: () => act('addFriend', { id }),
+		accept: () => act('answerFriend', { id, accept: true }),
+		decline: () => act('answerFriend', { id, accept: false }),
+		cancel: () => act('removeFriend', { id }),
+		unfriend: () => act('removeFriend', { id })
 	};
 	const result = await actions[kind]();
-	if (!result || !result.ok) {
-		const error = (result && result.error) || {};
+	if (!result.ok) {
+		const error = result.error || {};
 		if (error.code === 'needs_captcha') {
 			app.toast('The site needs a quick check first. Opening your account page…', 'error');
 			window.native.site.open('account');
@@ -53,10 +54,7 @@ export function challenge(app, id) {
 // after() runs once a change went through.
 export function relationButtons(app, { id, username, relation, acceptsRequests = true }, after) {
 	const run = (kind) => async (e) => {
-		const btn = e.currentTarget;
-		btn.disabled = true;
-		const ok = await friendAction(app, kind, id, username);
-		btn.disabled = false;
+		const ok = await busy(e.currentTarget, () => friendAction(app, kind, id, username));
 		if (ok && after) after(kind);
 	};
 	switch (relation) {

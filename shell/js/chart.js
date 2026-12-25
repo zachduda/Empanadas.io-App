@@ -1,32 +1,40 @@
 // The Spin Progress chart as SVG. history is the dashboard's spin_history: [{ date, spins }], spins being the lifetime total that day.
 
-import { h, svg, replace } from './dom.js';
+import { h, svg, patch, replace } from './dom.js';
 import { num, short, parseDay, dayLabel } from './format.js';
 
+// As the iOS app's (SpinHistory in DashboardData.swift).
 const RANGES = [
-	{ id: '1w', label: '1W', days: 7, during: 'This Week' },
-	{ id: '1m', label: '1M', days: 30, during: 'This Month' },
-	{ id: '3m', label: '3M', days: 90, during: 'Last 3 Months' },
-	{ id: '1y', label: '1Y', days: 365, during: 'This Year' },
-	{ id: 'all', label: 'All', days: Infinity, during: 'All Time' }
+	{ id: '1w', label: '1W', days: 7, during: 'This Week', none: 'this week' },
+	{ id: '1m', label: '1M', days: 30, during: 'This Month', none: 'this month' },
+	{ id: '3m', label: '3M', days: 91, during: 'Last 3 Months', none: 'in 3 months' },
+	{ id: '1y', label: '1Y', days: 365, during: 'This Year', none: 'this year' },
+	{ id: 'all', label: 'All', days: Infinity, during: 'All Time', none: 'yet' }
 ];
 
-export function points(history, rangeDays, mode) {
+const dayNumber = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+
+export function points(history) {
 	const all = (Array.isArray(history) ? history : [])
-		.map((p) => ({ day: parseDay(p.date), total: Math.max(0, Number(p.spins) || 0) }))
+		.map((p) => ({ day: parseDay(p && p.date), total: Math.max(0, Number(p && p.spins) || 0) }))
 		.filter((p) => p.day)
 		.sort((a, b) => a.day - b.day);
-	if (!all.length) return [];
-	const last = all[all.length - 1].day;
-	const from = Number.isFinite(rangeDays) ? new Date(last.getFullYear(), last.getMonth(), last.getDate() - rangeDays + 1) : null;
-	const out = [];
-	for (let i = 0; i < all.length; i++) {
-		const p = all[i];
-		const daily = i === 0 ? 0 : Math.max(0, p.total - all[i - 1].total);
-		if (from && p.day < from) continue;
-		out.push({ day: p.day, value: mode === 'daily' ? daily : p.total, total: p.total, daily });
-	}
-	return out;
+	return all.map((p, i) => ({ day: p.day, n: dayNumber(p.day), total: p.total, gained: i ? Math.max(0, p.total - all[i - 1].total) : 0 }));
+}
+
+// Today counts as one of the days: 1W is today and the six before it.
+const firstDay = (days, now) => (Number.isFinite(days) ? dayNumber(now) - days + 1 : -Infinity);
+
+export function inRange(all, days, now = new Date()) {
+	return all.filter((p) => p.n >= firstDay(days, now));
+}
+
+// The last total less the one standing when the range began: the last day before it, else its own first.
+export function gained(all, days, now = new Date()) {
+	if (!all.length) return 0;
+	const from = firstDay(days, now);
+	const base = all.filter((p) => p.n < from).pop() || all[0];
+	return Math.max(0, all[all.length - 1].total - base.total);
 }
 
 function niceStep(value) {
@@ -45,106 +53,123 @@ function keptView() {
 	}
 }
 
-export function spinChart(history) {
+export function spinChart() {
 	let { range, mode } = keptView();
+	let all = [];
+	let given = '';
 	const pick = () => {
 		try { localStorage.setItem(KEPT, JSON.stringify({ range, mode })); } catch (err) { /* until the next draw */ }
 		draw();
 	};
 	const readout = h('div', { class: 'chart-readout' });
-	const modes = h('div');
-	const ranges = h('div');
+	const modes = h('div', { class: 'segmented wide', role: 'group', 'aria-label': 'Show' });
+	const ranges = h('div', { class: 'segmented wide', role: 'group', 'aria-label': 'Range' });
 	const holder = h('div', { style: { position: 'relative' } });
-
-	const segmented = (items, current, onPick) => h('div', { class: 'segmented wide', role: 'group' },
-		items.map((item) => {
-			const b = h('button', { type: 'button', 'aria-pressed': String(item.id === current) }, item.label);
-			b.addEventListener('click', () => onPick(item.id));
-			return b;
-		}));
-
 	const root = h('div', { class: 'spin-chart' }, readout, modes, holder, ranges);
 
-	function drawHead() {
-		replace(modes, segmented([{ id: 'total', label: 'Total' }, { id: 'daily', label: 'Per Day' }], mode, (id) => { mode = id; pick(); }));
-		replace(ranges, segmented(RANGES, range, (id) => { range = id; pick(); }));
-	}
+	const choices = (items, current, onPick) => items.map((item) =>
+		h('button', { type: 'button', 'aria-pressed': String(item.id === current), onclick: () => onPick(item.id) }, item.label));
+
+	const nothing = (title, text) => replace(holder, h('div', { class: 'empty-state chart-empty' }, title ? h('h2', null, title) : null, h('p', null, text)));
 
 	function draw() {
-		drawHead();
-		const days = RANGES.find((r) => r.id === range).days;
-		const data = points(history, days, mode);
+		const { days, during, none } = RANGES.find((r) => r.id === range);
+		const enough = all.length >= 2;
+		modes.hidden = ranges.hidden = !enough;
+		if (!enough) {
+			replace(readout);
+			nothing('Not enough progress yet', "Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear.");
+			return;
+		}
+		patch(modes, choices([{ id: 'total', label: 'Total' }, { id: 'daily', label: 'Per Day' }], mode, (id) => { mode = id; pick(); }));
+		patch(ranges, choices(RANGES, range, (id) => { range = id; pick(); }));
+
+		const say = (value, side, sideLabel) => replace(readout,
+			h('div', null, h('div', { class: 'big' }, value), h('div', { class: 'muted small' }, 'Lifetime spins')),
+			h('div', { class: 'side' }, h('div', { class: 'gain' + (side ? '' : ' none') }, '+' + num(side)), h('div', { class: 'muted small' }, sideLabel)));
+		const latest = () => say(num(all[all.length - 1].total), gained(all, days), during);
+		latest();
+
+		const data = inRange(all, days);
+		if (!data.length) {
+			nothing(null, 'No spins saved ' + none + '. Try a longer range.');
+			return;
+		}
+
 		const width = Math.max(240, holder.clientWidth || 640);
 		const height = 220;
 		const pad = { l: 4, r: 48, t: 10, b: 26 };
-		if (data.length < 2) {
-			replace(holder, h('div', { class: 'empty-state', style: { padding: '50px 0' } }, 'Play some Spin and your progress shows up here.'));
-			readout.textContent = '';
-			return;
-		}
-		const high = Math.max(...data.map((p) => p.value));
-		const low = mode === 'total' ? Math.min(...data.map((p) => p.value)) : 0;
+		const bottom = height - pad.b;
+		const daily = mode === 'daily';
+		const valueOf = (p) => (daily ? p.gained : p.total);
+		const first = data[0].n;
+		const span = data[data.length - 1].n - first;
+		const bar = daily ? Math.max(1.5, Math.min(18, (width - pad.l - pad.r) / (span + 1) - 2)) : 0;
+		const left = pad.l + bar / 2;
+		const plot = width - pad.r - bar / 2 - left;
+		const at = (n) => (span ? left + ((n - first) / span) * plot : left + plot / 2);
+
+		const high = Math.max(...data.map(valueOf));
+		const low = daily ? 0 : Math.min(...data.map(valueOf));
 		const step = niceStep((high - low) / 3);
 		const floor = Math.floor(low / step) * step;
 		const max = Math.max(floor + step, Math.ceil(high / step) * step);
-		const x = (i) => pad.l + (i / (data.length - 1)) * (width - pad.l - pad.r);
-		const y = (v) => pad.t + (1 - (v - floor) / Math.max(1, max - floor)) * (height - pad.t - pad.b);
+		const y = (v) => pad.t + (1 - (v - floor) / (max - floor)) * (bottom - pad.t);
 
 		const grid = [];
 		for (let v = floor; v <= max; v += step) {
 			grid.push(svg('line', { class: 'grid-line', x1: pad.l, x2: width - pad.r, y1: y(v), y2: y(v) }));
 			grid.push(svg('text', { class: 'axis', x: width - pad.r + 8, y: y(v) + 4 }, short(Math.round(v))));
 		}
-		const labelEvery = Math.max(1, Math.ceil(data.length / Math.max(3, Math.min(8, Math.floor(width / 95)))));
-		const labelled = data.map((p, i) => i).filter((i) => i % labelEvery === 0 && (i === 0 || data.length - 1 - i >= labelEvery / 2));
-		const xLabels = labelled.map((i) => [
-			svg('line', { class: 'grid-line dashed', x1: x(i), x2: x(i), y1: pad.t, y2: height - pad.b }),
-			svg('text', { class: 'axis', x: x(i), y: height - 6, 'text-anchor': i === 0 ? 'start' : 'middle' }, dayLabel(data[i].day))
-		]).flat();
-
-		let marks;
-		if (mode === 'daily') {
-			const bw = Math.max(1.5, Math.min(18, (width - pad.l - pad.r) / data.length - 2));
-			marks = data.map((p, i) => svg('rect', { class: 'bar', x: x(i) - bw / 2, y: y(p.value), width: bw, height: Math.max(0, y(floor) - y(p.value)), rx: Math.min(3, bw / 2) }));
-		} else {
-			const line = data.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.value).toFixed(1)).join(' ');
-			const area = line + ' L' + x(data.length - 1).toFixed(1) + ' ' + y(floor) + ' L' + x(0).toFixed(1) + ' ' + y(floor) + ' Z';
-			marks = [svg('path', { class: 'area', d: area }), svg('path', { class: 'line', d: line })];
+		const every = Math.max(1, Math.ceil((span + 1) / Math.max(2, Math.min(7, Math.floor(plot / 95)))));
+		const format = span > 200 ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' };
+		const start = data[0].day;
+		const dates = [];
+		for (let n = 0; n <= span; n += every) {
+			const px = at(first + n);
+			dates.push(svg('line', { class: 'grid-line dashed', x1: px, x2: px, y1: pad.t, y2: bottom }));
+			dates.push(svg('text', { class: 'axis', x: px, y: height - 6, 'text-anchor': n === 0 && span ? 'start' : 'middle' },
+				dayLabel(new Date(start.getFullYear(), start.getMonth(), start.getDate() + n), format)));
 		}
 
-		const cursor = svg('line', { class: 'cursor', y1: pad.t, y2: height - pad.b, visibility: 'hidden' });
+		let marks;
+		if (daily) {
+			marks = data.map((p) => svg('rect', { class: 'bar', x: at(p.n) - bar / 2, y: y(p.gained), width: bar, height: Math.max(0, bottom - y(p.gained)), rx: Math.min(3, bar / 2) }));
+		} else if (span) {
+			const line = data.map((p, i) => (i ? 'L' : 'M') + at(p.n).toFixed(1) + ' ' + y(p.total).toFixed(1)).join(' ');
+			marks = [svg('path', { class: 'area', d: line + ' L' + at(first + span).toFixed(1) + ' ' + bottom + ' L' + at(first).toFixed(1) + ' ' + bottom + ' Z' }),
+				svg('path', { class: 'line', d: line })];
+		} else {
+			marks = [svg('circle', { class: 'dot', cx: at(first), cy: y(data[0].total), r: 4 })];
+		}
+
+		const cursor = svg('line', { class: 'cursor', y1: pad.t, y2: bottom, visibility: 'hidden' });
 		const dot = svg('circle', { class: 'dot', r: 4, visibility: 'hidden' });
-		const chart = svg('svg', { class: 'chart', viewBox: '0 0 ' + width + ' ' + height, width, height, role: 'img', 'aria-label': 'Spin progress chart' },
+		const chart = svg('svg', { class: 'chart', viewBox: '0 0 ' + width + ' ' + height, width, height, role: 'img',
+			'aria-label': (daily ? 'Spins earned each day' : 'Lifetime spins over time') + ', ' + during.toLowerCase() + ': ' + num(gained(all, days)) + ' new spins' },
 			svg('defs', null, svg('linearGradient', { id: 'chartFill', x1: 0, x2: 0, y1: 0, y2: 1 },
 				svg('stop', { offset: '0%', 'stop-color': 'var(--chart)', 'stop-opacity': '0.35' }),
 				svg('stop', { offset: '100%', 'stop-color': 'var(--chart)', 'stop-opacity': '0.02' }))),
-			grid, xLabels, marks, cursor, dot);
+			grid, dates, marks, cursor, dot);
 
-		const say = (value, label, side, sideLabel) => replace(readout,
-			h('div', null, h('div', { class: 'big' }, value), h('div', { class: 'muted small' }, label)),
-			h('div', { class: 'side' }, h('div', { class: 'gain' + (side ? '' : ' none') }, '+' + num(side)), h('div', { class: 'muted small' }, sideLabel)));
-		const describe = (p) => say(num(p.total), 'Lifetime spins', p.daily, dayLabel(p.day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }));
-		const latest = () => say(num(data[data.length - 1].total), 'Lifetime spins',
-			Math.max(0, data[data.length - 1].total - data[0].total), RANGES.find((r) => r.id === range).during);
-		chart.addEventListener('mousemove', (e) => {
+		chart.addEventListener('pointermove', (e) => {
 			const box = chart.getBoundingClientRect();
 			const px = ((e.clientX - box.left) / box.width) * width;
-			const i = Math.max(0, Math.min(data.length - 1, Math.round(((px - pad.l) / (width - pad.l - pad.r)) * (data.length - 1))));
-			cursor.setAttribute('x1', x(i));
-			cursor.setAttribute('x2', x(i));
+			const p = data.reduce((best, one) => (Math.abs(at(one.n) - px) < Math.abs(at(best.n) - px) ? one : best));
+			cursor.setAttribute('x1', at(p.n));
+			cursor.setAttribute('x2', at(p.n));
 			cursor.setAttribute('visibility', 'visible');
-			dot.setAttribute('cx', x(i));
-			dot.setAttribute('cy', y(data[i].value));
+			dot.setAttribute('cx', at(p.n));
+			dot.setAttribute('cy', y(valueOf(p)));
 			dot.setAttribute('visibility', 'visible');
-			describe(data[i]);
+			say(num(p.total), p.gained, dayLabel(p.day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }));
 		});
-		chart.addEventListener('mouseleave', () => {
+		chart.addEventListener('pointerleave', () => {
 			cursor.setAttribute('visibility', 'hidden');
 			dot.setAttribute('visibility', 'hidden');
 			latest();
 		});
 		replace(holder, chart);
-		latest();
 	}
 
 	let lastWidth = 0;
@@ -156,12 +181,14 @@ export function spinChart(history) {
 		}
 	});
 	observer.observe(holder);
-	drawHead();
 
 	return {
 		el: root,
-		update(next) {
-			history = next;
+		update(history) {
+			const next = JSON.stringify(history || []);
+			if (next === given) return;
+			given = next;
+			all = points(history);
 			draw();
 		},
 		destroy() { observer.disconnect(); }
