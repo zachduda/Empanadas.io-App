@@ -2,18 +2,21 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen, upright and on its side; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
         let name: String
         let size: CGSize
         let horizontal: UIUserInterfaceSizeClass
+        var vertical: UIUserInterfaceSizeClass = .regular
         var textSize: UIContentSizeCategory = .large
-        /// `more` too, and no launch.
+        /// `more` too.
         var everyScreen = false
         var whole = false
         var dark = false
+        /// The launch has no text that grows, and nothing to scroll to.
+        var launches: Bool { textSize == .large && !whole }
     }
 
     private struct Screen {
@@ -141,6 +144,7 @@ final class ScreenshotTests: XCTestCase {
             device = "iphone"
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
+                Size(name: "landscape", size: landscape, horizontal: .compact, vertical: .compact, everyScreen: true),
                 Size(name: "whole", size: portrait, horizontal: .compact, everyScreen: true, whole: true),
                 Size(name: "whole-larger-text-dark", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
                      everyScreen: true, whole: true, dark: true),
@@ -153,7 +157,9 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         for size in sizes {
-            for screen in Self.screens.filter({ !size.everyScreen || $0.launchAt == nil }) + (size.everyScreen ? Self.more : []) {
+            // An iPad's window is drawn at either size; a phone has to turn for its safe area.
+            if device == "iphone" { try await turn(scene, to: size.vertical == .compact ? .landscapeRight : .portrait) }
+            for screen in Self.screens.filter({ size.launches || $0.launchAt == nil }) + (size.everyScreen ? Self.more : []) {
                 let image = try await draw(screen, size: size, in: scene)
                 let name = "\(screen.name)-\(size.name)"
                 let png = try XCTUnwrap(image.pngData())
@@ -164,6 +170,13 @@ final class ScreenshotTests: XCTestCase {
                 add(attachment)
             }
         }
+    }
+
+    private func turn(_ scene: UIWindowScene, to orientation: UIInterfaceOrientationMask) async throws {
+        guard scene.interfaceOrientation.isLandscape == (orientation == .portrait) else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(scene.interfaceOrientation.isLandscape, orientation != .portrait, "the simulator didn't turn")
     }
 
     private func draw(_ screen: Screen, size: Size, in scene: UIWindowScene) async throws -> UIImage {
@@ -189,7 +202,7 @@ final class ScreenshotTests: XCTestCase {
         let host = UIHostingController(rootView: root.environment(model).environment(\.scenePhase, .active)
             .labeledContentStyle(ReadableValues()))
         host.traitOverrides.horizontalSizeClass = size.horizontal
-        host.traitOverrides.verticalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = size.vertical
         host.traitOverrides.preferredContentSizeCategory = size.textSize
         host.overrideUserInterfaceStyle = screen.signedIn && screen.launchAt == nil && !size.dark ? .light : .dark
 
