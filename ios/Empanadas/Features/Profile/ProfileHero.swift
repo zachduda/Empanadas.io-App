@@ -94,6 +94,8 @@ struct ProfileHero: View {
                             .scaledSquare(30, relativeTo: .footnote)
                             .background(.white, in: Circle())
                             .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                            // Or it covers the picture, which doesn't grow with the text.
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
             }
             .buttonStyle(.plain)
@@ -271,7 +273,7 @@ private struct PresencePill: View {
     var body: some View {
         HStack(spacing: 5) {
             PresenceDot(state: presence.state)
-                .frame(width: 8, height: 8)
+                .scaledSquare(8, relativeTo: .caption)
             Text(presence.label.isEmpty ? PresenceDot.name(for: presence.state) : presence.label)
         }
         .font(.caption.weight(.semibold))

@@ -192,13 +192,12 @@ struct SettingsView: View {
                         Text(account.username)
                             .font(.headline)
                         if !account.email.isEmpty {
-                            Text(account.email.wrappingAddress)
+                            AddressText(account.email)
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.secondaryText)
-                                .accessibilityLabel(account.email)
                         }
                         if let pending = account.pendingEmail {
-                            Text("Confirm \(pending.wrappingAddress) from your inbox")
+                            AddressText(String(localized: "Confirm \(pending) from your inbox"))
                                 .font(.caption)
                                 .foregroundStyle(Palette.warningText)
                         }

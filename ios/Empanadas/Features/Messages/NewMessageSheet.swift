@@ -47,7 +47,7 @@ struct NewMessageSheet: View {
                                             if let dot = Self.dot(for: friend.state) {
                                                 Circle()
                                                     .fill(dot)
-                                                    .frame(width: 7, height: 7)
+                                                    .scaledSquare(7, relativeTo: .caption)
                                             }
                                             Text(label)
                                         }

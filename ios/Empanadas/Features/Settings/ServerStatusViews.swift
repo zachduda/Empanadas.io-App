@@ -51,15 +51,16 @@ struct StatusDot: View {
     var reach: CGFloat = 2.6
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @State private var lowPower = PowerMode.isLow
 
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: size, height: size)
+            .frame(width: size * scale, height: size * scale)
             .background {
                 if pulses && !reduceMotion && !lowPower {
-                    PulseRing(color: color, size: size, reach: reach)
+                    PulseRing(color: color, size: size * scale, reach: reach)
                 }
             }
             .task {

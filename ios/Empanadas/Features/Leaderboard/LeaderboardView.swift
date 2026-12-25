@@ -291,7 +291,7 @@ private struct LeaderboardBanner: View {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(isOnline ? Palette.online : Color.white.opacity(0.5))
-                        .frame(width: 8, height: 8)
+                        .scaledSquare(8, relativeTo: .caption)
                     Text(isOnline ? Self.freshness(generated, now: context.date) : String(localized: "Saved for offline"))
                         .lineLimit(1)
                         .shrinksToFitWidth(0.5)

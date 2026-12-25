@@ -22,6 +22,7 @@ final class BrandTests: XCTestCase {
         XCTAssertLessThanOrEqual(height(WholeWords("Leaderboards")), line)
         XCTAssertLessThan(height(WholeWords("Leaderboards Go")), line * 2, "both words smaller, one to a line")
         XCTAssertEqual(height(WholeWords("Go")), line)
+        XCTAssertLessThanOrEqual(height(WholeWords("10:25:00\u{202F}AM")), line, "a time keeps its AM on the line")
     }
 
     func testTheEndsOfARowGoOneUnderTheOtherWhenTheyDontFit() {

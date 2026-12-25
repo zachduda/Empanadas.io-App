@@ -820,10 +820,15 @@ struct WrappingText: View {
         self.text = text
     }
 
+    /// A line doesn't break at every space: a time keeps its AM with it.
+    private var words: [Substring] {
+        text.split { $0.isWhitespace && !"\u{A0}\u{202F}".contains($0) }
+    }
+
     var body: some View {
         WidestWord {
             Text(text).minimumScaleFactor(WidestWord.smallest)
-            Text(text.split(whereSeparator: \.isWhitespace).joined(separator: "\n")).lineLimit(nil).hidden()
+            Text(words.joined(separator: "\n")).lineLimit(nil).hidden()
         }
     }
 }
@@ -1037,10 +1042,22 @@ struct ReadableValues: LabeledContentStyle {
     }
 }
 
-extension String {
-    /// An address that wraps after its @ and dots, where large text would hyphenate a word of it.
-    var wrappingAddress: String {
-        replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: ".\u{200B}")
+/// An email address, or a sentence with one. It wraps after the @ and dots, where large text would hyphenate a word of it; at the ordinary sizes, a sentence has it whole on the next line instead.
+struct AddressText: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    private var wrapping: String {
+        text.replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: ".\u{200B}")
+    }
+
+    var body: some View {
+        Text(textSize.isAccessibilitySize || !text.contains(" ") ? wrapping : text)
+            .accessibilityLabel(text)
     }
 }
 
