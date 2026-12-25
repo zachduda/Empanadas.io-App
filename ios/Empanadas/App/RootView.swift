@@ -52,9 +52,6 @@ struct RootView: View {
                 LaunchAnimation(phase: $launch)
             }
         }
-        .overlay {
-            if DemoLaunch.screen == "clipped" { ClipControl() }
-        }
         .background { WindowStyle(style: launch == .playing ? .dark : model.interfaceStyle) }
         .onChange(of: model.activeGame, initial: true) { _, game in
             if game != nil, launch != .done { launch = .done }
