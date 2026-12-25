@@ -1,7 +1,8 @@
 # Builds the iOS app and runs its tests whenever anything under ios/
 # changes. Unsigned: signing and App Store uploads happen from Xcode.
 # "Build and test" is a required check, so pull requests have no paths filter:
-# the job is skipped, which passes, when nothing under ios/ changed.
+# it is skipped, which passes, when nothing under ios/ changed. The iPhone and
+# the iPad are jobs of their own, so neither waits for the other or hides it.
 
 name: iOS
 
@@ -37,14 +38,27 @@ jobs:
         fi
         echo "ios=$ios" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: Build and test
+  device:
+    name: ${{ matrix.name }}
     needs: changes
     # Runs if the check above failed, rather than passing as skipped.
     if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' }}
     # macos-15 jobs sat queued until GitHub gave up ("not acquired by Runner").
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: iPhone
+          artifact: screenshots-iphone
+          simulators: iPhone
+          options: ""
+        # The largest there is. The accessibility audit (EmpanadasUITests) is the iPhone's.
+        - name: iPad
+          artifact: screenshots-ipad
+          simulators: iPad Pro 13,iPad Pro,iPad Air 13,iPad
+          options: -skip-testing:EmpanadasUITests
 
     defaults:
       run:
@@ -59,24 +73,24 @@ jobs:
     - name: Generate the Xcode project
       run: xcodegen generate
 
-    # Whichever iPhone and iPad simulators this runner's Xcode ships with
-    # (the largest iPad there is), rather than hard-coded model names that
-    # disappear with the next Xcode update.
-    - name: Pick simulators
+    # Whichever simulator this runner's Xcode ships with, rather than a
+    # hard-coded model name that disappears with the next Xcode update.
+    - name: Pick a simulator
       id: sim
+      env:
+        SIMULATORS: ${{ matrix.simulators }}
       run: |
         xcrun simctl list devices available --json | python3 -c '
-        import json, sys
+        import json, os, sys
         devices = json.load(sys.stdin)["devices"]
-        def pick(*prefixes):
+        def pick(prefixes):
             for prefix in prefixes:
                 for runtime, items in sorted(devices.items(), reverse=True):
                     for device in items:
                         if "iOS" in runtime and device["name"].startswith(prefix):
                             return device["udid"]
             sys.exit("No simulator named " + " or ".join(prefixes))
-        print("iphone=" + pick("iPhone"))
-        print("ipad=" + pick("iPad Pro 13", "iPad Pro", "iPad Air 13", "iPad"))
+        print("id=" + pick(os.environ["SIMULATORS"].split(",")))
         ' >> "$GITHUB_OUTPUT"
 
     - name: Build
@@ -85,13 +99,13 @@ jobs:
         xcodebuild build-for-testing \
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
-          -destination "id=${{ steps.sim.outputs.iphone }}" \
+          -destination "id=${{ steps.sim.outputs.id }}" \
           CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-    # Both runs also draw the native screens with a made-up account
+    # Also draws the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the
     # iPad its screen both ways round, Split View and a wide Mac window.
-    - name: Test on an iPhone
+    - name: Test
       env:
         TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
       run: |
@@ -99,27 +113,16 @@ jobs:
         xcodebuild test-without-building \
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
-          -destination "id=${{ steps.sim.outputs.iphone }}" \
-          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-iphone.log"
-
-    - name: Test on an iPad
-      env:
-        TEST_RUNNER_SCREENSHOTS_DIR: ${{ runner.temp }}/screenshots
-      run: |
-        set -o pipefail
-        xcodebuild test-without-building \
-          -project Empanadas.xcodeproj \
-          -scheme Empanadas \
-          -destination "id=${{ steps.sim.outputs.ipad }}" \
-          -skip-testing:EmpanadasUITests \
-          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-ipad.log"
+          -destination "id=${{ steps.sim.outputs.id }}" \
+          ${{ matrix.options }} \
+          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test.log"
 
     # The errors alone, readable on the run page without the full log.
     - name: Summarise failures
       if: failure()
       run: |
         cat "$RUNNER_TEMP"/*.log | grep -E "error:|Fatal error|Restarting after|\*\* [A-Z ]+ FAILED" | sort -u | head -300 |
-          python3 -c 'import sys; t = sys.stdin.read()[:60000]; print("::error title=xcodebuild::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+          python3 -c 'import sys; t = sys.stdin.read()[:60000]; print("::error title=${{ matrix.name }}::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
 
     # Pictures to look at, not a check: a full artifact storage quota fails
     # the upload, and that should not turn a passing build and test run red.
@@ -128,7 +131,20 @@ jobs:
       continue-on-error: true
       uses: actions/upload-artifact@v6
       with:
-        name: screenshots
+        name: ${{ matrix.artifact }}
         path: ${{ runner.temp }}/screenshots
         if-no-files-found: warn
         retention-days: 7
+
+  test:
+    name: Build and test
+    needs: [changes, device]
+    # Also after a failed or cancelled job: skipped would pass.
+    if: ${{ always() && needs.changes.outputs.ios != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+    - env:
+        RESULT: ${{ needs.device.result }}
+      run: |
+        echo "iPhone and iPad: $RESULT"
+        [ "$RESULT" = success ]
