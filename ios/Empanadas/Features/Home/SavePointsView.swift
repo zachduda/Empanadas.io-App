@@ -81,7 +81,7 @@ struct SavePointsView: View {
                     Label("Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.",
                           systemImage: "info.circle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .padding(.horizontal, 4)
                 }
             }
@@ -140,7 +140,7 @@ struct SavePointsView: View {
                         .font(.subheadline.weight(.semibold))
                     Text("They're recorded as you play the Spin Game, about once a day. Check back after your next session.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                 }
             }
         }
@@ -272,6 +272,7 @@ private struct SavePointCard: View {
     let point: SavePoint
     let now: SaveStats
     let restore: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Button(action: restore) { card }
@@ -283,8 +284,11 @@ private struct SavePointCard: View {
     private var card: some View {
         let when = SavedWhen(point: point)
 
+        let stacked = textSize.isAccessibilitySize
+        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
+            heading {
                 CalendarBadge(date: point.savedAt, faded: !point.restorable)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(when.title)
@@ -295,12 +299,12 @@ private struct SavePointCard: View {
                     if !when.ago.isEmpty {
                         Text(when.ago.capitalizedFirst)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
                     }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Saved \(when.sentence)")
-                Spacer(minLength: 8)
+                if !stacked { Spacer(minLength: 8) }
                 if point.restorable {
                     Label("Restore", systemImage: "arrow.counterclockwise")
                         .font(.subheadline.weight(.semibold))
@@ -311,7 +315,7 @@ private struct SavePointCard: View {
                 } else {
                     Image(systemName: "lock.fill")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .accessibilityLabel("Can't be restored")
                 }
             }
@@ -406,25 +410,23 @@ private struct SaveStatsGrid: View {
     var point: SavePoint?
 
     @ScaledMetric(relativeTo: .caption) private var iconSize: CGFloat = 18
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var tiled: Bool { point == nil }
 
     var body: some View {
+        let columns = textSize.isAccessibilitySize ? 1 : 3
+        let shown: [SaveStat] = [.prestige, .ascensions, .manualSpins, .peppers, .flappyBest, .towerBest]
         Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: tiled ? 10 : 14) {
-            GridRow {
-                cell(.prestige)
-                cell(.ascensions)
-                cell(.manualSpins)
-            }
-            GridRow {
-                cell(.peppers)
-                cell(.flappyBest)
-                cell(.towerBest)
+            ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(shown[start..<min(start + columns, shown.count)]) { cell($0) }
+                }
             }
             if model.openGames.contains(.goop) {
                 GridRow {
                     cell(.goopBest)
-                        .gridCellColumns(3)
+                        .gridCellColumns(columns)
                 }
             }
         }
@@ -445,9 +447,8 @@ private struct SaveStatsGrid: View {
                     .accessibilityHidden(true)
                 Text(stat.label)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .oneLineUntilLargeText()
-                    .minimumScaleFactor(0.75)
+                    .foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(SaveStatsGrid.value(stats[stat]))
                 .font(.headline.monospacedDigit())
@@ -457,7 +458,7 @@ private struct SaveStatsGrid: View {
             if kept {
                 Text("Unchanged")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             } else if let delta, delta != 0 {
                 DeltaPill(delta: delta)
             }
@@ -637,7 +638,7 @@ private struct RestoreSheet: View {
         if point.changes(stat) {
             HStack(spacing: 6) {
                 Text(SaveStatsGrid.value(now[stat]))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                 Image(systemName: "arrow.right")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -652,7 +653,7 @@ private struct RestoreSheet: View {
         } else {
             Text("\(SaveStatsGrid.value(now[stat])) · No change")
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -668,7 +669,7 @@ private struct RestoreSheet: View {
                 .multilineTextAlignment(.center)
             Text("They pick up from there the next time you play. What you had before is the newest save point, if you change your mind.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
             Button {
                 dismiss()

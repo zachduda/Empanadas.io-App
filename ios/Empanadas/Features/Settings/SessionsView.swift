@@ -118,9 +118,7 @@ struct SessionsView: View {
             }
         } footer: {
             if data.trustedBrowsers > 0 {
-                Text(data.trustedBrowsers == 1
-                     ? String(localized: "1 browser skips your 2FA code. Signing out everywhere makes it ask again.")
-                     : String(localized: "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again."))
+                Text(String(localized: "\(data.trustedBrowsers) browsers skip your 2FA code. Signing out everywhere makes them ask again."))
             } else {
                 Text("Signs out every device except this one. It can take up to 30 minutes to reach them all.")
             }

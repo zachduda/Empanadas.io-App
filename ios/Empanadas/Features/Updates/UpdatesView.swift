@@ -39,7 +39,6 @@ struct UpdatesBell: View {
     private var spokenCount: String {
         switch unread {
         case 0: ""
-        case 1: String(localized: "1 new post")
         default: String(localized: "\(unread) new posts")
         }
     }
@@ -91,7 +90,7 @@ struct UpdatesView: View {
             VStack(spacing: 8) {
                 Text(model.isOnline ? String(localized: "Couldn't load the rest.") : String(localized: "You're offline."))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                 if model.isOnline {
                     Button("Try Again") { retry(updates) }
                         .buttonStyle(.bordered)
@@ -108,7 +107,7 @@ struct UpdatesView: View {
         } else {
             Label("You're all caught up", systemImage: "checkmark.circle")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
         }
@@ -297,7 +296,7 @@ struct AnnouncementCard: View {
         if let edited = post.edited, !edited.isEmpty {
             Label("Edited \(edited)", systemImage: "pencil")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
     }
 
@@ -338,7 +337,7 @@ struct AnnouncementCard: View {
                 if !post.date.isEmpty {
                     Text("Posted \(post.date)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(onBanner ? Color.white.opacity(0.92) : Palette.secondaryText)
                 }
             }
             Spacer(minLength: 0)
@@ -385,7 +384,7 @@ struct PostBody: View {
             .padding(.leading, CGFloat(depth) * 18)
         case .quote(let text):
             Text(text)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
                     Capsule()

@@ -41,7 +41,7 @@ struct StreakWidgetView: View {
 
     private var state: StreakSnapshot.State? { entry.snapshot?.state(at: entry.date) }
     private var streak: Int { entry.snapshot?.streak(at: entry.date) ?? 0 }
-    private var days: String { streak == 1 ? String(localized: "1 Day") : String(localized: "\(streak) Days") }
+    private var days: String { String(localized: "\(streak) Days") }
 
     private var status: String {
         switch state {

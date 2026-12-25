@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     /// Pull to refresh has its own spinner.
     @State private var pulling = false
 
@@ -130,7 +131,7 @@ private struct DashboardContent: View {
             dailyReward
 
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
-            BalancedGrid(minItemWidth: 165, spacing: 12) {
+            BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 320 : 165, spacing: 12) {
                 StatTile(title: String(localized: "Peppers"), value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
                 boardTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
                 boardTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
@@ -229,10 +230,14 @@ private struct HeroCard: View {
     let pictureURL: URL?
     let show: (ProfileRoute) -> Void
     let open: (WebLink) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 16) {
+        let stacked = textSize.isAccessibilitySize
+        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+        let buttons = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 16) {
+            heading {
                 Button { open(.profilePicture) } label: {
                     BannerAvatar(url: pictureURL, size: 72)
                 }
@@ -251,7 +256,7 @@ private struct HeroCard: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            buttons {
                 heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
                 heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
             }
@@ -266,8 +271,7 @@ private struct HeroCard: View {
     private var subtitle: Text {
         switch account.days {
         case ..<1: Text("Welcome to your very own Empanadas.io account!")
-        case 1: Text("You've been an Empanada for \(Text("1").bold()) day.")
-        default: Text("You've been an Empanada for \(Text(account.days.formatted()).bold()) days.")
+        default: Text(AttributedString(localized: "You've been an Empanada for \(account.days) days.").bolding(account.days.formatted()))
         }
     }
 
@@ -395,7 +399,7 @@ private struct GameStatsCard: View {
                 VStack(spacing: 6) {
                     ForEach(rows) { row in
                         HStack {
-                            Text(row.label).foregroundStyle(.secondary)
+                            Text(row.label).foregroundStyle(Palette.secondaryText)
                             Spacer()
                             Text(row.value, format: .number)
                                 .fontWeight(.semibold)
@@ -413,7 +417,7 @@ private struct GameStatsCard: View {
                     Text(meterValue).monospacedDigit()
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -444,8 +448,7 @@ private struct FriendsCard: View {
     }
 
     private var requestsWaiting: Text {
-        let count = Text(friends.pending.formatted()).bold()
-        return friends.pending == 1 ? Text("\(count) friend request waiting") : Text("\(count) friend requests waiting")
+        Text(AttributedString(localized: "\(friends.pending) friend requests waiting").bolding(friends.pending.formatted()))
     }
 
     var body: some View {
@@ -470,7 +473,7 @@ private struct FriendsCard: View {
             if friends.list.isEmpty {
                 VStack(spacing: 10) {
                     Text("No friends here yet! 😭")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                     Button { show(.findFriends) } label: {
                         Label("Find People", systemImage: "magnifyingglass")
                     }
@@ -516,7 +519,7 @@ private struct FriendRow: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text(friend.username).font(.subheadline.weight(.semibold))
-                Text(friend.label).font(.caption).foregroundStyle(.secondary)
+                Text(friend.label).font(.caption).foregroundStyle(Palette.secondaryText)
             }
             Spacer()
             Image(systemName: "chevron.right")
@@ -556,7 +559,7 @@ private struct ExperienceCard: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryText)
 
             Button { show(.player(id: nil, name: nil)) } label: {
                 Text("View Breakdown").frame(maxWidth: .infinity)
@@ -577,7 +580,7 @@ private struct PumpkinCard: View {
                 Text(pumpkins, format: .number)
                     .font(.custom(Poppins.extraBold.rawValue, fixedSize: countSize))
                     .foregroundStyle(Palette.pumpkin)
-                Text("Pumpkins Collected").font(.caption).foregroundStyle(.secondary)
+                Text("Pumpkins Collected").font(.caption).foregroundStyle(Palette.secondaryText)
                 Text("Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!")
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
@@ -619,10 +622,10 @@ private struct PeppersCard: View {
                     .background(Palette.peppers.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(peppers == 1 ? String(localized: "You have 1 pepper") : String(localized: "You have \(peppers.formatted()) peppers")).fontWeight(.semibold)
+                    Text(String(localized: "You have \(peppers) peppers")).fontWeight(.semibold)
                     Text("As you play games you'll earn peppers. Spend them in the games to unlock neat features.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                 }
             }
         }
@@ -648,5 +651,13 @@ struct AccountToolbar: ToolbarContent {
             }
             .accessibilityLabel("Account")
         }
+    }
+}
+
+private extension AttributedString {
+    func bolding(_ part: String) -> AttributedString {
+        var out = self
+        if let range = out.range(of: part) { out[range].inlinePresentationIntent = .stronglyEmphasized }
+        return out
     }
 }

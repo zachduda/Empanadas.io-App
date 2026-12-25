@@ -118,7 +118,7 @@ extension ConversationView {
                 }
             } label: {
                 if newBelow > 0 {
-                    Label(newBelow == 1 ? String(localized: "New Message") : String(localized: "\(newBelow) New Messages"), systemImage: "arrow.down")
+                    Label(String(localized: "\(newBelow) New Messages"), systemImage: "arrow.down")
                         .font(.footnote.weight(.semibold))
                 } else {
                     Image(systemName: "arrow.down")

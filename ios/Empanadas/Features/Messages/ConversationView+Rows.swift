@@ -463,7 +463,7 @@ extension ConversationView {
 
     func devicesHeadline(_ fresh: NewDevices) -> String {
         fresh.theirs > 0 && !fresh.theirsRecovery
-            ? (fresh.theirs == 1 ? String(localized: "\(name) has a new device.") : String(localized: "\(name) has new devices."))
+            ? String(localized: "devices.headline", defaultValue: "\(name) has \(fresh.theirs) new devices.")
             : String(localized: "\(name)'s devices changed.")
     }
 
@@ -476,8 +476,7 @@ extension ConversationView {
     func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
         if fresh.theirs > 0 {
-            parts.append(fresh.theirs == 1 ? String(localized: "\(name) has a new device. New messages are encrypted for it too.")
-                : String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
+            parts.append(String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
         }
         if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
         parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
