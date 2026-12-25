@@ -47,12 +47,45 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
         Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
         Screen(name: "restore", view: { AnyView(restoreSheet) }),
+        Screen(name: "backup", view: { AnyView(backupSettings) }),
+        Screen(name: "notices", view: { AnyView(notices) }),
         Screen(name: "sessions", view: { AnyView(NavigationStack { SessionsView() }) }),
         Screen(name: "feedback", view: { AnyView(NavigationStack { FeedbackView() }) }),
         Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
     ]
+
+    private static var notices: some View {
+        let link = AppAlert.Link(url: SiteURLs.page("/v2/updates"), label: "Read More")
+        return ScrollView {
+            VStack(spacing: 16) {
+                OfflineNotice(isOnline: false, updatedAt: Date().addingTimeInterval(-600), refreshFailed: false)
+                OfflineNotice(isOnline: true, updatedAt: Date(), refreshFailed: true, retry: {})
+                OfflineNotice(isOnline: true, updatedAt: nil, refreshFailed: false, connecting: true)
+                LowPowerNotice(dismiss: {})
+                AlertBanner(alert: AppAlert(id: 1, title: "Scheduled Maintenance", message: "The site is down for an hour tonight.",
+                                            style: .warning, link: link), open: { _ in }, dismiss: {})
+                AlertBanner(alert: AppAlert(id: 2, message: "Accounts are unavailable right now.", style: .critical, dismissible: false))
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private static var backupSettings: some View {
+        let view = MessageHistoryView()
+        let day: TimeInterval = 86_400
+        view.history.state = AccountAPI.RecoveryState(
+            available: true, set: true, attemptsLeft: 10, cloud: true,
+            passkeys: [AccountAPI.BackupPasskey(credential: "a", name: "iCloud Keychain", created: Date().addingTimeInterval(-40 * day))],
+            accountPasskeys: ["a", "b"])
+        view.history.devices = [
+            AccountAPI.MessageDevice(device: "a", label: "iPhone", seen: Date(), current: true),
+            AccountAPI.MessageDevice(device: "b", label: "Chrome on Windows", seen: Date().addingTimeInterval(-3 * day), current: false),
+        ]
+        return NavigationStack { Form { view.advanced }.navigationTitle("Advanced").navigationBarTitleDisplayMode(.inline) }
+    }
 
     @ViewBuilder private static var restoreSheet: some View {
         if let answer = DemoData.answer(for: SiteURLs.page("/v2/gamehistory.php")),

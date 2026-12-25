@@ -56,6 +56,8 @@ struct ProfileView: View {
         }
         // Each time it comes back on screen, unless fresh. Someone else's, read earlier this session, shows at once and is good for a minute.
         .task { await profile.load(app: model, maxAge: profile.id == nil ? 15 : CacheAge.profile) }
+        // The player's own numbers, for ComparisonCard: Home hasn't read them when a link or notification opens this first.
+        .task { if profile.id != nil { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) } }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await profile.load(app: model) } }
         }
