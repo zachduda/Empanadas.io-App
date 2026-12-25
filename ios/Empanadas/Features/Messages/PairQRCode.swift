@@ -44,6 +44,7 @@ struct PairScannerSheet: View {
     @Environment(\.openURL) private var openURL
     @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var failed = false
+    @State private var interrupted = false
 
     var body: some View {
         NavigationStack {
@@ -57,10 +58,12 @@ struct PairScannerSheet: View {
                         guard let code = MessageCrypto.pairCode(scanned: text) else { return }
                         dismiss()
                         found(code)
-                    }, failed: { failed = true })
+                    }, failed: { failed = true }, interrupted: { interrupted = $0 })
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
-                        Text("Point your camera at the QR code your new device shows.")
+                        Text(interrupted
+                             ? String(localized: "The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead.")
+                             : String(localized: "Point your camera at the QR code your new device shows."))
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
@@ -102,9 +105,10 @@ private struct QRScannerView: UIViewControllerRepresentable {
     let accept: @MainActor (String) -> Bool
     let found: @MainActor (String) -> Void
     let failed: @MainActor () -> Void
+    let interrupted: @MainActor (Bool) -> Void
 
     func makeUIViewController(context: Context) -> QRScannerController {
-        QRScannerController(accept: accept, found: found, failed: failed)
+        QRScannerController(accept: accept, found: found, failed: failed, interrupted: interrupted)
     }
 
     func updateUIViewController(_ controller: QRScannerController, context: Context) {}
@@ -131,16 +135,18 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
     private let accept: @MainActor (String) -> Bool
     private let found: @MainActor (String) -> Void
     private let failed: @MainActor () -> Void
+    private let interrupted: @MainActor (Bool) -> Void
     private var preview: AVCaptureVideoPreviewLayer?
     private var rotation: AVCaptureDevice.RotationCoordinator?
     private var rotated: NSKeyValueObservation?
     private var done = false
 
     init(accept: @escaping @MainActor (String) -> Bool, found: @escaping @MainActor (String) -> Void,
-         failed: @escaping @MainActor () -> Void) {
+         failed: @escaping @MainActor () -> Void, interrupted: @escaping @MainActor (Bool) -> Void) {
         self.accept = accept
         self.found = found
         self.failed = failed
+        self.interrupted = interrupted
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -153,6 +159,8 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
         guard let device = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return fail() }
         session.addInput(input)
+        // In Split View on an iPad.
+        if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else { return fail() }
         session.addOutput(output)
@@ -162,7 +170,10 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
         layer.videoGravity = .resizeAspectFill
         view.layer.addSublayer(layer)
         preview = layer
-        NotificationCenter.default.addObserver(self, selector: #selector(sessionFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(sessionFailed), name: AVCaptureSession.runtimeErrorNotification, object: session)
+        center.addObserver(self, selector: #selector(sessionInterrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
+        center.addObserver(self, selector: #selector(sessionResumed), name: AVCaptureSession.interruptionEndedNotification, object: session)
 
         let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: layer)
         self.rotation = rotation
@@ -184,6 +195,16 @@ private final class QRScannerController: UIViewController, AVCaptureMetadataOutp
 
     @objc nonisolated private func sessionFailed() {
         Task { @MainActor in failed() }
+    }
+
+    @objc nonisolated private func sessionInterrupted(_ notification: Notification) {
+        let reason = (notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int).flatMap(AVCaptureSession.InterruptionReason.init)
+        guard reason == .videoDeviceNotAvailableWithMultipleForegroundApps else { return }
+        Task { @MainActor in interrupted(true) }
+    }
+
+    @objc nonisolated private func sessionResumed() {
+        Task { @MainActor in interrupted(false) }
     }
 
     override func viewDidLayoutSubviews() {

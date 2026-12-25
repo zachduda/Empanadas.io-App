@@ -3353,6 +3353,9 @@
     "The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have." : {
 
     },
+    "The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead." : {
+
+    },
     "The camera couldn't be started. Type the code instead." : {
 
     },
