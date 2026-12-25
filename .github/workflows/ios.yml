@@ -62,7 +62,7 @@ jobs:
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.iphone }}" \
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log"
 
     # Both runs also draw the native screens with a made-up account
     # (EmpanadasTests/ScreenshotTests.swift): the iPhone's screen, and on the
@@ -76,7 +76,7 @@ jobs:
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.iphone }}" \
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-iphone.log"
 
     - name: Test on an iPad
       env:
@@ -87,7 +87,14 @@ jobs:
           -project Empanadas.xcodeproj \
           -scheme Empanadas \
           -destination "id=${{ steps.sim.outputs.ipad }}" \
-          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/test-ipad.log"
+
+    # The errors alone, readable on the run page without the full log.
+    - name: Summarise failures
+      if: failure()
+      run: |
+        cat "$RUNNER_TEMP"/*.log | grep -E "error:|Fatal error|Restarting after|\*\* [A-Z ]+ FAILED" | sort -u | head -300 |
+          python3 -c 'import sys; t = sys.stdin.read()[:60000]; print("::error title=xcodebuild::" + t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
 
     # Pictures to look at, not a check: a full artifact storage quota fails
     # the upload, and that should not turn a passing build and test run red.

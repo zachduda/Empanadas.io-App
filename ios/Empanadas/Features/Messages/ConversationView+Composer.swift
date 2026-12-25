@@ -1,0 +1,132 @@
+import SwiftUI
+import UIKit
+
+extension ConversationView {
+    @ViewBuilder
+    var placeholder: some View {
+        if !conversation.loaded {
+            if let error = conversation.error {
+                ContentUnavailableView {
+                    Label(model.isOnline ? "Couldn't Load This Conversation" : "You're Offline",
+                          systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
+                } description: {
+                    Text(model.isOnline ? error.localizedDescription : "Messages show up here once you're back online.")
+                } actions: {
+                    if model.isOnline {
+                        Button("Try Again") { Task { await conversation.load(app: model) } }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            } else {
+                ProgressView()
+                    .controlSize(.large)
+            }
+        } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
+            ContentUnavailableView {
+                Label(conversation.canMessage ? "Say Hi to \(name)" : "Don't be shy!", systemImage: "hand.wave")
+            }
+        }
+    }
+
+    @ViewBuilder
+    var footer: some View {
+        @Bindable var conversation = conversation
+        if conversation.loaded && !conversation.canMessage {
+            Text(MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "",
+                                     maxLength: conversation.maxLength))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(.bar)
+        } else if conversation.loaded {
+            VStack(alignment: .trailing, spacing: 8) {
+                if let replying = conversation.replying {
+                    composerBar(cancelLabel: "Cancel Reply", cancel: { conversation.stopReplying() }) {
+                        Image(systemName: "arrowshape.turn.up.left")
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: "Replying to \(replying.fromMe ? "yourself" : name)")
+                                .fontWeight(.semibold)
+                            Text(verbatim: replying.shownText.split(whereSeparator: \.isNewline).joined(separator: " "))
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                    }
+                }
+                if conversation.editing != nil {
+                    composerBar(cancelLabel: "Cancel Edit", cancel: { conversation.stopEditing() }) {
+                        Label("Editing Message", systemImage: "pencil")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 10) {
+                    TextField("Message \(name)", text: $conversation.draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .focused($typing)
+                        .id(conversation.composerEpoch)
+                        .onKeyPress(.return, phases: .down) { press in
+                            guard !press.modifiers.contains(.shift), !press.modifiers.contains(.option) else { return .ignored }
+                            if conversation.canSend && (model.isOnline || conversation.editing == nil) {
+                                conversation.send(app: model)
+                            }
+                            return .handled
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color(uiColor: .secondarySystemBackground),
+                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    Button {
+                        conversation.send(app: model)
+                    } label: {
+                        Image(systemName: conversation.editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill")
+                            .font(.largeTitle)
+                            .symbolRenderingMode(.hierarchical)
+                    }
+                    .padding(.bottom, 4)
+                    .disabled(!conversation.canSend || (!model.isOnline && conversation.editing != nil))
+                    .accessibilityLabel(conversation.editing == nil ? "Send" : "Save Edit")
+                }
+                if let left = conversation.charactersLeft {
+                    Text("\(left)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(left < 0 ? Color.red : Color.secondary)
+                        .padding(.trailing, 58)
+                        .accessibilityLabel(left < 0 ? "\(-left) characters over" : "\(left) characters left")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .readableWidth(ReadableWidth.narrow)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+        }
+    }
+
+    /// What the next send does (a reply, an edit), with a button to call it off.
+    func composerBar<Content: View>(cancelLabel: String, cancel: @escaping () -> Void,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            content()
+            Spacer(minLength: 12)
+            Button(action: cancel) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(cancelLabel)
+        }
+        .font(.caption)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .padding(.vertical, 2)
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
