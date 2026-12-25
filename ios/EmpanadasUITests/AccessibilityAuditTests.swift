@@ -31,10 +31,8 @@ final class AccessibilityAuditTests: XCTestCase {
         let texts = texts(in: try app.snapshot(), within: visible)
         var issues: [String] = []
         var frames: [CGRect] = []
-        func run() throws {
-            issues = []
-            frames = []
-            try app.performAccessibilityAudit { issue in
+        func run(_ types: XCUIAccessibilityAuditType) throws {
+            try app.performAccessibilityAudit(for: types) { issue in
                 if self.isFalsePositive(issue, on: screen, among: texts, within: visible, in: screenshot.image) { return true }
                 let element = issue.element.map { "type \($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
                 issues.append("\(screen): \(issue.compactDescription): \(element): \(issue.detailedDescription)"
@@ -43,11 +41,16 @@ final class AccessibilityAuditTests: XCTestCase {
                 return true
             }
         }
-        do {
-            try run()
-        } catch let error as NSError where error.code == -56 {
-            // "Audit failed to complete in time", on a busy machine.
-            try run()
+        // Clipping steps through the text sizes, so it gets the audit's time limit to itself. Not asked for: .dynamicType, which flags iOS's own toggle labels. Every font here follows a text style, and the large text pictures show it growing.
+        for types in [XCUIAccessibilityAuditType.all.subtracting([.textClipped, .dynamicType]), .textClipped] {
+            let found = (issues, frames)
+            do {
+                try run(types)
+            } catch let error as NSError where error.code == -56 {
+                // "Audit failed to complete in time", on a busy machine.
+                (issues, frames) = found
+                try run(types)
+            }
         }
         if !issues.isEmpty { try save(screenshot, marking: frames, as: screen) }
         for issue in issues { XCTFail(issue) }
@@ -71,9 +74,6 @@ final class AccessibilityAuditTests: XCTestCase {
             return label.contains("@") || label == "Empanadas.io"
         }
         switch issue.auditType {
-        case .dynamicType:
-            // Every font here follows a text style, and the large text screenshots show it growing. The audit flags iOS's own toggle labels too.
-            return true
         case .contrast:
             // The audit misreads text on gradients and tinted cards, and now and then doesn't say which text it means; 4.5:1 is what small text needs. Under the see-through tab bar, or scrolled out of sight, it measures the bar's pixels.
             let frames = issue.element.map { [$0.frame] } ?? texts

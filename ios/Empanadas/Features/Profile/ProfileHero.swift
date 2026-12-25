@@ -106,10 +106,9 @@ struct ProfileHero: View {
 
     private var name: some View {
         HStack(spacing: 8) {
-            Text(player.username)
+            WholeWords(player.username)
                 .font(.brand(centred ? .title : .largeTitle, .extraBold))
-                .oneLineUntilLargeText()
-                .shrinksToFitWidth(0.5)
+                .oneLineUntilLargeText(scale: 0.5)
             if player.admin {
                 Image(systemName: "crown.fill")
                     .font(.title3)
@@ -227,7 +226,7 @@ struct ProfileHero: View {
                             Text(text)
                                 .multilineTextAlignment(.leading)
                         } else {
-                            Text("Set your status…").opacity(0.75)
+                            Text("Set your status…").opacity(0.9)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "pencil")
@@ -262,7 +261,6 @@ struct ProfileHero: View {
         } else if player.isPrivate {
             Text("Only \(player.username)'s friends can see the rest of this profile.")
                 .font(.subheadline)
-                .opacity(0.85)
         }
     }
 }
@@ -332,7 +330,6 @@ private struct BannerFriendActions: View {
             if let message {
                 Text(message)
                     .font(.footnote)
-                    .opacity(0.85)
                     .multilineTextAlignment(centred ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }

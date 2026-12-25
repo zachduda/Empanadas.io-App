@@ -96,7 +96,7 @@ struct UpdatesView: View {
                     .foregroundStyle(Palette.secondaryText)
                 if model.isOnline {
                     Button("Try Again") { retry(updates) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -160,7 +160,7 @@ struct AnnouncementView: View {
                     Button { model.pushOnCurrentTab(UpdatesRoute.all) } label: {
                         Label("See All Updates", systemImage: "bell").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.readableBordered)
                 } else if isMissing {
                     ContentUnavailableView {
                         Label("Not Found", systemImage: "magnifyingglass")
@@ -247,7 +247,7 @@ struct AnnouncementCard: View {
                         .padding(.vertical, 3)
                         .background(Palette.badge, in: Capsule())
                 }
-                Text(title)
+                WholeWords(title)
                     .font(.brand(.title3, .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -279,7 +279,7 @@ struct AnnouncementCard: View {
                             .background(Palette.badge, in: Capsule())
                     }
                 }
-                Text(title)
+                WholeWords(title)
                     .font(.brand(.title2, .extraBold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -334,7 +334,7 @@ struct AnnouncementCard: View {
                 .overlay(Circle().stroke(.white.opacity(onBanner ? 0.8 : 0), lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
                 nameLine {
-                    Text(post.author.username)
+                    WholeWords(post.author.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()
                     if post.author.isAdmin {
@@ -351,7 +351,7 @@ struct AnnouncementCard: View {
                 if !post.date.isEmpty {
                     Text("Posted \(post.date)")
                         .font(.caption)
-                        .foregroundStyle(onBanner ? Color.white.opacity(0.92) : Palette.secondaryText)
+                        .foregroundStyle(onBanner ? Color.white : Palette.secondaryText)
                 }
             }
             Spacer(minLength: 0)

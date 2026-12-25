@@ -226,6 +226,7 @@ struct SettingsView: View {
                 Text("Light").tag(1)
                 Text("Dark").tag(2)
             }
+            .menuUntilLargeText()
             .tint(Palette.secondaryText)
             .disabled(settings.isSaving("theme"))
         } header: {
@@ -239,6 +240,7 @@ struct SettingsView: View {
                 Text("Public").tag(1)
                 Text("Friends Only").tag(0)
             }
+            .menuUntilLargeText()
             .tint(Palette.secondaryText)
             .disabled(settings.isSaving("publicaccount"))
             if settings.snapshot?.hasBirthday == true {

@@ -247,7 +247,7 @@ private struct FriendIdentity: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(friend.username)
+                    WholeWords(friend.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()
                     if friend.isYou {

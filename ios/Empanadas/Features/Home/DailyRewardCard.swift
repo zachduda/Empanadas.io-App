@@ -164,11 +164,11 @@ struct DailyRewardCard: View {
         }
         .font(.caption.weight(.bold))
         .lineLimit(1)
+        .shrinksToFitWidth(0.5)
         .foregroundStyle(lit ? DailyColors.ink : Palette.secondaryText)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
-        .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(lit ? String(localized: "\(daily.streak) day streak") : String(localized: "No streak yet")))
     }

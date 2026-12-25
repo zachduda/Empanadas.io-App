@@ -39,7 +39,7 @@ struct NewMessageSheet: View {
                             HStack(spacing: 12) {
                                 Avatar(url: friend.pictureURL, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(friend.username)
+                                    WholeWords(friend.username)
                                         .font(.brand(.body, .bold))
                                         .foregroundStyle(Color.primary)
                                     if let label = friend.label {
@@ -67,7 +67,7 @@ struct NewMessageSheet: View {
                                 HStack(spacing: 12) {
                                     Avatar(url: player.pictureURL, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(player.username)
+                                        WholeWords(player.username)
                                             .font(.brand(.body, .bold))
                                             .foregroundStyle(Color.primary)
                                         Text(Self.note(for: player.relation))

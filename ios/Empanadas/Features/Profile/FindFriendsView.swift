@@ -101,7 +101,7 @@ struct FindFriendsView: View {
                         .font(.subheadline)
                         .foregroundStyle(Palette.secondaryText)
                     Button("Try Again") { finder.retryMore() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -154,7 +154,9 @@ private struct TopFriends: View {
 
             if friends.total > friends.list.count {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) {
-                    Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
+                    Text("See all \(friends.total.formatted()) friends")
+                        .foregroundStyle(Palette.accentText)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .padding(.top, 4)
@@ -179,7 +181,7 @@ private struct TopFriendRow: View {
                                 .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                         }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(friend.username)
+                        WholeWords(friend.username)
                             .font(.body.weight(.semibold))
                             .oneLineUntilLargeText()
                         if !friend.label.isEmpty {
@@ -263,7 +265,7 @@ private struct ResultRow: View {
                     Avatar(url: result.pictureURL, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(result.username)
+                            WholeWords(result.username)
                                 .font(.body.weight(.semibold))
                                 .oneLineUntilLargeText()
                             if result.admin {

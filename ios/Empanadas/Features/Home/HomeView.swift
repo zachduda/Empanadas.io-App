@@ -235,7 +235,6 @@ private struct HeroCard: View {
     var body: some View {
         let stacked = textSize.isAccessibilitySize
         let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-        let buttons = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(alignment: .leading, spacing: 16) {
             heading {
                 Button { open(.profilePicture) } label: {
@@ -245,10 +244,9 @@ private struct HeroCard: View {
                 .accessibilityLabel("Change profile picture")
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Hey \(account.username) 👋")
+                    WholeWords(String(localized: "Hey \(account.username) 👋"))
                         .font(.brand(.title, .extraBold))
-                        .oneLineUntilLargeText()
-                        .shrinksToFitWidth(0.6)
+                        .oneLineUntilLargeText(scale: 0.6)
                         .accessibilityAddTraits(.isHeader)
                     subtitle
                         .font(.subheadline)
@@ -256,9 +254,9 @@ private struct HeroCard: View {
                 }
             }
 
-            buttons {
-                heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
-                heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { buttons }
+                VStack(alignment: .leading, spacing: 10) { buttons }
             }
 
             nudge
@@ -286,6 +284,12 @@ private struct HeroCard: View {
                       message: String(localized: "Add a profile picture so your friends know it's you."),
                       button: String(localized: "Upload Picture"), systemImage: "photo.fill") { open(.profilePicture) }
         }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
+        heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
     }
 
     private func heroButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -512,7 +516,7 @@ private struct FriendsCard: View {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
             }
         }
     }
@@ -530,7 +534,7 @@ private struct FriendRow: View {
                         .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
                 }
             VStack(alignment: .leading, spacing: 1) {
-                Text(friend.username).font(.subheadline.weight(.semibold))
+                WholeWords(friend.username).font(.subheadline.weight(.semibold))
                 Text(friend.label).font(.caption).foregroundStyle(Palette.secondaryText)
             }
             Spacer()
@@ -554,7 +558,7 @@ private struct ExperienceCard: View {
             HStack(spacing: 8) {
                 Text(xp.icon)
                     .font(.title3)
-                Text(xp.rank)
+                WholeWords(xp.rank)
                     .font(.brand(.title3, .bold))
             }
 
@@ -575,7 +579,7 @@ private struct ExperienceCard: View {
             Button { show(.player(id: nil, name: nil)) } label: {
                 Text("View Breakdown").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.readableBordered)
         }
     }
 }

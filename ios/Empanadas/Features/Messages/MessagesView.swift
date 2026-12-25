@@ -423,7 +423,7 @@ struct MessagesView: View {
             ProgressView()
         } else {
             Button("Unblock") { Task { await inbox.unblock(person, app: model) } }
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .controlSize(.small)
                 .disabled(inbox.working != nil)
         }
@@ -546,7 +546,7 @@ private struct ConversationRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 NameAndTime {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(conversation.with.username)
+                        WholeWords(conversation.with.username)
                             .font(.body.weight(.semibold))
                             .oneLineUntilLargeText()
                         if pinned {
@@ -710,7 +710,7 @@ private struct SearchHitRow: View {
             Avatar(url: hit.person.pictureURL, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 NameAndTime {
-                    Text(hit.person.username)
+                    WholeWords(hit.person.username)
                         .font(.body.weight(.semibold))
                         .oneLineUntilLargeText()
                 } time: {

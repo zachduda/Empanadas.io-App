@@ -21,7 +21,7 @@ extension ConversationView {
                     Button("Got It") { conversation.dismissNewDevices() }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
             }
@@ -44,7 +44,7 @@ extension ConversationView {
                     Button("Not Now") { historyHintSeen = true }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
             }
@@ -70,7 +70,7 @@ extension ConversationView {
                     }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .disabled(conversation.working)
@@ -189,7 +189,7 @@ extension ConversationView {
                             .multilineTextAlignment(.trailing)
                         HStack(spacing: 10) {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.readableBordered)
                             Button(message.stale == true ? String(localized: "Send") : String(localized: "Try Again")) { conversation.retry(message, app: model) }
                                 .buttonStyle(.borderedProminent)
                         }
@@ -209,7 +209,7 @@ extension ConversationView {
                 Label("Show Latest Messages", systemImage: "arrow.down")
                     .font(.footnote.weight(.semibold))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.readableBordered)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             .padding(.vertical, 8)

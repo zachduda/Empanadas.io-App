@@ -7,7 +7,10 @@ enum NavigationTitles {
         guard let large = UIFont(name: Poppins.extraBold.rawValue, size: 34),
               let small = UIFont(name: Poppins.bold.rawValue, size: 17) else { return }
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large)]
+        // Up to where "Leaderboards" still fits a phone's width.
+        bar.largeTitleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 46),
+        ]
         bar.titleTextAttributes = [
             .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 24),
         ]
@@ -107,8 +110,8 @@ extension View {
         font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(.white.opacity(0.16), in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.38), lineWidth: 1))
+            .background(.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
             .contentShape(Capsule())
     }
 

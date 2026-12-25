@@ -162,6 +162,9 @@ private struct WelcomeButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return configuration.label
             .font(.headline)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(prominent ? Color("Brand") : Color.white)
             .background(shape.fill(prominent ? Color.white : Color.white.opacity(0.1)))

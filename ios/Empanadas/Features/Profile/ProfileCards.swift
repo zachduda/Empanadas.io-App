@@ -18,10 +18,9 @@ struct ProfileExperienceCard: View {
                     .background(Palette.experience.opacity(0.15), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(xp.rank)
+                    WholeWords(xp.rank)
                         .font(.brand(.title3, .bold))
-                        .oneLineUntilLargeText()
-                        .shrinksToFitWidth(0.7)
+                        .oneLineUntilLargeText(scale: 0.7)
                     if !xp.range.isEmpty {
                         Text(xp.range)
                             .font(.caption.weight(.semibold))
@@ -74,6 +73,7 @@ struct ProfileExperienceCard: View {
                     .padding(.top, 8)
                 }
                 .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.leading)
                 .tint(Palette.successText)
             }
         }
@@ -120,7 +120,7 @@ struct ComparisonCard: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.secondaryText)
-                .accessibilityHidden(true)
+                .accessibilityElement(children: .combine)
                 ForEach(comparison.rows) { row($0) }
             }
         }

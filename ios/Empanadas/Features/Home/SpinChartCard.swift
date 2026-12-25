@@ -107,6 +107,7 @@ struct SpinChartCard: View {
         let button = Button(action: action) {
             Label("Manage Game Data", systemImage: "clock.arrow.circlepath")
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.chartText)
         }
         .buttonStyle(.bordered)
         .tint(Palette.chart)
@@ -209,7 +210,7 @@ struct SpinChartCard: View {
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
             // Aligned: the first and last dates stay inside the plot, where centred under their days they were cut off at its edges.
-            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: textSize.isAccessibilitySize ? 2 : 4)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: dayFormat)
             }
@@ -224,6 +225,8 @@ struct SpinChartCard: View {
                 }
             }
         }
+        // Past this the dates run into each other.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityLabel(mode == .total ? String(localized: "Lifetime spins over time") : String(localized: "Spins earned each day"))
         .animation(.smooth, value: range)
         .animation(.smooth, value: mode)

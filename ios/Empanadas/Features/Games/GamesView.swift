@@ -238,7 +238,8 @@ private struct GameCard: View {
             case .played(let text)? where isLatest:
                 Label(text, systemImage: "clock.fill")
                     .font(.caption.weight(.bold))
-                    .oneLineUntilLargeText()
+                    .lineLimit(1)
+                    .shrinksToFitWidth(0.5)
                     .foregroundStyle(game.deepTint)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -261,7 +262,8 @@ private struct GameCard: View {
     private func pill(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
             .font(.caption.weight(.semibold))
-            .oneLineUntilLargeText()
+            .lineLimit(1)
+            .shrinksToFitWidth(0.5)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(.black.opacity(0.18), in: Capsule())
@@ -320,21 +322,25 @@ private struct LinkRow: View {
     let detail: String
     let systemImage: String
     let tint: Color
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .scaledSquare(36)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+            layout {
+                Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(Palette.secondaryText)
+                    .foregroundStyle(.white)
+                    .scaledSquare(36)
+                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Palette.secondaryText)
+                }
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")

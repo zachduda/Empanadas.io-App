@@ -37,8 +37,9 @@ enum Palette {
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
     static let dangerText = adaptive(light: 0xC62828, dark: Color(hex: 0xFF6961))
-    /// The accent colour, on a tint of itself.
-    static let accentText = adaptive(light: 0x3756E9, dark: Color(hex: 0x8A9BFF))
+    /// The accent colour, on a tint of itself or a button's grey.
+    static let accentText = adaptive(light: 0x3350E0, dark: Color(hex: 0x8A9BFF))
+    static let chartText = adaptive(light: 0x0A6AB0, dark: Color(hex: 0x4FB9FF))
     /// Under white, where the badge or accent colour would call for attention.
     static let quietBadge = Color(hex: 0x6B6B73)
 
@@ -292,7 +293,7 @@ struct Card<Content: View>: View {
                             .accessibilityHidden(true)
                     }
                     EndsRow {
-                        Text(title)
+                        WholeWords(title)
                             .font(.brand(.headline, .semibold))
                     } trailing: {
                         if let aside {
@@ -374,13 +375,13 @@ struct StatTile: View {
                 }
                 .font(.brand(.headline, .bold, size: 18))
                 .lineLimit(1)
-                .shrinksToFitWidth(0.7)
+                .shrinksToFitWidth(0.6)
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if opens {
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.bold))
@@ -389,6 +390,8 @@ struct StatTile: View {
             }
         }
         .padding(12)
+        // As tall as the tile beside it.
+        .frame(maxHeight: .infinity)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -472,7 +475,7 @@ struct OfflineNotice: View {
                 if !stacked { Spacer(minLength: 0) }
                 if isOnline, !connecting, let retry {
                     Button("Retry", action: retry)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                         .controlSize(.small)
                 }
             }
@@ -769,10 +772,84 @@ extension View {
 /// Above the default size, room to wrap rather than cut a name short.
 private struct OneLineUntilLargeText: ViewModifier {
     let lines: Int
+    let scale: CGFloat
     @Environment(\.dynamicTypeSize) private var size
 
     func body(content: Content) -> some View {
-        content.lineLimit(size > .large ? lines : 1)
+        content.lineLimit(size > .large ? lines : 1).shrinksToFitWidth(scale)
+    }
+}
+
+/// A heading or a name. At the accessibility sizes, the largest that breaks none of its words in two.
+struct WholeWords: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            let sizes = DynamicTypeSize.allCases.filter { $0 > .large && $0 <= textSize }.sorted(by: >)
+            let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "\n")
+            ViewThatFits(in: .horizontal) {
+                ForEach(sizes, id: \.self) { size in
+                    WidestWord {
+                        Text(text)
+                        Text(words).lineLimit(nil).hidden()
+                    }
+                    .dynamicTypeSize(size)
+                }
+                Text(text)
+            }
+        } else {
+            Text(text)
+        }
+    }
+}
+
+/// The first view, asking for no more width than the second: a text and its words, one to a line.
+private struct WidestWord: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? subviews[1].sizeThatFits(.unspecified).width
+        return subviews[0].sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        subviews[1].place(at: bounds.origin, proposal: .zero)
+    }
+}
+
+/// The system's bordered button, whose accent coloured text is too faint for its grey.
+struct ReadableBorderedStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let text = configuration.role == .destructive ? Palette.dangerText : Palette.accentText
+        Button(role: configuration.role) {
+            configuration.trigger()
+        } label: {
+            configuration.label.foregroundStyle(isEnabled ? AnyShapeStyle(text) : AnyShapeStyle(.tertiary))
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+extension PrimitiveButtonStyle where Self == ReadableBorderedStyle {
+    static var readableBordered: ReadableBorderedStyle { ReadableBorderedStyle() }
+}
+
+private struct MenuUntilLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if size.isAccessibilitySize {
+            content.pickerStyle(.navigationLink)
+        } else {
+            content.pickerStyle(.menu)
+        }
     }
 }
 
@@ -844,13 +921,18 @@ extension String {
 }
 
 extension View {
-    func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
-        modifier(OneLineUntilLargeText(lines: lines))
+    func oneLineUntilLargeText(_ lines: Int = 3, scale: CGFloat = 0.8) -> some View {
+        modifier(OneLineUntilLargeText(lines: lines, scale: scale))
     }
 
     /// minimumScaleFactor alone shrinks for the height as well, so a number got smaller when its label wrapped.
     func shrinksToFitWidth(_ scale: CGFloat) -> some View {
         minimumScaleFactor(scale).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A menu keeps its choice to one line, cut short at the largest sizes. Those get a page to choose on.
+    func menuUntilLargeText() -> some View {
+        modifier(MenuUntilLargeText())
     }
 
     /// The system's segments keep their small text, whatever the text size: a menu's grows.

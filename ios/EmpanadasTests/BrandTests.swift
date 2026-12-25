@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Empanadas
@@ -9,5 +10,16 @@ final class BrandTests: XCTestCase {
         for weight in Poppins.allCases {
             XCTAssertNotNil(UIFont(name: weight.rawValue, size: 17), "\(weight.rawValue) isn't registered")
         }
+    }
+
+    func testNoWordIsBrokenAtTheLargestTextSize() {
+        func height(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: view.font(.brand(.headline, .semibold)).dynamicTypeSize(.accessibility5))
+                .sizeThatFits(in: CGSize(width: 240, height: 10_000)).height
+        }
+        let line = height(Text("Go"))
+        XCTAssertGreaterThan(height(Text("Leaderboards")), line * 1.5, "not too long for the line, so it tests nothing")
+        XCTAssertLessThanOrEqual(height(WholeWords("Leaderboards")), line)
+        XCTAssertEqual(height(WholeWords("Go")), line)
     }
 }

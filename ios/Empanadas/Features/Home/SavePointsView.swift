@@ -110,7 +110,6 @@ struct SavePointsView: View {
                     .font(.brand(.headline, .bold))
                 Text("Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.")
                     .font(.subheadline)
-                    .opacity(0.9)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

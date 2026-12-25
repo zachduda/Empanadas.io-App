@@ -164,14 +164,15 @@ private struct SessionRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Image(systemName: session.systemImage)
                 .font(.title3)
                 .foregroundStyle(session.current ? Color.green : session.app ? Color.accentColor : Color.secondary)
                 .scaledSquare(32, relativeTo: .title3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.name)
+                WholeWords(session.name)
                     .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 if !details.isEmpty {
                     Text(details)

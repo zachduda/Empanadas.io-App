@@ -86,6 +86,7 @@ struct FeedbackView: View {
                         Text(subject.label).tag(Optional(subject.id))
                     }
                 }
+                .menuUntilLargeText()
                 .tint(Palette.secondaryText)
             }
 

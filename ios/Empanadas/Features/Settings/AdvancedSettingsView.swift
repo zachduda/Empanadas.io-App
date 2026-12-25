@@ -24,6 +24,7 @@ struct AdvancedSettingsView: View {
                         Text("\(fps) FPS").tag(fps)
                     }
                 }
+                .menuUntilLargeText()
                 .tint(Palette.secondaryText)
                 LabeledContent("Cache Size", value: cacheSize.map { $0.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)) } ?? "…")
                 LabeledContent("Offline Games", value: offlineGamesStatus)

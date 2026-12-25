@@ -231,8 +231,7 @@ private struct LeaderboardBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Self.title(for: shown(game)))
                     .font(.brand(.title2, .extraBold))
-                    .oneLineUntilLargeText()
-                    .shrinksToFitWidth(0.7)
+                    .oneLineUntilLargeText(scale: 0.7)
                     .accessibilityAddTraits(.isHeader)
                 Text(friends ? String(localized: "Ranked among you and your friends.") : Self.subtitle(for: shown(game)))
                     .font(.subheadline)
@@ -247,7 +246,7 @@ private struct LeaderboardBanner: View {
     }
 
     private var places: some View {
-        let columns = textSize >= .xxLarge ? 2 : max(1, games.count)
+        let columns = textSize.isAccessibilitySize ? 1 : textSize >= .xxLarge ? 2 : max(1, games.count)
         return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
             ForEach(Array(stride(from: 0, to: games.count, by: columns)), id: \.self) { start in
                 GridRow {
@@ -294,6 +293,8 @@ private struct LeaderboardBanner: View {
                         .fill(isOnline ? Palette.online : Color.white.opacity(0.5))
                         .frame(width: 8, height: 8)
                     Text(isOnline ? Self.freshness(generated, now: context.date) : String(localized: "Saved for offline"))
+                        .lineLimit(1)
+                        .shrinksToFitWidth(0.5)
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
@@ -307,10 +308,13 @@ private struct LeaderboardBanner: View {
         let selected = option == game
         let rank = board?.place(on: shown(option))
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        // One to a line: the place goes at its end.
+        let wide = textSize.isAccessibilitySize
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 2))
         return Button {
             withAnimation(.smooth) { game = option }
         } label: {
-            VStack(spacing: 2) {
+            layout {
                 // Not a Label: in a List row it takes the row's layout, the symbol at one edge and the name at the other.
                 HStack(spacing: 4) {
                     Image(systemName: option.systemImage)
@@ -320,9 +324,9 @@ private struct LeaderboardBanner: View {
                 .font(.caption.weight(.bold))
                 // A single word shrinks rather than break in two.
                 .lineLimit(option.title.contains(" ") ? 2 : 1)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(wide ? .leading : .center)
                 .minimumScaleFactor(0.65)
-                .frame(maxHeight: .infinity)
+                .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity, alignment: wide ? .leading : .center)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)
@@ -331,7 +335,7 @@ private struct LeaderboardBanner: View {
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 8)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, wide ? 12 : 4)
             .background(selected ? Color.white : Color.black.opacity(0.18), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(selected ? 0 : 0.3), lineWidth: 1))
             .contentShape(shape)
@@ -359,7 +363,9 @@ private struct LeaderboardRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At the largest sizes, the place above the name rather than taking a third of its width.
+        let line = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        line {
             Text(row.rank, format: .number)
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .lineLimit(1)
@@ -381,7 +387,7 @@ private struct LeaderboardRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(row.username)
+                        WholeWords(row.username)
                             .font(.body.weight(.semibold))
                             .oneLineUntilLargeText()
                         if isYou {
@@ -421,6 +427,8 @@ private struct LeaderboardRow: View {
                     VStack(alignment: stacked ? .leading : .trailing, spacing: 0) {
                         Text(score, format: .number)
                             .font(.body.weight(.bold).monospacedDigit())
+                            .lineLimit(1)
+                            .shrinksToFitWidth(0.5)
                         Text(Leaderboard.unit(for: board, count: score))
                             .font(.caption2)
                             .foregroundStyle(Palette.secondaryText)
