@@ -1,20 +1,24 @@
 
-import { h, replace, button, icon } from '../dom.js';
+import { h, replace, patch, button, icon } from '../dom.js';
 import { num, short, ago, bytes, GAMES, openGames } from '../format.js';
 import { gameArt, gameGlyph } from '../components.js';
+import { get } from '../data.js';
 import { alertBanners } from '../alerts.js';
 
 const BUG_REPORT = 5;
-const REPORT_REASON = { spin: BUG_REPORT, flappy: BUG_REPORT, tower: BUG_REPORT, goop: BUG_REPORT };
 
 export function mount(container, { app }) {
 	const inner = h('div', { class: 'content-inner' });
+	const cards = h('div', { class: 'grid two' });
+	const foot = h('div', { class: 'muted small games-foot', hidden: true });
+	const alerts = alertBanners(app, 'games');
 	replace(container, inner);
+	replace(inner, h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))), alerts.el, cards, foot);
 
 	let status = app.state.games;
 	let dashboard = app.state.dashboard;
 	let board = null;
-	const alerts = alertBanners(app, 'games');
+	let gone = false;
 
 	function rankIn(name) {
 		if (!board || !Array.isArray(board[name])) return null;
@@ -49,7 +53,7 @@ export function mount(container, { app }) {
 		], (id) => {
 			if (id === 'play') app.play(name);
 			if (id === 'board') app.navigate({ screen: 'leaderboard', game: name });
-			if (id === 'report') app.navigate({ screen: 'feedback', reason: REPORT_REASON[name] });
+			if (id === 'report') app.navigate({ screen: 'feedback', reason: BUG_REPORT });
 		});
 	}
 
@@ -78,50 +82,60 @@ export function mount(container, { app }) {
 		return el;
 	}
 
+	async function checkForUpdates(e) {
+		e.currentTarget.disabled = true;
+		try {
+			status = await window.native.games.update();
+		} catch (err) {
+			app.toast("Couldn't check for updates. Try again.", 'error');
+		}
+		draw();
+	}
+
+	// Only what changed is swapped: the main process says how a download is going several times a second.
 	function draw() {
+		if (gone) return;
 		const history = (status && status.history) || {};
 		const recent = openGames(dashboard).sort((a, b) => (history[b] || 0) - (history[a] || 0))[0];
-		const hasRecent = !!history[recent];
-
-		const foot = status ? h('div', { class: 'muted small games-foot' },
+		patch(cards, openGames(dashboard).map((name) => card(name, !!history[recent] && name === recent)));
+		foot.hidden = !status;
+		if (!status) return;
+		patch(foot,
 			icon('download'),
 			h('span', { title: status.files ? num(status.files) + ' game files kept on this computer' : null }, status.files ? bytes(status.bytes) : 'Downloads the first time you play'),
 			status.syncing
 				? h('span', { class: 'row-flex' }, '·', h('span', { class: 'spinner' }), 'Updating ' + num(status.progress.done) + ' of ' + num(status.progress.total))
 				: status.syncedAt ? h('span', null, '· Checked ' + ago(status.syncedAt)) : null,
-			button('Check for Updates', async (e) => {
-				const btn = e.currentTarget;
-				btn.disabled = true;
-				status = await window.native.games.update();
-				draw();
-			}, { kind: 'small', disabled: status.syncing || !navigator.onLine })) : null;
-
-		replace(inner,
-			h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Games'))),
-			alerts.el,
-			h('div', { class: 'grid two' }, openGames(dashboard).map((name) => card(name, hasRecent && name === recent))),
-			foot);
+			!status.syncing && status.lastError ? h('span', null, '· ' + status.lastError) : null,
+			button('Check for Updates', checkForUpdates, { kind: 'small', disabled: status.syncing || !navigator.onLine }));
 	}
 
 	draw();
-	window.native.games.status().then((s) => { status = s; draw(); });
-	window.native.data.cached('leaderboard').then((r) => { if (r && r.data) { board = r.data; draw(); } });
-	if (!dashboard) window.native.data.cached('dashboard').then((r) => { if (r && r.data) { dashboard = r.data; draw(); } });
+	window.native.games.status().then((s) => { status = s; draw(); }, () => {});
+	window.native.data.cached('leaderboard').then((r) => { if (r && r.data) { board = r.data; draw(); } }, () => {});
+	if (!dashboard) window.native.data.cached('dashboard').then((r) => { if (r && r.data) { dashboard = r.data; draw(); } }, () => {});
 
 	const offs = [
 		app.on('games', (s) => { status = s; draw(); }),
 		app.on('dashboard', (r) => { if (r && r.data) { dashboard = r.data; draw(); } })
 	];
+	window.addEventListener('online', draw);
+	window.addEventListener('offline', draw);
 
 	return {
 		title: 'Games',
 		async refresh() {
-			status = await window.native.games.status();
-			const b = await window.native.data.load('leaderboard');
-			if (b && b.data) board = b.data;
+			const [s, b, d] = await Promise.all([window.native.games.status().catch(() => null), get('leaderboard'), get('dashboard')]);
+			status = s || status;
+			board = b.data || board;
+			dashboard = d.data || dashboard;
 			draw();
+			if (!b.ok && !d.ok) app.toast(d.error.message, 'error');
 		},
 		destroy() {
+			gone = true;
+			window.removeEventListener('online', draw);
+			window.removeEventListener('offline', draw);
 			offs.forEach((off) => off());
 			alerts.destroy();
 		}

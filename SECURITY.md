@@ -24,5 +24,14 @@ Verification is fail-closed, anything that doesn't clear will not go through and
 | SHA-256 | the release asset's `digest` field from the GitHub API | `requireHash` |
 | SHA-512 | the platform's `latest*.yml`, matched to this asset by name | `requireHash` |
 | OpenPGP | `<asset>.sig` next to the asset, against a key pinned in `release-keys.json` | presence of `release-keys.json` |
-| Authenticode (Windows) | `Get-AuthenticodeSignature` on the installer | `requireSignature`, `pinnedThumbprints`, `expectedPublisher` |
+| Authenticode (Windows) | `Get-AuthenticodeSignature` on the installer | `requireWindowsSignature`, `pinnedThumbprints`, `expectedPublisher` |
 | codesign + Gatekeeper (macOS) | `codesign --verify --deep --strict`, then `spctl --assess` | `requireSignature`, `macTeamId`, `macBundleId`, `macRequireNotarized` |
+
+Two of these are not on yet. Windows builds are unsigned, so `requireWindowsSignature` is
+off: a missing or bad Authenticode signature is only logged, and the hashes and the OpenPGP
+signature decide. On macOS no `macTeamId` is pinned, so the app doesn't update itself there
+and points to the download page.
+
+The app's screens can also be updated from empanadas.io between releases. They are used only
+when the same OpenPGP release key signed the list of their hashes (`lib/resources.js`), so the
+site alone can't change them.

@@ -140,6 +140,31 @@ check('a search asks the site with the words and the conversation, and opens not
 	await assert.rejects(client.searchMessages('   '), (e) => e.code === 'invalid');
 });
 
+check('once more can be opened, every conversation is walked again and what was unreadable is no longer counted', () => {
+	const at = fs.mkdtempSync(path.join(dir, 'rewalk-'));
+	const index = createSearchIndex(at);
+	index.add(ME, THEM, { id: 5, text: 'kept words', sent: 5 });
+	index.unreadable(ME, THEM, 4);
+	index.setProgress(ME, THEM, { before: null, done: true });
+	const generation = index.generation;
+	index.rewalk(ME);
+	assert.deepStrictEqual(index.progress(ME, THEM), { before: null, done: false });
+	assert.notStrictEqual(index.generation, generation, 'a walk under way stops');
+	const found = index.search(ME, 'kept');
+	assert.deepStrictEqual([found.results.length, found.unsearchable], [1, 0]);
+	index.rewalk('not an account');
+});
+
+check('a kept index missing its unreadable list still loads', () => {
+	const at = fs.mkdtempSync(path.join(dir, 'odd-'));
+	fs.mkdirSync(path.join(at, '42'));
+	fs.writeFileSync(path.join(at, '42', 'search.json'), JSON.stringify({ convos: { [THEM]: { m: { 3: ['odd file', 3, 0] } } } }));
+	const index = createSearchIndex(at);
+	assert.strictEqual(index.search('42', 'odd').results.length, 1);
+	index.unreadable('42', THEM, 2);
+	assert.strictEqual(index.search('42', 'odd').unsearchable, 1);
+});
+
 check('deleting what the player sent in a conversation takes it out of search, theirs stays', () => {
 	const index = createSearchIndex(fs.mkdtempSync(path.join(dir, 'mine-')));
 	index.add(ME, THEM, { id: 1, text: 'my secret plan', sent: 1, from_me: true });

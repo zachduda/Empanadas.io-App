@@ -3,16 +3,22 @@
 import { h, icon, button } from './dom.js';
 import { ago } from './format.js';
 
+const FAILED = { ok: false, error: { code: 'unknown', message: 'Something went wrong. Try again.' } };
+
+// As native.data's, but always answers: a call that breaks is { ok: false } too, so nothing is left waiting.
+export const get = (key, params) => window.native.data.load(key, params || {}).catch(() => FAILED);
+export const act = (action, params) => window.native.data.act(action, params).catch(() => FAILED);
+
 export async function load(key, params, render, { cached = true } = {}) {
 	let shown = false;
 	if (cached) {
-		const kept = await window.native.data.cached(key, params || {});
+		const kept = await window.native.data.cached(key, params || {}).catch(() => null);
 		if (kept && kept.ok && kept.data) {
 			render(kept, false);
 			shown = true;
 		}
 	}
-	const result = await window.native.data.load(key, params || {});
+	const result = await get(key, params);
 	render(result, shown);
 	return result;
 }

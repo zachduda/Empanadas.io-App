@@ -1,6 +1,6 @@
 {
   "name": "empanadas.io",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Empanadas.io for Mac and Windows: native screens, and the games kept on your computer so they start fast and play offline.",
   "main": "main.js",
   "publisherName": "Empanadas.io",
@@ -37,6 +37,8 @@
       "!.github",
       "!README.md",
       "!SECURITY.md",
+      "!Poppins.ttf",
+      "!Empanadas.io-iOS.xcworkspace",
       "!native/**/*",
       "native/macpasskey/build/Release/macpasskey.node",
       "!build/embedded.provisionprofile"

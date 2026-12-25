@@ -11,6 +11,7 @@ Object.defineProperty(process, 'platform', { value: 'linux' });
 const dialogs = [];
 let latest = '1.0.0';
 let asked = 0;
+let answer = null;
 
 const electronStub = {
 	app: { getVersion: () => '1.0.0', getPath: () => '/tmp', isPackaged: true },
@@ -20,10 +21,11 @@ const electronStub = {
 			asked++;
 			const req = Object.assign(new EventEmitter(), { setHeader() {}, abort() {}, followRedirect() {} });
 			req.end = () => setImmediate(() => {
-				const res = Object.assign(new EventEmitter(), { statusCode: 200, headers: {}, resume() {} });
+				if (answer && answer.error) { req.emit('error', new Error(answer.error)); return; }
+				const res = Object.assign(new EventEmitter(), { statusCode: (answer && answer.status) || 200, headers: {}, resume() {} });
 				req.emit('response', res);
 				setImmediate(() => {
-					res.emit('data', Buffer.from(JSON.stringify({ tag_name: 'v' + latest, assets: [] })));
+					res.emit('data', Buffer.from((answer && answer.body) || JSON.stringify({ tag_name: 'v' + latest, assets: [] })));
 					res.emit('end');
 				});
 			});
@@ -69,6 +71,20 @@ async function main() {
 	await running;
 	assert.strictEqual(dialogs.length, 1, 'a check asked for during another was not answered');
 	console.log('  ok    asking during an unasked check answers when it finishes');
+
+	dialogs.length = 0;
+	for (const [what, words] of [
+		[{ error: 'net::ERR_INTERNET_DISCONNECTED' }, /offline/], [{ error: 'net::ERR_CONNECTION_RESET' }, /interrupted/],
+		[{ status: 403 }, /in an hour/], [{ status: 502 }, /couldn't be reached/], [{ body: '<html>Sign in to the Wi-Fi</html>' }, /couldn't be reached/]
+	]) {
+		answer = what;
+		await updater.checkForUpdates({ silent: false });
+		const said = dialogs.pop();
+		assert.strictEqual(said.message, "Couldn't check for updates.");
+		assert(words.test(said.detail) && !/net::|HTTP|https:|token/.test(said.detail), 'said: ' + said.detail);
+		assert.deepStrictEqual([updater.getState().status, updater.getState().error, updater.getState().version], ['error', said.detail, null]);
+	}
+	console.log('  ok    a check that fails says why in words');
 }
 
 main().then(() => process.exit(0), (err) => {

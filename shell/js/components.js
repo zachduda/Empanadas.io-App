@@ -75,20 +75,22 @@ export function numberTile(label, value, symbol, tint) {
 			h('div', { class: 'label' }, label)));
 }
 
-export function playerRow(player, { subtitle, trail, onOpen, me = false } = {}) {
-	const row = h(onOpen ? 'button' : 'div', {
-		type: onOpen ? 'button' : null,
-		class: 'list-row' + (me ? ' me' : '') + (onOpen ? ' clickable' : '')
+// A row with buttons of its own can't be one: its name is the button then, stretched over the row (app.css .row-open).
+export function playerRow(player, { subtitle, trail, onOpen, lead = null, me = false } = {}) {
+	const end = trail ? h('div', { class: 'trail' }, trail) : null;
+	const split = !!onOpen && !!end && !!end.querySelector('button');
+	const row = h(onOpen && !split ? 'button' : 'div', {
+		type: onOpen && !split ? 'button' : null,
+		class: 'list-row' + (me ? ' me' : '') + (onOpen ? ' clickable' : ''),
+		'data-key': player.id
 	},
+	lead,
 	avatar(player.pfp, null, player.state ? presenceOf(player.state) : null),
-	h('div', { class: 'main' },
+	h(split ? 'button' : 'div', { type: split ? 'button' : null, class: 'main' + (split ? ' row-open' : '') },
 		h('div', { class: 'title' }, player.username || 'Player'),
 		subtitle ? h('div', { class: 'subtitle' }, subtitle) : null),
-	trail ? h('div', { class: 'trail' }, trail) : null);
-	if (onOpen) row.addEventListener('click', (e) => {
-		if (e.target.closest('.trail button')) return;
-		onOpen();
-	});
+	end);
+	if (onOpen) (split ? row.querySelector('.row-open') : row).addEventListener('click', onOpen);
 	return row;
 }
 
@@ -102,8 +104,11 @@ export function badges(profile) {
 
 export { picture };
 
-// Shared by settings.js and appsettings.js.
+// Shared by settings.js and appsettings.js. Several of its buttons say "Manage" or "Open", so each is named after its row too.
 export function setting(title, desc, control, leadIcon) {
+	for (const el of [control].flat()) {
+		if (el && el.localName === 'button' && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.textContent + ', ' + title);
+	}
 	return h('div', { class: 'setting' },
 		leadIcon ? icon(leadIcon, 'lead') : null,
 		h('div', { class: 'main' }, h('div', { class: 'title' }, title), desc ? h('div', { class: 'desc' }, desc) : null),
@@ -114,16 +119,23 @@ export function settingsGroup(title, rows) {
 	return h('section', { class: 'settings-group' }, title ? h('h2', null, title) : null, h('div', { class: 'card' }, rows));
 }
 
-// onChange(on) resolves false to put the switch back.
+// onChange(on) resolves false to put the switch back. Not disabled meanwhile, which would take the focus off it. data-on is for patch(), which can't see checked.
 export function settingSwitch(checked, onChange, { disabled = false, label } = {}) {
-	const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': label, disabled });
-	input.checked = !!checked;
+	const input = h('input', { type: 'checkbox', class: 'switch', role: 'switch', 'aria-label': label, 'data-on': String(!!checked), disabled });
+	let saving = false;
+	const set = (on) => {
+		input.checked = on;
+		input.dataset.on = String(on);
+	};
+	set(!!checked);
+	input.addEventListener('click', (e) => { if (saving) e.preventDefault(); });
 	input.addEventListener('change', async () => {
 		const want = input.checked;
-		input.disabled = true;
-		const ok = await onChange(want);
-		input.disabled = false;
-		if (ok === false) input.checked = !want;
+		set(want);
+		saving = true;
+		const ok = await Promise.resolve(onChange(want)).catch(() => false);
+		saving = false;
+		if (ok === false) set(!want);
 	});
 	return input;
 }

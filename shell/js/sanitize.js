@@ -27,7 +27,8 @@ function isSiteUrl(url) {
 function convert(node) {
 	if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue);
 	if (node.nodeType !== Node.ELEMENT_NODE) return null;
-	const tag = node.tagName;
+	// An SVG's is in lower case.
+	const tag = node.tagName.toUpperCase();
 	if (DROP.has(tag)) return null;
 	const kids = () => Array.from(node.childNodes).map(convert).filter(Boolean);
 

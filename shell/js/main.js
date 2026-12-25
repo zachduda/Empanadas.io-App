@@ -1,5 +1,5 @@
 
-import { h, icon, iconButton, avatar, replace, clear, button } from './dom.js';
+import { h, icon, iconButton, avatar, replace, patch, clear, button } from './dom.js';
 import { GAMES, openGames, num, short, ago, plural, pumpkinSeason } from './format.js';
 import { gameArt, presenceOf } from './components.js';
 import * as welcome from './screens/welcome.js';
@@ -48,7 +48,8 @@ const state = {
 	panel: null,
 	hasNewUpdates: false,
 	signin: null,
-	fullscreen: false
+	fullscreen: false,
+	refreshing: false
 };
 
 const listeners = new Map();
@@ -69,6 +70,32 @@ function dismissModal() {
 	return !root.querySelector('.modal');
 }
 
+const sameRoute = (a, b) => a.screen === b.screen && String(a.id || '').toLowerCase() === String(b.id || '').toLowerCase();
+
+// Back returns to where the screen was scrolled to, once enough of it is drawn again. Not over the player's own scrolling.
+function returnTo(top) {
+	if (!top) return;
+	const content = $('content');
+	const screen = state.current;
+	const moves = ['wheel', 'pointerdown', 'keydown'];
+	const stop = () => {
+		drawn.disconnect();
+		clearTimeout(timer);
+		for (const move of moves) content.removeEventListener(move, stop);
+	};
+	const go = () => {
+		if (state.current !== screen) { stop(); return; }
+		if (content.scrollHeight - content.clientHeight < top) return;
+		content.scrollTop = top;
+		stop();
+	};
+	const drawn = new MutationObserver(go);
+	const timer = setTimeout(stop, 3000);
+	drawn.observe(content, { childList: true, subtree: true });
+	for (const move of moves) content.addEventListener(move, stop, { passive: true });
+	go();
+}
+
 export const app = {
 	state,
 
@@ -84,8 +111,8 @@ export const app = {
 		const isSection = SECTIONS.some((s) => s.screen === route.screen) && !route.id;
 		if (isSection || route.screen === 'settings') {
 			state.stack = [];
-		} else if (!replaceTop) {
-			state.stack.push(state.route);
+		} else if (!replaceTop && !sameRoute(route, state.route)) {
+			state.stack.push(Object.assign({}, state.route, { scrollTop: $('content').scrollTop }));
 		}
 		show(route);
 	},
@@ -100,21 +127,29 @@ export const app = {
 			return;
 		}
 		const previous = state.stack.pop();
-		if (previous) show(previous);
+		if (!previous) return;
+		show(previous);
+		returnTo(previous.scrollTop);
 	},
 
 	play(name, query) {
 		return native.games.play(name, query).then((result) => {
 			if (result && !result.ok && result.error) app.toast(result.error.message, 'error');
 			return result;
+		}, () => {
+			app.toast("The game couldn't be started. Try again.", 'error');
+			return { ok: false };
 		});
 	},
 
-	toast(message, kind = 'info', { timeout = 4500 } = {}) {
+	// Long ones stay long enough to read; one said again replaces the first.
+	toast(message, kind = 'info', { timeout = Math.max(4500, String(message).length * 75) } = {}) {
+		const list = $('toasts');
 		const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' },
 			icon(kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info'), h('div', null, message));
+		for (const before of [...list.children]) if (before.textContent === t.textContent) before.remove();
 		t.addEventListener('click', () => t.remove());
-		$('toasts').appendChild(t);
+		list.appendChild(t);
 		setTimeout(() => t.remove(), timeout);
 	},
 
@@ -145,7 +180,8 @@ export const app = {
 				}
 			}
 			const onKey = (e) => {
-				if (e.key === 'Escape') { e.preventDefault(); close(dismissed); }
+				// Only this dialog: not what is behind it too.
+				if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(dismissed); }
 				// Enter from a text box confirms; on a button it is that button's.
 				if (e.key === 'Enter' && !e.isComposing && !ok.disabled && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); ok.click(); }
 			};
@@ -240,14 +276,19 @@ function show(route) {
 	content.focus({ preventScroll: true });
 }
 
-function refreshScreen() {
+// The title bar's arrow turns until the answer is in, for one turn at least.
+async function refreshScreen() {
 	if ($('modal-root').firstChild) return;
-	if (state.panel && state.panel.screen) {
-		state.panel.screen.refresh();
-		return;
-	}
-	if (state.current && state.current.refresh) state.current.refresh();
+	const screen = state.panel && state.panel.screen ? state.panel.screen : state.current;
+	let work = null;
+	if (screen && screen.refresh) work = screen.refresh();
 	else if (state.session.signedIn) show(state.route);
+	if (state.refreshing) return;
+	state.refreshing = true;
+	drawTitlebar();
+	await Promise.allSettled([work, new Promise((resolve) => setTimeout(resolve, 900))]);
+	state.refreshing = false;
+	drawTitlebar();
 }
 
 function openMessages(route) {
@@ -284,7 +325,7 @@ function closeMessages(instant = false) {
 		return;
 	}
 	panel.layer.classList.add('closing');
-	panel.body.addEventListener('animationend', () => finishClose(panel), { once: true });
+	panel.body.addEventListener('animationend', (e) => { if (e.target === panel.body) finishClose(panel); });
 	setTimeout(() => finishClose(panel), 400);
 }
 
@@ -318,7 +359,6 @@ function sectionOf(route) {
 // Kept between redraws so it slides rather than jumps.
 const navIndicator = h('span', { class: 'nav-indicator', 'aria-hidden': 'true' });
 
-
 function navLabel(text, aside) {
 	return h('div', { class: 'nav-section' }, h('span', null, text), aside ? h('span', { class: 'aside' }, aside) : null);
 }
@@ -342,7 +382,7 @@ function navFriends(friends, selected) {
 		navLabel(online ? 'Online Now' : 'Recently Active', online ? h('span', { class: 'live' }, h('span', { class: 'live-dot' }), num(online)) : null),
 		list.map((f) => {
 			const on = selected && String(f.uuid).toLowerCase() === selected;
-			const row = h('button', { type: 'button', class: 'nav-friend', title: 'View ' + f.username + "'s profile", 'aria-current': on ? 'page' : null },
+			const row = h('button', { type: 'button', class: 'nav-friend', 'data-key': f.uuid, title: 'View ' + f.username + "'s profile", 'aria-current': on ? 'page' : null },
 				avatar(f.pfp, 'sm', presenceOf(f.state)),
 				h('span', { class: 'who' }, h('span', { class: 'name' }, f.username), h('span', { class: 'state' }, f.label || f.state)));
 			row.addEventListener('click', () => app.navigate({ screen: 'profile', id: f.uuid }));
@@ -357,7 +397,7 @@ function navRecent() {
 	return h('div', { class: 'nav-block nav-recent' },
 		navLabel('Jump Back In'),
 		h('div', { class: 'nav-games' }, order.map((name) => {
-			const b = h('button', { type: 'button', class: 'nav-game', title: 'Play ' + GAMES[name].full + (history[name] ? ' (played ' + ago(history[name]) + ')' : '') },
+			const b = h('button', { type: 'button', class: 'nav-game', 'data-key': name, title: 'Play ' + GAMES[name].full + (history[name] ? ' (played ' + ago(history[name]) + ')' : '') },
 				gameArt(name), h('span', null, GAMES[name].name));
 			b.addEventListener('click', () => app.play(name));
 			return b;
@@ -367,7 +407,7 @@ function navRecent() {
 // Only while there is something to claim; the streak and countdown are on Home.
 function navDaily(daily) {
 	if (!daily || daily.claimed) return null;
-	const b = h('button', { type: 'button', class: 'nav-daily ready', title: 'Claim it on Home' },
+	const b = h('button', { type: 'button', class: 'nav-daily ready', 'data-key': 'daily', title: 'Claim it on Home' },
 		h('span', { class: 'nav-ic' }, icon('giftFill')),
 		h('span', { class: 'who' }, h('span', { class: 'name' }, 'Daily reward ready'),
 			h('span', { class: 'sub' }, 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers')));
@@ -392,18 +432,19 @@ function drawSidebar() {
 	const friendList = sidebarFriends(d && d.friends);
 	const friendSelected = viewing && friendList.some((f) => String(f.uuid).toLowerCase() === viewing);
 	const current = open ? 'messages' : friendSelected ? 'friend:' + viewing : sectionOf(route);
-	let active = null;
 	const item = (section) => {
+		const waiting = section.screen === 'friends' ? state.pendingFriends : section.screen === 'messages' ? state.unreadMessages : 0;
 		const b = h('button', {
 			type: 'button',
 			class: 'nav-item',
 			'data-screen': section.screen,
+			'data-key': section.screen,
+			'data-same': [section.screen, current === section.screen, waiting].join(' '),
 			'aria-current': current === section.screen ? 'page' : null
 		}, h('span', { class: 'nav-ic' }, icon(section.icon)), h('span', null, section.label),
-		section.screen === 'friends' && state.pendingFriends ? h('span', { class: 'count', title: state.pendingFriends + ' friend requests' }, String(state.pendingFriends)) : null,
-		section.screen === 'messages' && state.unreadMessages ? h('span', { class: 'count unread', title: state.unreadMessages + ' unread' }, state.unreadMessages > 99 ? '99+' : String(state.unreadMessages)) : null);
+		waiting && section.screen === 'friends' ? h('span', { class: 'count', title: plural(waiting, 'friend request') }, String(waiting)) : null,
+		waiting && section.screen === 'messages' ? h('span', { class: 'count unread', title: num(waiting) + ' unread' }, waiting > 99 ? '99+' : String(waiting)) : null);
 		b.addEventListener('click', () => app.navigate({ screen: section.screen }));
-		if (current === section.screen) active = b;
 		return b;
 	};
 
@@ -411,7 +452,7 @@ function drawSidebar() {
 	const xp = (d && d.xp) || {};
 	const name = (account && account.username) || state.session.username || 'You';
 	const rank = xp.rank ? (xp.icon ? xp.icon + ' ' : '') + xp.rank : 'Settings';
-	const who = h('button', { type: 'button', class: 'nav-account', title: 'Settings', 'aria-current': current === 'settings' ? 'page' : null },
+	const who = h('button', { type: 'button', class: 'nav-account', 'data-key': 'account', title: 'Settings', 'aria-current': current === 'settings' ? 'page' : null },
 		avatar(account && account.pfp, 'md'),
 		h('span', { class: 'who' },
 			h('div', { class: 'name' }, name),
@@ -427,10 +468,8 @@ function drawSidebar() {
 	if (d) parts.push(navDaily(d.daily));
 	parts.push(who);
 
-	for (const child of [...nav.childNodes]) if (child !== navIndicator) nav.removeChild(child);
-	if (!navIndicator.parentNode) nav.appendChild(navIndicator);
-	for (const el of parts) if (el) nav.appendChild(el);
-	if (friendSelected) active = nav.querySelector('.nav-friend[aria-current]');
+	patch(nav, navIndicator, parts);
+	const active = nav.querySelector('.nav-item[aria-current], .nav-friend[aria-current]');
 
 	const previous = nav.dataset.current || '';
 	nav.dataset.current = current || '';
@@ -472,46 +511,45 @@ function syncHeading() {
 	});
 }
 
+const shortcut = (key) => (state.info && state.info.isMac ? '⌘' : 'Ctrl+') + key;
+
 function drawTitlebar() {
 	const lead = $('titlebar-lead');
 	const title = $('titlebar-title');
 	const trail = $('titlebar-trail');
 	const root = $('app');
-	clear(lead);
-	clear(trail);
 
 	if (!state.session.signedIn) {
 		root.classList.remove('playing');
-		replace(title, '');
+		patch(lead);
+		patch(title);
+		patch(trail);
 		return;
 	}
 
 	const g = state.game;
 	if (g && !g.hidden) {
 		root.classList.add('playing');
-		lead.appendChild(button('Home', () => native.games.close(), { kind: 'quiet small', icon: 'back', title: 'Close the game and go back (' + (state.info && state.info.isMac ? '⌘' : 'Ctrl+') + 'W)' }));
-		replace(title, g.loading ? h('span', { class: 'row-flex', style: { justifyContent: 'center' } }, h('span', { class: 'spinner' }), 'Loading ' + g.title + '…') : (GAMES[g.name] ? GAMES[g.name].full : g.title));
+		patch(lead, button('Home', () => native.games.close(), { kind: 'quiet small', icon: 'back', title: 'Close the game and go back (' + shortcut('W') + ')' }));
+		patch(title, g.loading ? h('span', { class: 'row-flex', style: { justifyContent: 'center' } }, h('span', { class: 'spinner' }), 'Loading ' + g.title + '…') : (GAMES[g.name] ? GAMES[g.name].full : g.title));
 		// The window's enter and leave events redraw this; on a Mac the change isn't done when the call returns.
-		trail.appendChild(iconButton(g.fullscreen || state.fullscreen ? 'exitFullscreen' : 'fullscreen', 'Full Screen', () => native.window.toggleFullscreen()));
+		const full = g.fullscreen || state.fullscreen;
+		patch(trail, iconButton(full ? 'exitFullscreen' : 'fullscreen', full ? 'Exit Full Screen' : 'Full Screen', () => native.window.toggleFullscreen()));
 		return;
 	}
 
 	root.classList.remove('playing');
 	const inMessages = state.panel && !state.panel.closing;
-	if (state.stack.length && !inMessages) {
-		lead.appendChild(iconButton('back', 'Back', () => app.back()));
-	}
-	replace(title, inMessages ? 'Messages' : state.title || '');
+	patch(lead, state.stack.length && !inMessages ? iconButton('back', 'Back', () => app.back(), { title: 'Back (' + shortcut('[') + ')' }) : null);
+	patch(title, inMessages ? 'Messages' : state.title || '');
 	syncHeading();
 
-	if (g && g.hidden) {
-		trail.appendChild(button('Return to ' + g.title, () => native.games.show(), { kind: 'primary small', icon: 'play' }));
-	}
-	const refresh = iconButton('refresh', 'Refresh', () => refreshScreen());
-	trail.appendChild(refresh);
-	const bell = iconButton('bell', 'Updates', () => app.navigate({ screen: 'updates' }));
+	const bell = iconButton('bell', state.hasNewUpdates ? 'Updates, something new' : 'Updates', () => app.navigate({ screen: 'updates' }), { title: 'Updates' });
 	if (state.hasNewUpdates) bell.appendChild(h('span', { class: 'dot' }));
-	trail.appendChild(bell);
+	patch(trail,
+		g && g.hidden ? button('Return to ' + g.title, () => native.games.show(), { kind: 'primary small', icon: 'play' }) : null,
+		iconButton('refresh', 'Refresh', () => refreshScreen(), { class: state.refreshing ? 'spinning' : '', title: 'Refresh (' + shortcut('R') + ')' }),
+		bell);
 }
 
 function applyWindow(w) {
@@ -535,6 +573,7 @@ function applySession(session) {
 		if (was) dismissModal();
 		messages.forgetKept();
 		profile.forgetProfiles();
+		feedback.forgetDraft();
 		state.stack = [];
 		state.dashboard = null;
 		state.pendingFriends = 0;
@@ -644,5 +683,9 @@ async function start() {
 
 start().catch((err) => {
 	console.error(err);
-	replace($('content'), h('div', { class: 'empty-state' }, h('h2', null, 'Something went wrong'), h('p', null, String(err && err.message))));
+	$('app').classList.remove('booting');
+	$('app').removeAttribute('aria-busy');
+	replace($('content'), h('div', { class: 'empty-state' }, h('h2', null, "The app couldn't start"),
+		h('p', null, "Try again. If that doesn't help, quit Empanadas.io and open it again."),
+		h('div', { class: 'actions' }, button('Try Again', () => location.reload(), { kind: 'primary' }))));
 });

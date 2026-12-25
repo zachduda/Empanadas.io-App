@@ -1,7 +1,7 @@
 
-import { h, replace, button, icon, avatar } from '../dom.js';
+import { h, replace, keepFocus, button, busy, icon, avatar } from '../dom.js';
 import { num } from '../format.js';
-import { load, staleBanner, errorState, skeleton } from '../data.js';
+import { act, load, staleBanner, errorState, skeleton } from '../data.js';
 import { setting, settingsGroup as group, settingSwitch as toggle } from '../components.js';
 import { mountAppPart } from './appsettings.js';
 import { openStatusSheet } from '../statussheet.js';
@@ -30,7 +30,7 @@ export function mount(container, { app, params = {} }) {
 		const value = Number(settings[field]) === 1;
 		return toggle(invert ? !value : value, async (on) => {
 			const v = (invert ? !on : on) ? 1 : 0;
-			const result = await window.native.data.act('updateSetting', { field, value: v });
+			const result = await act('updateSetting', { field, value: v });
 			if (!result.ok) {
 				app.toast(result.error.message, 'error');
 				return false;
@@ -42,21 +42,29 @@ export function mount(container, { app, params = {} }) {
 
 	function themeControl(settings) {
 		const current = Number(settings.theme) || 0;
+		const use = (value) => {
+			window.native.theme.set(value);
+			settings.theme = value;
+			draw();
+		};
 		return h('div', { class: 'segmented', role: 'group', 'aria-label': 'Theme' },
 			[['System', 0], ['Light', 1], ['Dark', 2]].map(([label, value]) => h('button', {
 				type: 'button',
 				'aria-pressed': String(current === value),
 				onclick: async () => {
-					await window.native.theme.set(value);
-					settings.theme = value;
-					draw();
-					const result = await window.native.data.act('updateSetting', { field: 'theme', value });
-					if (!result.ok) app.toast(result.error.message, 'error');
+					if (current === value) return;
+					use(value);
+					const result = await act('updateSetting', { field: 'theme', value });
+					if (result.ok) return;
+					app.toast(result.error.message, 'error');
+					if (settings.theme === value) use(current);
 				}
 			}, label)));
 	}
 
-	function draw() {
+	const draw = () => keepFocus(accountPart, drawAccount);
+
+	function drawAccount() {
 		const result = last;
 		if (!result) {
 			replace(accountPart, skeleton(6, 30));
@@ -100,7 +108,7 @@ export function mount(container, { app, params = {} }) {
 				setting('Public Profile', 'On: anyone can see your stats. Off: only your friends.', accountToggle('publicaccount', s, 'Public Profile')),
 				d.has_birthday ? setting('Show Star Sign', 'On your profile, for your friends.', accountToggle('starsign', s, 'Show Star Sign')) : null,
 				setting('Allow Friend Requests', 'Off: nobody can send you one.', accountToggle('allownf', s, 'Allow Friend Requests')),
-				setting('Help Improve Empanadas.io', 'Anonymous usage analytics. Turning it off deletes what we’ve collected.', accountToggle('analytics', s, 'Help Improve Empanadas.io'))
+				setting('Help Improve Empanadas.io', "Anonymous usage analytics. Turning it off deletes what we've collected.", accountToggle('analytics', s, 'Help Improve Empanadas.io'))
 			]),
 			group('Email', [
 				setting('New Sign-In Alerts', 'An email when your account signs in somewhere new.', accountToggle('newsignins', s, 'New Sign-In Alerts')),
@@ -124,22 +132,19 @@ export function mount(container, { app, params = {} }) {
 				setting('Terms of Service', null, button('Open', () => openStatusSheet('terms'), { kind: 'small' }))
 			]),
 			group(null, [
-				setting('Sign Out', 'Your games stay downloaded on this computer.', button('Sign Out', async (e) => {
-					const btn = e.currentTarget;
-					if (await app.signOut()) btn.disabled = true;
-				}, { kind: 'small', icon: 'logout' })),
-				setting('Delete Account', 'Deletes your account, saves and friends for good.', button('Delete…', async () => {
+				setting('Sign Out', 'Your games stay downloaded on this computer.', button('Sign Out', (e) => busy(e.currentTarget, () => app.signOut()), { kind: 'small', icon: 'logout' })),
+				setting('Delete Account', 'Deletes your account, saves and friends for good.', button('Delete…', (e) => busy(e.currentTarget, async () => {
 					const typed = await app.confirm({
 						title: 'Delete your account?',
-						message: 'This can’t be undone. Type DELETE to confirm.',
+						message: "This can't be undone. Type DELETE to confirm.",
 						confirm: 'Delete Account',
 						danger: true,
 						input: { placeholder: 'DELETE', match: 'DELETE' }
 					});
 					if (typed !== 'DELETE') return;
-					const r = await window.native.data.act('deleteAccount', { confirmation: typed });
+					const r = await act('deleteAccount', { confirmation: typed });
 					if (!r.ok) app.toast(r.error.message, 'error');
-				}, { kind: 'small danger' }))
+				}), { kind: 'small danger' }))
 			]));
 	}
 

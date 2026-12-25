@@ -40,6 +40,11 @@ function createDeviceBook(file) {
 			const all = jsonfile.read(file, {}) || {};
 			all[keyOf(account, player)] = value;
 			jsonfile.write(file, all);
+		},
+		forgetAccount(account) {
+			const all = jsonfile.read(file, {}) || {};
+			const kept = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(String(account) + ':')));
+			jsonfile.write(file, kept);
 		}
 	};
 }
@@ -99,6 +104,8 @@ const GAME_REFRESH_EVERY = 15 * 1000;
 const GAME_REFRESH_TIMEOUT = 8000;
 const DASHBOARD_POLL = 3 * 60 * 1000;
 const RESTORE_SETTLE = 1000;
+// How long a link opened while signed out waits for the sign-in.
+const LINK_KEEP = 15 * 60 * 1000;
 // As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
 
@@ -161,6 +168,8 @@ let api = null;
 let answers = null;
 let dmCache = null;
 let searchIndex = null;
+let messageKeys = null;
+let deviceBook = null;
 let bundle = null;
 let images = null;
 let bridge = null;
@@ -179,6 +188,9 @@ let lastMessageId = null;
 let pendingRoute = null;
 let pendingPlay = null;
 let pendingPlayQuery = '';
+let linkAfterSignIn = null;
+// For the welcome screen: 'expired', 'deleted' or 'signed_out'.
+let signedOutWhy = null;
 let resources = null;
 let startup = null;
 let loadingState = { phase: 'starting' };
@@ -257,11 +269,23 @@ function handleDeepLink(url) {
 	const route = routes.deepLinkRoute(url);
 	if (!route) return;
 	if (bg) {
-		pendingRoute = route;
-		leaveBackground({ open: true });
+		leaveBackground({ open: true, link: url });
+		return;
+	}
+	if (!isSignedIn()) {
+		linkAfterSignIn = { route, at: Date.now() };
+		showWindow();
+		toast('Sign in to open that link.', 'info');
 		return;
 	}
 	goTo(route);
+}
+
+function openOutside(url) {
+	return shell.openExternal(url).catch((err) => {
+		console.warn('[browser] could not open a link: ' + err.message);
+		toast("Couldn't open your browser.", 'error');
+	});
 }
 
 // --- From the web-wrapper app ------------------------------------------------
@@ -302,7 +326,9 @@ async function cameraAllowed() {
 }
 
 function lockDownPermissions(ses) {
-	const ALLOWED = new Set(['fullscreen', 'pointerLock']);
+	// Copying only: reading the clipboard is another permission.
+	const ALLOWED = new Set(['fullscreen', 'pointerLock', 'clipboard-sanitized-write']);
+	const allows = (permission, origin) => ALLOWED.has(permission) && (isAppUrl(origin) || (permission === 'clipboard-sanitized-write' && isShellUrl(origin)));
 	ses.setPermissionRequestHandler((contents, permission, callback, details) => {
 		const origin = (details && details.requestingUrl) || contents.getURL();
 		if (permission === 'media') {
@@ -310,11 +336,11 @@ function lockDownPermissions(ses) {
 			cameraAllowed().then(callback, () => callback(false));
 			return;
 		}
-		callback(ALLOWED.has(permission) && isAppUrl(origin));
+		callback(allows(permission, origin));
 	});
 	ses.setPermissionCheckHandler((_contents, permission, origin, details) => {
 		if (permission === 'media') return isShellUrl(origin) && !!details && details.mediaType === 'video';
-		return ALLOWED.has(permission) && isAppUrl(origin);
+		return allows(permission, origin);
 	});
 	ses.setDevicePermissionHandler(() => false);
 	if (ses.setBluetoothPairingHandler) ses.setBluetoothPairingHandler(() => {});
@@ -463,11 +489,14 @@ function setUpSessions() {
 		fetch: (url, init) => main.fetch(url, init),
 		userAgent: () => userAgent
 	});
+	setTimeout(() => images.prune(), 60 * 1000).unref();
 
 	const sealer = createSealer(safeStorage);
 	answers = createAnswers(path.join(userData, 'Answers'), { sealer, sealed: ['conversations'] });
 	dmCache = createMessageCache(path.join(userData, 'Messages'), sealer);
 	searchIndex = createSearchIndex(path.join(userData, 'Messages'), sealer);
+	messageKeys = createKeyStore(path.join(userData, 'message-keys.json'), safeStorage);
+	deviceBook = createDeviceBook(path.join(userData, 'message-devices.json'));
 
 	// Off when running from source unless asked for, so developers see shell/; EMPANADAS_RESOURCES=off disables it in the installed app too.
 	const resourcesSetting = String(process.env.EMPANADAS_RESOURCES || '').toLowerCase();
@@ -496,8 +525,8 @@ function setUpSessions() {
 			return shell.openExternal(url);
 		},
 		macPasskeys: macPasskeys.available() ? macPasskeys : null,
-		dmKeys: createKeyStore(path.join(userData, 'message-keys.json'), safeStorage),
-		deviceBook: createDeviceBook(path.join(userData, 'message-devices.json')),
+		dmKeys: messageKeys,
+		deviceBook,
 		// An answer landing after sign-out isn't kept.
 		searchIndex: {
 			add: (...a) => { if (accountState.get().signedIn) searchIndex.add(...a); },
@@ -531,6 +560,7 @@ function sessionInfo() {
 	return {
 		signedIn: !!state.signedIn,
 		username: state.signedIn ? String(state.username || '') : '',
+		why: state.signedIn ? null : signedOutWhy,
 		signingIn: !!request,
 		mode: request ? request.mode : null
 	};
@@ -582,6 +612,7 @@ async function finishSignIn(link) {
 		pendingSignIn.clear();
 		answers.clear();
 		searchIndex.clear();
+		lastSiteSearch = null;
 		dmCache.clear();
 		playHistory.reset();
 		accountState.set({ signedIn: true, username: (reply.account && reply.account.username) || '' });
@@ -591,6 +622,9 @@ async function finishSignIn(link) {
 		scheduleBundleSync(2000);
 		notifySession({ justSignedIn: true });
 		sendToShell('signin', { state: 'done' });
+		const waiting = linkAfterSignIn;
+		linkAfterSignIn = null;
+		if (waiting && Date.now() - waiting.at < LINK_KEEP) goTo(waiting.route);
 	} catch (err) {
 		const error = errorOf(err);
 		if (error.code === 'expired') pendingSignIn.clear();
@@ -637,7 +671,7 @@ async function signOut() {
 	signingOut = true;
 	try {
 		await closeGame();
-		for (const w of [...siteWindows]) if (!w.isDestroyed()) w.close();
+		closeSiteWindows();
 		await api.signOut();
 		await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)])
 			.then(setAppCookie)
@@ -652,8 +686,10 @@ async function signOut() {
 function markSignedOut(why) {
 	if (!accountState.get().signedIn) return;
 	accountState.set({ signedIn: false, username: '' });
+	signedOutWhy = why;
 	answers.clear();
 	searchIndex.clear();
+	lastSiteSearch = null;
 	backfill.queue = [];
 	backfill.after.clear();
 	dmCache.clear();
@@ -668,7 +704,7 @@ function markSignedOut(why) {
 	pendingPlay = null;
 	pendingRoute = null;
 	closeGame();
-	notifySession({ why });
+	notifySession();
 }
 
 function errorOf(err) {
@@ -692,7 +728,7 @@ const LOADERS = {
 	messages: (params) => loadThread(params || {}),
 	messageSearch: (params) => searchMessages(params || {}),
 	dashboard: () => api.dashboard(),
-	leaderboard: () => api.leaderboard(),
+	leaderboard: (params) => api.leaderboard({ friends: params.friends === true }),
 	profile: (params) => api.profile(params && params.id),
 	search: (params) => api.search(params && params.q, params && params.page),
 	feedbackForm: () => api.feedbackForm(),
@@ -857,7 +893,8 @@ function keepAs(key, params) {
 	if (key === 'profile') return params && params.id ? null : 'profile';
 	if (key === 'announcement') return params && !params.id && !params.page ? 'updates' : null;
 	if (key === 'conversations') return params && params.before ? null : 'conversations';
-	return ['account', 'dashboard', 'leaderboard'].includes(key) ? key : null;
+	if (key === 'leaderboard') return params && params.friends === true ? 'leaderboard-friends' : key;
+	return ['account', 'dashboard'].includes(key) ? key : null;
 }
 
 // An encrypted conversation's last message stays unreadable there, as on the site.
@@ -877,7 +914,7 @@ function cachedScreen(key, params) {
 }
 
 async function loadScreen(key, params) {
-	const loader = LOADERS[key];
+	const loader = Object.hasOwn(LOADERS, key) ? LOADERS[key] : null;
 	if (!loader) return { ok: false, error: { code: 'invalid', message: 'Unknown screen.' } };
 	const generation = answers.generation;
 	try {
@@ -899,6 +936,15 @@ async function loadScreen(key, params) {
 		const cached = key === 'messages' ? await cachedThread(params) : cachedScreen(key, params);
 		return Object.assign({ ok: false, error: errorOf(err) }, cached ? { data: cached.data, savedAt: cached.savedAt } : {});
 	}
+}
+
+// This computer can open more than it could: what it kept, and what search couldn't read, is asked for again.
+function readAgain() {
+	const account = keptAccountId();
+	if (!account) return;
+	dmCache.forgetAccount(account);
+	backfill.after.clear();
+	searchIndex.rewalk(account);
 }
 
 const ACTIONS = {
@@ -939,14 +985,12 @@ const ACTIONS = {
 	restoreStart: (p) => api.restoreStart(p.id, String(p.device || ''), String(p.code || '')),
 	historyStep: async () => {
 		const step = await api.historyStep();
-		const account = keptAccountId();
-		if (step.received && account) dmCache.forgetAccount(account);
+		if (step.received) readAgain();
 		return step;
 	},
 	cancelHistory: async () => api.cancelHistory(),
 	historyReceived: async () => {
-		const account = keptAccountId();
-		if (account) dmCache.forgetAccount(account);
+		readAgain();
 		return api.historyReceived();
 	},
 	keptRead: async () => dmCache.kept(),
@@ -977,7 +1021,7 @@ const ACTIONS = {
 };
 
 async function act(action, params) {
-	const run = ACTIONS[action];
+	const run = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
 	if (!run || !params || typeof params !== 'object') return { ok: false, error: { code: 'invalid', message: 'Unknown action.' } };
 	try {
 		// An open game would save its old progress over the restored one: it closes, and its last save lands, first.
@@ -985,11 +1029,19 @@ async function act(action, params) {
 			await closeGame();
 			await wait(RESTORE_SETTLE);
 		}
+		const account = keptAccountId();
 		const reply = await run(params);
 		if (action === 'updateSetting' && params.field === 'theme') applyTheme(Number(params.value));
 		if (reply && Number.isInteger(reply.unread)) setUnreadMessages(reply.unread);
 		if (action === 'deleteAccount') {
-			await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)]);
+			closeSiteWindows();
+			await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)])
+				.then(setAppCookie)
+				.catch((err) => console.warn('[delete] cookies not cleared: ' + err.message));
+			if (account) {
+				messageKeys.forget(account);
+				deviceBook.forgetAccount(account);
+			}
 			markSignedOut('deleted');
 		}
 		return { ok: true, data: forShell(reply) };
@@ -1083,7 +1135,7 @@ function notify(title, body, route, reply = null) {
 		if (answerable) note.on('reply', (_event, text) => replyFromNotification(reply, text));
 		note.on('click', () => {
 			if (bg) {
-				leaveBackground({ open: true });
+				leaveBackground({ open: true, link: routes.linkOf(route) });
 				return;
 			}
 			showWindow();
@@ -1166,7 +1218,7 @@ function versusNote(id, title, body, answerable, expires) {
 			withActions ? { actions: [{ type: 'button', text: 'Accept' }, { type: 'button', text: 'Decline' }] } : {}));
 		const open = () => {
 			if (bg) {
-				leaveBackground({ open: true });
+				leaveBackground({ open: true, link: routes.linkOf({ play: 'tower', query: 'vs=' + id }) });
 				return;
 			}
 			showWindow();
@@ -1212,15 +1264,17 @@ function closeVersusNote(id) {
 let dashboardTimer = null;
 let messagesTimer = null;
 
+async function refreshDashboard() {
+	syncVersusHub();
+	if (!isSignedIn() || bg || !net.isOnline()) return;
+	const result = await loadScreen('dashboard');
+	sendToShell('data', { key: 'dashboard', result });
+}
+
 function startDashboardPoll() {
 	if (dashboardTimer) return;
 	syncVersusHub();
-	dashboardTimer = setInterval(async () => {
-		syncVersusHub();
-		if (!isSignedIn() || bg || !net.isOnline()) return;
-		const result = await loadScreen('dashboard');
-		sendToShell('data', { key: 'dashboard', result });
-	}, DASHBOARD_POLL);
+	dashboardTimer = setInterval(refreshDashboard, DASHBOARD_POLL);
 	if (dashboardTimer.unref) dashboardTimer.unref();
 
 	const checkMessages = async () => {
@@ -1483,8 +1537,8 @@ function launchGame(name, query) {
 async function playGame(name, query) {
 	if (!Object.prototype.hasOwnProperty.call(gamebundle.GAMES, name)) return { ok: false };
 	query = routes.gameQuery(name, query);
-	if (!isSignedIn()) return { ok: false, error: { code: 'signed_out', message: 'Sign in to play.' } };
 	showWindow();
+	if (!isSignedIn()) return { ok: false, error: { code: 'signed_out', message: 'Sign in to play.' } };
 	if (!win) return { ok: false };
 	if (!shellReady) {
 		pendingPlay = name;
@@ -1512,14 +1566,15 @@ async function playGame(name, query) {
 
 async function startGame(name, query, wanted) {
 	const replaced = { ok: true, replaced: true };
+	const online = net.isOnline();
+	// Before the open game is closed for it.
+	if (!online && !bundle.gameReady(name)) {
+		return { ok: false, error: { code: 'offline', message: GAME_TITLES[name] + " hasn't been downloaded yet. Connect to the internet to play it the first time." } };
+	}
 	if (game) await endGame();
 	if (!wanted()) return replaced;
 	closeStatusPage();
 
-	const online = net.isOnline();
-	if (!online && !bundle.gameReady(name)) {
-		return { ok: false, error: { code: 'offline', message: GAME_TITLES[name] + " hasn't been downloaded yet. Connect to the internet to play it the first time." } };
-	}
 	// A copy more than a while old is checked with the site first (almost always a page of "no").
 	const kept = bundle.status();
 	if (online && Date.now() - kept.syncedAt > BUNDLE_FRESH_FOR_PLAY && Date.now() - kept.triedAt > BUNDLE_RETRY) {
@@ -1655,7 +1710,7 @@ function guardGame(contents) {
 		} else if (isAppUrl(url)) {
 			followSiteLink(url);
 		} else if (/^https:\/\//i.test(url)) {
-			shell.openExternal(url);
+			openOutside(url);
 		}
 	};
 	const mainFrame = (event, positional) =>
@@ -1664,27 +1719,38 @@ function guardGame(contents) {
 	contents.on('will-redirect', (event, url, _inPlace, isMainFrame) => guard(event, url, mainFrame(event, isMainFrame)));
 	contents.setWindowOpenHandler(({ url }) => {
 		if (isAppUrl(url)) followSiteLink(url);
-		else if (/^https:\/\//i.test(url)) shell.openExternal(url);
+		else if (/^https:\/\//i.test(url)) openOutside(url);
 		return { action: 'deny' };
 	});
 	contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
 		if (!isMainFrame || code === -3 || !game || game.view.webContents !== contents) return;
 		if (!routes.gameOfUrl(url)) return;
 		const title = GAME_TITLES[game.name];
-		closeGame().then(() => toast(net.isOnline() ? title + " couldn't be loaded (" + description + ').' : title + " isn't downloaded yet. Connect to the internet to play it.", 'error'));
+		console.warn('[game] ' + game.name + ' could not be loaded: ' + description);
+		closeGame().then(() => toast(net.isOnline() ? title + " couldn't be loaded. Try again in a moment." : title + " isn't downloaded yet. Connect to the internet to play it.", 'error'));
 	});
+	let stuck = null;
+	let stoppedByPlayer = false;
 	contents.on('render-process-gone', (_event, details) => {
+		if (stuck) stuck.abort();
 		if (!details || details.reason === 'clean-exit') return;
 		console.warn('[game] the game went away: ' + details.reason);
-		closeGame().then(() => toast('The game stopped unexpectedly. Your progress up to the last save is safe.', 'error'));
+		closeGame().then(() => {
+			if (!stoppedByPlayer) toast('The game stopped unexpectedly. Your progress up to the last save is safe.', 'error');
+		});
 	});
+	contents.on('responsive', () => { if (stuck) stuck.abort(); });
 	contents.on('unresponsive', async () => {
-		if (!win || win.isDestroyed()) return;
+		if (stuck || !win || win.isDestroyed()) return;
+		const asked = stuck = new AbortController();
 		const { response } = await dialog.showMessageBox(win, {
 			type: 'warning', title: 'Empanadas.io', message: 'The game is not responding.',
-			detail: 'You can wait for it, or close it.', buttons: ['Wait', 'Close Game'], defaultId: 0, cancelId: 0
+			detail: 'You can wait for it, or close it. Your progress up to the last save is safe.',
+			buttons: ['Wait', 'Close Game'], defaultId: 0, cancelId: 0, signal: asked.signal
 		});
-		if (response === 1 && game && game.view.webContents === contents) {
+		stuck = null;
+		if (response === 1 && !asked.signal.aborted && game && game.view.webContents === contents) {
+			stoppedByPlayer = true;
 			contents.forcefullyCrashRenderer();
 		}
 	});
@@ -1721,8 +1787,10 @@ function followSiteLink(url) {
 		return;
 	}
 	const pathname = new URL(url).pathname;
+	// A link someone sent can't sign the player out.
+	if (SIGN_OUT_PAGE.test(pathname)) return;
 	if (pathname.startsWith('/v2/')) openSiteWindow(url);
-	else shell.openExternal(url);
+	else openOutside(url);
 }
 
 function goTo(route) {
@@ -1738,6 +1806,8 @@ function goTo(route) {
 }
 
 // --- The site's own pages ---------------------------------------------------
+
+const SIGN_OUT_PAGE = /^\/v2\/auth\/logout(\.php)?$/;
 
 const SITE_PAGES = {
 	account: '/v2/account',
@@ -1782,8 +1852,16 @@ function siteWindowOptions() {
 	};
 }
 
+function closeSiteWindows() {
+	for (const w of [...siteWindows]) if (!w.isDestroyed()) w.close();
+}
+
 function openSiteWindow(url) {
 	if (!isAppUrl(url)) return;
+	if (!net.isOnline()) {
+		toast("You're offline. Connect to the internet to open this page.", 'error');
+		return;
+	}
 	for (const w of siteWindows) {
 		if (!w.isDestroyed()) {
 			w.loadURL(url).catch(() => {});
@@ -1801,8 +1879,25 @@ function openSiteWindow(url) {
 		siteWindows.delete(w);
 		sendToShell('refresh', { reason: 'site-window' });
 	});
+	w.webContents.on('context-menu', (_event, params) => popupTextMenu(w, params));
+	let asking = false;
+	w.webContents.on('did-fail-load', async (_event, code, description, failed, isMainFrame) => {
+		if (!isMainFrame || code === -3 || asking || w.isDestroyed()) return;
+		console.warn('[site] a page could not be loaded: ' + description);
+		asking = true;
+		w.show();
+		const { response } = await dialog.showMessageBox(w, {
+			type: 'warning', title: 'Empanadas.io', message: "This page couldn't be loaded.",
+			detail: net.isOnline() ? 'Try again in a moment.' : "You're offline. Connect to the internet, then try again.",
+			buttons: ['Try Again', 'Close'], defaultId: 0, cancelId: 1
+		});
+		asking = false;
+		if (w.isDestroyed()) return;
+		if (response === 0) w.loadURL(failed).catch(() => {});
+		else w.close();
+	});
 	w.webContents.on('did-navigate', (_event, url) => {
-		if (isAppUrl(url) && /^\/v2\/auth\/logout(\.php)?$/.test(new URL(url).pathname)) {
+		if (isAppUrl(url) && SIGN_OUT_PAGE.test(new URL(url).pathname)) {
 			setImmediate(() => { if (!w.isDestroyed()) w.close(); });
 			Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)])
 				.then(() => setAppCookie()).then(() => markSignedOut('signed_out'));
@@ -1829,8 +1924,7 @@ let browserConnectAt = 0;
 
 function startBrowserConnect(url) {
 	browserConnectAt = Date.now();
-	shell.openExternal(url).catch((err) =>
-		console.warn('[auth] could not open the browser: ' + err.message));
+	openOutside(url);
 }
 
 function finishBrowserConnect(link) {
@@ -2059,7 +2153,7 @@ function guardStatusPage(contents) {
 		return target.hostname === statusPage.host || target.hostname === pageHost;
 	};
 	const elsewhere = (url) => {
-		if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+		if (/^https:\/\//i.test(url)) openOutside(url);
 	};
 	const mainFrame = (event, positional) =>
 		typeof event.isMainFrame === 'boolean' ? event.isMainFrame : positional !== false;
@@ -2203,7 +2297,7 @@ let authWindow = null;
 
 function openAuthWindow(url, parent) {
 	if (authWindow && !authWindow.isDestroyed()) {
-		authWindow.loadURL(url);
+		authWindow.loadURL(url).catch(() => {});
 		authWindow.focus();
 		return;
 	}
@@ -2212,7 +2306,7 @@ function openAuthWindow(url, parent) {
 	authWindow = new BrowserWindow(options);
 	decorateAuthWindow(authWindow);
 	authWindow.on('closed', () => { authWindow = null; });
-	authWindow.loadURL(url);
+	authWindow.loadURL(url).catch(() => {});
 }
 
 // A sign-in popup finished on a page that belongs in the site window (account page after linking GitHub) or one of the app's own screens.
@@ -2244,7 +2338,7 @@ function guardSite(contents) {
 			if (!isPopupUrl(url)) {
 				event.preventDefault();
 				if (isMainFrame && /^https:\/\//i.test(url)) {
-					shell.openExternal(url);
+					openOutside(url);
 					if (!hasPage(contents)) closePopup(contents);
 				}
 				return;
@@ -2281,7 +2375,7 @@ function guardSite(contents) {
 		if (isRedirect && isAuthUrl(url)) {
 			openAuthWindow(url, siteWindowOf(contents));
 		} else if (/^https:\/\//i.test(url) && !isSsoUrl(url)) {
-			shell.openExternal(url);
+			openOutside(url);
 		}
 	};
 
@@ -2312,7 +2406,7 @@ function guardSite(contents) {
 		if (fromSite && isAppUrl(url)) {
 			followSiteLink(url);
 		} else if (/^https:\/\//i.test(url) && !isAppUrl(url)) {
-			shell.openExternal(url);
+			openOutside(url);
 		}
 		return { action: 'deny' };
 	});
@@ -2345,13 +2439,13 @@ function guardShell(contents) {
 		if (url.startsWith(SHELL_ORIGIN + '/')) return;
 		event.preventDefault();
 		if (isAppUrl(url)) followSiteLink(url);
-		else if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+		else if (/^https?:\/\//i.test(url)) openOutside(url);
 	};
 	contents.on('will-navigate', guard);
 	contents.on('will-redirect', guard);
 	contents.setWindowOpenHandler(({ url }) => {
 		if (isAppUrl(url)) followSiteLink(url);
-		else if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+		else if (/^https?:\/\//i.test(url)) openOutside(url);
 		return { action: 'deny' };
 	});
 }
@@ -2573,9 +2667,8 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.on('closed', () => {
 		if (win === self) {
 			win = null;
-			barView = null;
-			toastView = null;
-			statusPage = null;
+			destroyOverlays();
+			closeStatusPage();
 			shellReady = false;
 			cancelStart();
 		}
@@ -2599,8 +2692,14 @@ function createShellWindow({ playOnLoad } = {}) {
 	});
 	win.on('focus', () => sendToShell('window', { focused: true }));
 	win.on('blur', () => sendToShell('window', { focused: false }));
+	// The mouse's back button. Pages (the status sheet, a game) take it themselves.
+	win.on('app-command', (_event, command) => {
+		if (command === 'browser-backward' && !gameUp() && !statusPage) sendToShell('back', {});
+	});
 
 	win.webContents.on('context-menu', (_event, params) => popupTextMenu(self, params));
+	// Or a mouse's back button returns to the loading page and stays there.
+	win.webContents.on('did-navigate', () => self.webContents.navigationHistory.clear());
 	win.webContents.on('did-finish-load', () => {
 		// A status page from before has no sheet around it any more.
 		closeStatusPage();
@@ -2774,6 +2873,7 @@ async function relaunchIntoTray(handoff, ua) {
 	await withTimeout(Promise.allSettled(sessions.map((ses) => ses.cookies.flushStore())), 3000);
 	for (const ses of sessions) ses.flushStorageData();
 	if (bundle) bundle.flush();
+	if (searchIndex) searchIndex.flush();
 	quitting = true;
 	relaunchApp([background.LEAN_ARG]);
 	return true;
@@ -2862,6 +2962,7 @@ function startBackground(handoff, ua) {
 	if (isMac && app.dock) app.dock.hide();
 }
 
+// link: opened instead of Spin. A link, not a route, as leaving can take a relaunch.
 async function leaveBackground(opts) {
 	if (!bg || bg.leaving) return;
 	const b = bg;
@@ -2880,21 +2981,16 @@ async function leaveBackground(opts) {
 		app.quit();
 		return;
 	}
-	if (LEAN_BACKGROUND) {
-		setAppPriority(os.constants.priority.PRIORITY_NORMAL);
-		relaunchApp(opts.link ? [opts.link] : [OPEN_SPIN_ARG]);
-		return;
-	}
-	if (!setAppPriority(os.constants.priority.PRIORITY_NORMAL)) {
-		const args = process.argv.slice(1).filter((arg) => arg !== OPEN_SPIN_ARG);
-		app.relaunch({ args: args.concat([OPEN_SPIN_ARG]) });
-		app.exit(0);
+	if (!setAppPriority(os.constants.priority.PRIORITY_NORMAL) || LEAN_BACKGROUND) {
+		relaunchApp([opts.link || OPEN_SPIN_ARG]);
 		return;
 	}
 	if (isMac && app.dock) app.dock.show();
 	updater.start();
 	syncVersusHub();
-	createShellWindow({ playOnLoad: 'spin' });
+	const route = opts.link ? routes.deepLinkRoute(opts.link) : null;
+	if (route) pendingRoute = route;
+	createShellWindow({ playOnLoad: route ? undefined : 'spin' });
 }
 
 // Both sessions' network and code caches and the kept pictures; never cookies, saves (localStorage) or the kept games.
@@ -3053,8 +3149,8 @@ function registerIpcHandlers() {
 
 	handle('site:open', (name) => openSitePage(String(name)));
 	handle('external:open', (name) => {
-		const url = EXTERNAL[String(name)];
-		if (url) shell.openExternal(url);
+		const url = Object.hasOwn(EXTERNAL, String(name)) ? EXTERNAL[String(name)] : null;
+		if (url) openOutside(url);
 		return !!url;
 	});
 
@@ -3066,7 +3162,7 @@ function registerIpcHandlers() {
 	handle('status:close', () => closeStatusPage());
 	handle('status:browser', (name) => {
 		const page = SHEET_PAGES[Object.prototype.hasOwnProperty.call(SHEET_PAGES, name) ? name : 'status'];
-		shell.openExternal(page.url).catch(() => {});
+		openOutside(page.url);
 		return true;
 	});
 
@@ -3199,23 +3295,34 @@ function otherWindow() {
 	return w && w !== win ? w : null;
 }
 
+function gameUp() {
+	return !!startingGame || !!(game && !game.hidden);
+}
+
 function closeFront() {
 	const other = otherWindow();
 	if (other) other.close();
-	else if (startingGame || (game && !game.hidden)) closeGame();
-	else if (win) win.close();
+	else if (gameUp()) closeGame();
+	else if (!closeStatusPage() && win) win.close();
 }
 
 function backFront() {
 	const other = otherWindow();
 	if (other) other.webContents.navigationHistory.goBack();
-	else if (startingGame || (game && !game.hidden)) closeGame();
+	else if (gameUp()) closeGame();
+	else if (statusPage) statusPageBack();
 	else sendToShell('back', {});
+}
+
+// Alt+Left: never out of a game.
+function backScreens() {
+	if (otherWindow() || !gameUp()) backFront();
 }
 
 function refreshFront() {
 	const other = otherWindow();
 	if (other) other.webContents.reload();
+	else if (statusPage) reloadStatusPage();
 	else sendToShell('refresh', { reason: 'menu' });
 }
 
@@ -3276,7 +3383,10 @@ function buildAppMenu() {
 		// No togglefullscreen role: macOS adds its own Enter Full Screen and the role item showed twice.
 		submenu: [
 			{ label: 'Refresh', accelerator: mod + '+R', click: refreshFront },
-			...(isMac ? [] : [{ label: 'Full Screen', accelerator: 'F11', click: fullScreenFront }]),
+			...(isMac ? [] : [
+				{ label: 'Refresh', accelerator: 'F5', visible: false, acceleratorWorksWhenHidden: true, click: refreshFront },
+				{ label: 'Full Screen', accelerator: 'F11', click: fullScreenFront }
+			]),
 			sep,
 			// The screens only: a game's page keeps its own size, and the title bar over it follows the screens.
 			{ label: 'Actual Size', accelerator: 'CommandOrControl+0', click: () => zoomFront(0) },
@@ -3290,6 +3400,7 @@ function buildAppMenu() {
 		label: 'Go',
 		submenu: [
 			{ label: 'Back', accelerator: mod + '+[', click: backFront },
+			...(isMac ? [] : [{ label: 'Back', accelerator: 'Alt+Left', visible: false, acceleratorWorksWhenHidden: true, click: backScreens }]),
 			sep,
 			{ label: 'Home', accelerator: mod + '+1', enabled: signedIn, click: go('home') },
 			{ label: 'Games', accelerator: mod + '+2', enabled: signedIn, click: go('games') },
@@ -3325,9 +3436,10 @@ function buildAppMenu() {
 		submenu: [
 			{ label: 'Send Feedback…', enabled: signedIn, click: go('feedback') },
 			sep,
-			{ label: 'Empanadas.io Website', click: () => shell.openExternal(EXTERNAL.website) },
-			{ label: 'Privacy Policy', click: () => shell.openExternal(EXTERNAL.privacy) },
-			{ label: 'Terms of Service', click: () => shell.openExternal(EXTERNAL.terms) }
+			{ label: 'Server Status', click: () => openOutside(EXTERNAL.status) },
+			{ label: 'Empanadas.io Website', click: () => openOutside(EXTERNAL.website) },
+			{ label: 'Privacy Policy', click: () => openOutside(EXTERNAL.privacy) },
+			{ label: 'Terms of Service', click: () => openOutside(EXTERNAL.terms) }
 		]
 	});
 	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -3385,8 +3497,15 @@ app.on('ready', () => {
 
 	powerMonitor.on('suspend', () => { if (bg) bg.runner.pause(); });
 	powerMonitor.on('resume', () => {
-		if (bg) bg.runner.resume();
-		else if (isSignedIn()) scheduleBundleSync(5000);
+		if (bg) {
+			bg.runner.resume();
+			return;
+		}
+		if (!isSignedIn()) return;
+		scheduleBundleSync(5000);
+		// The hub's socket rarely outlives a sleep, and the network takes a moment to return.
+		if (versusHub) versusHub.want(false);
+		setTimeout(refreshDashboard, 5000);
 	});
 });
 
@@ -3407,6 +3526,7 @@ app.on('before-quit', (event) => {
 	}
 	quitting = true;
 	if (bundle) bundle.flush();
+	if (searchIndex) searchIndex.flush();
 });
 
 app.on('window-all-closed', () => {

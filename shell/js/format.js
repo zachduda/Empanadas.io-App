@@ -37,19 +37,18 @@ export function bytes(value) {
 	return v.toFixed(v < 10 ? 1 : 0) + ' ' + units[i];
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+// "1 day ago", not "yesterday" or "last year": those are the calendar's, and this counts hours.
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'always' });
+const DAY = 86400;
+const UNITS = [['minute', 60, 60], ['hour', 3600, 24], ['day', DAY, 30], ['month', DAY * 30, 12], ['year', DAY * 365, Infinity]];
 
 export function ago(timestamp, now = Date.now()) {
 	const t = Number(timestamp);
 	if (!t) return 'never';
-	const seconds = Math.round((t - now) / 1000);
-	const abs = Math.abs(seconds);
-	if (abs < 45) return 'just now';
-	if (abs < 3600) return relative.format(Math.round(seconds / 60), 'minute');
-	if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour');
-	if (abs < 86400 * 30) return relative.format(Math.round(seconds / 86400), 'day');
-	if (abs < 86400 * 365) return relative.format(Math.round(seconds / (86400 * 30)), 'month');
-	return relative.format(Math.round(seconds / (86400 * 365)), 'year');
+	const seconds = (t - now) / 1000;
+	if (Math.abs(seconds) < 45) return 'just now';
+	const [unit, size] = UNITS.find(([, each, most]) => Math.abs(Math.round(seconds / each)) < most);
+	return relative.format(Math.round(seconds / size), unit);
 }
 
 // Local calendar day, not UTC midnight.

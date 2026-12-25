@@ -2,9 +2,10 @@
 
 // Starts the real app (main.js) against the fake site (../fakesite.js), for
 // test/e2e/run.js. Only the network is different: empanadas.io and
-// api.empanadas.io (and the status page's hosts) resolve to the fake site, whose certificate is trusted
-// here, and "open the browser" records the address instead of opening one.
+// api.empanadas.io (and the status page's hosts) resolve to the fake site, whose certificate and
+// release key are trusted here, and "open the browser" records the address instead of opening one.
 
+const fs = require('fs');
 const path = require('path');
 const { app, shell } = require('electron');
 
@@ -31,4 +32,8 @@ shell.openExternal = async (url) => {
 	global.__e2eOpened.push(String(url));
 };
 
-require(path.join(__dirname, '..', '..', '..', 'main.js'));
+const root = path.join(__dirname, '..', '..', '..');
+if (process.env.E2E_RELEASE_KEYS) {
+	require(path.join(root, 'updater.js')).loadReleaseKeys = () => JSON.parse(fs.readFileSync(process.env.E2E_RELEASE_KEYS, 'utf8'));
+}
+require(path.join(root, 'main.js'));

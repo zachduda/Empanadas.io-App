@@ -4,8 +4,8 @@
 // app end to end (test/e2e/run.js). The games are the site's real files,
 // one made-up account, with a session cookie as the real one.
 //
-// The sign-in is checked as the site checks it: a code is only handed out
-// matches it.
+// The sign-in is checked as the site checks it: a code is only good with the
+// verifier its challenge was made from.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -14,6 +14,7 @@ const path = require('path');
 const resourcesLib = require('../../lib/resources');
 
 const ME = '1a2b3c4d-0000-4000-8000-00000000c0de';
+const SHELL = path.join(__dirname, '..', '..', 'shell');
 const SHELL_API = Number(/const SHELL_API = (\d+);/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8'))[1]);
 const FRIENDS = [
 	['ab12cd34-1111-4111-8111-111111111111', 'SpinQueen', 'online', 'Online'],
@@ -35,7 +36,8 @@ function history(days) {
 	return out;
 }
 
-function createFakeSite({ siteDir, certDir }) {
+// sign(statement): the release key's signature over the published screens (none: unsigned, which the app ignores).
+function createFakeSite({ siteDir, certDir, sign = null }) {
 	const state = {
 		daily: { streak: 3, claimed: false },
 		sessions: new Set(),
@@ -68,23 +70,17 @@ function createFakeSite({ siteDir, certDir }) {
 		statusIndicator: 'minor'
 	};
 
+	// This checkout's screens, published to the site with the changes a deploy made.
 	function desktopFiles(shell) {
-		const dir = path.join(siteDir, 'Content', 'Desktop', 'v' + shell);
 		const files = new Map();
-		const walk = (from, prefix) => {
-			let entries = [];
-			try { entries = fs.readdirSync(from, { withFileTypes: true }); } catch (err) { return; }
-			for (const entry of entries) {
-				const rel = prefix ? prefix + '/' + entry.name : entry.name;
-				if (entry.isDirectory()) walk(path.join(from, entry.name), rel);
-				else if (entry.isFile() && resourcesLib.isSafePath(rel)) files.set(rel, fs.readFileSync(path.join(from, entry.name)));
-			}
-		};
-		walk(dir, '');
-		if (shell === SHELL_API) for (const [rel, body] of state.resourceOverrides) files.set(rel, Buffer.from(body));
-		let app = '';
-		try { app = JSON.parse(fs.readFileSync(path.join(dir, '_release.json'), 'utf8')).app || ''; } catch (err) { /* none */ }
-		return { files, app };
+		if (shell !== SHELL_API) return files;
+		for (const entry of fs.readdirSync(SHELL, { recursive: true, withFileTypes: true })) {
+			const file = path.join(entry.parentPath, entry.name);
+			const rel = path.relative(SHELL, file).split(path.sep).join('/');
+			if (entry.isFile() && resourcesLib.isSafePath(rel)) files.set(rel, fs.readFileSync(file));
+		}
+		for (const [rel, body] of state.resourceOverrides) files.set(rel, Buffer.from(body));
+		return files;
 	}
 
 	const csrf = 'csrf-' + crypto.randomBytes(6).toString('hex');
@@ -341,14 +337,18 @@ function createFakeSite({ siteDir, certDir }) {
 		}
 		if (p === '/v2/app/resources.php') {
 			const shell = Number(url.searchParams.get('shell'));
-			const { files, app } = desktopFiles(shell);
 			const listed = {};
-			for (const [rel, body] of [...files].sort()) listed[rel] = { sha256: crypto.createHash('sha256').update(body).digest('hex'), size: body.length };
-			return send(res, 200, { ok: true, api: 1, shell, app, revision: resourcesLib.revisionOf(listed), files: listed });
+			for (const [rel, body] of desktopFiles(shell)) listed[rel] = { sha256: crypto.createHash('sha256').update(body).digest('hex'), size: body.length };
+			const app = require('../../package.json').version;
+			const from = resourcesLib.revisionOfDir(SHELL);
+			const revision = resourcesLib.revisionOf(listed);
+			const signature = sign ? sign(resourcesLib.statementOf({ api: shell, app, from, revision })).toString('base64') : undefined;
+			return send(res, 200, { ok: true, api: 1, shell, app, from, revision, signature, files: listed });
 		}
 		const desktop = /^\/Content\/Desktop\/v(\d+)\/(.+)$/.exec(p);
-		if (desktop && Number(desktop[1]) === SHELL_API && state.resourceOverrides.has(desktop[2])) {
-			return send(res, 200, state.resourceOverrides.get(desktop[2]), { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' });
+		if (desktop) {
+			const file = desktopFiles(Number(desktop[1])).get(desktop[2]);
+			return file ? send(res, 200, file, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }) : send(res, 404, 'no', { 'content-type': 'text/plain' });
 		}
 
 		if (p === '/v2/app/signin.php') {
@@ -396,7 +396,19 @@ function createFakeSite({ siteDir, certDir }) {
 			}
 			switch (p) {
 			case '/v2/app/dashboard.php': return send(res, 200, dashboard());
-			case '/v2/app/leaderboard.php': return send(res, 200, { ok: true, api: 1, spin: board('spin'), flappy: board('flappy'), tower: board('tower'), goop: state.early ? board('goop') : undefined, tower_daily: board('tower_daily'), daily_day: Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')), daily_best: 60, you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45 });
+			case '/v2/app/leaderboard.php': {
+				const friends = url.searchParams.get('friends') === '1';
+				const among = (rows) => (friends ? rows.slice(0, 3) : rows);
+				// This week's goop board doesn't list the player: their place comes apart.
+				return send(res, 200, {
+					ok: true, api: 1, scope: friends ? 'friends' : 'everyone',
+					spin: among(board('spin')), flappy: among(board('flappy')), tower: among(board('tower')), tower_daily: among(board('tower_daily')),
+					goop: state.early ? among(board('goop')) : undefined, goop_weekly: state.early ? board('goop').filter((r) => r.id !== ME) : undefined,
+					daily_day: Number(new Date().toISOString().slice(0, 10).replace(/-/g, '')), daily_best: 60, weekly_best: 8200,
+					places: { spin: 2, flappy: 2, tower: 2, tower_daily: 2, goop: state.early ? 2 : undefined, goop_weekly: state.early ? 14 : undefined },
+					you: ME, generated: Math.floor(Date.now() / 1000) - 12, age: 12, ttl: 45
+				});
+			}
 			case '/v2/app/profile.php': return send(res, 200, profile((url.searchParams.get('id') || '').toLowerCase()));
 			case '/v2/app/account.php': return send(res, 200, {
 				ok: true, api: 1,

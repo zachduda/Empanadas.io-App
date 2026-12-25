@@ -132,6 +132,22 @@ function log(...args) {
 	console.log('[updater]', ...args);
 }
 
+// For the player, in words; the log has the rest.
+function explain(err) {
+	const said = String((err && err.message) || err);
+	if (/ERR_(INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|NETWORK_ACCESS_DENIED)/.test(said)) {
+		return "You're offline, or something is blocking the connection. Try again once you're back online.";
+	}
+	if (/^(net::|Timed out|Stalled|Download truncated)/.test(said)) return 'The connection was interrupted. Check it and try again.';
+	if (/^HTTP (403|429) /.test(said)) return "GitHub, where updates come from, isn't taking more requests from this network right now. Try again in an hour.";
+	if (/^HTTP /.test(said) || err instanceof SyntaxError) return "GitHub, where updates come from, couldn't be reached. Try again later.";
+	return said;
+}
+
+function openLink(url) {
+	shell.openExternal(url).catch((err) => log('could not open the browser:', err.message));
+}
+
 function setState(patch) {
 	state = Object.assign({}, state, patch);
 	for (const w of BrowserWindow.getAllWindows()) {
@@ -881,10 +897,11 @@ async function checkForUpdates({ silent = true } = {}) {
 
 	busy = true;
 	quiet = silent;
-	setState({ status: 'checking', error: null, progress: 0 });
+	setState({ status: 'checking', version: null, error: null, progress: 0 });
 
 	let downloadPath = null;
 	let stagingDir = null;
+	let found = false;
 
 	try {
 		const release = await fetchLatestRelease();
@@ -898,6 +915,7 @@ async function checkForUpdates({ silent = true } = {}) {
 			if (!quiet) await sayUpToDate();
 			return state;
 		}
+		found = true;
 
 		const blocked = !CONFIG.assetPatterns[process.platform]
 			? 'There is no automatic update for ' + process.platform + '.'
@@ -922,7 +940,7 @@ async function checkForUpdates({ silent = true } = {}) {
 					defaultId: quiet ? 1 : 0,
 					cancelId: 1
 				});
-				if (response === 0) shell.openExternal('https://empanadas.io/download');
+				if (response === 0) openLink('https://empanadas.io/download');
 			}
 			return state;
 		}
@@ -961,7 +979,7 @@ async function checkForUpdates({ silent = true } = {}) {
 		});
 		if (askDownload.response === 2) {
 			// openExternal would hand a non-https scheme to the OS handler.
-			if (isAllowedUrl(release.html_url)) shell.openExternal(release.html_url);
+			if (isAllowedUrl(release.html_url)) openLink(release.html_url);
 			setState({ status: 'available', version: latest });
 			return state;
 		}
@@ -1033,7 +1051,7 @@ async function checkForUpdates({ silent = true } = {}) {
 	} catch (err) {
 		setProgressBar(-1);
 		log('failed:', err.message);
-		setState({ status: 'error', error: err.message });
+		setState({ status: 'error', error: explain(err) });
 		if (downloadPath) {
 			try {
 				fs.rmSync(downloadPath, { force: true });
@@ -1052,9 +1070,9 @@ async function checkForUpdates({ silent = true } = {}) {
 		if (!quiet) {
 			await showDialog({
 				type: 'error',
-				title: 'Update failed',
-				message: 'Could not update Empanadas.io.',
-				detail: err.message,
+				title: 'Empanadas.io',
+				message: found ? "Empanadas.io couldn't be updated." : "Couldn't check for updates.",
+				detail: explain(err),
 				buttons: ['OK']
 			});
 		}

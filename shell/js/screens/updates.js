@@ -2,6 +2,7 @@
 
 import { h, replace, button, avatar, icon } from '../dom.js';
 import { dayLabel } from '../format.js';
+import { get } from '../data.js';
 import { sanitize } from '../sanitize.js';
 
 const SEEN_KEY = 'updates.seen';
@@ -19,8 +20,8 @@ function markSeen(id) {
 export async function checkForNew(app) {
 	if (Date.now() - lastCheck < 10 * 60 * 1000) return;
 	lastCheck = Date.now();
-	const result = await window.native.data.load('announcement', { page: 0 });
-	const post = result && result.data && result.data.found ? result.data : null;
+	const result = await get('announcement', { page: 0 });
+	const post = result.data && result.data.found ? result.data : null;
 	if (!post || !post.id) return;
 	const before = seen();
 	// A new account starts with everything read, as on the site.
@@ -38,7 +39,7 @@ export function mount(container, { app, params }) {
 	const list = h('div', { class: 'stack' });
 	const more = h('div', { style: { padding: '16px 0', textAlign: 'center' } });
 	replace(container, inner);
-	replace(inner, h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Updates'), h('div', { class: 'sub' }, 'What’s new on Empanadas.io.'))), list, more);
+	replace(inner, h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Updates'), h('div', { class: 'sub' }, "What's new on Empanadas.io."))), list, more);
 
 	const before = seen();
 	let page = 0;
@@ -47,7 +48,9 @@ export function mount(container, { app, params }) {
 	// A Refresh drops the answer still on its way.
 	let run = 0;
 	let newestMarked = false;
-	let reachedSeen = !before;
+	// Nothing older than the newest one seen is new. Opened at an older post, what is newer than it isn't known, so nothing is marked.
+	const linked = !!(params && params.id);
+	let reachedSeen = !before || linked;
 
 	function card(post) {
 		const author = post.author || {};
@@ -65,7 +68,7 @@ export function mount(container, { app, params }) {
 		loading = true;
 		const mine = run;
 		replace(more, h('span', { class: 'spinner', style: { display: 'inline-block' } }));
-		const result = await window.native.data.load('announcement', params && params.id && page === 0 ? { id: params.id } : { page });
+		const result = await get('announcement', linked && page === 0 ? { id: params.id } : { page });
 		if (mine !== run) return;
 		loading = false;
 		if (!result.ok || !result.data || !result.data.found) {
@@ -73,7 +76,7 @@ export function mount(container, { app, params }) {
 				replace(more, h('div', { class: 'banner error' }, icon('alert'), result.error.message,
 					h('div', { class: 'actions' }, button('Try Again', next, { kind: 'small' }))));
 			} else {
-				replace(more, page === 0 ? h('div', { class: 'empty-state' }, 'No updates yet.') : h('div', { class: 'muted small' }, 'That’s everything.'));
+				replace(more, page === 0 ? h('div', { class: 'empty-state' }, 'No updates yet.') : h('div', { class: 'muted small' }, "That's everything."));
 				total = page;
 			}
 			return;
@@ -91,7 +94,14 @@ export function mount(container, { app, params }) {
 		if (String(post.id) === before) reachedSeen = true;
 		post.isNew = !reachedSeen;
 		list.appendChild(card(post));
-		replace(more, total !== null && page >= total ? h('div', { class: 'muted small' }, 'That’s everything.') : button('Show Older', next, { kind: 'small' }));
+		if (total !== null && page >= total) {
+			replace(more, h('div', { class: 'muted small' }, "That's everything."));
+			return;
+		}
+		replace(more, button('Show Older', next, { kind: 'small' }));
+		// Observed afresh: it only reports a change, and after a short post the end is still in view.
+		observer.unobserve(more);
+		observer.observe(more);
 	}
 
 	const observer = new IntersectionObserver((entries) => {
@@ -108,8 +118,9 @@ export function mount(container, { app, params }) {
 			replace(list);
 			page = 0;
 			total = null;
-			reachedSeen = !before;
-			next();
+			newestMarked = false;
+			reachedSeen = !before || linked;
+			return next();
 		},
 		destroy() { observer.disconnect(); }
 	};
