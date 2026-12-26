@@ -239,7 +239,7 @@ struct AnnouncementCard: View {
             Image(systemName: "square.and.arrow.up")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(featured ? Color.white : Palette.accentText)
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -263,7 +263,7 @@ struct AnnouncementCard: View {
                     .font(.brand(.title3, .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                RowOrStack(spacing: 8) {
+                HStack(spacing: 8) {
                     byline(onBanner: false)
                     share
                 }
@@ -297,7 +297,7 @@ struct AnnouncementCard: View {
                     .font(.brand(.title2, .extraBold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                RowOrStack(spacing: 8) {
+                HStack(spacing: 8) {
                     byline(onBanner: true)
                     share
                 }

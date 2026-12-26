@@ -215,6 +215,8 @@ final class ScreenshotTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: size.size)
         window.rootViewController = host
+        // One made in a test doesn't always take the app's own, and draws the system's blue.
+        window.tintColor = UIColor(named: "AccentColor")
         window.isHidden = false
         defer {
             window.isHidden = true
