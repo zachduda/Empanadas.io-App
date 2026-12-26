@@ -1,0 +1,1345 @@
+﻿id,form,en
+app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them."
+app.b1155fe5,,{number}-day streak
+app.d963f3fa,,", private profile"
+app.3ebd0e90,,", you"
+app.170efd91,,“{text}” is asking to read your encrypted messages. Enter the code it shows to approve.
+app.acd2f7d4,,{text} · No change
+app.4370f714,,{text1} {text2}…
+app.d2162663,,"{text1} {number2}% of {text3}, newest first…"
+app.6ea80255,,{text1} asked{text2} from “{text3}”. It will be able to read every message between you that this {text4} can. Your other conversations aren't included.
+app.e48305dc,,{text} backed up.
+app.a8b046dd,,{text} board
+app.75f7670c,,{text1} can already read everything this {text2} can.
+app.6637f80e,,{text} can be read here now.
+app.1c7bacc1,,{text1} can be read on {text2} now.
+app.29ebf51c,,"{text1} couldn't be sent, because this {text2} can't read them either."
+app.edca7d56,,{text} couldn't be sent: your other device can't read them either.
+app.84ce65cd,,{text} didn't send their copy.
+app.cb393c89,text,{text1} has {devices}
+app.cb393c89,devices.one,a new device. New messages are encrypted for it too.
+app.cb393c89,devices.other,{count} new devices. New messages are encrypted for them too.
+app.06c8ec2b,,{text} has a new device.
+app.800a8298,,{text} has new devices.
+app.333585af,,"{text} has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off."
+app.2c5ce517,,"{text} hasn't played any games, yet!"
+app.0914bac4,,{text} higher than now
+app.c34cba66,,{text} is on a new device and asked for your copy of these messages.
+app.63917c39,,{text} is saved for offline play the next time the app is open with a connection.
+app.501efa02,,{text} is sending their copy: received
+app.92cfc311,,{text} is still waiting for the rest of your copy of these messages.
+app.5a744700,,{text} is typing
+app.b90f27b0,,{text} lower than now
+app.a1da3183,,{text} on Empanadas.io
+app.1d4b3a00,,{text} online
+app.06c23021,,{text1} reacted {text2}
+app.64c1cddd,,{text} sent their copy. Messages they could read are here now.
+app.e572b88d,,{text} Stopped
+app.dd30f480,,{text} turned off end-to-end encryption.
+app.9d19337f,,{text} turned on end-to-end encryption.
+app.30192bb8,,"{text} turned on Message Backup, so new messages are also encrypted for their backup."
+app.93307975,,{text} wants to be your friend.
+app.19fe8ab3,,"{text} weren't in your backup: they were sent before it was set up, and the device that set it up couldn't read them."
+app.868b98b0,,"{text1} will be asked to send the messages here that their device can read to this {text2}. Only the messages between the two of you, and only if they agree."
+app.9adcda85,,{text} XP
+app.5a96bd38,,{text1} XP to {text2}
+app.5061e413,,"{text}, last of your games"
+app.406c20b2,,"{text}, more"
+app.3d72dc36,,"{text1}: you {text2}, {text3} {text4}"
+app.8f5e7482,,{text}'s devices changed.
+app.0315b17d,,{text}'s Friends
+app.3e597613,,{text}'s new device
+app.f992bac1,,{text}% to Ascension
+app.04d936cb,one,{number} ascension
+app.04d936cb,other,{number} ascensions
+app.42658efb,one,{number} browser skips your 2FA code. Signing out everywhere makes it ask again.
+app.42658efb,other,{number} browsers skip your 2FA code. Signing out everywhere makes them ask again.
+app.c9a504c4,one,{number} character left
+app.c9a504c4,other,{number} characters left
+app.6aa9c84e,one,{number} character over
+app.6aa9c84e,other,{number} characters over
+app.ae07307d,text,{over} over the {number2} limit
+app.ae07307d,over.one,{count} character
+app.ae07307d,over.other,{count} characters
+app.38fc7123,,{number} day streak
+app.0fd1ca3f,text,{messages} from before this {text2} had a key can't be searched here.
+app.0fd1ca3f,messages.one,{count} encrypted message
+app.0fd1ca3f,messages.other,{count} encrypted messages
+app.1562e1d2,one,{number} friend request waiting
+app.1562e1d2,other,{number} friend requests waiting
+app.c322d7eb,one,{number} friend
+app.c322d7eb,other,{number} friends
+app.b8bd38b8,one,{number} message
+app.b8bd38b8,other,{number} messages
+app.74442cac,one,New Message
+app.74442cac,other,{number} New Messages
+app.de838484,one,{number} new post
+app.de838484,other,{number} new posts
+app.95ee2961,,{number1} of {number2} characters
+app.08055210,one,{number} older message
+app.08055210,other,{number} older messages
+app.c5d1734d,one,{number} pepper
+app.c5d1734d,other,{number} peppers
+app.aa3ada00,,{number} percent
+app.d50fb4cc,one,{number} Request
+app.d50fb4cc,other,{number} Requests
+app.5bee6a56,one,{number} try left before the backup is deleted.
+app.5bee6a56,other,{number} tries left before the backup is deleted.
+app.a319fa6a,one,{number} try left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup.
+app.a319fa6a,other,{number} tries left before the PIN stops working. Your passkey or iCloud Keychain copy would still open the backup.
+app.56f305ec,,{number} unread
+app.9b2bb03b,,🎃 Pumpkin Season
+app.1b13ff98,,📷 Photo
+app.493d8c7e,,🔒 Can't be read on this device
+app.117a559a,,🔒 Encrypted message
+app.959b1cf7,,"😞 Not Enough Progress, Yet!"
+app.c04d86ca,,1M
+app.a548780b,,1W
+app.6cf96a82,,1Y
+app.59b40fe8,,3M
+app.318ef74b,,A friends-only profile hides your profile page and game stats from everyone except accepted friends.
+app.a9c4a344,,"A little more, please: at least {number} characters."
+app.461391ba,,A new day starts at {text} your time.
+app.e5f86ae4,,A new day! Claim today's {text} peppers to keep your streak going.
+app.3ae3e892,,a new device
+app.e5f51556,,A new device
+app.2808d1d0,,A passkey is easier and safer.
+app.4efca0d1,,About
+app.9e64e8fd,,About Messages
+app.89713b9c,,Accept
+app.96e17506,,Accept {text}
+app.d52374d0,,Accept {text}'s friend request
+app.a443266d,,Accept {text}'s friend request to view their stats!
+app.7e1b0d56,,Account
+app.9416298d,,Account and security emails are always sent.
+app.aaa9b879,,Account Longevity
+app.3ea787f1,,Accounts are switched off right now. Try again later.
+app.19ac69d9,,Accounts are under maintenance right now. Try again in a little while.
+app.7ba93b6f,,Activity & Sessions
+app.9fd728c6,,Add
+app.cf09307a,,Add {text} as a friend
+app.df515e9a,,Add {text} as a friend to view their stats!
+app.d2f462a5,,Add a caption
+app.01b0d6cf,,Add a Passkey
+app.35e2767f,,"Add a passkey first, so something still restores your messages."
+app.b28cc749,,Add a profile picture so your friends know it's you.
+app.7ab386ff,,Add Another Passkey
+app.0967ca7c,,Add Friend
+app.aa07436c,,Add Photos
+app.4faf1b34,,Added {text}
+app.5c0f381e,,Adds {text} peppers to your account
+app.ca30337a,,Adds the same reaction
+app.191940a8,,Adds today's peppers to your account
+app.e7d3e769,,Administrator
+app.9f088dbe,,Advanced
+app.a52ace42,,All
+app.6932c7a0,,All square
+app.c79ddf2b,,all time
+app.476adfac,,All Time
+app.8fc70083,,All Time
+app.9c4a03e2,,"Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead."
+app.2d9fc11e,,Allow Empanadas.io to use the camera in Settings to take photos here.
+app.3e0d881d,,Allow Friend Requests
+app.6006d127,,Almost there!
+app.0d343919,,Also Save to iCloud Keychain
+app.202bc997,,An account saves your progress on your devices and is free. We also don't share or sell your data.
+app.d64b2b67,,An earlier message
+app.028cd1c8,,Announcement
+app.fe02680f,,Announcements
+app.21c31ca4,,Anything to add? (optional)
+app.71d28d0a,,API Related
+app.0d04bfeb,,App
+app.3907fa7f,,Appearance
+app.6007acbe,,Approve
+app.01a2918d,,"Approve {text} from a device you've had longer, or use Message Backup."
+app.7b8db333,,Approve {text}?
+app.c7a42092,,Approve a Device
+app.dd6d9f86,,Approved. {text1} can be read on this {text2} now.
+app.c9fac8c9,,Approved. This {text} can already read everything your other device can.
+app.4d64811a,,Approved. Your messages can be read on this {text} now.
+app.28e8401d,,"Aquarians don't like labels, they are a beautifully unique empanada! Without them, life can seem bland."
+app.192d7895,,Aquarius
+app.611aa421,,Aries
+app.29b5c61f,,"Aries are ambitious, and love a good competition. That's why they're a empanada with guac, because nothing can beat it!"
+app.aa460090,,As you play games you'll earn peppers. Spend them in the games to unlock neat features.
+app.b9f8b41a,,Ascensions
+app.187ffaaf,,Ascensions
+app.b8c209cd,,Ask
+app.4f667d08,,Ask {text} for Their Copy?
+app.43f89bbe,,"Asked {text1} for their copy. Read them this code by call or in person, so they know it is this {text2}: {text3}"
+app.7588a973,,Asked {text}. Their copy shows up here once they send it.
+app.8fe151b4,,Asked for your copy of your messages
+app.fa6ffb09,,Asking a Question
+app.8b43a677,,Auto ({number} FPS)
+app.978d5e97,,Average Ping
+app.cd2b55a7,,Average time each request took to get a response.
+app.76900f1b,,Back
+app.3a10bd49,,Back Up Your Messages
+app.2f2ccea1,,Backed up
+app.78cd8178,,Backup PIN
+app.fd3b8cb7,,Backup PIN changed. Your backup and its passkeys are unchanged.
+app.b61e27ab,,Backup Turned On
+app.7b47361a,,Base
+app.97f2fb4b,,Become friends to see when {text} is online.
+app.d8ba69fe,,becomes
+app.e95865a7,,Before an anti-cheat reset
+app.c47d21c6,,Best
+app.01a84666,,Best Flappy
+app.fbd7cebf,,Best Flappy Scores
+app.41a19811,,Best perfect streak
+app.ce5c4032,,Blast the rat fleet
+app.211d0bb8,,Block
+app.4d77032b,,Block {text}
+app.3a51a89e,,Block {text}?
+app.18f2a094,,Blocked
+app.ed68fd23,,Browsers Signed Out
+app.ef4acb8c,,Browsers that skipped your 2FA code will ask for it again.
+app.c1ab9f87,,Bug Report
+app.4f3fc889,,Cache Size
+app.74b6b0fa,,"Call or meet {text} and have them read you the 16-character code shown where they asked, then type it here."
+app.a8643472,,Camera Not Allowed
+app.6c50e3ce,,Camera Not Working
+app.012b805a,,Can't Be Opened
+app.732432b5,,Can't be restored
+app.7da0af31,,"Can't be traced to one of {text1}'s devices. If that's unexpected, check with {text2}."
+app.35f7e593,,Can't be traced to one of your devices.
+app.0d251396,,Can't Reach Empanadas.io
+app.19766ed6,,Cancel
+app.fddcfdf8,,Cancel Edit
+app.f2d04313,,Cancel Reply
+app.397b8bd8,,Cancel Request
+app.3bee60b3,,Cancel request to {text}
+app.16bcbc85,,Cancel your friend request to {text}?
+app.f2c28b52,,Cancer
+app.7a247110,,Cancer's are great at making new friends. That's why they're a classic empanada! Who wouldn't love one?
+app.d15a3290,,Capricorn
+app.27cf1792,,Challenge
+app.48cd78b8,,Challenge {text} to Tower Versus
+app.af724fe0,,Challenge in Tower
+app.14d00760,,Change Backup PIN
+app.77374b2e,,Change PIN
+app.57fb7654,,Change profile picture
+app.10cb45bf,,"Chat with friends, privately. Here's how it works."
+app.2cda832a,,Check Server Status
+app.481859b6,,Check your connection and try again.
+app.27d93e98,,Checking your current PIN…
+app.9ca5a239,,"Checking your PIN, then choose a passkey…"
+app.95b51f4a,,Checking your PIN…
+app.ec963ffc,,Checking…
+app.9d92aeca,,Choose a PIN instead.
+app.91d48ae2,,Choose Photos
+app.fc9fdf40,,Claim {text} Peppers
+app.6d23ba77,,Claim Daily Reward
+app.3f9a5a82,,Claim Reward
+app.45e79606,,Claim today's {text1} peppers to keep your {number2}‑day streak alive.
+app.306133c9,,Claim Today's Peppers
+app.d79d3458,,claimed
+app.79c5a46e,one,Claimed {number} pepper.
+app.79c5a46e,other,Claimed {number} peppers.
+app.fa14fe6e,,Claimed today
+app.702f4ab2,,Claiming…
+app.1ff7c684,,Claims today's peppers and keeps your streak going.
+app.83b12c22,,Clear
+app.3da74d41,,Clear Cache
+app.c9e024b5,,Clear Cache?
+app.3b7ea517,,Clear search
+app.7d9eb7ac,,Close
+app.d666ed92,,Close {text}
+app.340f4630,,Code
+app.a29f2332,,Confirm {text} from your inbox
+app.81cb48df,,Confirm It's You
+app.9611613f,,"Confirm it's you first, then try again."
+app.4fa10c7b,,Confirm PIN
+app.72021eb7,,Connecting…
+app.a7a2ae7a,,Connection might be unstable. Try again?
+app.5349fe6d,,Conserving Battery
+app.8d525e5f,,Copied
+app.e21f935f,,Copy
+app.c260209f,,Copy Debug Info
+app.6c345e23,,Couldn't accept {text}'s friend request
+app.be3be9ae,,Couldn't accept their friend request
+app.1923a3b7,,Couldn't decline {text}'s challenge
+app.9f276840,,Couldn't decline {text}'s friend request
+app.e7b3f65f,,Couldn't decline the challenge
+app.ccf02143,,Couldn't decline their friend request
+app.6cbcd56a,,Couldn't Delete
+app.00178d0b,,Couldn't Do That
+app.c7adcc07,,Couldn't Forget This {text}
+app.1a493adc,,Couldn't Load Earlier Messages. Try Again
+app.22cd4802,,Couldn't Load It
+app.9974a99b,,Couldn't Load Messages
+app.41c86c09,,Couldn't load that message. Check your connection and try again.
+app.410a1971,,Couldn't Load the Form
+app.1a84f3b0,,Couldn't load the latest messages.
+app.47efd229,,Couldn't Load the Leaderboards
+app.3e39d4ea,,Couldn't load the rest.
+app.2ca57837,,Couldn't Load the Status Page
+app.efc266bd,,Couldn't Load This Conversation
+app.bb38c9f3,,Couldn't Load This Page
+app.aa680f64,,Couldn't load this photo
+app.1722f0c1,,Couldn't Load This Profile
+app.50e36a87,,Couldn't Load Updates
+app.ed0c101f,,Couldn't Load Your Dashboard
+app.7872a72c,,Couldn't Load Your Friends
+app.4848fbc8,,Couldn't Load Your Save Points
+app.f2d7a6cb,,Couldn't load. Try again
+app.fb3f5f37,,Couldn't reach Empanadas.io. Check your connection and try again.
+app.bbed763c,,Couldn't reach Empanadas.io. Check your connection.
+app.f369a901,,Couldn't reach Empanadas.io. Showing what's saved on this {text}.
+app.ed7875e2,,Couldn't Refresh
+app.6ef80e4a,,Couldn't Restore That Save
+app.82c0d2ef,,Couldn't Save
+app.3e959c9b,,Couldn't Search
+app.feaf2f45,,Couldn't search on Empanadas.io. Showing encrypted messages found on this {text}.
+app.3c50a065,,Couldn't Send Feedback
+app.081944e9,,Couldn't Sign Out
+app.8ae047f9,,Current Backup PIN
+app.ae35e973,,Current peppers
+app.aa0dee52,,Current Prestige
+app.35e3d33b,,Current spins
+app.556d5a7d,,Daily Reward
+app.ebbae793,,Daily Reward Reminder
+app.bfa7d7b6,,Daily Tower
+app.60acc53f,,Dark
+app.8f2364e1,,Day
+app.b7f0d4c1,,Day {number}
+app.c0cc23f7,,"Day {number1}, {number2} peppers"
+app.47fc5bfb,,Debugging
+app.a2d285b3,,Decline
+app.1e598a03,,Decline {text}
+app.b1c4a2f6,,Declined. {text} can ask again tomorrow.
+app.e2d0a549,,Delete
+app.c4e34f9e,,DELETE
+app.c031bf99,,Delete Account
+app.9ccd1fb9,,Delete Conversation
+app.ece85176,,Delete Conversation with {text}?
+app.343f3b9c,,Delete for Everyone
+app.c0d7e516,,Delete My Account
+app.9bba1406,,Delete My Messages Too
+app.2c7e32bc,,"Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone."
+app.601d8847,,Delete This Message?
+app.9ce78fe3,,Delete…
+app.53008cd2,,Deletes the backup. A new device can still restore from one you have.
+app.167f9c6d,,Deleting removes everything. It can't be undone.
+app.45989de4,,Details
+app.6ba0bdec,,Device
+app.48845bff,,Dismiss
+app.e5b47d2e,,Do you want to block {text} too? You won't be able to message each other.
+app.caeee299,,Don't be shy!
+app.174082b9,,Don't Be Shy!
+app.a6d714be,,Don't Get Scammed!
+app.a191834c,,Don't Send
+app.8ec90754,,Don't Send This Photo
+app.11a6767d,,Done
+app.9565c5e2,,"Draft: "
+app.4fc52a3c,,Duration
+app.5d0938ce,,"Each of your devices has its own key, kept in its secure keychain. To add a new device, approve it from one you already have with a short code or QR code. You'll also see a note when a new device joins a conversation."
+app.464c4ffd,,Edit
+app.7117f080,,Edited
+app.99b51771,,Edited {text}
+app.f545b44a,,Editing Message
+app.1df7b941,,Edits your status
+app.c053bb99,,Eldest Empanada
+app.969ccbd3,,Email
+app.e7986f16,,"Email, Username & Sign-In"
+app.787cbed2,,Empanadas shouldn't drain your {text}: We're reducing effects and gameplay to save power.
+app.5a93c83d,,"Empanadas.io couldn't be told to forget this {text}'s message key. Try again, or choose Sign Out."
+app.db700a79,,Empanadas.io is having trouble right now (error {text}). Try again in a bit.
+app.61a2f8fa,,"Empanadas.io, made with love by Zach"
+app.5f5a58ef,,Encrypt New Conversations
+app.53e00c6c,,Encrypted Messages
+app.d5ec0841,,"Encrypted, found on this {text}"
+app.1e7573c4,,Encrypting earlier messages ({number} left)…
+app.70714d1e,,Encrypting earlier messages…
+app.82f4e719,,Encryption
+app.f01afb7a,,End-to-end encrypted
+app.b15c0947,,End-to-end encryption is on ({text} turned it on).
+app.5aa117e7,,End-to-end encryption is on (you turned it on).
+app.9391a2f0,,End-to-end encryption is on.
+app.3df9726c,,Endpoint
+app.2ca8fa80,,"Enter your Backup PIN first. A wrong PIN uses one of your tries. Anyone who can use the passkey, for example in a shared password manager, can restore your messages too."
+app.a6d80bc8,,Enter your Backup PIN to unlock the backup on this {text} and save it.
+app.153087c0,,"Enter your Backup PIN, then choose your passkey. After that your passkey restores your messages and your PIN is turned off."
+app.dae09c10,,Enter your Backup PIN.
+app.38b1aa10,,Enter your current Backup PIN.
+app.54a0e8c1,,Error
+app.44ac652a,,Error {text}
+app.0b44e512,,Every other browser will be signed out within the next 30 minutes.
+app.4413a824,,Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again.
+app.7670195a,,Every other device will be signed out within the next 30 minutes.
+app.6ad41664,,Every request went through.
+app.09843330,,"Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then."
+app.da2e5dc5,,Everyone
+app.f76b7332,,Everything can still be changed under Account below.
+app.6c37f21a,,Everything Else
+app.595dd084,,Expect to notice interruptions or issues at this time.
+app.8eab0f09,,Experience
+app.031a8f0f,,Failed
+app.a42bf44f,,Failures Only
+app.c9480d5e,,Feedback can be sent once you're back online.
+app.8c9a10cb,,Feedback Type
+app.9ad6ad67,,Fierce and ready to win. Leos are fun.
+app.638e249f,,Filter
+app.24797074,,Filter by Endpoint
+app.d4864039,,Find Friends
+app.ba38e2a6,,"Find friends, play games, and chat it up!"
+app.0b7aa832,,Find People
+app.59a89e27,,Find Your Friends
+app.c0d9cf71,,Finish Backup
+app.ad4cdff6,,Flappy best
+app.755ca921,,Flappy Best
+app.a0e1f4cf,,Flappy Highscore
+app.1afc129c,,Flappy Rounds
+app.d268c9c4,,Floor
+app.f20080f9,,Floors
+app.ca081b95,,Fly between the pipes
+app.1040c9e8,,For 1 Hour
+app.3aa07e83,,For 1 Week
+app.d80f77a3,,For 8 Hours
+app.8e75a93e,,Found a bug or got an idea? We'd love to hear it.
+app.acd8f664,,Friend
+app.36024dfd,,Friend on Empanadas.io
+app.d67dac88,,Friend request
+app.60d42f7f,,Friend request sent
+app.460e6ede,,Friend Requests
+app.bd104d1b,,Friends
+app.03673306,,Friends Beating Your Best
+app.d6ebf1f9,,Friends Only
+app.d1ca32ac,,Friends with {text}
+app.d448553a,,Furthest
+app.e0d86fb9,,Furthest level
+app.5c412a26,,Game
+app.6c31ae07,,Game Frame Rate
+app.422165c8,,Game or Account Problem
+app.de72de74,,Game Recaps
+app.d9dae781,,Games
+app.f6ece80b,,Gemini
+app.130ffeb1,,"Gemini's are busy! Like a spicy empanada, they got a lot going on for flavor, but spice up the lives of those around them!"
+app.23a06914,,General Feedback
+app.c69ca893,,"Get a notification for each new message, and reply right from it, even when the app is closed."
+app.6dea73dd,,"Get notified when friends add you, challenge you or message you, plus the occasional update."
+app.7b0a260d,,Getting a code…
+app.4ea23324,,Getting the photo ready
+app.cb01e2d7,,Getting Your Messages Back
+app.6cc8519b,,Go
+app.227a0342,,Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)
+app.942f668d,,Good news
+app.ac36c375,,Goop's Galaxy Aces
+app.71c19172,,Goop's Galaxy best
+app.f07af340,,Goop's Galaxy Best
+app.bee5b07a,,Goop's Galaxy Furthest
+app.81e9628f,,Goop's Galaxy Rats
+app.a286e9bf,,Goop's Galaxy Runs
+app.aac59529,,Got an account?
+app.89f53543,,Got an account? 🤔
+app.8a10cd72,,Got It
+app.8893b9ae,,Grand Empanada
+app.049566b6,,Halloween
+app.fd4705a3,,Haptics
+app.2868436e,,Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.
+app.17c78f18,,Harassment or Bullying
+app.ff2fc31d,,Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you.
+app.a95cfa42,,Hey {text} 👋
+app.d6921834,,"Hey there, what can we do for ya? 👋"
+app.fb694889,,Hidden While Recording
+app.1bc05b68,,Hide Time
+app.2d4b8eda,,higher than now
+app.acf5f8b1,,Highest score
+app.3a786953,,Home
+app.b3371127,,I Forgot It
+app.a8e08f87,,I have {text1} {text2} in {text3} on Empanadas.io. Can you beat me? {text4}
+app.b17ae0ff,,I'd Like a Reply
+app.b958dd87,,iCloud Keychain
+app.e5085bd8,,"iCloud Keychain couldn't be saved to, so only your PIN locks it."
+app.2ccd3fc0,,iCloud Keychain isn't available right now.
+app.0300e726,,iCloud Keychain restores your messages on your Apple devices.
+app.ab0171ca,,Idle
+app.06954313,,"If that wasn't you, change your password: someone may have it."
+app.914f7d2a,,"If that's unexpected, check with {text} before sending anything private."
+app.ddca9a57,,Important
+app.49821e08,,in 3 months
+app.01347eb3,,In 3 Months
+app.b43bdc9e,,Inappropriate Content
+app.76d2c7f5,,"It closed unexpectedly, more than once. Try again."
+app.c6a15e61,,It looks like {text} has turned off new friend requests for now. Bummer!
+app.5795dfd3,,It stopped before all your earlier messages were backed up.
+app.f4b11cca,,It will be able to read every encrypted message this {text} can. Only approve a device that's yours.
+app.971a79e3,,It will be deleted for you and {text}.
+app.85e1ca8e,,It won't restore your messages any more. It still signs you in.
+app.75a33194,,It's also saved to iCloud Keychain.
+app.0eb599a8,,"It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it."
+app.4b111244,,"It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it."
+app.8463c0a3,,It's still saved to iCloud Keychain.
+app.88368cdf,,Its passkey was removed from your account. Turn it on again to make a new backup.
+app.22c30b25,,Jump back in
+app.1c4925b5,,Jump Back In
+app.66f53417,,Just now
+app.c583b7df,,Just You and Your Friends
+app.9ff6f7f5,,Keep It Friendly
+app.7fbcf1f2,,"Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear."
+app.b02cb8bc,,Keep the competition going with your friends by syncing your progress with Game Center.
+app.7795dc3c,,Keep These Messages If You Get a New Device?
+app.432e30a8,,Keep your PIN somewhere safe: we can't reset it.
+app.74dc7fc5,,"Kept locally on your {text} while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent."
+app.fdf4db3c,,Know when friends message you
+app.eb970eb0,,Last
+app.09c2ff35,,Last round vs. your best
+app.38d72d06,,Last run vs. your best
+app.04ef6ed2,,Last run: {text}
+app.4979d97c,one,Last run: {number} floor
+app.4979d97c,other,Last run: {number} floors
+app.f6ff6184,,Last tower vs. your best
+app.d38a7b63,,Last used {text}
+app.73b6e48a,,Later
+app.a6168786,,Latest Messages
+app.31b47121,,Leaderboard
+app.ec19ab6a,,Leaderboards
+app.8d8cd546,,Learn More
+app.5bc426e8,,Leo
+app.28fb1f3f,,Libra
+app.7574ad67,,"Libra is an air sign represented by the scales (interestingly, the only inanimate object of the zodiac), an association that reflects Libra's fixation on balance and harmony. Libra is obsessed with symmetry and strives to create equilibrium in all areas of life."
+app.42956aae,,Lifetime manual spins
+app.bb11ce27,,Lifetime peppers
+app.af104bf4,,Lifetime spins
+app.d7ed4869,,Lifetime Spins
+app.79ca8292,,Lifetime spins over time
+app.dbcd5e7b,,Light
+app.a6a32dbc,,Link
+app.c86981cb,,Link to Your .gif
+app.d1a5040e,,Lock your messages
+app.a424e33d,,Locked
+app.1b39f584,,Locking the backup with your passkey…
+app.001f9e57,,Locking the backup with your PIN…
+app.a035cd56,,Low Power Mode
+app.09f55adc,,lower than now
+app.2ac17afc,,Made with {text1} by {text2}
+app.ddd1f0a0,,Make it yours.
+app.dafeb66d,,Manage Game Data
+app.f3a9c6ed,,Manual spins
+app.75c4ef28,,Mark as Read
+app.9b6d3ab5,,Match Device
+app.88431c5a,one,Member for {number} day
+app.88431c5a,other,Member for {number} days
+app.64537d24,,Member since {text}
+app.2f77668a,,Message
+app.3e562036,,Message {text}
+app.c3e6966e,,Message Backup
+app.759676dd,,Message Backup couldn't be checked.
+app.c666dc77,,Message Backup is off.
+app.7c6a9023,,Message Backup isn't available right now.
+app.7e94d4b9,,Message deleted
+app.6602ae42,,Message not sent
+app.62dd17a8,,Message Security
+app.fa2192f6,,Message Settings
+app.4887ae5e,,Message settings aren't available yet. Try again later.
+app.04d7b483,,Messages
+app.8dbad29e,,Messages Are Locked
+app.c42054a2,,Messages can only be edited for a minute after they're sent.
+app.e5954de5,,Messages here are end-to-end encrypted.
+app.82af5c22,,Messages on Empanadas.io
+app.c87d41dd,,Messages show up here once you're back online.
+app.2d85965e,,"Messages with a photo can't be changed, only deleted."
+app.52a0f9b6,,Method
+app.d03797d5,,Missing or overwrote your progress?
+app.6c6be2b7,,More for {text}
+app.e1511d71,,More Reactions
+app.2ed0e24d,,More Reactions…
+app.5df5dae4,,More Results
+app.3100169a,,Most Manual Spins
+app.7459b869,,Most recent
+app.8dd6857b,,Mute
+app.d079943c,,Mute {text}?
+app.356fb13c,,Mute Notifications
+app.0131e281,,"Mute, block or report anyone. A report shares only that message with Empanadas.io so we can check it, even in an encrypted chat."
+app.2346f214,,Muted
+app.824abbfc,,Muted until {text}
+app.c0aa87aa,,My best in {text}
+app.991bfa01,,My Profile
+app.dcd1d522,,Name
+app.3cb8a39b,,Needs a connection
+app.1744b964,,Network
+app.d4bf2c13,,Network details are hidden while your screen is recorded or shared.
+app.33fa7ee3,,Network Log
+app.18fdd549,,New
+app.0a3da274,,New Backup PIN
+app.bbe2a9f1,,New Backup PIN ({number} or more digits)
+app.59a49785,,"New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Photos always are. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them."
+app.19d5b149,,New Device
+app.741f7be3,,New Device Wants Your Messages
+app.6c3d141f,,New Empanada
+app.702a9e4b,,New here? Bring over your earlier messages.
+app.78f5975a,,New message
+app.8e51a80a,,New Message
+app.e168e17a,,New Messages
+app.b3734af0,,New messages are backed up as they arrive.
+app.cf993ef6,,"New messages between you and {text} will be sent without encryption, for both of you. Messages already encrypted stay that way."
+app.2023820b,,New messages can only be read by you and {text}.
+app.e81fbcd4,,New Sign-In Alerts
+app.f34bee0b,,new spins
+app.38eda7b0,,New Spins
+app.85556f47,,New! Tower Versus
+app.aba14e5a,,News & Offers
+app.40d6b36f,,News from Empanadas.io shows up here.
+app.1ff57a29,,Next
+app.a7d693c5,,Next reward in {number1}h {number2}m
+app.cfdf550a,,Next reward in {number}m
+app.cc1f425a,,Next reward in less than a minute
+app.27a3d8d0,,No {text} progress yet
+app.2e3a281b,,No Connection
+app.67c18250,,No Conversation Open
+app.3b41ba9c,,No data
+app.c8be40c3,,"No device is waiting with that code. Check it, or start again on the new device."
+app.69e26d91,,No Failures
+app.a85f9996,,No friends here yet! 😭
+app.f5bdbfdf,,No friends match that name.
+app.c4030a6d,,No Friends Yet
+app.c43674f5,,"No link yet? Upload your .gif to an image host such as imgbb.com, then paste its link here."
+app.a8be47d1,,No message needed. Add one if there's anything we should know.
+app.94775700,,No messages found.
+app.5276b7cd,,No Other Device? Ask {text} for Their Copy
+app.82460d95,,No Requests Yet
+app.f2b8d857,,No save points yet
+app.5ece0f38,,No spins saved {text}. Try a longer range.
+app.9a45d2b6,,No streak yet
+app.4c2b7bd0,,No unread messages in your latest conversations.
+app.51952353,,No unread messages.
+app.41cda2f9,,No Updates Yet
+app.6b60e5e1,,No XP earned yet. Play games to earn XP!
+app.9b8af02f,,Nobody has climbed today's Daily Tower yet. Be the first!
+app.7d2109f7,,Nobody has made it onto this board yet. Be the first!
+app.68f00238,,"Nobody is here, yet! 😭"
+app.dc937b59,,None
+app.c5622633,,None of your friends are on this board yet. Be the first!
+app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!
+app.764fde06,,Nope. Create One
+app.1f66b344,,Not a friend yet
+app.2b68ad5b,,Not Finished
+app.0019dfc4,,Not Found
+app.2be6fa87,,"Not in this save point, so restoring it leaves this as it is"
+app.1a77138d,,Not Me
+app.ccb4c324,,Not Now
+app.41b85492,,Not played yet
+app.1455c41a,,Not Saved
+app.719beac3,,Not Saved for Offline Yet
+app.103c704d,,Not Sent
+app.7cfee5ee,,Not sent yet.
+app.bef1a9a2,,Not sent: encryption was turned off.
+app.bd91e221,,Not Synced
+app.18d81593,,Not taking friend requests
+app.568b8d5f,,Nothing could be sent. This {text1} can't read the {text2} either: they were sent before it had its key.
+app.46ee52f1,,"Nothing to restore. Your backup doesn't have your older messages: {text1} were sent before it was set up, and the device that set it up couldn't read them. Approve this {text2} from another device of yours instead."
+app.2f01bd58,,"Nothing was sent. Your other device can't read your {text} either: they were sent before it had its key. Try a device you've had longer, or Message Backup."
+app.65659145,,Notice
+app.07a063ca,,Notification Settings
+app.78801183,,Notifications
+app.fe18013d,,Now
+app.0c0bc5f5,,Now → Save Point
+app.c0f88d74,,Number {text} on the leaderboard
+app.18502dc8,,"Number {number1}, {text2}"
+app.ca7981b4,,Off
+app.29a2d0ce,,"Off, new conversations aren't encrypted unless you or your friend turn it on in the conversation's menu."
+app.fdea4543,,Offers to cancel the request
+app.a7325420,,Offers to unfriend them
+app.a1794783,,Offline
+app.b378bcc0,,Offline Games
+app.565339bc,,OK
+app.13001175,,On
+app.e75df9dc,,"On an {text} others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out."
+app.1adeeb13,,On This {text}
+app.4ddfcb74,,"On your new device, open Messages and choose Restore Messages. Scan the QR code it shows, or type its code below."
+app.7212a25d,,"On your new device, open Messages and choose Restore Messages. Type the code it shows."
+app.0a0b76cb,,"Once you have friends, you can message them here. Search for players above."
+app.0d21bd52,,Online
+app.fcc88544,,Online First
+app.3ddc34c1,,Only {text}'s friends can see the rest of this profile.
+app.cf7f0032,,Only {text}'s friends can view their stats.
+app.e381a512,,Only send it if you know {text} got a new device. Anyone signed in to their account can ask.
+app.291983f4,,"Only you and {text} will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you."
+app.318a441e,,Open {text}
+app.18595724,,Open Empanadas.io to claim your reward.
+app.7ff38532,,Open Messages
+app.3f940108,,Open Settings
+app.bc347fe9,,"Open Two-Factor Authentication in Settings and enter your code, then try again."
+app.13ab7bcf,,Opening your backup from iCloud Keychain…
+app.695ba16b,,Opening your backup with your passkey…
+app.1a423c34,,Opens in a sheet
+app.03938987,,Opens in Safari
+app.4da70933,,Opens one of the games.
+app.34d44ad6,,Opens the full status page
+app.8f66f2c8,,Opens the game you played last.
+app.ca10e32c,,Opens Tower on your friends list
+app.152cd344,,Opens your messages.
+app.e8bac872,,Opt Out & Delete
+app.e838b934,,Opt out of analytics?
+app.d53a0309,,Or leave it empty to scan its QR code.
+app.f97e9da0,,Other
+app.05aa7898,,Other Players
+app.8409f445,,Other Sessions
+app.da745b93,,"Over 5,000 XP"
+app.dc7b601c,,Over the {number} character limit
+app.8b4ac03b,,Overwrite My Saves
+app.0ce47bbd,,Overwrite Save?
+app.a43002e0,,Partial Outage
+app.56c37125,,Passcode
+app.904c9aa9,,Passkey
+app.c87ccdb4,,Passkeys
+app.139ade21,,Passkeys you added stop restoring it and need to be added again.
+app.684898b0,,Paste Photo
+app.d9538cf9,,Pepper
+app.a0abb3a4,,Peppers
+app.40331b31,,Per Day
+app.45d9b68a,,Perfect drops
+app.442aded8,,Performance
+app.54c446c3,,Photo {number1} of {number2}
+app.361085d8,,Photo from {text}
+app.9e3c8f91,,Photo you sent
+app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app."
+app.f3e9f903,,Photos can't be sent right now.
+app.42d1ae26,,Pick one to read it here.
+app.ff1cee74,,Pin
+app.f20c8794,,Pinned
+app.30961ce2,,Pisces
+app.6100996c,,"Pisces are always willing to please those around them! Like an afternoon empanada, Pisces make anyones day better."
+app.436e6101,,Play
+app.60bf4ace,,Play {text}
+app.b52a6303,,Play {game}
+app.fccd1992,,Play a Game
+app.eaa60e11,,Played {text}
+app.85a8d257,,Played just now
+app.64aee8c6,,Player
+app.84e12ac6,,Players
+app.7aab6016,,Players can be searched for once you're back online.
+app.872561a9,,Plays {text}
+app.6820f8ad,,Please complete a quick check first.
+app.2fc0c524,,Point
+app.4cbfaf64,,Point your camera at the QR code your new device shows.
+app.77deabe2,,Points
+app.1a16897a,,Poof! They're Gone.
+app.63e551f3,,Possible Outage
+app.ef0bd5bf,,Posted {text}
+app.75a9809c,,Prestige
+app.70d43f09,,Prestige {text}
+app.ee9b6844,,Prestige {text} of 100
+app.54a57c31,,Privacy
+app.506ff394,,Privacy Policy
+app.c63eb672,,Private
+app.a7cf59b0,,Private by Default
+app.5a024309,,Private profile
+app.6237ce68,,"Private profiles keep their place, but their scores are hidden."
+app.d696a35b,,Profile
+app.53f0a0b8,,Profile Picture
+app.8211e699,,Profiles show up here once you're back online.
+app.4664827f,,Progress
+app.cce34eeb,,Progress to {text}
+app.591935b1,,Public
+app.88a46436,,Pumpkins
+app.41e91915,,Pumpkins collected
+app.5f74faf8,,Pumpkins Collected
+app.6e3588dd,,QR code for the code below
+app.e37063ed,,Quick Check
+app.5de74a81,,Range
+app.c56837f7,,Rank progress
+app.e36208ea,,Ranked among you and your friends.
+app.781f8eb1,,Ranked by each player's best run on today's tower.
+app.a408420e,,Ranked by each player's best run.
+app.51c23245,,Ranked by each player's tallest stack.
+app.86672f61,,Ranked by spins made by hand.
+app.77a1d955,,Rats blasted
+app.db40147d,,Reach day {number1} for {text2} peppers every day. {number3} days to go.
+app.600ea6ea,,Reached level {text}
+app.01fad993,,React
+app.ac760833,,React {text}
+app.1b7befdf,,Read Receipts
+app.4c717958,,"Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'."
+app.44bdb0ae,,Read the Latest
+app.49f19bee,,Received
+app.9ef7d438,,Recent Activity
+app.27b80374,,Reconnecting…
+app.466e203a,,Record Network Requests
+app.0e916101,,Refresh
+app.ca5bb68b,,Refresh Ping
+app.c3812fc4,,Remove
+app.8ff29599,,Remove {text}?
+app.58476b68,,Remove From iCloud Keychain
+app.1d2bfa13,,Remove From iCloud Keychain?
+app.778341ed,,Remove from My Messages
+app.43b5dfe0,,Remove from My Messages hides it for you only. It comes back if you message {text} again or they message you.
+app.85f43534,,Remove It
+app.4118fb4f,,Removed
+app.c253f451,,Reply
+app.d1e251db,,Reply
+app.9f6129bd,,Replying to {text}
+app.55b21c82,,Replying to {text1}: {text2}
+app.f13d259c,,Replying to yourself
+app.b6ce788d,,Report
+app.1d9d2ea2,,Report a Problem
+app.f76fb2ac,,Report as {text}
+app.883a731d,,"Report it as {text1}? We'll take a look, and {text2} won't know who reported it."
+app.afed336d,,"Report it as {text1}? We'll take a look, at the photo too, and {text2} won't know who reported it."
+app.c29b3d71,,Report This Message?
+app.a89f2286,,Report…
+app.f53a930e,,"Represented by the archer, Sagittarians are always on a quest for knowledge. The last fire sign of the zodiac, Sagittarius launches its many pursuits like blazing arrows, chasing after geographical, intellectual, and spiritual adventures."
+app.59f03d64,,Request
+app.a24284b7,,Request Account Data Download
+app.a73f99f6,,Request sent
+app.0cf3a3f7,,Request Sent
+app.ada27592,,Requests
+app.f1e4d023,,Require {text}
+app.9061383b,,Response
+app.a76e13b9,,Restore
+app.20a8294b,,Restore Messages
+app.51f31c22,,Restore with a passkey instead of a PIN.
+app.c523a6f3,,Restore Your Messages
+app.5be3342f,,Restore Your Messages From iCloud Keychain?
+app.942087cc,,Retry
+app.aff0766a,,Review
+app.e9af9cde,,Rounds
+app.23d2c968,,Rounds played
+app.848f54e8,,Runs
+app.8d34e865,,Runs played
+app.96c3ee48,,Sagittarius
+app.1509f561,,Save
+app.3e66f99d,,Save Edit
+app.322d3943,,Save Points
+app.a6a4cae7,,Save points load once you're back online.
+app.f576d10c,,Save Restored
+app.b2d66494,,Save to iCloud Keychain
+app.b5c120b3,,Saved
+app.824798f0,,Saved {text}
+app.29d601f2,,Saved for offline
+app.5fec329d,,"Saved, Not on This {text}"
+app.f950d0c9,,Saving to iCloud Keychain…
+app.23e39291,,Saving…
+app.f3330a99,,Say Hi to {text}
+app.0aa01285,,Scan QR Code
+app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this {text}. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device."
+app.1dc262fe,,Scorpio
+app.a964a251,,"Scorpio is one of the most misunderstood signs of the zodiac. Because of its incredible passion and power, Scorpio is often mistaken for a fire sign. In fact, Scorpio is a water sign that derives its strength from the psychic, emotional realm."
+app.200e65bc,,"Search by username to send a friend request. Friends can see each other's stats, and when they're online."
+app.9d92d9fa,,Search friends
+app.44ef3b73,,Search friends and players
+app.15443d71,,Search Messages
+app.15cdb7c8,,Seasoned Empanada
+app.8f6fb4eb,,Security
+app.52ae534f,,Security Warning
+app.bf174b51,,See all {text} friends
+app.a2b7a8e9,,See All Updates
+app.8894cf30,,Seen
+app.ef2bcaa4,,Seen {text}
+app.7bc8918c,,Seen just now
+app.b705e499,,Seen yesterday
+app.f6f4688f,,Send
+app.8d4a66a1,,Send as Plain Text
+app.84195de9,,Send Feedback
+app.76b716ce,,Send messages and photos to any player you're friends with. Chats stay between the two of you.
+app.fa20f043,,Send My Copy
+app.f37afc29,,Send Without Encryption?
+app.fe25f37f,,Send Your Copy to {text}?
+app.e595f17f,,Sending
+app.2cc8f4b7,,Sending your copy to {text1}: {text2}
+app.c16bc82b,,Sent
+app.f688d132,,Sent
+app.542ed804,,Sent you a message.
+app.1e2a5d69,,Server Error
+app.54ab8912,,Server error {text}
+app.9823d43e,,Server Online
+app.91820afd,,Server Status
+app.9cf9a4f2,,Server status: {text}
+app.6378e249,,Sessions inactive for 30 days or longer are signed out automatically.
+app.ec66fc1d,,Set a Backup PIN
+app.798c98e3,,Set a New PIN
+app.2646dca6,,Set a passcode for this {text} in the Settings app first.
+app.0a1663af,,Set your status
+app.a49df354,,Set your status…
+app.74a883a0,,Settings
+app.7a04083b,,Settings…
+app.29887a5f,,Share
+app.88f5ee61,,Share {text}
+app.8aa69040,,Share Anyway
+app.cb6f7fe0,,Share My Best
+app.64414e19,,Share Photo
+app.51c51629,,Share Profile
+app.0df6f1ca,,Show
+app.a293ede9,,Show Latest Messages
+app.6a52bafa,,Show Messages in Notifications
+app.0ffdf7a5,,Show Older Conversations
+app.acf67635,,Show Star Sign
+app.3ee5d918,,Show Time
+app.585784c8,,Show Zach on Leaderboards
+app.0d25d08b,,Showing {text1} of {text2}.
+app.ed3366da,,Showing what was saved {text}
+app.09a154db,,Showing what was saved just now
+app.16eb2a9f,,"Shown on your profile, under your name."
+app.564ee35d,,Shows its leaderboard
+app.d4d3c798,,Shows the message this answers
+app.39e82c69,,Shows their profile
+app.b024bc64,,Shows this board in Game Center
+app.b5240ee7,,Shows what restoring it changes
+app.bcc0bcc9,,Sign In
+app.f179f05e,,Sign in to Empanadas.io first.
+app.0b184bc5,,Sign Out
+app.5ac33b16,,Sign out {text}?
+app.20c666d7,,Sign Out and Forget This {text}
+app.f73c968e,,Sign Out Everywhere
+app.bb01934e,,Sign out everywhere?
+app.af3171f0,,Sign out of Empanadas.io?
+app.0b61a34e,,Sign Out Web Only
+app.0858dd52,,Signed Out Everywhere
+app.acb5e780,,Signing Out…
+app.afc99407,,Signing you in…
+app.4c44cdd6,,Signs out every device except this one. It can take up to 30 minutes to reach them all.
+app.1af85190,,Size
+app.56e14968,,Skip This Step Next Time?
+app.6e561c97,,Some messages here can't be read on this {text} yet.
+app.864c855e,,Someone
+app.e8a57d98,,Something Else
+app.2a9291ac,,Something went wrong ({text}). Try again.
+app.c3ae8e56,,Something went wrong on our end ({text}). Try again!
+app.84ab63ef,,Something went wrong on our end. Try again in a moment.
+app.bec5597c,,Something went wrong on our end. Try again!
+app.d22592e2,,Something went wrong. Try again!
+app.7c6ed845,,Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!
+app.bec69036,,Sort
+app.a673edf3,,Sort Friends
+app.94a9eac4,,Spam
+app.9d9f6d97,,Spin
+app.87fdef22,,Spin Only
+app.9afd4589,,Spin Only save points are older. Restoring one puts back the Spin Game and leaves the other games and your peppers as they are.
+app.3e96fb54,,Spin Progress
+app.e6649ca7,,Spin the empanada
+app.b3494b53,,Spins
+app.d47333f5,,Spins earned each day
+app.ced42182,,Stack it as high as you can
+app.681927e3,,Staff
+app.76e4aeb3,,Star Sign
+app.c0b3b76c,,Start Reading
+app.bbe5fc3b,,Starting…
+app.b4a73657,,Stats
+app.920e413c,,Status
+app.1d80a2d6,,Status: {text}
+app.630bb275,,Still looking through encrypted conversations on this {text}…
+app.a7d61f3d,,Stop Using
+app.770a5ed0,,Stop Using {text}?
+app.2ce6c010,,Supporter
+app.781e276c,,Swipe a session to sign it out.
+app.7422e7d1,,Sync to Game Center
+app.e6760f56,,Synced with
+app.eb9e2540,,Take off {text}
+app.9a9eff53,,Take Off {text}
+app.1ca36a90,,Take Photo
+app.9bf51e8c,,Takes your reaction off
+app.585630e2,,Tallest
+app.dbe801e6,,Tallest tower
+app.d4ddb975,,Tallest Tower
+app.af4d5814,,Tallest Towers
+app.84d143ac,,Tap to load
+app.665fd5ba,,Tap to try again.
+app.9ccc525b,,Taurus
+app.9243d65c,,"Taurus have a bold reputation, but enjoy having quality down time. Like a home-made empanada, they are soothing to have around!"
+app.ede54899,,Terms
+app.4afa55bf,,Terms of Service
+app.cdd2fb2d,,Thank You!
+app.70214a19,,Thanks for reaching out! We typically reply within 3 days.
+app.75a395d3,,Thanks for reaching out! Your feedback is on its way to us.
+app.a77e806a,,Thanks for Telling Us
+app.a8664849,,That account was deleted. Contact us if you'd like it back.
+app.d10b8b42,,That announcement isn't around anymore.
+app.7a686a96,,That code expired. Try again.
+app.d76e4553,,That couldn't be found.
+app.ea16af80,,That doesn't look like a link. It should start with https://
+app.73ea2bb7,,That isn't the code on the device that asked. Don't send your copy unless it matches.
+app.adfefab1,,That message couldn't be sent. Try again.
+app.d755abac,,That message is too long. Keep it under {text} characters.
+app.a80a7cd5,,That message isn't here any more.
+app.d8dd7750,,That message was deleted.
+app.fdb79cfc,,That passkey can restore your messages now.
+app.f18966bb,,"That passkey can restore your messages on this {text}. Your Backup PIN stays on, since this passkey doesn't sync to your other devices."
+app.e572f9e7,,That passkey can't lock or unlock Message Backup. Try one saved in iCloud Keychain or a password manager like 1Password.
+app.e6924406,,"That passkey doesn't match. Try another, or use your Backup PIN."
+app.83502028,,"That passkey is saved only on this device, so it couldn't restore your messages on a new one."
+app.28b2e71f,,That passkey isn't on your account. Add it in Settings under Passkeys first.
+app.352e77dc,,That passkey no longer restores your messages. It still signs you in.
+app.fcd8d33c,,That photo couldn't be sent. Try again.
+app.d9c758ab,,That photo isn't on this device any more.
+app.2372bdd7,,That picture couldn't be opened.
+app.6f493a31,,That picture is too big to send.
+app.a9bf34e5,,That player couldn't be found.
+app.d86181c6,,That save point couldn't be found. Refresh the list and try again.
+app.592677ab,,"That save point is from before an anti-cheat reset, so it can't be restored."
+app.87c1bb54,,That session has already signed out.
+app.6268af27,,That sign-in didn't finish. Try again.
+app.fe3e63c0,,That sign-in took too long or was already used. Try again.
+app.213bcb4f,,That sign-in took too long. Try again.
+app.bff6021d,,That was already answered.
+app.c79f7966,,"That was the last try, so the backup is gone. Another device of yours can still approve this one, and you can turn on Message Backup again."
+app.ec203e60,,"That was the last try, so the backup is gone. You can turn on Message Backup again."
+app.22d9ad0a,,"That was the last try, so your message backup was deleted."
+app.a936c8ba,,That's a {number}-day streak.
+app.e5084670,,That's a lot at once. Try again in a minute.
+app.892d1b38,,That's a lot of tries. Wait a minute and try again.
+app.e4f014f1,,That's not your Backup PIN.
+app.07a37d9b,,"The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have."
+app.d4dab418,,"The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead."
+app.809f638f,,The camera couldn't be started. Type the code instead.
+app.5975ec6d,,The copy in iCloud Keychain is out of date.
+app.1d7773b0,,"The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most."
+app.e84ad649,,The friends board isn't available yet. Try again later.
+app.18556931,,"The last earth sign of the zodiac, Capricorn is represented by the sea goat, a mythological creature with the body of a goat and tail of a fish. Accordingly, Capricorns are skilled at navigating both the material and emotional realms."
+app.8af90de6,,The page stopped unexpectedly.
+app.9211d9c1,,The passkey didn't work. Try again.
+app.6b24ce18,,The PINs don't match.
+app.6a5a89fc,,"The same empanadas, wind gusts, and challenges, resetting every day at 3 AM Eastern."
+app.e90271c7,,The scores show up here once you're back online.
+app.760e781a,,The sign-in window couldn't open. Try again.
+app.48c5055b,,The status page will load once you're back online.
+app.9170ecbc,,Their devices changed. Try again.
+app.c9a8dc33,,them
+app.efb52e71,,Theme
+app.de766a3e,,There was an issue connecting to the server. Try again? ({text})
+app.f815d25a,,There were no encrypted messages to send.
+app.c2c83bea,,There's no activity to show yet.
+app.9accad81,,There's no room for more of your photos. Deleting some you've sent makes room after 30 days.
+app.8d098725,,These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account.
+app.e36a6802,,"They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off."
+app.f4f80654,,They lead {number1} to {number2}
+app.5ba91c7b,,"They pick up from there the next time you play. What you had before is the newest save point, if you change your mind."
+app.40e7de69,,They said no to sending their copy. You can ask again tomorrow.
+app.efd1bd8e,,"They're recorded as you play the Spin Game, about once a day. Check back after your next session."
+app.a04a519d,,This {text}
+app.854c3c2d,,This {text} can already read everything in your backup.
+app.2724a5e3,,This {text} is already sending messages to a device. Try again once it's done.
+app.7443da36,,"This {text}'s message key couldn't be found without a connection. Connect to the internet and try again, or choose Sign Out."
+app.ac47049e,,This conversation is end-to-end encrypted now. Try again.
+app.596074c6,,"This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with {text}. Plain text can be read by Empanadas.io."
+app.c776640c,,"This deactivates your account right away. Your friends and messages are removed now, and everything else, game stats included, is erased within 90 days."
+app.1543f4bf,,This deletes the analytics collected for your account. You can opt back in later.
+app.7a0686d7,,This Device
+app.1a254339,,This Device
+app.07bf9213,,This device can already read everything here.
+app.22384674,,"This is a demo account for App Review, so rewards aren't saved."
+app.8bb2b6f2,,"This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup."
+app.d4359069,,This makes a new backup from the messages this {text} can read. Anything only your other devices could read isn't in it.
+app.5510b12a,,this month
+app.64367736,,This Month
+app.f1b2dd39,,This Page Stopped
+app.6ba7aa71,,This Passkey
+app.95dcc04f,,This photo can't be shown
+app.b300fb0c,,This photo isn't here any more
+app.7e3af3f0,,This player couldn't be found. Their account may have been deactivated.
+app.1d89f421,,This removes the games saved for offline play. They won't be saved again until Low Data Mode is off.
+app.c99997c2,,This removes the games saved for offline play. You won't be able to play until you're back online.
+app.462f6618,,"This save point is from before the other games and peppers were kept with it, so only the Spin Game changes."
+app.028cdc72,,this session
+app.b44733d6,,This shows up once you're back online.
+app.7d76655e,,this week
+app.017cb568,,This Week
+app.1659488f,,This week of your streak
+app.ee7ca167,,this year
+app.d49629ca,,This Year
+app.33b93476,,Time
+app.6387820f,,"To restore with a passkey instead of a PIN, first add one in Settings under Passkeys."
+app.496a00d4,,"To sign out this device, use Sign Out in Settings."
+app.a59a3199,,"To turn it on, sign in to Game Center in the Settings app."
+app.e0f4f767,,today
+app.2b065c7c,,Today
+app.81331df9,,Today's {text1} peppers are yours. Tomorrow pays {text2}.
+app.5656885a,,Today's Daily Tower
+app.064f482a,,Today's reward is {text} peppers. Come back every day to build your streak.
+app.1cd7537d,,Today's reward is already yours. Come back tomorrow!
+app.f6bd90fd,,"Tomorrow is day {number1}: {text2} peppers, and every day after it!"
+app.ab219aa1,,"Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does."
+app.14a7ec84,,Too many wrong tries locked your PIN.
+app.df9a7701,,Top rank reached
+app.c9b3c382,,Total
+app.7cece444,,total spins
+app.3704e350,,Total XP
+app.8817c1aa,,Tower best
+app.02201dc7,,Tower Best
+app.10c4692e,,Tower board
+app.90c147a5,,"Tower board, today"
+app.a74b151c,,Tower challenge
+app.14b7e5a9,,Tower Highscore
+app.4e501644,,Tower Perfects
+app.e7e80ca8,,Tower Runs
+app.e508626e,,Tower Versus Challenges
+app.df0fe9e0,,Try Again
+app.28db5687,,Turn it on to keep your messages if you get a new phone or computer.
+app.09b1798b,,Turn Off
+app.53f84c56,,Turn Off Backup PIN
+app.5f5119b8,,Turn Off Encryption
+app.74d76d0f,,Turn Off Encryption?
+app.860c2fd4,,Turn Off Message Backup
+app.ff748343,,Turn Off Message Backup?
+app.1b2b49e0,,Turn Off Your Backup PIN?
+app.1154e7fb,,Turn On
+app.da473fa4,,Turn On Again
+app.272679ac,,Turn On Backup PIN
+app.8e2896e9,,Turn On Encryption
+app.a831c304,,Turn On Encryption?
+app.5f20a769,,Turn On in Settings
+app.6dac14eb,,Turn On Message Backup
+app.a6f4b50b,,"Turn on Message Backup in Message Settings > Security, with your passkey or a PIN, and a new phone or computer can restore your messages. You can also approve a new device from one you already have."
+app.8c8b5783,,"Turn on Message Backup, and a new phone or computer can restore your encrypted messages."
+app.67bde5d4,,"Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device."
+app.03909f98,,Turn On Notifications
+app.cd7835e4,,"Turning this feature on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!"
+app.bc074b60,,Two-Factor Authentication
+app.e66d5b59,,Type {text} to confirm
+app.c1f2a900,,Type a cool status…
+app.ba0fbf8d,,Type a longer word to search every conversation.
+app.1f164283,,Type a message first.
+app.ad661252,,Type any emoji
+app.fe6b5735,,Typing Status
+app.30f5934e,,typing…
+app.c23fb92b,,"Unable to fetch new messages, here's what's available on this {text}."
+app.712da631,,Unblock
+app.ca3f2e01,,Unblock {text}
+app.88b6f742,,Unchanged
+app.dd56a057,,Unfriend
+app.4de27032,,Unfriend {text}?
+app.88fc11e3,,Unknown Device
+app.e0173083,,Unknown Status
+app.4ac709aa,,Unlock
+app.f6d33097,,Unlock your messages
+app.531c7b28,,Unlocked
+app.ce4ee4ef,,Unmute
+app.ee3c7161,,Unpin
+app.091efeae,,Unread Only
+app.a7fa81cd,,Until I Turn It Back On
+app.b3365b7b,,Up to {number} photos at a time.
+app.c1c1009d,,Update
+app.98e7a27c,,Updated {text}
+app.0022040e,,Updated {number}m ago
+app.cb197657,,Updated {number}s ago
+app.c5cb2e53,,Updated just now
+app.22e2bada,,Updates
+app.9ca22936,,Updates show up here once you're back online.
+app.6591021f,,Upload Picture
+app.3d96620f,,Usage Analytics
+app.2812fb57,,Use {number} or more digits.
+app.3ee736cc,,Use a Passkey Instead
+app.735c8779,,Use a PIN Instead
+app.0bde9309,,Use Another Device
+app.9891ae40,,Use Message Backup Instead
+app.50c888ac,,Use Passkey
+app.4bc1cf69,,Use the app and requests will show up here.
+app.4837d684,,Use your passkey to restore your encrypted messages on this {text}.
+app.299c4cb5,,"Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember."
+app.f5c58b79,,"Use your passkey, then choose the one to add…"
+app.e3b89e9d,,Username
+app.9ae9fbbc,,Verify Email
+app.d71e67dd,,Verify that address so our reply reaches you.
+app.2b85b0f1,,Verify your email address to send messages.
+app.7b03722b,,Verify your email to secure the account and unlock everything.
+app.58179c4c,,Verify your email to set a status.
+app.efd814c4,,Versus
+app.a4834a14,,View Breakdown
+app.9b7a38c6,,View on {text}
+app.41a634be,,View Profile
+app.a2ab176a,,View Status Page
+app.316b7463,,View the full status page
+app.a1790594,,Virgo
+app.b56d51d9,,"Virgo is an earth sign historically represented by the goddess of wheat and agriculture, an association that speaks to Virgo's deep-rooted presence in the material world. Virgos are logical, practical, and systematic in their approach to life. This earth sign is a perfectionist at heart and isn't afraid to improve skills through diligent and consistent practice."
+app.e37faf3f,,Waiting for a connection. It sends once you're back online.
+app.70c250bd,,Waiting for a connection…
+app.28ee7605,,Waiting for connection…
+app.f18c2e34,,Waiting for Download…
+app.75ed901f,,Waiting for your other device…
+app.437060a3,,Waiting on {text} to accept your friend request.
+app.c0c8fa51,,Wants to be friends
+app.d304f6df,,Wants to be your friend
+app.e981ddae,,Warning
+app.588a0fb4,,We couldn't confirm this is the Empanadas app on a real device. Try again!
+app.1028bee3,,We couldn't reach our announcements right now. Give it another go.
+app.0ddfff01,,"We typically reply within 3 days, to {text}."
+app.fc5c145b,,We typically reply within 3 days.
+app.ccb7ecb2,,"We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it."
+app.07f0bfc2,,We're having issues! Please stand by.
+app.e0778c70,,Weak Connection
+app.125e7d8a,,Web Only signs out browsers and leaves your Empanadas.io apps as they are.
+app.b20dca92,,Website Outage
+app.17829ab4,,Welcome to your very own Empanadas.io account!
+app.b1d91a8c,,Welcome! Let's get you started.
+app.bd95b437,,What Earned It
+app.a3e9a84f,,What's on your mind?
+app.c17a7a88,,"When a new device of yours shows a code, approve it here."
+app.eb1ca940,,Wise Empanada
+app.67df0b78,,"With Messages off, the app icon still counts them, and you're still told when a new device asks for them."
+app.be16a319,,Within the character limit
+app.a92f0449,,Working
+app.56618125,,Yesterday
+app.08b04193,,You
+app.40e9fa01,,You and {text}
+app.4ebe2340,,You and {text1} reacted {text2}
+app.ac3368c7,,"You and your friends, whether or not your profiles are private."
+app.18a7b421,,You aren't able to view {text}'s profile until you're friends.
+app.a74dbded,,You aren't signed in anywhere else.
+app.06fdfd0f,,You blocked {text}. Unblock them to send a message.
+app.8c49d58e,,You can message players once you're friends.
+app.0c5889c0,,You can only message friends. Add {text} as a friend to message them.
+app.3d870752,,"You can read your newest messages now, and the rest keep arriving."
+app.94cdd732,,You can send another one later.
+app.c9c40e18,,You can't message {text} right now.
+app.6f7abf21,,You can't message {text}.
+app.796f7c93,,You can't message these people while they are blocked.
+app.201264cd,,You can't message this person while they are blocked.
+app.dc3a4d90,,You can't message yourself.
+app.37b839a2,one,You have {number} pepper
+app.37b839a2,other,You have {number} peppers
+app.abf8e46c,,"You haven't played any games, yet!"
+app.346f20ef,one,You just restored a save. Give it {number} more second and try again.
+app.346f20ef,other,You just restored a save. Give it {number} more seconds and try again.
+app.b2ba9daf,,You lead {number1} to {number2}
+app.8c4bd9fa,,You might run into interruptions or issues: We're working on it!
+app.6436a228,,"You missed a day, so your streak slipped back. Claim today's peppers to build it up again."
+app.eb88b216,,You reacted {text}
+app.01c29046,,You turned off end-to-end encryption.
+app.35601ad7,,You turned on end-to-end encryption.
+app.2c347281,,"You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told."
+app.0adf6394,,"You won't be notified of new messages. They still show here, and they're not told."
+app.657c4c01,,You've sent a lot of photos today. Try again tomorrow.
+app.7b1aab93,,"You: "
+app.06cfa1a0,,You: {text}
+app.93cf0da4,,You'll be able to see {text}'s profile once they accept your friend request.
+app.b9fa11e4,,You'll be able to see {text}'s stats once your friend request gets approved.
+app.b023d7b7,,You'll need it to restore your messages on a new device. We can't see it or reset it.
+app.c7549c16,,"You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request."
+app.5e44675e,,You'll use your backup's passkey next.
+app.2f485b99,,You're all caught up
+app.030a0708,,You're in Control
+app.960d702b,,You're not on it yet
+app.043a3a71,,You're number {text}
+app.54be1677,,You're Offline
+app.d552c029,,You're offline.
+app.c35c5b49,,"You're offline. Games you've played before still work, and your progress syncs when you're back."
+app.2116907d,,You're offline. Message Backup can be checked once you're back online.
+app.562255ea,,You're offline. Restoring a save needs a connection.
+app.1ef9cd10,,You're offline. Save points load once you're back online.
+app.a52cc026,,You're offline. Showing encrypted messages found on this {text}.
+app.9b7e6fd0,,You're offline. Signing in needs a connection.
+app.6d81c9d6,,You're offline. Your feedback can be sent once you're back online.
+app.987b9aaf,,"You're offline. Your games are saved on this device, and your progress syncs when you're back."
+app.b6449acd,,You're on fire! Keep the streak going for {text} peppers every day.
+app.a0b5d7ab,,You're sending messages too quickly. Wait a minute and try again.
+app.161967b9,one,You've been an Empanada for {number} day.
+app.161967b9,other,You've been an Empanada for {number} days.
+app.e6ed0d1f,,You've been signed out.
+app.f58bbf76,,Young Empanada
+app.eb0588b5,,"Your {text} is on Low Power Mode, so your games will show reduced effects by default."
+app.89e60bfb,,Your Account
+app.0eed05a5,,Your account has no passkeys yet. Add one in Settings under Passkeys first.
+app.234b6200,,Your account will not sync to Game Center.
+app.28fd9deb,,Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on.
+app.55f60fdd,,Your backup and its passkeys stay as they are. Keep your PIN somewhere safe: we can't reset it.
+app.39dcea5e,,Your backup changed on another device.
+app.5f5ec3c5,,Your backup changed on another device. Open Encrypted Messages again and try again.
+app.6dd00c75,,Your backup doesn't have any encrypted messages yet.
+app.caf7575d,,Your Backup PIN is {number} or more digits.
+app.6697c778,,Your Backup PIN is off. Your passkey restores your messages.
+app.14c1a876,,Your Backup PIN is on. Your backup and its passkeys are unchanged.
+app.668af75a,,Your Backup PIN restores your messages on a new device.
+app.d0206375,,Your best scores are synced as well as your leaderboard placements.
+app.b8fb4485,one,Your best streak: {number} day.
+app.b8fb4485,other,Your best streak: {number} days.
+app.1dcbc5a0,,"Your current progress is kept as a new save point first, so you can undo this."
+app.f09fdce2,,Your Current Save
+app.3d8ad7c4,,Your dashboard shows up here once you're back online. Games you've played before still work offline.
+app.7e70a184,,Your Devices
+app.893f4bb8,,Your Empanadas.io apps are still signed in.
+app.c301024c,,Your Friends
+app.bfbd32b8,,Your friends show up here once you're back online.
+app.b0f42e02,,Your games are back to how they were on {text}.
+app.c19b10db,,"Your iPhone, iPad and Mac signed in to the same Apple ID can then restore your messages without a passkey or PIN, if iCloud Keychain is on. Anyone who shares this Apple ID could restore them too."
+app.ffd465fa,,Your Keys Stay With You
+app.6bd3bab0,,Your message backup couldn't be opened.
+app.05495724,,Your Message Backup is no longer saved to iCloud Keychain.
+app.966ca00d,,"Your Message Backup is saved in iCloud Keychain, so this {text} can unlock your older messages without your PIN."
+app.e707dfd6,,"Your Message Backup is saved to iCloud Keychain. Your iPhone, iPad and Mac on the same Apple ID can restore it without a passkey or PIN, if iCloud Keychain is turned on there (Settings, your name, iCloud, Passwords and Keychain)."
+app.243dd051,,Your messages show up here once you're back online.
+app.91e78c29,,your new device
+app.f1f885be,,Your newest messages can be read now. The rest keep arriving while Messages is open.
+app.89ba160b,,Your other device approved this {text} but didn't send any messages. It may not be able to read your older messages either.
+app.624a4a92,,Your other device stopped sending messages. Restore again to get the rest.
+app.df082875,,Your passkey or Backup PIN restores your messages on a new device.
+app.38c6b3dc,,Your passkey restores them on a new phone or computer.
+app.ae1aa20a,,Your passkey restores your messages instead.
+app.4041f112,,"Your passkey restores your messages now, so your Backup PIN is turned off."
+app.e68caf69,,Your passkey restores your messages on a new device.
+app.4f188d23,,Your passkey will be the only way to restore your messages on a new device. You can turn the PIN on again here.
+app.f6e0d6ad,,Your PIN is locked after too many wrong tries. Set a new one first.
+app.69d4f15a,,Your Place
+app.5dac0cdb,,"Your Progress, Backed Up"
+app.49d9703e,,Your reply to {text} wasn't sent
+app.2b96bf0b,,Your reward is already being claimed.
+app.77ad33fd,,Your save points couldn't be loaded ({text}).
+app.8b58d35f,,Your saves will be overwritten with the save point from {text}.
+app.1871c061,,Your session needs refreshing. Try again.
+app.6a51a88c,,Your settings can be changed again once you're back online.
+app.59cdbb98,,"Your Spin, Flappy and Tower saves and your pepper balance all go back to this point."
+app.b22bf4e0,,"Your Spin, Flappy, Tower and Goop's Galaxy saves and your pepper balance all go back to this point."
+app.9573e43b,,Your streak went out. Light it back up today!
+app.cf6787c2,,Yup! Sign In
+app.273e9daf,,"Zach has been doing this a while, so he's hidden from leaderboards to give others hope."
+permissions.f0234895,,"Empanadas.io uses the camera to take photos for your messages or a profile picture, if you choose to, and to scan the QR code your new device shows, to send it your message history."
+permissions.c9e9fb32,,"Empanadas.io uses Face ID to unlock Messages, if you turn that on."
+permissions.95e34a88,,"Empanadas.io saves your score card, or a photo from a message, to your photos when you choose Save Image."
+widget.ee17b004,,{text}
+widget.3f438b3a,one,{number} Day
+widget.3f438b3a,other,{number} Days
+widget.9fc4917a,,{number} online
+widget.4816cbfd,,Board
+widget.4ca41db0,,Claim
+widget.aa242051,,Claim {number}
+widget.217286ed,,Claim {number} peppers
+widget.6d23ba77,,Claim Daily Reward
+widget.34995db1,,Claim today's reward
+widget.fa14fe6e,,Claimed today
+widget.1ff7c684,,Claims today's peppers and keeps your streak going.
+widget.96d86a59,,Daily Streak
+widget.6973f857,,"Daily streak, {text1}. {text2}"
+widget.a19f97cb,,Daily streak. Open the app
+widget.bfa7d7b6,,Daily Tower
+widget.da2e5dc5,,Everyone
+widget.822b2ae4,,Find
+widget.d4864039,,Find Friends
+widget.ca081b95,,Fly between the pipes
+widget.bd104d1b,,Friends
+widget.d9dae781,,Games
+widget.ab0171ca,,Idle
+widget.1c4925b5,,Jump Back In
+widget.3a2c16de,,"Jump back into the game you played last, with your best scores."
+widget.31b47121,,Leaderboard
+widget.eead0a29,,Nobody here yet. Tap to find your friends.
+widget.88f7f430,,Nobody's on this board yet.
+widget.42eed76e,,Not played here yet
+widget.f3d550c0,,Not ranked yet
+widget.18502dc8,,"Number {number1}, {text2}"
+widget.b39c299d,,"Number {number}, you"
+widget.a1794783,,Offline
+widget.0d21bd52,,Online
+widget.18595724,,Open Empanadas.io to claim your reward.
+widget.688daef4,,Open the app
+widget.a42056e5,,Open the app to see where you rank.
+widget.66d86ef9,,Open the app to see which friends are online.
+widget.8f66f2c8,,Opens the game you played last.
+widget.735695ae,,"Picks the board, and who it ranks."
+widget.436e6101,,Play
+widget.fccd1992,,Play a Game
+widget.eaa60e11,,Played {text}
+widget.85a8d257,,Played just now
+widget.84e12ac6,,Players
+widget.0e916101,,Refresh
+widget.942d5b7a,,See which of your friends are online.
+widget.a6addc0a,,Sign in to see where you rank.
+widget.1d698c15,,Sign in to see which friends are online.
+widget.786cbeaf,,Sign in to see your games here.
+widget.e6649ca7,,Spin the empanada
+widget.ced42182,,Stack it as high as you can
+widget.98e7a27c,,Updated {text}
+widget.b6669a0c,,You're number {number}
+widget.e596e8e3,,"Your place on a game's leaderboard, against everyone or just your friends."
+widget.fed359d5,,"Your streak, and whether today's reward is claimed."
+notifications.1b13ff98,,📷 Photo
+notifications.eaa60e11,,Played {text}
+notifications.85a8d257,,Played just now
+notifications.542ed804,,Sent you a message.

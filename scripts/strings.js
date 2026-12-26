@@ -1,11 +1,10 @@
 'use strict';
 
-// Turns the iOS String Catalogs into YAML a friend can edit, and back. See ios/README.md.
+// Turns the iOS String Catalogs into CSV a friend can edit in a spreadsheet, and back. See ios/README.md.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const YAML = require('yaml');
 
 const IOS = path.join(__dirname, '..', 'ios');
 const FOLDER = path.join(IOS, 'Translations');
@@ -21,7 +20,7 @@ const CATALOGS = {
 const SPEC = /%(?:(\d+)\$)?(@|l{0,2}[du]|(?:\.\d+)?l?f)/g;
 const isMap = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const idOf = (key) => 's' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 8);
+const idOf = (key) => crypto.createHash('sha256').update(key).digest('hex').slice(0, 8);
 const mapValues = (object, fn) => Object.fromEntries(Object.entries(object).map(([k, v]) => [k, fn(v, k)]));
 const sorted = (object) => Object.fromEntries(Object.entries(object).sort(([a], [b]) => (a < b ? -1 : 1)));
 
@@ -43,7 +42,7 @@ function languageOf(name) {
 	} catch {
 		code = null;
 	}
-	if (!code) throw new Error('"' + name + '" is not a language code (such as es, fr or pt-BR)');
+	if (!code || !new Intl.DisplayNames('en', { type: 'language', fallback: 'none' }).of(code)) throw new Error('"' + name + '" is not a language code (such as es, fr or pt-BR)');
 	return code;
 }
 
@@ -188,90 +187,142 @@ function* entriesOf(catalog) {
 	}
 }
 
-function header(language) {
-	const name = new Intl.DisplayNames('en', { type: 'language' }).of(language);
-	return [
-		language === SOURCE ? ' Empanadas.io: English. Fix the text in quotes.'
-			: ' Empanadas.io: ' + name + '. Edit the "' + language + '" lines; "en" is only for reference.',
-		'',
-		' - Keep anything in {braces} exactly as it is. You can move it within the sentence.',
-		' - Keep the quotes around the text. For a quote inside it, use “ ” or \\".',
-		' - one, few, many, other: the wording for different counts.',
-		' - Leave "" if you are not sure.'
-	].join('\n');
+// One row per wording: '' for plain text, 'one', 'text', 'days.other', or a place in a list.
+function flatten(value, at = '') {
+	if (typeof value === 'string') return [[at, value]];
+	return Object.entries(value).flatMap(([name, inner]) =>
+		flatten(inner, at + (at && '.') + (Array.isArray(value) ? Number(name) + 1 : name)));
 }
 
-function toYaml(catalogs, language) {
-	const out = { language };
+function unflatten(rows) {
+	const forms = [...rows.keys()];
+	if (forms.length === 1 && forms[0] === '') return rows.get('');
+	if (forms.every((form) => /^\d+$/.test(form))) return forms.sort((a, b) => a - b).map((form) => rows.get(form));
+	const out = {};
+	for (const [form, text] of rows) {
+		const [name, inner, ...rest] = form.split('.');
+		if (!name || rest.length || (inner !== undefined && name in out && !isMap(out[name]))) throw new Error('unexpected form "' + form + '"');
+		if (inner === undefined) out[name] = text;
+		else (out[name] ??= {})[inner] = text;
+	}
+	return out;
+}
+
+function englishAt(english, form) {
+	let at = english;
+	for (const name of form ? form.split('.') : []) {
+		if (typeof at === 'string') break;
+		at = Array.isArray(at) ? at[name - 1] : at[name] ?? at.other;
+	}
+	while (isMap(at)) at = at.text ?? at.other;
+	return at ?? '';
+}
+
+const cell = (text) => (/[",;\r\n]|^\s|\s$/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text);
+
+function parseCsv(source) {
+	const text = source.replace(/^\uFEFF/, '');
+	// Excel separates with ; where the comma is the decimal point.
+	const [, separator] = /^"?id"?([,;\t])/.exec(text) || [];
+	if (!separator) throw new Error('the first row should start with id,form,en');
+	const rows = [];
+	let row = [], value = '', quoted = false;
+	const endRow = () => { rows.push([...row, value]); row = []; value = ''; };
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		if (quoted) {
+			if (c !== '"') value += c;
+			else if (text[i + 1] === '"') { value += '"'; i++; }
+			else quoted = false;
+		} else if (c === '"' && value === '') quoted = true;
+		else if (c === separator) { row.push(value); value = ''; }
+		else if (c === '\n') endRow();
+		else if (c !== '\r') value += c;
+	}
+	if (quoted) throw new Error('a quote is never closed');
+	if (value || row.length) endRow();
+	return rows.filter((cells) => cells.some(Boolean));
+}
+
+function toCsv(catalogs, language) {
+	const translated = language !== SOURCE;
+	const rows = [['id', 'form', SOURCE, ...(translated ? [language] : [])]];
 	for (const [section, catalog] of Object.entries(catalogs)) {
 		// Siri's English has to match the code.
-		if (section === 'siri' && language === SOURCE) continue;
-		const strings = {};
+		if (section === 'siri' && !translated) continue;
+		const ids = new Set();
 		for (const { id, entry, args, english } of entriesOf(catalog)) {
-			if (strings[id]) throw new Error('two strings share the id ' + id);
+			if (ids.has(id)) throw new Error('two strings share the id ' + id);
+			ids.add(id);
 			const localization = entry.localizations?.[language];
-			const mine = language === SOURCE ? english
+			const mine = !translated ? english
 				: localization ? view(localization, args) : blankFor(entry, english, args, language);
-			strings[id] = language === SOURCE ? mine : { [SOURCE]: english, [language]: mine };
+			for (const [form, text] of flatten(mine)) {
+				rows.push([section + '.' + id, form, englishAt(english, form), ...(translated ? [text] : [])]);
+			}
 		}
-		if (Object.keys(strings).length) out[section] = strings;
 	}
-	const doc = new YAML.Document(out, { aliasDuplicateObjects: false });
-	doc.commentBefore = header(language);
-	for (const section of doc.contents.items.slice(1)) {
-		section.key.spaceBefore = true;
-		if (language !== SOURCE) section.value.items.slice(1).forEach((item) => { item.key.spaceBefore = true; });
-	}
-	return doc.toString({ lineWidth: 0, defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' });
+	// The mark is what makes Excel read the accents.
+	return '\uFEFF' + rows.map((cells) => cells.map(cell).join(',') + '\n').join('');
+}
+
+// A spreadsheet can lose the space after "Draft: ".
+function spacedLike(text, english) {
+	if (!text.trim() || !english.trim()) return text.trim();
+	return /^\s*/.exec(english)[0] + text.trim() + /\s*$/.exec(english)[0];
 }
 
 // Changes the catalogs given to it, leaving out what has a problem.
-function fromYaml(catalogs, source) {
-	// failsafe: everything is text, so an unquoted No or 1.0 stays as typed.
-	const doc = YAML.parseDocument(source, { schema: 'failsafe' });
-	if (doc.errors.length) throw new Error(doc.errors[0].message);
-	const file = doc.toJS();
-	if (!isMap(file) || !file.language) throw new Error('no "language:" line');
-	const language = languageOf(file.language);
-	const result = { language, changed: [], problems: [], blank: 0 };
+function fromCsv(catalogs, source) {
+	const [head, ...rows] = parseCsv(source);
+	const names = head.map((name) => name.trim());
+	if (!same(names.slice(0, 3), ['id', 'form', SOURCE])) throw new Error('the first row should start with id,form,en');
+	const language = names[3] ? languageOf(names[3]) : SOURCE;
+	const column = language === SOURCE ? 2 : 3;
+	const result = { language, changed: [], problems: [], gone: [], blank: 0 };
 
-	for (const [section, strings] of Object.entries(file)) {
-		if (section === 'language') continue;
-		if (!catalogs[section] || !isMap(strings) || (section === 'siri' && language === SOURCE)) {
-			result.problems.push(section + ': not a section this file can have');
+	const items = new Map(Object.entries(catalogs).flatMap(([section, catalog]) =>
+		(section === 'siri' && language === SOURCE ? [] : [...entriesOf(catalog)].map((item) => [section + '.' + item.id, { ...item, section }]))));
+	const given = new Map();
+	for (const cells of rows) {
+		const [id, form] = cells.map((text) => text.trim());
+		if (!given.has(id)) given.set(id, { forms: new Map(), english: new Map() });
+		const string = given.get(id);
+		if (string.forms.has(form)) string.twice = true;
+		string.forms.set(form, cells[column] ?? '');
+		string.english.set(form, cells[2] ?? '');
+	}
+
+	for (const [where, { forms, english: reference, twice }] of given) {
+		const item = items.get(where);
+		if (!item) {
+			result.gone.push(where);
 			continue;
 		}
-		const byId = new Map([...entriesOf(catalogs[section])].map((item) => [item.id, item]));
-		for (const [id, given] of Object.entries(strings)) {
-			const where = section + '.' + id;
-			const item = byId.get(id);
-			if (!item) {
-				result.problems.push(where + ': no longer in the app');
-				continue;
+		const { section, key, entry, args, english } = item;
+		for (const [form, text] of forms) forms.set(form, spacedLike(text, englishAt(english, form)));
+		const texts = [...forms.values()];
+		if (texts.every((text) => text === '')) {
+			result.blank++;
+			continue;
+		}
+		try {
+			if (twice) throw new Error('listed twice');
+			if (texts.includes('')) throw new Error('only partly filled in');
+			if (texts.some((text) => /^#(ERROR!|NAME\?|VALUE!|REF!|N\/A)/.test(text))) throw new Error('the spreadsheet took it for a formula');
+			const value = unflatten(forms);
+			const old = entry.localizations?.[language];
+			const was = language === SOURCE ? english : old && view(old, args);
+			if (was !== undefined && same(sortDeep(was), sortDeep(value))) continue;
+			if (language !== SOURCE && [...reference].some(([form, text]) => text.trim() !== englishAt(english, form).trim())) {
+				throw new Error('the English is not what the app has now, export again');
 			}
-			const { key, entry, args, english } = item;
-			let value = language === SOURCE ? given : given?.[language];
-			if (typeof value === 'string' && !key.endsWith('\n')) value = value.replace(/\n+$/, '');
-			const texts = leaves(value ?? '');
-			if (texts.every((text) => text === '')) {
-				result.blank++;
-				continue;
-			}
-			try {
-				if (texts.includes('')) throw new Error('only partly filled in');
-				const old = entry.localizations?.[language];
-				const was = language === SOURCE ? english : old && view(old, args);
-				if (was !== undefined && same(sortDeep(was), sortDeep(value))) continue;
-				if (language !== SOURCE && !same(sortDeep(given[SOURCE]), sortDeep(english))) {
-					throw new Error('the English is not what the app has now, export again');
-				}
-				const localization = build(value, entry, args, english, language);
-				entry.localizations = sorted({ ...entry.localizations, [language]: localization });
-				catalogs[section].strings[key] = sorted(entry);
-				result.changed.push({ where, was, now: value });
-			} catch (err) {
-				result.problems.push(where + ': ' + err.message + ' in ' + JSON.stringify(value));
-			}
+			const localization = build(value, entry, args, english, language);
+			entry.localizations = sorted({ ...entry.localizations, [language]: localization });
+			catalogs[section].strings[key] = sorted(entry);
+			result.changed.push({ where, was, now: value });
+		} catch (err) {
+			result.problems.push(where + ': ' + err.message + ' in ' + JSON.stringify(texts.length > 1 ? texts : texts[0]));
 		}
 	}
 	return result;
@@ -292,56 +343,88 @@ function save(catalogs) {
 	}
 }
 
+function read(file) {
+	try {
+		return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(file));
+	} catch (err) {
+		if (err.code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') throw err;
+		throw new Error(file + ': not UTF-8, save it as "CSV UTF-8"');
+	}
+}
+
+const fileOf = (language) => path.join(FOLDER, language + '.csv');
+const listed = () => (fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER).filter((name) => /^[\w-]+\.csv$/.test(name)).map((name) => path.join(FOLDER, name)) : []);
+
+// Whether it has wording the catalogs don't.
+function pending(file) {
+	try {
+		const { changed, problems } = fromCsv(load(), read(file));
+		return changed.length + problems.length > 0;
+	} catch {
+		return true;
+	}
+}
+
+function outdated() {
+	const catalogs = load();
+	return listed().filter((file) => read(file).replace(/\r\n/g, '\n') !== toCsv(catalogs, languageOf(path.basename(file, '.csv'))));
+}
+
 function exportFiles(names, force) {
 	const catalogs = load();
 	const existing = Object.values(catalogs).flatMap((c) => Object.values(c.strings).flatMap((e) => Object.keys(e.localizations || {})));
-	const languages = names.length ? names.map(languageOf) : [...new Set([SOURCE, ...existing])];
+	const languages = names.length ? names.map(languageOf)
+		: [...new Set([SOURCE, ...existing, ...listed().map((file) => languageOf(path.basename(file, '.csv')))])];
 	fs.mkdirSync(FOLDER, { recursive: true });
 	for (const language of languages) {
-		const file = path.join(FOLDER, language + '.yml');
+		const file = fileOf(language);
 		const shown = path.relative(process.cwd(), file);
-		if (!force && fs.existsSync(file)) {
-			let pending = true;
-			try {
-				const result = fromYaml(load(), fs.readFileSync(file, 'utf8'));
-				pending = result.changed.length + result.problems.length > 0;
-			} catch { /* unreadable: keep it */ }
-			if (pending) {
-				console.error('kept ' + shown + ': it differs from the app. Import it first, or add --force to replace it.');
-				process.exitCode = 1;
-				continue;
-			}
+		if (!force && fs.existsSync(file) && pending(file)) {
+			console.error('kept ' + shown + ': it has wording the app does not. Import it first, or add --force to replace it.');
+			process.exitCode = 1;
+			continue;
 		}
-		fs.writeFileSync(file, toYaml(catalogs, language));
+		fs.writeFileSync(file, toCsv(catalogs, language));
 		console.log('wrote ' + shown);
 	}
 }
 
 function importFiles(names, dryRun) {
-	const files = names.length ? names
-		: fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER).filter((name) => /\.ya?ml$/.test(name)).map((name) => path.join(FOLDER, name)) : [];
+	const files = names.length ? names : listed();
 	if (!files.length) throw new Error('nothing to import, run the export first');
 	const catalogs = load();
+	const current = new Set(listed().filter((file) => !pending(file)));
 	// English last: changing it would make the others look out of date.
-	const read = files.map((file) => ({ file, source: fs.readFileSync(file, 'utf8') }));
-	const isSource = ({ source }) => /^language:\s*["']?en["']?\s*$/m.test(source);
-	read.sort((a, b) => isSource(a) - isSource(b));
-	for (const { file, source } of read) {
+	const sources = files.map((file) => ({ file, source: read(file) }));
+	const isSource = ({ source }) => !parseCsv(source)[0]?.[3]?.trim();
+	sources.sort((a, b) => isSource(a) - isSource(b));
+	for (const { file, source } of sources) {
 		let result;
 		try {
-			result = fromYaml(catalogs, source);
+			result = fromCsv(catalogs, source);
 		} catch (err) {
 			throw new Error(file + ': ' + err.message);
 		}
-		console.log(file + ' (' + result.language + '): ' + result.changed.length + ' changed, ' + result.blank + ' blank, ' + result.problems.length + ' skipped');
-		for (const { where, was, now } of result.changed) {
+		const { language, changed, problems, gone, blank } = result;
+		console.log(path.relative(process.cwd(), file) + ' (' + language + '): ' + changed.length + ' changed, ' + blank + ' blank, ' +
+			problems.length + ' skipped, ' + gone.length + ' no longer in the app');
+		for (const { where, was, now } of changed) {
 			if (was !== undefined) console.log('  ' + where + '\n    - ' + JSON.stringify(was) + '\n    + ' + JSON.stringify(now));
 		}
-		for (const problem of result.problems) console.error('  skipped ' + problem);
-		if (result.problems.length) process.exitCode = 1;
+		for (const problem of problems) console.error('  skipped ' + problem);
+		const own = path.resolve(file) === fileOf(language);
+		if (problems.length) {
+			process.exitCode = 1;
+			if (own) current.delete(fileOf(language));
+		} else if (own || !fs.existsSync(fileOf(language))) current.add(fileOf(language));
 	}
-	if (dryRun) console.log('dry run, nothing written');
-	else save(catalogs);
+	if (dryRun) {
+		console.log('dry run, nothing written');
+		return;
+	}
+	save(catalogs);
+	fs.mkdirSync(FOLDER, { recursive: true });
+	for (const file of current) fs.writeFileSync(file, toCsv(catalogs, languageOf(path.basename(file, '.csv'))));
 }
 
 if (require.main === module) {
@@ -361,4 +444,4 @@ if (require.main === module) {
 	}
 }
 
-module.exports = { toYaml, fromYaml, serialize, load, pluralForms };
+module.exports = { toCsv, fromCsv, parseCsv, serialize, load, outdated, pluralForms };

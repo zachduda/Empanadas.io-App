@@ -108,18 +108,20 @@ one without it, or with other arguments than the English. Names and symbols are
 marked "Don't Translate". To see the iPhone's screens in Spanish, start the
 `iOS` workflow by hand with `es` as its language.
 
-For a friend to proofread or translate, the catalogs convert to YAML and back:
+For friends to proofread or translate, `Translations/` has the catalogs as one
+CSV per language (its README is written for them):
 
 ```
-npm run strings:export               # every language, to ios/Translations/
+npm run strings:export               # every language
 npm run strings:export -- fr         # one language, new or not
 npm run strings:import -- --dry-run  # what would change
-npm run strings:import               # or: -- path/to/es.yml
+npm run strings:import               # or: -- path/to/es.csv
 ```
 
-The catalogs stay the source; the YAML is not committed. Import skips and lists
-strings with a missing `{placeholder}` or whose English has changed since the
-export. Corrected English goes in the catalog, not the Swift code.
+The catalogs stay the source: export after adding strings, import after a CSV
+is edited. Import skips and lists strings with a missing `{placeholder}` or
+whose English has changed since the export. Corrected English goes in the
+catalog, not the Swift code.
 
 What the site sends stays in English (posts, the games, sign-in and other web
 pages, account activity), apart from how long ago something was ("3 days ago"),
