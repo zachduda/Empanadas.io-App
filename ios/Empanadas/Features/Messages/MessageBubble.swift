@@ -36,6 +36,7 @@ struct TypingBubble: View {
 }
 
 struct Bubble: View {
+    @Environment(\.horizontalSizeClass) private var width
     let text: String
     let fromMe: Bool
     let sent: Date?
@@ -51,8 +52,12 @@ struct Bubble: View {
     /// The corners between them tuck in.
     var joinsPrevious = false
     var joinsNext = false
+    /// Above `text`, its caption.
+    var photo: PhotoBubble.Source?
+    /// The photo is on its way up.
+    var sending = false
 
-    private var bigEmoji: Bool { !muted && MessageText.isEmojiOnly(text) }
+    private var bigEmoji: Bool { !muted && photo == nil && MessageText.isEmojiOnly(text) }
 
     private var shape: UnevenRoundedRectangle {
         let big: CGFloat = 18, small: CGFloat = 6
@@ -90,18 +95,51 @@ struct Bubble: View {
             if !fromMe { Spacer(minLength: 48) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((fromMe ? String(localized: "You") : sender) + ": " + text)
+        .accessibilityAddTraits(photo == nil ? [] : .isImage)
+        .accessibilityLabel(label)
         .accessibilityValue([status, sent.map { $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 }.joined(separator: ", "))
     }
 
-    private var bubble: some View {
+    private var label: String {
+        if photo != nil { return Self.photoLabel(fromMe: fromMe, sender: sender, caption: text) }
+        return (fromMe ? String(localized: "You") : sender) + ": " + text
+    }
+
+    static func photoLabel(fromMe: Bool, sender: String, caption: String) -> String {
+        let what = fromMe ? String(localized: "Photo you sent") : String(localized: "Photo from \(sender)")
+        return caption.isEmpty ? what : what + ": " + caption
+    }
+
+    private var words: some View {
         Text(muted ? AttributedString(text) : MessageLinks.attributed(text))
             .italic(muted)
             .padding(.horizontal, 13)
             .padding(.vertical, 8)
             .foregroundStyle(muted ? Palette.secondaryText : (fromMe && !failed ? Color.white : Color.primary))
             .tint(fromMe && !failed ? Color.white : Color.accentColor)
-            .background(fill, in: shape)
+    }
+
+    @ViewBuilder
+    private var filled: some View {
+        if let photo {
+            let size = PhotoBubble.size(of: photo.photo, captioned: !text.isEmpty, wide: width == .regular)
+            VStack(alignment: .leading, spacing: 0) {
+                PhotoBubble(source: photo, size: size)
+                    .overlay {
+                        if sending { ProgressView().padding(12).background(.regularMaterial, in: Circle()) }
+                    }
+                if !text.isEmpty { words }
+            }
+            .frame(width: size.width, alignment: .leading)
+            .background(fill)
+            .clipShape(shape)
+        } else {
+            words.background(fill, in: shape)
+        }
+    }
+
+    private var bubble: some View {
+        filled
             .overlay {
                 if muted {
                     shape.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))

@@ -683,7 +683,7 @@ final class ImageStore {
     nonisolated static let maxPixels = 1600
 
     /// Decoded off the main actor and no larger than maxPixels. UIImage(data:) defers decoding to first draw, on the main thread mid-scroll, and kept a photo at its uploaded size.
-    private nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
+    nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
         let options: [CFString: Any] = [

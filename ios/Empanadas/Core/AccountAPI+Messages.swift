@@ -24,8 +24,8 @@ extension AccountAPI {
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
             let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)
             if let opened = openMessage(cipher, key: key, context: ctx),
-               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.late, resealed: last.resealed, partner: partner) {
-                inbox.conversations[index].last.preview = opened.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner) {
+                inbox.conversations[index].last.preview = MessageText.line(opened.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
                 inbox.conversations[index].last.preview = String(localized: "\u{1F512} Encrypted message")
             }
@@ -158,8 +158,9 @@ extension AccountAPI {
         return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce)
     }
 
-    /// `plainOk`: sent as plain text even though this conversation was encrypted here before (refused "encryption_off" otherwise).
-    func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil, plainOk: Bool = false) async throws -> SentMessage {
+    /// `plainOk`: sent as plain text even though this conversation was encrypted here before (refused "encryption_off" otherwise). `photo`: the site's id for it (uploadPhoto) and what opens it.
+    func sendMessage(to playerID: String, text: String, nonce: String, replyTo: Int? = nil, plainOk: Bool = false,
+                     photo: (id: String, opens: MessageCrypto.Photo)? = nil) async throws -> SentMessage {
         let to = try Self.uuidField(playerID)
         let body = MessageText.cleaned(text)
         guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
@@ -167,13 +168,49 @@ extension AccountAPI {
         guard MessageText.length(body) <= MessageText.maxLength else { throw MessageRefusal(reason: "too_long") }
         var fields = [("action", "send"), ("to", to), ("nonce", nonce)]
         if let replyTo, replyTo > 0 { fields.append(("reply_to", String(replyTo))) }
-        let reply = try await wordsPost(to, text: body, fields: fields, nonce: nonce, plainOk: plainOk)
+        if let photo { fields.append(("photo", photo.id)) }
+        let reply = try await wordsPost(to, text: body, fields: fields, seal: photo != nil, nonce: nonce, plainOk: plainOk, photo: photo?.opens)
         var sent = try Self.decode(SentMessage.self, reply)
         if let cipher = sent.message.cipher {
-            if let ctx = context(fromMe: sent.message.fromMe, partner: to, nonce: sent.message.nonce) { opened[Self.openedKey(cipher, ctx)] = body }
-            sent.message = reveal(sent.message, key: nil, partner: to)
+            if photo == nil, let ctx = context(fromMe: sent.message.fromMe, partner: to, nonce: sent.message.nonce) { keepOwn(body, Self.openedKey(cipher, ctx)) }
+            sent.message = reveal(sent.message, key: messageKey?.key, partner: to)
         }
         return sent
+    }
+
+    /// Sealed already (MessagePhoto): the site can't read it. Returns the id its message names it by, good for a day.
+    func uploadPhoto(_ sealed: Data, to playerID: String) async throws -> String {
+        let to = try Self.uuidField(playerID)
+        let boundary = "photo-" + MessageText.nonce()
+        let reply = try await withToken { csrf in
+            var request = URLRequest(url: SiteURLs.appMessages)
+            request.httpMethod = "POST"
+            request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.multipartBody([("action", "photo"), ("to", to), ("csrf", csrf)], file: "photo", sealed, boundary: boundary)
+            let (data, response) = try await self.sendNative(request)
+            return try Self.messagesBody(data, status: response.statusCode)
+        }
+        return try Self.decode(UploadedPhoto.self, reply).photo
+    }
+
+    nonisolated static func multipartBody(_ fields: [(String, String)], file name: String, _ file: Data, boundary: String) -> Data {
+        var body = Data()
+        for (name, value) in fields {
+            body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)
+        }
+        body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"; filename=\"\(name)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
+        return body + file + Data("\r\n--\(boundary)--\r\n".utf8)
+    }
+
+    /// As the site keeps it, for MessagePhoto.open.
+    func photo(in messageID: Int) async throws -> Data {
+        guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
+        let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appMessages(photoIn: messageID)))
+        guard response.statusCode == 200, Self.nativeReply(data) == nil else {
+            _ = try Self.messagesBody(data, status: response.statusCode)
+            throw AccountError.unavailable("not a photo")
+        }
+        return data
     }
 
     /// POST action=edit, within a minute of sending. `encrypted`: the message was, so the edit is too. `nonce`: the message's own, which the edit is bound to.
@@ -187,7 +224,7 @@ extension AccountAPI {
                                         seal: encrypted, nonce: nonce ?? "", plainOk: plainOk)
         let message = try Self.decode(ChangedMessage.self, reply).message
         guard let cipher = message.cipher else { return message }
-        if let ctx = context(fromMe: message.fromMe, partner: with, nonce: message.nonce) { opened[Self.openedKey(cipher, ctx)] = body }
+        if let ctx = context(fromMe: message.fromMe, partner: with, nonce: message.nonce) { keepOwn(body, Self.openedKey(cipher, ctx)) }
         return reveal(message, key: nil, partner: with)
     }
 
@@ -333,8 +370,6 @@ extension AccountAPI {
     /// The words opened so far (and what goes with them), at openedLimit or on a memory warning: opened again as they are needed. `franked`, what a report of a message on screen needs, keeps its newest.
     func letGoOfOpened() {
         opened = [:]
-        lateSlots = []
-        frankedBySlot = [:]
         signers = [:]
         if franked.count > Self.openedLimit / 2 {
             let keep = Set(franked.keys.sorted(by: >).prefix(Self.openedLimit / 2))
@@ -352,8 +387,6 @@ extension AccountAPI {
         historyJob = nil
         ownRecovery = []
         opened = [:]
-        lateSlots = []
-        frankedBySlot = [:]
         franked = [:]
         signers = [:]
         me = nil
@@ -376,20 +409,22 @@ extension AccountAPI {
     }
 
     /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again. Without a context (no `me` yet) only a v1 envelope opens.
-    /// `late`: a reseal (r: 1).
-    private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> (text: String, late: Bool)? {
+    private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> MessageCrypto.Opened? {
         let slot = slot(cipher, context)
-        if let known = opened[slot] { return (known, lateSlots.contains(slot)) }
+        if let known = opened[slot] { return known }
         guard let key, let got = try? MessageCrypto.opening(cipher, with: key, context: context) else { return nil }
         keep(got, in: slot)
-        return (got.text, got.resealed)
+        return got
     }
 
     func keep(_ got: MessageCrypto.Opened, in slot: String) {
         if opened.count >= Self.openedLimit { letGoOfOpened() }
-        opened[slot] = got.text
-        if got.resealed { lateSlots.insert(slot) }
-        if let franking = got.franking { frankedBySlot[slot] = (got.words, franking) }
+        opened[slot] = got
+    }
+
+    /// Just sealed here: known without opening it.
+    private func keepOwn(_ words: String, _ slot: String) {
+        keep(MessageCrypto.Opened(text: words, words: words, franking: nil, version: 3), in: slot)
     }
 
     /// A page of encrypted messages is opened off the main thread, so a first load doesn't hold up scrolling and taps; what `reveal` then asks for is already in `opened`. A few are not worth the hop.
@@ -436,9 +471,11 @@ extension AccountAPI {
         let ctx = context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)
         if let got = openMessage(cipher, key: key, context: ctx) {
             out.text = got.text
-            out.late = got.late
+            out.late = got.resealed
             out.sealed = false
-            if let ctx, out.id > 0, let sealed = frankedBySlot[Self.openedKey(cipher, ctx)] { franked[out.id] = sealed }
+            out.photo = got.photo
+            out.photoBroken = got.photoBroken
+            if ctx != nil, out.id > 0, got.franking != nil { franked[out.id] = got }
             if out.kind == nil { MessageSearchIndex.add(player: partner, message: out) }
         } else {
             out.text = ""
@@ -449,7 +486,7 @@ extension AccountAPI {
     }
 
     private func wordsPost(_ playerID: String, text: String, fields: [(String, String)], seal: Bool = false,
-                           nonce: String = "", plainOk: Bool = false) async throws -> Data {
+                           nonce: String = "", plainOk: Bool = false, photo: MessageCrypto.Photo? = nil) async throws -> Data {
         var seal = seal
         if me == nil || conversationE2ee[playerID] == nil
             || ((seal || conversationE2ee[playerID] == true) && conversationKeys[playerID] == nil) {
@@ -464,7 +501,7 @@ extension AccountAPI {
                 let cipher: String
                 do {
                     cipher = try MessageCrypto.seal(text, for: (conversationKeys[playerID] ?? MessageKeys()).all + [own], from: key,
-                                                    context: MessageCrypto.Context(sender: me, recipient: playerID, nonce: nonce))
+                                                    context: MessageCrypto.Context(sender: me, recipient: playerID, nonce: nonce), photo: photo)
                 } catch {
                     throw MessageRefusal(reason: "no_keys")
                 }
@@ -522,15 +559,20 @@ extension AccountAPI {
         return Self.unreadCount(reply)
     }
 
-    /// `text`: an encrypted message as this device opened it, since the site can't read it.
-    func reportMessage(_ messageID: Int, reason: ReportReason, note: String, text: String = "") async throws {
-        guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
+    /// The site can't read an encrypted one: the report carries it as this device opened it.
+    func reportMessage(_ message: DirectMessage, from playerID: String, reason: ReportReason, note: String) async throws {
+        guard message.id > 0 else { throw MessageRefusal(reason: "not_found") }
+        let with = try Self.uuidField(playerID)
         let note = MessageText.prefix(MessageText.cleaned(note), scalars: 500)
-        let sealed = franked[messageID]
-        _ = try await messagesPost([("action", "report"), ("message", String(messageID)),
-                                    ("reason", reason.rawValue), ("note", note),
-                                    ("text", sealed?.words ?? MessageText.prefix(MessageText.cleaned(text), scalars: MessageText.maxLength)),
-                                    ("franking", sealed?.franking ?? "")])
+        let isOpen = message.encrypted && !message.sealed && !message.deleted
+        // One kept from before this launch is opened again, for what proves its words.
+        if isOpen, franked[message.id] == nil, let key = try? await ownMessageKey() { _ = reveal(message, key: key, partner: with) }
+        let sealed = franked[message.id]
+        var fields = [("action", "report"), ("message", String(message.id)), ("reason", reason.rawValue), ("note", note),
+                      ("text", sealed?.words ?? (isOpen ? MessageText.prefix(MessageText.cleaned(message.text), scalars: MessageText.maxLength) : "")),
+                      ("franking", sealed?.franking ?? "")]
+        if let photo = sealed?.photo { fields += [("photo_seed", photo.seed), ("photo_info", photo.info)] }
+        _ = try await messagesPost(fields)
     }
 
     func messagesPost(_ fields: [(String, String)]) async throws -> Data {

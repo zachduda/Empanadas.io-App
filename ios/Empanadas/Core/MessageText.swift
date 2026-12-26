@@ -35,6 +35,28 @@ enum MessageText {
     /// DM_MAX_LENGTH; the site says so with each answer too.
     static let maxLength = 1000
 
+    /// What a photo's message says in words, for whatever can't show the photo. Not translated: the other player's device reads it.
+    static let photoMark = "\u{1F4F7} "
+    private static let photoWord = "Photo"
+
+    static func photoWords(_ caption: String) -> String {
+        let caption = cleaned(caption)
+        return photoMark + (caption.isEmpty ? photoWord : caption)
+    }
+
+    static func photoCaption(_ words: String) -> String {
+        let said = cleaned(words)
+        // By scalar: a caption that starts with a mark of its own joins the camera in one Character.
+        let marked = said.unicodeScalars.first == photoMark.unicodeScalars.first
+        let caption = marked ? String(said.unicodeScalars.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines) : said
+        return caption == photoWord ? "" : caption
+    }
+
+    /// For a list or a notification.
+    static func line(_ words: String) -> String {
+        words == photoMark + photoWord ? String(localized: "\u{1F4F7} Photo") : words
+    }
+
     static func cleaned(_ text: String) -> String {
         var out = text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")

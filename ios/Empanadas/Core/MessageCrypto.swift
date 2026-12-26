@@ -24,6 +24,11 @@ enum MessageCrypto {
     static let deviceCodeLength = 16
     /// DM_PAD on the site.
     static let pad = 256
+    /// DM_PHOTO_PAD, and the longest photo still under DM_PHOTO_MAX_BYTES once sealed.
+    static let photoPad = 16_384
+    static let photoMax = 115 * photoPad
+    /// Pixels a side: a bigger one is refused, as every client does.
+    static let photoSide = 4096
 
     /// What a v2 envelope is bound to.
     struct Context: Equatable, Sendable {
@@ -57,6 +62,60 @@ enum MessageCrypto {
         func committed(_ words: Data, reseal: Bool = false) -> Data {
             Data(((reseal ? "empanadas-dm/v3/reseal/commit" : "empanadas-dm/v3/commit") + "\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + words
         }
+
+        /// What a photo's p is bound to.
+        func photo(_ commitment: Data) -> Data {
+            Data(("empanadas-dm/v3/photo\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + commitment
+        }
+
+        /// dmPhotoFranking() on the site.
+        func photoCommitted(_ info: Data) -> Data {
+            Data(("empanadas-dm/v3/photo/commit\n" + sender + "\n" + recipient + "\n" + nonce + "\n").utf8) + info
+        }
+    }
+
+    /// What opens a message's photo (the site's docs/MESSAGES.md), with `seed` for a report the site can check.
+    struct Photo: Codable, Equatable, Hashable, Sendable {
+        let key: String
+        /// Of the sealed bytes the site keeps.
+        let sha256: String
+        let bytes: Int
+        let width: Int
+        let height: Int
+        var seed = ""
+
+        private enum CodingKeys: String, CodingKey { case key, sha256, bytes, width, height, seed }
+
+        init(key: String, sha256: String, bytes: Int, width: Int, height: Int, seed: String = "") {
+            self.key = key
+            self.sha256 = sha256
+            self.bytes = bytes
+            self.width = width
+            self.height = height
+            self.seed = seed
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            key = try c.decode(String.self, forKey: .key)
+            sha256 = try c.decode(String.self, forKey: .sha256)
+            bytes = try c.decode(Int.self, forKey: .bytes)
+            width = try c.decode(Int.self, forKey: .width)
+            height = try c.decode(Int.self, forKey: .height)
+            seed = try c.decodeIfPresent(String.self, forKey: .seed) ?? ""
+        }
+
+        /// As dm_e2ee.js's photoInfo(): what is committed to, so written no other way.
+        var info: String {
+            "{\"key\":\"\(key)\",\"sha256\":\"\(sha256)\",\"bytes\":\(bytes),\"width\":\(width),\"height\":\(height)}"
+        }
+
+        var isValid: Bool {
+            [key, sha256].allSatisfy { text in
+                MessageCrypto.data(base64URL: text).map { $0.count == 32 && MessageCrypto.base64URL($0) == text } ?? false
+            } && (1...MessageCrypto.photoSide).contains(width) && (1...MessageCrypto.photoSide).contains(height)
+                && (1...MessageCrypto.photoMax).contains(bytes)
+        }
     }
 
     /// `words` exactly as sealed and `franking` (v3), for a report the site can check.
@@ -66,6 +125,9 @@ enum MessageCrypto {
         let franking: String?
         let version: Int
         var resealed = false
+        var photo: Photo?
+        /// It came with one that isn't what m commits to.
+        var photoBroken = false
     }
 
     struct DeviceKey: @unchecked Sendable {
@@ -91,8 +153,8 @@ enum MessageCrypto {
 
     /// A key whose id doesn't match is left out. With `sender` (this device's key) and `context`, a v3 envelope, which the app always makes; without, v1 (tests only).
     static func seal(_ text: String, for recipients: [MessageKeys.Device],
-                     from sender: DeviceKey? = nil, context: Context? = nil) throws -> String {
-        try sealing(text, for: recipients, from: sender, context: context, reseal: false).cipher
+                     from sender: DeviceKey? = nil, context: Context? = nil, photo: Photo? = nil) throws -> String {
+        try sealing(text, for: recipients, from: sender, context: context, reseal: false, photo: photo).cipher
     }
 
     /// An earlier plain-text message of this player's, sealed now (r: 1), and its message key, which the site checks it against.
@@ -103,7 +165,7 @@ enum MessageCrypto {
     }
 
     private static func sealing(_ text: String, for recipients: [MessageKeys.Device], from sender: DeviceKey?,
-                                context: Context?, reseal: Bool) throws -> (cipher: String, key: Data) {
+                                context: Context?, reseal: Bool, photo: Photo? = nil) throws -> (cipher: String, key: Data) {
         var targets: [(id: String, raw: Data, key: P256.KeyAgreement.PublicKey)] = []
         var seen = Set<String>()
         for recipient in recipients {
@@ -122,15 +184,16 @@ enum MessageCrypto {
         let messageKey = SymmetricKey(size: .bits256)
         let box: AES.GCM.SealedBox
         var commitment: Data?
+        var sealedPhoto: Data?
         if let context, sender != nil {
             let bytes = Data(words.utf8)
-            guard bytes.count <= 0xFFFF else { throw Failure.badPayload }
-            let franking = SymmetricKey(size: .bits256)
+            let seed = SymmetricKey(size: .bits256)
+            let info = photo.map { Data($0.info.utf8) }
+            let franking = info.map { SymmetricKey(data: HMAC<SHA256>.authenticationCode(for: context.photoCommitted($0), using: seed)) } ?? seed
             let m = Data(HMAC<SHA256>.authenticationCode(for: context.committed(bytes, reseal: reseal), using: franking))
-            var plain = franking.withUnsafeBytes { Data($0) } + Data([UInt8(bytes.count >> 8), UInt8(bytes.count & 0xFF)]) + bytes
-            plain.append(Data(count: (plain.count + pad - 1) / pad * pad - plain.count))
-            box = try AES.GCM.seal(plain, using: messageKey, authenticating: context.dataV3(m, reseal: reseal))
+            box = try AES.GCM.seal(padded(franking, bytes), using: messageKey, authenticating: context.dataV3(m, reseal: reseal))
             commitment = m
+            if let info { sealedPhoto = try AES.GCM.seal(padded(seed, info), using: messageKey, authenticating: context.photo(m)).combined }
         } else {
             box = try AES.GCM.seal(Data(words.utf8), using: messageKey)
         }
@@ -156,6 +219,7 @@ enum MessageCrypto {
         if let sender { envelope["spk"] = sender.publicKey }
         if let commitment { envelope["m"] = base64URL(commitment) }
         if reseal, commitment != nil { envelope["r"] = 1 }
+        if let sealedPhoto { envelope["p"] = base64URL(sealedPhoto) }
         let json = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
         return (String(decoding: json, as: UTF8.self), keyBytes)
     }
@@ -185,7 +249,12 @@ enum MessageCrypto {
                 let (franking, bytes) = try unpadded(plain)
                 guard HMAC<SHA256>.isValidAuthenticationCode(m, authenticating: context.committed(bytes, reseal: reseal), using: SymmetricKey(data: franking)),
                       let words = String(data: bytes, encoding: .utf8) else { throw Failure.badPayload }
-                return Opened(text: MessageText.shown(words), words: words, franking: base64URL(franking), version: 3, resealed: reseal)
+                var opened = Opened(text: MessageText.shown(words), words: words, franking: base64URL(franking), version: 3, resealed: reseal)
+                if let p = object["p"], object["r"] == nil {
+                    opened.photo = try? photo(p, key: SymmetricKey(data: keyBytes), commitment: m, franking: franking, context: context)
+                    opened.photoBroken = opened.photo == nil
+                }
+                return opened
             }
             let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes))
             guard let words = String(data: plain, encoding: .utf8) else { throw Failure.badPayload }
@@ -193,6 +262,15 @@ enum MessageCrypto {
         } catch {
             throw Failure.badPayload
         }
+    }
+
+    private static func photo(_ sealed: Any, key: SymmetricKey, commitment: Data, franking: Data, context: Context) throws -> Photo {
+        guard let box = data(base64URL: sealed as? String) else { throw Failure.badPayload }
+        let (seed, info) = try unpadded(AES.GCM.open(AES.GCM.SealedBox(combined: box), using: key, authenticating: context.photo(commitment)))
+        guard HMAC<SHA256>.isValidAuthenticationCode(franking, authenticating: context.photoCommitted(info), using: SymmetricKey(data: seed)),
+              var photo = try? JSONDecoder().decode(Photo.self, from: info), photo.isValid, Data(photo.info.utf8) == info else { throw Failure.badPayload }
+        photo.seed = base64URL(seed)
+        return photo
     }
 
     private static func envelope(_ cipher: String) throws -> ([String: Any], Int) {
@@ -503,6 +581,14 @@ enum MessageCrypto {
             out.granter = deviceID(raw)
         }
         return out
+    }
+
+    /// Key | length | words | zeros, to a multiple of `pad`.
+    private static func padded(_ key: SymmetricKey, _ words: Data) throws -> Data {
+        guard words.count <= 0xFFFF else { throw Failure.badPayload }
+        var plain = key.withUnsafeBytes { Data($0) } + Data([UInt8(words.count >> 8), UInt8(words.count & 0xFF)]) + words
+        plain.append(Data(count: (plain.count + pad - 1) / pad * pad - plain.count))
+        return plain
     }
 
     /// The length must fit and everything after the words be zeros.

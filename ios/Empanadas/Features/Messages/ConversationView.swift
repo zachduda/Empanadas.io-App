@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -53,6 +54,12 @@ struct ConversationView: View {
     @State var focus: Int?
     /// The message rows last built (timeline). A class, so filling it in while drawing isn't a state change.
     @State var timelineCache = TimelineCache()
+    @State var choosingPhotos = false
+    @State var chosenPhotos: [PhotosPickerItem] = []
+    @State var takingPhoto = false
+    @State var cameraNotAllowed = false
+    @State var canPastePhoto = false
+    @State var viewingPhoto: DirectMessage?
     @FocusState var typing: Bool
 
     init(id: String, name: String?, focus: Int? = nil) {
@@ -151,7 +158,7 @@ struct ConversationView: View {
     }
 
     var body: some View {
-        alerts
+        photoScreens
         .closesOnNavigation(Binding(get: { reactingTo != nil }, set: { if !$0 { reactingTo = nil } }))
         .sheet(item: $reactingTo) { message in
             ReactionPicker(mine: message.reactions.mine) { emoji in

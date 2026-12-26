@@ -123,15 +123,15 @@ extension ConversationView {
                 if let replyTo = message.replyTo, !message.deleted {
                     quote(replyTo, fromMe: message.fromMe)
                 }
-                Bubble(text: message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
+                Bubble(text: message.hasPhoto ? message.caption : message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id,
-                       joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext)
+                       joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext,
+                       photo: message.hasPhoto ? .message(message) : nil)
                     .onTapGesture(count: 2) { heart(message) }
-                    .onTapGesture {
-                        withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
-                    }
+                    .onTapGesture { tapped(message) }
                     .contextMenu { messageActions(message) }
+                    .accessibilityAction { tapped(message) }
                     .accessibilityActions { voiceOverActions(message) }
                 if revealed == message.id, let sent = message.sent {
                     Text(sent.formatted(date: .abbreviated, time: .shortened))
@@ -176,9 +176,10 @@ extension ConversationView {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
-                Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
+                Bubble(text: message.photo == nil ? message.text : MessageText.photoCaption(message.text), fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
                        status: message.waiting == true ? String(localized: "Reconnecting…") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
-                       failed: message.failed != nil && message.waiting != true)
+                       failed: message.failed != nil && message.waiting != true,
+                       photo: message.photo == nil ? nil : .unsent(message), sending: message.failed == nil)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
                 if let failed = message.failed {
@@ -254,6 +255,15 @@ extension ConversationView {
         return min(72, toward)
     }
 
+    /// A photo opens; anything else says when it was sent.
+    func tapped(_ message: DirectMessage) {
+        if message.photo != nil, message.hasPhoto {
+            viewingPhoto = message
+        } else {
+            withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
+        }
+    }
+
     func heart(_ message: DirectMessage) {
         guard conversation.canMessage && !message.deleted else { return }
         let love = "\u{2764}\u{FE0F}"
@@ -297,13 +307,18 @@ extension ConversationView {
                 }
             }
         }
-        if !message.deleted && !message.sealed {
+        if message.photo != nil, message.hasPhoto {
+            Button { sharePhoto(message) } label: {
+                Label("Share Photo", systemImage: "square.and.arrow.up")
+            }
+        }
+        if let words = words(of: message) {
             Button {
-                UIPasteboard.general.string = message.text
+                UIPasteboard.general.string = words
             } label: {
                 Label("Copy", systemImage: "doc.on.doc")
             }
-            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+            ForEach(Array(MessageLinks.urls(in: words).prefix(3)), id: \.self) { url in
                 Button {
                     openURL(url)
                 } label: {
@@ -336,12 +351,27 @@ extension ConversationView {
         }
     }
 
+    /// To copy: nil for a photo with no caption, or what can't be read here.
+    func words(of message: DirectMessage) -> String? {
+        guard !message.deleted, !message.sealed else { return nil }
+        let words = message.hasPhoto ? message.caption : message.text
+        return words.isEmpty ? nil : words
+    }
+
     @ViewBuilder
     func pendingActions(_ message: PendingMessage) -> some View {
-        Button {
-            UIPasteboard.general.string = message.text
-        } label: {
-            Label("Copy", systemImage: "doc.on.doc")
+        let words = message.photo == nil ? message.text : MessageText.photoCaption(message.text)
+        if !words.isEmpty {
+            Button {
+                UIPasteboard.general.string = words
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+        }
+        if message.failed == nil, message.photo != nil {
+            Button(role: .destructive) { conversation.discard(message) } label: {
+                Label("Don't Send", systemImage: "xmark.circle")
+            }
         }
         if message.failed != nil {
             Button { conversation.retry(message, app: model) } label: {
@@ -360,7 +390,9 @@ extension ConversationView {
 
     @ViewBuilder
     func voiceOverActions(_ message: DirectMessage) -> some View {
-        if message.sent != nil {
+        if message.photo != nil, message.hasPhoto {
+            Button("Share Photo") { sharePhoto(message) }
+        } else if message.sent != nil {
             Button(revealed == message.id ? String(localized: "Hide Time") : String(localized: "Show Time")) {
                 withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
             }
@@ -377,9 +409,9 @@ extension ConversationView {
                 }
             }
         }
-        if !message.deleted && !message.sealed {
-            Button("Copy") { UIPasteboard.general.string = message.text }
-            ForEach(Array(MessageLinks.urls(in: message.text).prefix(3)), id: \.self) { url in
+        if let words = words(of: message) {
+            Button("Copy") { UIPasteboard.general.string = words }
+            ForEach(Array(MessageLinks.urls(in: words).prefix(3)), id: \.self) { url in
                 Button("Open \(url.host() ?? String(localized: "Link"))") { openURL(url) }
             }
         }

@@ -726,7 +726,7 @@ private struct SearchHitRow: View {
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
                     Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
-                         + MessageSearchModel.marked(hit.message.text, terms: terms))
+                         + MessageSearchModel.marked(MessageText.line(hit.message.text), terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(Palette.secondaryText)
                         .lineLimit(textSize.isAccessibilitySize ? 3 : 2)

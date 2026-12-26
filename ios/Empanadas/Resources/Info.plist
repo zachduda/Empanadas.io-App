@@ -43,13 +43,13 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Empanadas.io uses Face ID to unlock Messages, if you turn that on.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Empanadas.io saves your score card to your photos when you choose Save Image.</string>
+	<string>Empanadas.io saves your score card, or a photo from a message, to your photos when you choose Save Image.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history, and to take a profile picture if you choose to.</string>
+	<string>Empanadas.io uses the camera to take photos for your messages or a profile picture, if you choose to, and to scan the QR code your new device shows, to send it your message history.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

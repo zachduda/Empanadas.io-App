@@ -33,7 +33,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history, and to take a profile picture if you choose to."
+            "value" : "Empanadas.io uses the camera to take photos for your messages or a profile picture, if you choose to, and to scan the QR code your new device shows, to send it your message history."
           }
         }
       }
@@ -55,7 +55,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empanadas.io saves your score card to your photos when you choose Save Image."
+            "value" : "Empanadas.io saves your score card, or a photo from a message, to your photos when you choose Save Image."
           }
         }
       }

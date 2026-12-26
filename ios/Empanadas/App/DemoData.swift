@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// `-demoScreen <name>` opens a Debug build on that screen with the made-up account, for the UI tests.
@@ -67,10 +68,50 @@ final class DemoSite: URLProtocol {
 enum DemoData {
     static let picture = "/Content/Images/defaultpfp.png"
     static let palID = "22222222-2222-2222-2222-222222222222"
+    private static let meID = "11111111111111111111111111111111"
+
+    /// One pal sent, sealed as theirs are.
+    static let photoID = 497
+    private static let photoNonce = "demo-photo-497"
+    private static let myKey = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+    private static let palKey = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+    nonisolated(unsafe) private(set) static var photo: (sealed: Data, cipher: String, opens: MessageCrypto.Photo)?
+
+    /// Three empanadas on a plate.
+    @MainActor
+    static let plate: Data = {
+        let size = CGSize(width: 1200, height: 900)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor(red: 0.24, green: 0.42, blue: 0.44, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            for (inset, shade) in [(60.0, 0.86), (72.0, 0.97), (150.0, 0.93)] {
+                UIColor(white: shade, alpha: 1).setFill()
+                context.cgContext.fillEllipse(in: CGRect(x: 150, y: 0, width: 900, height: 900).insetBy(dx: inset, dy: inset))
+            }
+            for at in [CGPoint(x: 300, y: 210), CGPoint(x: 600, y: 270), CGPoint(x: 400, y: 460)] {
+                ("\u{1F95F}" as NSString).draw(at: at, withAttributes: [.font: UIFont.systemFont(ofSize: 250)])
+            }
+        }
+    }()
+
+    @MainActor
+    private static func sealPhoto() -> (sealed: Data, cipher: String, opens: MessageCrypto.Photo)? {
+        guard let made = try? MessagePhoto.seal(plate) else { return nil }
+        let devices = [myKey, palKey].map { MessageKeys.Device(device: $0.device, key: $0.publicKey) }
+        let context = MessageCrypto.Context(sender: palID, recipient: meID, nonce: photoNonce)
+        guard let cipher = try? MessageCrypto.seal(MessageText.photoWords("lunch is served"), for: devices, from: palKey, context: context, photo: made.photo) else { return nil }
+        return (made.sealed, cipher, made.photo)
+    }
 
     @MainActor
     static func seed() {
         OfflineStore.clear()
+        PhotoDraft.clear()
+        MessageKeychain.inMemory = [42: myKey.privateKey.rawRepresentation]
+        if photo == nil { photo = sealPhoto() }
         OfflineStore.save(json(dashboard), as: .dashboard)
         OfflineStore.save(json(leaderboard), as: .leaderboard)
         OfflineStore.save(json(account), as: .settings)
@@ -91,7 +132,8 @@ enum DemoData {
         case "/v2/app/profile.php": json(SiteURLs.queryValue("id", in: url) == nil ? profile : palProfile)
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
-        case "/v2/app/messages.php": json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation)
+        case "/v2/app/messages.php":
+            if SiteURLs.queryValue("photo", in: url) == String(photoID) { photo?.sealed } else { json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation) }
         case "/v2/app/sessions.php": json(sessions)
         case "/v2/app/feedback.php": json(feedback)
         default: nil
@@ -158,7 +200,7 @@ enum DemoData {
         func message(_ id: Int, _ text: String, minutesAgo: Int, fromMe: Bool, _ more: [String: Any] = [:]) -> [String: Any] {
             ["id": id, "from_me": fromMe, "text": text, "sent": now - minutesAgo * 60, "read": id < 498].merging(more) { $1 }
         }
-        let messages: [[String: Any]] = [
+        let messages: [[String: Any]?] = [
             message(490, "did you see the new spin game?", minutesAgo: 26 * 60, fromMe: false),
             message(491, "yeah!! the upgrades are so good", minutesAgo: 26 * 60 - 2, fromMe: true,
                     ["reactions": ["mine": NSNull(), "theirs": "🔥"] as [String: Any]]),
@@ -166,14 +208,18 @@ enum DemoData {
             message(494, "not telling 🙈", minutesAgo: 25 * 60, fromMe: false, ["edited": now - 24 * 3600]),
             message(495, "I'll find out: https://empanadas.io/leaderboard", minutesAgo: 24, fromMe: true, ["reply_to": 494]),
             message(496, "wrong chat, sorry", minutesAgo: 20, fromMe: false, ["deleted": true]),
+            photo.map { message(photoID, "", minutesAgo: 18, fromMe: false, ["cipher": $0.cipher, "nonce": photoNonce]) },
             message(498, "race you to 25?", minutesAgo: 4, fromMe: false, ["reactions": ["mine": "👍", "theirs": NSNull()] as [String: Any]]),
             message(499, "loser buys empanadas", minutesAgo: 3, fromMe: false),
         ]
         var reply: [String: Any] = ["ok": true, "api": 1, "can_message": true, "reason": NSNull(), "blocked": false,
                                     "has_more": false, "seen_up_to": 495, "max_length": 1000, "csrf": "screenshots"]
         reply["with"] = friends[0]
-        reply["messages"] = messages
+        reply["messages"] = messages.compactMap { $0 }
         reply["now"] = now
+        reply["me"] = meID
+        reply["photos"] = ["max_bytes": 1_884_188]
+        reply["keys"] = ["mine": [["device": myKey.device, "key": myKey.publicKey]], "theirs": [["device": palKey.device, "key": palKey.publicKey]]]
         return reply
     }
 

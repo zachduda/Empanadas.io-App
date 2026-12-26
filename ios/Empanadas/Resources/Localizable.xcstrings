@@ -715,6 +715,9 @@
     "🎃 Pumpkin Season" : {
 
     },
+    "📷 Photo" : {
+
+    },
     "🔒 Can't be read on this device" : {
 
     },
@@ -802,6 +805,9 @@
     "Add %@ as a friend to view their stats!" : {
 
     },
+    "Add a caption" : {
+
+    },
     "Add a Passkey" : {
 
     },
@@ -815,6 +821,9 @@
 
     },
     "Add Friend" : {
+
+    },
+    "Add Photos" : {
 
     },
     "Added %@" : {
@@ -848,6 +857,9 @@
 
     },
     "Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead." : {
+
+    },
+    "Allow Empanadas.io to use the camera in Settings to take photos here." : {
 
     },
     "Allow Friend Requests" : {
@@ -1111,6 +1123,9 @@
     "Choose a PIN instead." : {
 
     },
+    "Choose Photos" : {
+
+    },
     "Claim %@ Peppers" : {
 
     },
@@ -1177,6 +1192,9 @@
 
     },
     "Clear search" : {
+
+    },
+    "Close" : {
 
     },
     "Close %@" : {
@@ -1275,6 +1293,9 @@
     "Couldn't Load This Page" : {
 
     },
+    "Couldn't load this photo" : {
+
+    },
     "Couldn't Load This Profile" : {
 
     },
@@ -1288,6 +1309,9 @@
 
     },
     "Couldn't Load Your Save Points" : {
+
+    },
+    "Couldn't load. Try again" : {
 
     },
     "Couldn't reach Empanadas.io. Check your connection and try again." : {
@@ -1421,6 +1445,12 @@
 
     },
     "Don't Get Scammed!" : {
+
+    },
+    "Don't Send" : {
+
+    },
+    "Don't Send This Photo" : {
 
     },
     "Done" : {
@@ -1682,6 +1712,9 @@
 
     },
     "Getting a code…" : {
+
+    },
+    "Getting the photo ready" : {
 
     },
     "Getting Your Messages Back" : {
@@ -2024,9 +2057,6 @@
     "Message %@" : {
 
     },
-    "Message any player you're friends with. Chats stay between the two of you." : {
-
-    },
     "Message Backup" : {
 
     },
@@ -2070,6 +2100,9 @@
 
     },
     "Messages show up here once you're back online." : {
+
+    },
+    "Messages with a photo can't be changed, only deleted." : {
 
     },
     "Method" : {
@@ -2144,7 +2177,7 @@
     "New Backup PIN (%lld or more digits)" : {
 
     },
-    "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them." : {
+    "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Photos always are. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them." : {
 
     },
     "New Device" : {
@@ -2532,6 +2565,9 @@
     "Passkeys you added stop restoring it and need to be added again." : {
 
     },
+    "Paste Photo" : {
+
+    },
     "Pepper" : {
 
     },
@@ -2545,6 +2581,28 @@
 
     },
     "Performance" : {
+
+    },
+    "Photo %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Photo from %@" : {
+
+    },
+    "Photo you sent" : {
+
+    },
+    "Photos are always encrypted, and %@ has no device set up for that yet. They need to open Messages on the website or an updated app." : {
+
+    },
+    "Photos can't be sent right now." : {
 
     },
     "Pick one to read it here." : {
@@ -2796,6 +2854,16 @@
         }
       }
     },
+    "Report it as %@? We'll take a look, at the photo too, and %@ won't know who reported it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Report it as %1$@? We'll take a look, at the photo too, and %2$@ won't know who reported it."
+          }
+        }
+      }
+    },
     "Report This Message?" : {
 
     },
@@ -2946,6 +3014,9 @@
     "Send Feedback" : {
 
     },
+    "Send messages and photos to any player you're friends with. Chats stay between the two of you." : {
+
+    },
     "Send My Copy" : {
 
     },
@@ -3023,6 +3094,9 @@
 
     },
     "Share My Best" : {
+
+    },
+    "Share Photo" : {
 
     },
     "Share Profile" : {
@@ -3236,6 +3310,9 @@
     "Take Off %@" : {
 
     },
+    "Take Photo" : {
+
+    },
     "Takes your reaction off" : {
 
     },
@@ -3249,6 +3326,9 @@
 
     },
     "Tallest Towers" : {
+
+    },
+    "Tap to load" : {
 
     },
     "Tap to try again." : {
@@ -3321,6 +3401,18 @@
 
     },
     "That passkey no longer restores your messages. It still signs you in." : {
+
+    },
+    "That photo couldn't be sent. Try again." : {
+
+    },
+    "That photo isn't on this device any more." : {
+
+    },
+    "That picture couldn't be opened." : {
+
+    },
+    "That picture is too big to send." : {
 
     },
     "That player couldn't be found." : {
@@ -3425,6 +3517,9 @@
     "There's no activity to show yet." : {
 
     },
+    "There's no room for more of your photos. Deleting some you've sent makes room after 30 days." : {
+
+    },
     "These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account." : {
 
     },
@@ -3496,6 +3591,12 @@
 
     },
     "This Passkey" : {
+
+    },
+    "This photo can't be shown" : {
+
+    },
+    "This photo isn't here any more" : {
 
     },
     "This player couldn't be found. Their account may have been deactivated." : {
@@ -3741,6 +3842,9 @@
 
     },
     "Until I Turn It Back On" : {
+
+    },
+    "Up to %lld photos at a time." : {
 
     },
     "Update" : {
@@ -4041,6 +4145,9 @@
 
     },
     "You won't be notified of new messages. They still show here, and they're not told." : {
+
+    },
+    "You've sent a lot of photos today. Try again tomorrow." : {
 
     },
     "You: " : {

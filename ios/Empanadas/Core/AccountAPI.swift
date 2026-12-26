@@ -6,6 +6,8 @@ import WebKit
 @MainActor
 final class AccountAPI {
     let session: URLSession
+    /// For a photo going up: its last bytes can take a while to leave the device, with nothing moving here.
+    let patientSession: URLSession
     let cookieStore: WKHTTPCookieStore
     /// Not in tests: on a build machine WebKit may never answer, and every request would wait for it.
     let sendsCookies: Bool
@@ -18,7 +20,8 @@ final class AccountAPI {
     var conversationKeys: [String: MessageKeys] = [:]
     var conversationE2ee: [String: Bool] = [:]
 
-    var opened: [String: String] = [:]
+    /// By envelope and what it was opened as (openMessage).
+    var opened: [String: MessageCrypto.Opened] = [:]
 
     var signers: [String: MessageCrypto.Signers] = [:]
     static let openedLimit = 3000
@@ -30,10 +33,9 @@ final class AccountAPI {
     /// Counts sessions forgotten.
     var sessionEpoch = 0
     private let cookieWatch = CookieWatch()
-    var lateSlots = Set<String>()
 
-    var frankedBySlot: [String: (words: String, franking: String)] = [:]
-    var franked: [Int: (words: String, franking: String)] = [:]
+    /// What a report hands the site, by message.
+    var franked: [Int: MessageCrypto.Opened] = [:]
 
     var me: String?
 
@@ -58,6 +60,8 @@ final class AccountAPI {
         configuration.timeoutIntervalForRequest = 10
         configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? [])
         session = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
+        configuration.timeoutIntervalForRequest = 60
+        patientSession = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
         sendsCookies = protocolClasses.isEmpty
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
         cookieWatch.changed = { [weak self] in

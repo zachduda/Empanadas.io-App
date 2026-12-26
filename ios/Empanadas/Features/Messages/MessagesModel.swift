@@ -313,6 +313,10 @@ struct PendingMessage: Identifiable, Equatable, Codable {
     var refused: String?
     /// No connection: it goes by itself once there is one (sendWaiting).
     var waiting: Bool?
+    /// What opens its photo, whose sealed bytes are in UnsentPhotos.
+    var photo: MessageCrypto.Photo?
+    /// The site's id for the photo once it is up. Only on the kept copy (UnsentMessages).
+    var uploaded: String?
 
     var id: String { nonce }
 }
@@ -351,6 +355,8 @@ enum MessageStore {
     @MainActor
     static func forget() {
         MessageKeptFile.removeAll()
+        UnsentPhotos.clear()
+        PhotoDraft.clear()
         UserDefaults.standard.removeObject(forKey: ownerKey)
     }
 }
@@ -468,19 +474,62 @@ enum UnsentMessages {
 
     static func load(_ playerID: String) -> [PendingMessage] {
         (all()[conversation(playerID)] ?? []).map {
-            PendingMessage(nonce: $0.nonce, text: $0.text, at: $0.at, replyTo: $0.replyTo, refused: $0.refused)
+            PendingMessage(nonce: $0.nonce, text: $0.text, at: $0.at, replyTo: $0.replyTo, refused: $0.refused, photo: $0.photo, uploaded: $0.uploaded)
         }
     }
 
     static func keep(_ message: PendingMessage, for playerID: String) {
-        var list = load(playerID).filter { $0.nonce != message.nonce }
+        var list = load(playerID)
+        let uploaded = list.first { $0.nonce == message.nonce }?.uploaded
+        list.removeAll { $0.nonce == message.nonce }
         list.append(PendingMessage(nonce: message.nonce, text: message.text, at: message.at, replyTo: message.replyTo,
-                                   refused: message.refused))
+                                   refused: message.refused, photo: message.photo, uploaded: uploaded))
         save(list, for: playerID)
     }
 
     static func drop(_ message: PendingMessage, for playerID: String) {
         save(load(playerID).filter { $0.nonce != message.nonce }, for: playerID)
+        if message.photo != nil { UnsentPhotos.drop(message.nonce) }
+    }
+
+    private static func note(upload: String?, of message: PendingMessage, for playerID: String) {
+        var list = load(playerID)
+        guard let index = list.firstIndex(where: { $0.nonce == message.nonce }) else { return }
+        list[index].uploaded = upload
+        save(list, for: playerID)
+    }
+
+    /// A photo goes up first, once: after a lost connection only its message goes again. The site lets go of one it has waited a day for, and then it goes up again.
+    static func send(_ message: PendingMessage, to playerID: String, plainOk: Bool = false, app: AppModel) async throws -> SentMessage {
+        guard let photo = message.photo else {
+            return try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo, plainOk: plainOk)
+        }
+        let time = BackgroundTime()
+        defer { time.end() }
+        let generation = OfflineStore.generation
+        guard let sealed = await UnsentPhotos.data(message.nonce) else { throw MessageRefusal(reason: "photo_lost") }
+        var upload = load(playerID).first { $0.nonce == message.nonce }?.uploaded
+        var again = true
+        while true {
+            do {
+                if upload == nil {
+                    upload = try await app.account.uploadPhoto(sealed, to: playerID)
+                    // Signed out or deleted while it went up.
+                    guard generation == OfflineStore.generation, load(playerID).contains(where: { $0.nonce == message.nonce }) else { throw CancellationError() }
+                    note(upload: upload, of: message, for: playerID)
+                }
+                let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo,
+                                                             photo: (id: upload ?? "", opens: photo))
+                if generation == OfflineStore.generation { MessagePhotos.shared.keep(sealed, in: sent.message.id) }
+                return sent
+            } catch let refusal as MessageRefusal where refusal.reason == "photo_gone" && again {
+                again = false
+                upload = nil
+                note(upload: nil, of: message, for: playerID)
+            } catch let refusal as MessageRefusal where refusal.reason == "no_keys" {
+                throw MessageRefusal(reason: "no_photo_keys")
+            }
+        }
     }
 
     /// Conversations with one the site refused or that has waited longer than a send takes.
@@ -502,7 +551,7 @@ enum UnsentMessages {
                 // Deleted while another was on its way.
                 guard load(player).contains(where: { $0.nonce == message.nonce }) else { continue }
                 do {
-                    _ = try await app.account.sendMessage(to: player, text: message.text, nonce: message.nonce, replyTo: message.replyTo)
+                    _ = try await send(message, to: player, app: app)
                     guard generation == OfflineStore.generation else { return }
                     drop(message, for: player)
                 } catch let refusal as MessageRefusal where refusal.reason != "rate_limited" {
@@ -513,6 +562,8 @@ enum UnsentMessages {
                         keep(refused, for: player)
                     }
                     break
+                } catch is CancellationError {
+                    continue
                 } catch {
                     return
                 }
@@ -525,6 +576,7 @@ enum UnsentMessages {
     }
 
     static func forget(_ playerID: String) {
+        for message in load(playerID) where message.photo != nil { UnsentPhotos.drop(message.nonce) }
         save([], for: playerID)
     }
 
@@ -626,6 +678,12 @@ final class ConversationModel {
     private(set) var muted: ConversationMute?
     var isMuted: Bool { muted?.holds() == true }
     private(set) var maxLength = MessageText.maxLength
+    /// The most the site takes: nil until it says, 0 while photos are off.
+    private(set) var photoBytes: Int?
+    /// Theirs that can open a photo, as far as the site has said.
+    private(set) var hasTheirKeys = true
+    let photos: PhotoDraft
+    var takesPhotos: Bool { canMessage && (photoBytes ?? 0) > 0 }
     private(set) var isLoading = false
     private(set) var isLoadingOlder = false
     /// Still there, behind Try Again.
@@ -710,6 +768,7 @@ final class ConversationModel {
 
     init(playerID: String, name: String?) {
         self.playerID = playerID
+        photos = PhotoDraft.of(playerID)
         if let name { with = MessagePerson(playerID: playerID, username: name) }
         draft = MessageDrafts.load(playerID)
         if let copy = MessageCache.thread(playerID) {
@@ -718,6 +777,7 @@ final class ConversationModel {
             reason = copy.reason
             e2ee = copy.e2ee ?? ConversationEncryption()
             muted = copy.muted
+            photoBytes = copy.photoBytes
             let all = copy.restored()
             messages = Array(all.suffix(Self.pageSize))
             stored = Array(all.dropLast(Self.pageSize))
@@ -741,13 +801,20 @@ final class ConversationModel {
 
     var title: String { with?.username ?? String(localized: "Messages") }
 
+    /// Photos picked, and not set aside by an edit.
+    var isSendingPhotos: Bool { editing == nil && !photos.items.isEmpty }
+
     var canSend: Bool {
-        let length = MessageText.length(draft)
-        return (canMessage || editing != nil) && MessageText.canSend(draft) && length <= maxLength
+        guard MessageText.length(draft) <= longest else { return false }
+        return isSendingPhotos ? canMessage && photos.isReady : (canMessage || editing != nil) && MessageText.canSend(draft)
+    }
+
+    private var longest: Int {
+        isSendingPhotos ? maxLength - MessageText.photoMark.unicodeScalars.count : maxLength
     }
 
     var charactersLeft: Int? {
-        let left = maxLength - MessageText.length(draft)
+        let left = longest - MessageText.length(draft)
         return left < 100 ? left : nil
     }
 
@@ -949,6 +1016,8 @@ final class ConversationModel {
         update(\.reactionChoices, thread.reactions)
         update(\.anyReaction, thread.anyReaction)
         update(\.maxLength, thread.maxLength)
+        if let bytes = thread.photoBytes { update(\.photoBytes, bytes) }
+        update(\.hasTheirKeys, thread.keys.theirs.contains { $0.recovery != true })
         let wasOn = e2ee.on
         update(\.e2ee, thread.e2ee)
         if let left = thread.plainLeft { update(\.plainLeft, left) }
@@ -1012,7 +1081,9 @@ final class ConversationModel {
         let copy = MessageCache.ThreadCopy(with: with, messages: all, hasMore: siteHasMore, canMessage: canMessage,
                                            reason: reason, e2ee: e2ee, muted: muted,
                                            sealed: all.filter(\.sealed).map(\.id),
-                                           untraced: all.filter(\.untraced).map(\.id), since: cachedSince ?? since)
+                                           untraced: all.filter(\.untraced).map(\.id), since: cachedSince ?? since,
+                                           photos: Dictionary(all.compactMap { message in message.photo.map { (message.id, $0) } }, uniquingKeysWith: { $1 }),
+                                           brokenPhotos: all.filter(\.photoBroken).map(\.id), photoBytes: photoBytes)
         MessageCache.save(copy, for: playerID, generation: generation)
     }
 
@@ -1022,6 +1093,7 @@ final class ConversationModel {
         var copy = messages
         var touched = false
         for message in changed {
+            if message.deleted { forgetPhoto(message.id) }
             if let index = stored.firstIndex(where: { $0.id == message.id }) {
                 stored[index] = message
                 scheduleSave()
@@ -1037,7 +1109,13 @@ final class ConversationModel {
         if touched { messages = copy }
     }
 
+    private func forgetPhoto(_ id: Int) {
+        guard let photo = (messages + stored).first(where: { $0.id == id })?.photo else { return }
+        MessagePhotos.shared.forget(photo, in: id)
+    }
+
     private func replace(_ message: DirectMessage) {
+        if message.deleted { forgetPhoto(message.id) }
         if let index = stored.firstIndex(where: { $0.id == message.id }) {
             stored[index] = message
             scheduleSave()
@@ -1100,9 +1178,22 @@ final class ConversationModel {
             return
         }
         let text = MessageText.cleaned(draft)
-        let nonce = replying == nil && unsentReply?.text == text ? unsentReply?.nonce : nil
+        let going: [PendingMessage]
+        if isSendingPhotos {
+            going = photos.take().enumerated().map { index, ready in
+                // The words and the reply go with the first.
+                let words = index == 0 && MessageText.isVisible(text) ? text : ""
+                let message = PendingMessage(nonce: MessageText.nonce(), text: MessageText.photoWords(words), at: Date(),
+                                             replyTo: index == 0 ? replying?.id : nil, photo: ready.photo)
+                UnsentPhotos.keep(ready.sealed, message.nonce)
+                MessagePhotos.shared.remember(ready.preview, for: ready.photo)
+                return message
+            }
+        } else {
+            let nonce = replying == nil && unsentReply?.text == text ? unsentReply?.nonce : nil
+            going = [PendingMessage(nonce: nonce ?? MessageText.nonce(), text: text, at: Date(), replyTo: replying?.id)]
+        }
         unsentReply = nil
-        let message = PendingMessage(nonce: nonce ?? MessageText.nonce(), text: text, at: Date(), replyTo: replying?.id)
         draft = ""
         composerEpoch += 1
         replying = nil
@@ -1111,10 +1202,21 @@ final class ConversationModel {
         savingDraft?.cancel()
         savingDraft = nil
         MessageDrafts.save("", for: playerID)
-        pending.append(message)
-        UnsentMessages.keep(message, for: playerID)
-        // Joined to the queue before the jump to the latest, so two quick sends still go in order.
-        enqueue(message, app: app, showLatestFirst: hasNewer)
+        pending += going
+        for message in going {
+            UnsentMessages.keep(message, for: playerID)
+            // Joined to the queue before the jump to the latest, so two quick sends still go in order.
+            enqueue(message, app: app, showLatestFirst: hasNewer)
+        }
+    }
+
+    func attach(_ pictures: [PhotoDraft.Picture]) {
+        guard takesPhotos else { return }
+        guard hasTheirKeys else {
+            actionError = MessageRefusal.text("no_photo_keys", name: with?.username ?? "")
+            return
+        }
+        photos.add(pictures, maxBytes: photoBytes) { [weak self] in self?.actionError = $0 }
     }
 
     func retry(_ message: PendingMessage, app: AppModel) {
@@ -1319,8 +1421,7 @@ final class ConversationModel {
             return
         }
         do {
-            let sent = try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo,
-                                                         plainOk: plainOk)
+            let sent = try await UnsentMessages.send(message, to: playerID, plainOk: plainOk, app: app)
             guard isCurrent else { return }
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
@@ -1329,7 +1430,8 @@ final class ConversationModel {
             }
             Haptics.play("light")
         } catch {
-            guard isCurrent else { return }
+            // Deleted while its photo went up.
+            guard isCurrent, pending.contains(where: { $0.id == message.id }) else { return }
             if (error as? AccountError) == .network {
                 markWaiting(message)
                 return
@@ -1589,6 +1691,7 @@ final class ConversationModel {
             Haptics.play("success")
             pending = []
             UnsentMessages.forget(playerID)
+            photos.clear()
             draft = ""
             MessageDrafts.save("", for: playerID)
             if deleteMine {
@@ -1650,9 +1753,7 @@ final class ConversationModel {
         working = true
         defer { working = false }
         do {
-            // The site can't read it: the report carries it as this device opened it.
-            try await app.account.reportMessage(message.id, reason: reason, note: note,
-                                                text: message.encrypted && !message.sealed ? message.text : "")
+            try await app.account.reportMessage(message, from: playerID, reason: reason, note: note)
             Haptics.play("success")
             return true
         } catch {

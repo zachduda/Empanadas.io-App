@@ -144,6 +144,11 @@ enum SiteURLs {
         return components.url!
     }
 
+    /// Sealed, for either player.
+    static func appMessages(photoIn messageID: Int) -> URL {
+        appMessages.appending(queryItems: [URLQueryItem(name: "photo", value: String(messageID))])
+    }
+
     /// `before`: the page after the last one's `next`.
     static func appMessages(search: String, with id: String? = nil, before: Int? = nil, device: String? = nil) -> URL {
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!

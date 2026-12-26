@@ -140,7 +140,7 @@ final class NetworkLog {
     nonisolated private static let sensitiveWords: Set<String> = [
         "key", "keys", "pin", "prf", "otp", "totp", "iv", "salt", "mac", "nonce", "sig", "auth", "session",
         "email", "phone", "ip", "challenge", "assertion", "attestation", "hash", "text", "body", "words",
-        "content", "seal", "jwt", "sid", "device", "preview", "note", "bio", "query", "m",
+        "content", "seal", "jwt", "sid", "device", "preview", "note", "bio", "query", "m", "photo",
     ]
 
     /// Matched on the whole key and on each of its words (snake_case, kebab-case or camelCase).

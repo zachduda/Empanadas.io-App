@@ -1,0 +1,195 @@
+import SwiftUI
+import UIKit
+
+/// One photo over the whole screen: pinch or double tap to zoom, pull down to close.
+struct PhotoViewer: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    let message: DirectMessage
+    let sender: String
+    @State private var image: UIImage?
+    @State private var trouble: MessagePhotos.Trouble?
+    @State private var tries = 0
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let image {
+                ZoomingImage(image: image, label: Bubble.photoLabel(fromMe: message.fromMe, sender: sender, caption: message.caption)) { dismiss() }
+            } else if let trouble {
+                ContentUnavailableView {
+                    Label(trouble.text, systemImage: "photo")
+                } actions: {
+                    if trouble == .unreachable {
+                        Button("Try Again") { tries += 1 }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.large)
+            }
+        }
+        .ignoresSafeArea()
+        .overlay(alignment: .top) { bar }
+        .overlay(alignment: .bottom) { caption }
+        .overlay {
+            // For the app switcher's picture, as MessagesGate.
+            if model.messagesLock.isOn, scenePhase != .active { Color.black.ignoresSafeArea() }
+        }
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden()
+        .accessibilityAction(.escape) { dismiss() }
+        .task(id: tries) { await load() }
+    }
+
+    private func load() async {
+        guard image == nil else { return }
+        trouble = nil
+        do {
+            image = try await MessagePhotos.shared.whole(message, account: model.account)
+        } catch {
+            guard !Task.isCancelled else { return }
+            trouble = error as? MessagePhotos.Trouble ?? .unreachable
+        }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 12) {
+            button("xmark", String(localized: "Close")) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            VStack(spacing: 2) {
+                Text(message.fromMe ? String(localized: "You") : sender)
+                    .font(.subheadline.weight(.semibold))
+                if let sent = message.sent {
+                    Text(sent.formatted(date: .abbreviated, time: .shortened))
+                        .font(.caption)
+                }
+            }
+            .lineLimit(1)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+            button("square.and.arrow.up", String(localized: "Share Photo")) {
+                if let image { ShareSheet.present([image]) }
+            }
+            .disabled(image == nil)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background {
+            LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.white.opacity(0.18), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private var caption: some View {
+        if image != nil, !message.caption.isEmpty {
+            ScrollView {
+                Text(MessageLinks.attributed(message.caption))
+                    .font(.callout)
+                    .foregroundStyle(.white)
+                    .tint(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: 160)
+            .fixedSize(horizontal: false, vertical: true)
+            .background { Color.black.opacity(0.6).ignoresSafeArea() }
+        }
+    }
+}
+
+private struct ZoomingImage: UIViewRepresentable {
+    let image: UIImage
+    let label: String
+    let close: () -> Void
+
+    func makeUIView(context: Context) -> ZoomingScrollView { ZoomingScrollView(image: image, label: label, close: close) }
+
+    func updateUIView(_ view: ZoomingScrollView, context: Context) {}
+}
+
+private final class ZoomingScrollView: UIScrollView, UIScrollViewDelegate {
+    private let picture: UIImageView
+    private let close: () -> Void
+    private var fitted = CGSize.zero
+    /// Past here, letting go closes it.
+    private static let pull: CGFloat = 80
+
+    init(image: UIImage, label: String, close: @escaping () -> Void) {
+        picture = UIImageView(image: image)
+        self.close = close
+        super.init(frame: .zero)
+        delegate = self
+        contentInsetAdjustmentBehavior = .never
+        showsVerticalScrollIndicator = false
+        showsHorizontalScrollIndicator = false
+        alwaysBounceVertical = true
+        picture.isAccessibilityElement = true
+        picture.accessibilityLabel = label
+        picture.accessibilityTraits = .image
+        addSubview(picture)
+        let twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
+        twice.numberOfTapsRequired = 2
+        addGestureRecognizer(twice)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if fitted != bounds.size {
+            fitted = bounds.size
+            fit()
+        }
+        center(picture)
+    }
+
+    private func fit() {
+        guard let size = picture.image?.size, size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+        zoomScale = 1
+        let scale = min(bounds.width / size.width, bounds.height / size.height)
+        picture.frame = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        contentSize = picture.frame.size
+        maximumZoomScale = max(3, 1 / scale)
+    }
+
+    private func center(_ view: UIView) {
+        view.center = CGPoint(x: max(bounds.width, contentSize.width) / 2, y: max(bounds.height, contentSize.height) / 2)
+    }
+
+    @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
+        guard zoomScale == minimumZoomScale else {
+            setZoomScale(minimumZoomScale, animated: true)
+            return
+        }
+        let at = tap.location(in: picture), size = CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5)
+        zoom(to: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), animated: true)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { center(picture) }
+
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        if zoomScale <= minimumZoomScale, contentOffset.y < -Self.pull { close() }
+    }
+}

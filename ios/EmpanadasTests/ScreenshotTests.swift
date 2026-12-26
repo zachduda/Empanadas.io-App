@@ -47,6 +47,8 @@ final class ScreenshotTests: XCTestCase {
     private static let more = [
         Screen(name: "conversation", tab: .messages,
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
+        Screen(name: "photos", view: { AnyView(photos) }),
+        Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "find-friends", route: ProfileRoute.findFriends),
         Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
         Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
@@ -59,6 +61,19 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
     ]
+
+    /// Two picked, and one still being made ready.
+    private static var photos: some View {
+        let draft = PhotoDraft.of(DemoData.palID), plate = DemoData.plate
+        draft.add([{ plate }, { plate }, { try await Task.sleep(for: .seconds(60)); return nil }], maxBytes: nil) { _ in }
+        return NavigationStack { ConversationView(id: DemoData.palID, name: "pal") }
+    }
+
+    private static var photo: some View {
+        var message = DirectMessage(id: DemoData.photoID, fromMe: false, text: MessageText.photoWords("lunch is served"), sent: Date(timeIntervalSince1970: 1_764_147_600))
+        message.photo = DemoData.photo?.opens
+        return PhotoViewer(message: message, sender: "pal")
+    }
 
     private static var notices: some View {
         let link = AppAlert.Link(url: SiteURLs.page("/v2/updates"), label: "Read More")
@@ -116,6 +131,8 @@ final class ScreenshotTests: XCTestCase {
     override func tearDown() async throws {
         guard directory != nil else { return }
         OfflineStore.clear()
+        MessageStore.forget()
+        MessageKeychain.inMemory = nil
         OfflineGamesRecord.forget()
         UserDefaults.standard.set(wasSignedIn, forKey: Preferences.signedInKey)
         UserDefaults.standard.set(lastSeenUpdate, forKey: Preferences.updatesSeenKey)
