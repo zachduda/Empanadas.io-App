@@ -143,7 +143,6 @@ extension AccountAPI {
         _ = try? await ownMessageKey()
     }
 
-
     /// The signed-in account's id: the message key's when it is loaded, rather than fetching the whole account for it.
     func accountID() async throws -> Int {
         if let account = messageKey?.account { return account }

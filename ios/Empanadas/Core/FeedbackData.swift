@@ -70,7 +70,7 @@ struct FeedbackForm: Decodable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        subjects = try c.decode([Subject].self, forKey: .subjects)
+        subjects = try c.decode([Lenient<Subject>].self, forKey: .subjects).compactMap(\.value)
         guard !subjects.isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .subjects, in: c, debugDescription: "no subjects")
         }

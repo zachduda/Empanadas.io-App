@@ -99,9 +99,9 @@ struct FindFriendsView: View {
                 VStack(spacing: 8) {
                     Text("Couldn't load the rest.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                     Button("Try Again") { finder.retryMore() }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -125,26 +125,23 @@ private struct TopFriends: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            EndsRow {
                 Text("Your Friends")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .textCase(.uppercase)
-                Spacer()
+                    .accessibilityAddTraits(.isHeader)
+            } trailing: {
                 Text("\(friends.online.formatted()) online")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
             LazyVStack(spacing: 0) {
                 ForEach(friends.list) { friend in
-                    NavigationLink(value: ProfileRoute.player(id: friend.uuid, name: friend.username)) {
-                        TopFriendRow(friend: friend)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(friend.uuid.isEmpty)
+                    TopFriendRow(friend: friend)
                     if friend.id != friends.list.last?.id {
                         Divider().padding(.leading, 66)
                     }
@@ -157,7 +154,9 @@ private struct TopFriends: View {
 
             if friends.total > friends.list.count {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) {
-                    Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
+                    Text("See all \(friends.total.formatted()) friends")
+                        .foregroundStyle(Palette.accentText)
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .padding(.top, 4)
@@ -170,31 +169,66 @@ private struct TopFriendRow: View {
     let friend: Dashboard.Friend
 
     var body: some View {
-        HStack(spacing: 12) {
-            Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
-                .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(state: friend.state)
-                        .scaledSquare(12, relativeTo: .caption)
-                        .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
+        RowOrStack(spacing: 12, stacked: 4) {
+            NavigationLink(value: ProfileRoute.player(id: friend.uuid, name: friend.username)) {
+                HStack(spacing: 12) {
+                    Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
+                        .presence(friend.state)
+                    VStack(alignment: .leading, spacing: 2) {
+                        WholeWords(friend.username)
+                            .font(.body.weight(.semibold))
+                            .oneLineUntilLargeText()
+                        if !friend.label.isEmpty {
+                            Text(friend.label)
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondaryText)
+                        }
+                    }
+                    Spacer(minLength: 0)
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(friend.username)
-                    .font(.body.weight(.semibold))
-                    .oneLineUntilLargeText()
-                if !friend.label.isEmpty {
-                    Text(friend.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            .buttonStyle(.plain)
+            FriendButtons(playerID: friend.uuid, name: friend.username)
         }
         .padding(.vertical, 8)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .disabled(friend.uuid.isEmpty)
+    }
+}
+
+/// As the site's player search has them.
+private struct FriendButtons: View {
+    @Environment(AppModel.self) private var model
+    let playerID: String
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            FriendMessageButton(playerID: playerID, name: name)
+            Button {
+                if let id = PlayerID.raw(playerID) { model.navigate(to: .game(.tower, .challenge(id))) }
+            } label: {
+                RowButtonLabel(systemImage: "bolt.fill", foreground: Game.tower.textTint, background: Palette.tower.opacity(0.15))
+            }
+            .buttonStyle(.plain)
+            .disabled(!PlayerID.isValid(playerID) || !model.isOnline)
+            .accessibilityLabel("Challenge \(name) to Tower Versus")
+        }
+    }
+}
+
+struct FriendMessageButton: View {
+    let playerID: String
+    let name: String
+
+    var body: some View {
+        NavigationLink(value: MessagesRoute.conversation(id: playerID, name: name)) {
+            RowButtonLabel(systemImage: "bubble.left.fill", foreground: Palette.friendsText, background: Palette.friends.opacity(0.15))
+        }
+        .buttonStyle(.plain)
+        .disabled(!PlayerID.isValid(playerID))
+        .accessibilityLabel("Message \(name)")
     }
 }
 
@@ -216,14 +250,14 @@ private struct ResultRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        RowOrStack(spacing: 12, stacked: 4) {
             NavigationLink(value: ProfileRoute.player(id: result.relation == .me ? nil : result.playerID,
                                                       name: result.username)) {
                 HStack(spacing: 12) {
                     Avatar(url: result.pictureURL, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(result.username)
+                            WholeWords(result.username)
                                 .font(.body.weight(.semibold))
                                 .oneLineUntilLargeText()
                             if result.admin {
@@ -241,14 +275,14 @@ private struct ResultRow: View {
                             if result.isPrivate {
                                 Image(systemName: "lock.fill")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Palette.secondaryText)
                                     .accessibilityLabel("Private")
                             }
                         }
                         if let detail {
                             Text(detail)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                     }
                     Spacer(minLength: 0)
@@ -276,28 +310,28 @@ private struct ResultRow: View {
                     Task { await finder.add(result, app: model) }
                 } label: {
                     Label("Add", systemImage: "person.badge.plus")
+                        .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .tint(Game.flappy.deepTint)
-                .controlSize(.small)
                 .accessibilityLabel("Add \(result.username) as a friend")
             case .incoming:
                 Button {
                     Task { await finder.accept(result, app: model) }
                 } label: {
                     Label("Accept", systemImage: "checkmark")
+                        .font(.subheadline.weight(.semibold))
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .tint(Game.flappy.deepTint)
-                .controlSize(.small)
                 .accessibilityLabel("Accept \(result.username)'s friend request")
             case .friends:
-                Image(systemName: "person.crop.circle.badge.checkmark")
-                    .foregroundStyle(Palette.flappy)
-                    .accessibilityHidden(true)
+                FriendButtons(playerID: result.playerID, name: result.username)
             case .outgoing:
                 Image(systemName: "paperplane.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .accessibilityHidden(true)
             case .me, .stranger:
                 EmptyView()

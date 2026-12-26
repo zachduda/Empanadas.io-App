@@ -79,12 +79,12 @@ struct AlertBanner: View {
     private var isCritical: Bool { alert.style == .critical }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        NoticeRow(alignment: .top, spacing: 12) {
             Image(systemName: alert.style.symbol)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isCritical ? Color.white : alert.style.tint)
                 .accessibilityLabel(alert.style.spoken)
-
+        } words: {
             VStack(alignment: .leading, spacing: 3) {
                 if !alert.title.isEmpty {
                     Text(verbatim: alert.title)
@@ -100,12 +100,12 @@ struct AlertBanner: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-
+        } close: {
             if alert.dismissible, let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(isCritical ? Color.white.opacity(0.85) : Color.secondary)
+                        .foregroundStyle(isCritical ? Color.white.opacity(0.85) : Palette.secondaryText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

@@ -170,20 +170,20 @@ struct ConversationView: View {
                 if conversation.isMuted {
                     Image(systemName: "bell.slash.fill")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .accessibilityLabel(conversation.muted?.text ?? String(localized: "Muted"))
                 }
                 if conversation.loaded && conversation.e2ee.on {
                     Image(systemName: "lock.fill")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .accessibilityLabel("End-to-end encrypted")
                 }
             }
             if let sub, !sub.isEmpty {
                 Text(sub)
                     .font(.caption2)
-                    .foregroundStyle(conversation.theyAreTyping ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(conversation.theyAreTyping ? Color.accentColor : Palette.secondaryText)
                     .lineLimit(1)
                     .contentTransition(.opacity)
             }

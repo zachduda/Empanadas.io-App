@@ -8,6 +8,7 @@ enum GamesRoute: Hashable {
 /// The one played last to jump back into, a card for each game with when it was last played here, the player's place on its leaderboard and three of their numbers (the dashboard's), and Send Feedback at the bottom. A card plays its game in the full-screen player; held, it offers the board, Game Center and Report a Problem.
 struct GamesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         @Bindable var model = model
@@ -36,7 +37,10 @@ struct GamesView: View {
                 case .feedback(let reason): FeedbackView(reason: reason)
                 }
             }
-            .refreshable { await refresh(maxAge: 0, asked: true) }
+            .refreshable {
+                await refresh(maxAge: 0, asked: true)
+                Haptics.play(model.dashboard.error == nil ? "light" : "error")
+            }
             // Brought up to date if whatever Home and the Leaderboard tab last read was a while ago.
             .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
             .animation(.smooth, value: model.isOnline)
@@ -118,7 +122,7 @@ struct GamesView: View {
             }
             .accessibilityHint("Opens Tower on your friends list")
             Divider()
-                .padding(.leading, 48)
+                .padding(.leading, textSize.isAccessibilitySize ? 0 : 48)
             NavigationLink(value: GamesRoute.feedback(reason: nil)) {
                 LinkRow(title: String(localized: "Send Feedback"), detail: String(localized: "Found a bug or got an idea? We'd love to hear it."),
                         systemImage: "bubble.left.and.bubble.right.fill", tint: Palette.friends)
@@ -181,39 +185,60 @@ private struct GameCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: game.systemImage)
-                .font(.title2.weight(.semibold))
-                .scaledSquare(56, relativeTo: .title2)
-                .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(game.title)
-                    .font(.brand(.title3, .extraBold))
-                Text(game.subtitle)
-                    .font(.footnote)
-                    .fixedSize(horizontal: false, vertical: true)
+        if textSize.isAccessibilitySize {
+            HStack(alignment: .top) {
+                tile
+                Spacer(minLength: 8)
+                playMark
             }
-            Spacer(minLength: 8)
-            Image(systemName: "play.fill")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(game.deepTint)
-                .scaledSquare(36, relativeTo: .subheadline)
-                .background(.white, in: Circle())
-                .accessibilityHidden(true)
+            titles
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                tile
+                titles
+                Spacer(minLength: 8)
+                playMark
+            }
         }
     }
 
+    private var tile: some View {
+        Image(systemName: game.systemImage)
+            .font(.title2.weight(.semibold))
+            .scaledSquare(56, relativeTo: .title2)
+            .background(.white.opacity(0.2), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(game.title)
+                .font(.brand(.title3, .extraBold))
+            Text(game.subtitle)
+                .font(.footnote)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var playMark: some View {
+        Image(systemName: "play.fill")
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(game.deepTint)
+            .scaledSquare(36, relativeTo: .subheadline)
+            .background(.white, in: Circle())
+            .accessibilityHidden(true)
+    }
+
     private var badges: some View {
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
+        RowOrStack(spacing: 8) {
             switch status {
             case .played(let text)? where isLatest:
                 Label(text, systemImage: "clock.fill")
                     .font(.caption.weight(.bold))
-                    .oneLineUntilLargeText()
+                    .lineLimit(1)
+                    .shrinksToFitWidth(0.5)
                     .foregroundStyle(game.deepTint)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -236,7 +261,8 @@ private struct GameCard: View {
     private func pill(_ text: String, systemImage: String) -> some View {
         Label(text, systemImage: systemImage)
             .font(.caption.weight(.semibold))
-            .oneLineUntilLargeText()
+            .lineLimit(1)
+            .shrinksToFitWidth(0.5)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .background(.black.opacity(0.18), in: Capsule())
@@ -258,7 +284,7 @@ private struct GameCard: View {
                     Text(stats == nil ? "–" : stat.text)
                         .font(.brand(.headline, .extraBold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .shrinksToFitWidth(0.7)
                         .contentTransition(.numericText(value: Double(stat.value)))
                     Text(stat.label)
                         .font(.caption2.weight(.medium))
@@ -298,18 +324,20 @@ private struct LinkRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .scaledSquare(36)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
+            RowOrStack(spacing: 12) {
+                Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(Palette.secondaryText)
+                    .foregroundStyle(.white)
+                    .scaledSquare(36)
+                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Palette.secondaryText)
+                }
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")

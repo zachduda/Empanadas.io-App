@@ -12,8 +12,7 @@ extension ConversationView {
             offeringBackup = true
         }
         .alert(devicesTitle, isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
-            Button("Got It") { conversation.dismissNewDevices() }
-            Button("OK", role: .cancel) {}
+            Button("Got It", role: .cancel) { conversation.dismissNewDevices() }
         } message: {
             Text(devicesDetails ?? "")
         }

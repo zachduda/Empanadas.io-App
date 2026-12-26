@@ -192,40 +192,38 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(PushSite.posted[0]["token"], token)
         XCTAssertEqual(PushSite.posted[0]["environment"], "sandbox")
         XCTAssertEqual(PushSite.posted[0]["timezone"], "America/Chicago", "the zone the daily reminder is sent at 8PM in")
-        XCTAssertEqual(PushSite.posted[0]["broadcast"], "1", "broadcasts are on unless turned off")
-        XCTAssertEqual(PushSite.posted[0]["reminders"], "1", "so is the daily reminder")
-        XCTAssertEqual(PushSite.posted[0]["scores"], "1", "and a friend's better score")
+        for kind in ["messages", "friends", "challenges", "scores", "reminders", "broadcast"] {
+            XCTAssertEqual(PushSite.posted[0][kind], "1", "\(kind) is on unless turned off")
+        }
         XCTAssertEqual(PushSite.posted[0]["csrf"], "account-token", "registering carries the session's token")
         XCTAssertEqual(PushSite.posted[1]["action"], "unregister")
         XCTAssertEqual(PushSite.posted[1]["token"], token)
         XCTAssertNil(PushSite.posted[1]["csrf"], "handing back needs no session, so no token")
     }
 
-    func testRegisteringWithBroadcastsOff() async throws {
+    func testRegisteringWithAKindOff() async throws {
         PushSite.posted = []
         let api = AccountAPI(protocolClasses: [PushSite.self])
         _ = try await api.conversations()
-        try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", broadcast: false)
-        XCTAssertEqual(PushSite.posted.last?["broadcast"], "0")
-        XCTAssertEqual(PushSite.posted.last?["reminders"], "1")
+        for kind in PushKind.allCases {
+            try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", off: [kind])
+            XCTAssertEqual(PushKind.allCases.filter { PushSite.posted.last?[$0.rawValue] == "0" }, [kind])
+            XCTAssertEqual(PushKind.allCases.filter { PushSite.posted.last?[$0.rawValue] == "1" }.count, PushKind.allCases.count - 1)
+        }
     }
 
-    func testRegisteringWithScoresOff() async throws {
-        PushSite.posted = []
-        let api = AccountAPI(protocolClasses: [PushSite.self])
-        _ = try await api.conversations()
-        try await api.registerPush(token: String(repeating: "b2", count: 32), environment: "sandbox", scores: false)
-        XCTAssertEqual(PushSite.posted.last?["scores"], "0")
-        XCTAssertEqual(PushSite.posted.last?["reminders"], "1")
-    }
-
-    func testRegisteringWithRemindersOff() async throws {
-        PushSite.posted = []
-        let api = AccountAPI(protocolClasses: [PushSite.self])
-        _ = try await api.conversations()
-        try await api.registerPush(token: String(repeating: "c3", count: 32), environment: "sandbox", reminders: false)
-        XCTAssertEqual(PushSite.posted.last?["reminders"], "0")
-        XCTAssertEqual(PushSite.posted.last?["broadcast"], "1")
+    @MainActor
+    func testASwitchIsKept() {
+        let push = PushNotifications.shared
+        for kind in PushKind.allCases {
+            let key = "push.\(kind.rawValue)"
+            let was = push.isOn(kind)
+            push.set(kind, on: !was)
+            XCTAssertEqual(push.isOn(kind), !was)
+            XCTAssertEqual(UserDefaults.standard.object(forKey: key) as? Bool, !was)
+            push.set(kind, on: was)
+            XCTAssertEqual(push.isOn(kind), was)
+        }
     }
 
     func testARefusedRegistrationIsAnError() async {

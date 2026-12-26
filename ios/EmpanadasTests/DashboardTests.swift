@@ -337,17 +337,17 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(top.uuid, "AB12")
         XCTAssertEqual(top.score, 5000)
         XCTAssertTrue(board.isYou(top), "matched without regard to case, as leaderboard.js does")
-        XCTAssertEqual(top.detail(for: .spin), "2 ascensions · Prestige 7")
+        XCTAssertEqual(top.details(for: .spin), ["2 ascensions", "Prestige 7"])
         XCTAssertEqual(top.pictureURL?.absoluteString, "https://empanadas.io/Content/Images/ProfilePics/sm/a.jpeg")
 
         let shy = board.rows(for: .spin)[1]
         XCTAssertTrue(shy.isPrivate)
         XCTAssertNil(shy.score, "a private profile has no score to show")
-        XCTAssertEqual(shy.detail(for: .spin), "Private profile")
+        XCTAssertEqual(shy.details(for: .spin), ["Private profile"])
         XCTAssertFalse(board.isYou(shy))
 
-        XCTAssertEqual(board.rows(for: .flappy).first?.detail(for: .flappy), "Last run: 12")
-        XCTAssertEqual(board.rows(for: .tower).first?.detail(for: .tower), "Last run: 1 floor")
+        XCTAssertEqual(board.rows(for: .flappy).first?.details(for: .flappy), ["Last run: 12"])
+        XCTAssertEqual(board.rows(for: .tower).first?.details(for: .tower), ["Last run: 1 floor"])
         XCTAssertEqual(board.generatedAt, Date(timeIntervalSince1970: 1_760_000_000))
     }
 
@@ -395,7 +395,7 @@ final class DashboardTests: XCTestCase {
             """#)
         let top = try XCTUnwrap(board.rows(for: .towerDaily).first)
         XCTAssertEqual(top.score, 64)
-        XCTAssertEqual(top.detail(for: .towerDaily), "", "a day's best has no last run")
+        XCTAssertEqual(top.details(for: .towerDaily), [], "a day's best has no last run")
         XCTAssertEqual(board.dailyDay, 20_261_216)
         XCTAssertEqual(board.place(on: .towerDaily), 9)
         XCTAssertEqual(Leaderboard.unit(for: .towerDaily), "Floors")
@@ -417,13 +417,13 @@ final class DashboardTests: XCTestCase {
             {"goop":[{"rank":1,"id":"gh78","username":"cat","private":false,"score":98050,"level":18}],
              "you":"ab12","places":{"goop":12}}
             """#)
-        XCTAssertEqual(board.rows(for: .goop).first?.detail(for: .goop), "Reached level 18")
+        XCTAssertEqual(board.rows(for: .goop).first?.details(for: .goop), ["Reached level 18"])
         XCTAssertEqual(Leaderboard.unit(for: .goop), "Points")
         let dashboard = try decode(Dashboard.self, #"{"account":{"username":"me"},"goop":{"high":4200,"furthest":9}}"#)
         let own = try XCTUnwrap(board.ownRow(for: .goop, dashboard: dashboard))
         XCTAssertEqual(own.rank, 12)
         XCTAssertEqual(own.score, 4200)
-        XCTAssertEqual(own.detail(for: .goop), "Reached level 9")
+        XCTAssertEqual(own.details(for: .goop), ["Reached level 9"])
     }
 
     func testAnEmptyBoardIsNotAnError() throws {

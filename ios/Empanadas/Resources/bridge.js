@@ -15,7 +15,7 @@
   }
 
   var NATIVE_CSS = '#nav { display: none !important; }';
-  if (/^\/(privacy|terms)(\.html)?\/?$/.test(location.pathname)) {
+  if (/^\/(privacy|terms)(\.html|\.php)?\/?$/.test(location.pathname)) {
     NATIVE_CSS += ' footer { display: none !important; }';
   }
 

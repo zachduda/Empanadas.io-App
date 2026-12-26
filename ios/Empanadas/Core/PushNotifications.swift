@@ -2,7 +2,6 @@ import Foundation
 import UIKit
 import UserNotifications
 
-
 struct MessageRetraction: Equatable, Sendable {
     let messageID: Int
     let badge: Int?
@@ -401,6 +400,16 @@ enum PushPermission: Equatable, Sendable {
     case off
 }
 
+/// What Settings has a switch for, by the site's name for it (app/push.php).
+enum PushKind: String, CaseIterable, Sendable {
+    case messages
+    case friends
+    case challenges
+    case scores
+    case reminders
+    case broadcast
+}
+
 @MainActor
 @Observable
 final class PushNotifications: NSObject {
@@ -425,16 +434,11 @@ final class PushNotifications: NSObject {
     private static let sentAtKey = "push.sentAt"
     /// The zone the site was given with it: a trip somewhere else sends it again, so the daily reminder comes at 8PM there.
     private static let sentZoneKey = "push.sentZone"
-    /// Whether the site sends this device its broadcasts; on unless turned off.
-    private static let broadcastKey = "push.broadcast"
-    private static let sentBroadcastKey = "push.sentBroadcast"
-    private static let remindersKey = "push.reminders"
-    private static let sentRemindersKey = "push.sentReminders"
-    private static let scoresKey = "push.scores"
-    private static let sentScoresKey = "push.sentScores"
-    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores.
+    private static func choiceKey(_ kind: PushKind) -> String { "push.\(kind.rawValue)" }
+    private static let sentOffKey = "push.sentOff"
+    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores, 4 messages, friend requests and challenges.
     private static let sentVersionKey = "push.sentVersion"
-    private static let version = 3
+    private static let version = 4
     /// Counts sign-ins and sign-outs.
     @ObservationIgnored private var signInEpoch = 0
     /// The sign-out couldn't reach the site.
@@ -447,28 +451,19 @@ final class PushNotifications: NSObject {
         UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.categories)
     }
 
-    var broadcasts = UserDefaults.standard.object(forKey: PushNotifications.broadcastKey) as? Bool ?? true {
-        didSet {
-            defaults.set(broadcasts, forKey: Self.broadcastKey)
-            Task { await refresh() }
-        }
-    }
+    /// The kinds the player turned off here; the rest are on.
+    private(set) var off = Set(PushKind.allCases.filter {
+        UserDefaults.standard.object(forKey: PushNotifications.choiceKey($0)) as? Bool == false
+    })
 
-    /// The 8PM daily reward reminder.
-    var reminders = UserDefaults.standard.object(forKey: PushNotifications.remindersKey) as? Bool ?? true {
-        didSet {
-            defaults.set(reminders, forKey: Self.remindersKey)
-            if !reminders { dailyClaimed() }
-            Task { await refresh() }
-        }
-    }
+    func isOn(_ kind: PushKind) -> Bool { !off.contains(kind) }
 
-    /// A friend beat the player's best.
-    var scores = UserDefaults.standard.object(forKey: PushNotifications.scoresKey) as? Bool ?? true {
-        didSet {
-            defaults.set(scores, forKey: Self.scoresKey)
-            Task { await refresh() }
-        }
+    func set(_ kind: PushKind, on: Bool) {
+        guard on != isOn(kind) else { return }
+        if on { off.remove(kind) } else { off.insert(kind) }
+        defaults.set(on, forKey: Self.choiceKey(kind))
+        if kind == .reminders, !on { dailyClaimed() }
+        Task { await refresh() }
     }
 
     // MARK: - Permission
@@ -510,14 +505,10 @@ final class PushNotifications: NSObject {
         defaults.set(token, forKey: Self.tokenKey)
         guard let app, app.session == .signedIn else { return }
         let zone = TimeZone.current.identifier
-        let broadcast = broadcasts
-        let remind = reminders
-        let beaten = scores
+        let off = self.off
         if defaults.string(forKey: Self.sentTokenKey) == token,
            defaults.string(forKey: Self.sentZoneKey) == zone,
-           (defaults.object(forKey: Self.sentBroadcastKey) as? Bool ?? true) == broadcast,
-           (defaults.object(forKey: Self.sentRemindersKey) as? Bool ?? true) == remind,
-           (defaults.object(forKey: Self.sentScoresKey) as? Bool ?? true) == beaten,
+           Set(defaults.stringArray(forKey: Self.sentOffKey) ?? []) == Set(off.map(\.rawValue)),
            defaults.integer(forKey: Self.sentVersionKey) == Self.version,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
            at.isFresh(for: Self.resendAfter) {
@@ -526,8 +517,7 @@ final class PushNotifications: NSObject {
         let epoch = signInEpoch
         Task {
             do {
-                try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone,
-                                                 broadcast: broadcast, reminders: remind, scores: beaten)
+                try await app.account.registerPush(token: token, environment: PushToken.environment, timeZone: zone, off: off)
                 guard epoch == signInEpoch else { return await registeredLate(token) }
                 // A sign-out still to hand this token back would take it from the account just given it.
                 if defaults.string(forKey: Self.unregisterKey) == token {
@@ -535,11 +525,11 @@ final class PushNotifications: NSObject {
                 }
                 defaults.set(token, forKey: Self.sentTokenKey)
                 defaults.set(zone, forKey: Self.sentZoneKey)
-                defaults.set(broadcast, forKey: Self.sentBroadcastKey)
-                defaults.set(remind, forKey: Self.sentRemindersKey)
-                defaults.set(beaten, forKey: Self.sentScoresKey)
+                defaults.set(off.map(\.rawValue), forKey: Self.sentOffKey)
                 defaults.set(Self.version, forKey: Self.sentVersionKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)
+                // Switched again meanwhile, and the two may have arrived either way round.
+                if off != self.off { await refresh() }
             } catch {
                 // Tried again at the next launch or return to the front. It may have got there all the same.
                 if epoch != signInEpoch { await registeredLate(token) }

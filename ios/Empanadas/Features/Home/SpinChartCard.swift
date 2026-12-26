@@ -26,6 +26,7 @@ struct SpinChartCard: View {
         var id: Self { self }
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var range: SpinHistory.Range = .month
     @State private var mode: Mode = .total
     @State private var selectedDate: Date?
@@ -44,13 +45,13 @@ struct SpinChartCard: View {
                 Picker("Show", selection: $mode) {
                     ForEach(Mode.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .segmentedUntilLargeText()
                 .haptic(on: mode)
 
                 if visible.isEmpty {
                     Text("No spins saved \(range.label). Try a longer range.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     chart(visible)
@@ -61,7 +62,7 @@ struct SpinChartCard: View {
                 Picker("Range", selection: $range) {
                     ForEach(SpinHistory.Range.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
+                .segmentedUntilLargeText()
                 .haptic(on: range)
             }
 
@@ -92,7 +93,7 @@ struct SpinChartCard: View {
                 .font(.headline)
             Text("Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -102,10 +103,11 @@ struct SpinChartCard: View {
     private func manageSavesFooter(_ action: @escaping () -> Void) -> some View {
         let question = Text("Missing or overwrote your progress?")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryText)
         let button = Button(action: action) {
             Label("Manage Game Data", systemImage: "clock.arrow.circlepath")
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.chartText)
         }
         .buttonStyle(.bordered)
         .tint(Palette.chart)
@@ -125,24 +127,26 @@ struct SpinChartCard: View {
 
     private func summary(all: [SpinPoint], now: Date) -> some View {
         let gained = SpinHistory.gained(all, in: range, now: now)
-        return HStack(alignment: .firstTextBaseline) {
+        let stacked = textSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(all.last?.total ?? 0, format: .number)
                     .font(.brand(.title2, .extraBold))
                     .contentTransition(.numericText())
                 Text("Lifetime spins")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+            if !stacked { Spacer() }
+            VStack(alignment: stacked ? .leading : .trailing, spacing: 2) {
                 Text("+\(gained.formatted())")
                     .font(.brand(.headline, .bold))
-                    .foregroundStyle(gained > 0 ? Palette.flappy : Color.secondary)
+                    .foregroundStyle(gained > 0 ? Game.flappy.textTint : Palette.secondaryText)
                     .contentTransition(.numericText())
                 Text(range.label.capitalized)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
         }
         .accessibilityElement(children: .combine)
@@ -206,7 +210,7 @@ struct SpinChartCard: View {
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
             // Aligned: the first and last dates stay inside the plot, where centred under their days they were cut off at its edges.
-            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { _ in
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: textSize.isAccessibilitySize ? 2 : 4)) { _ in
                 AxisGridLine()
                 AxisValueLabel(format: dayFormat)
             }
@@ -221,6 +225,8 @@ struct SpinChartCard: View {
                 }
             }
         }
+        // Past this the dates run into each other.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityLabel(mode == .total ? String(localized: "Lifetime spins over time") : String(localized: "Spins earned each day"))
         .animation(.smooth, value: range)
         .animation(.smooth, value: mode)
@@ -237,12 +243,12 @@ struct SpinChartCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(point.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
             Text(mode == .total ? point.total : point.gained, format: .number)
                 .font(.subheadline.bold().monospacedDigit())
             Text(mode == .total ? String(localized: "total spins") : String(localized: "new spins"))
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

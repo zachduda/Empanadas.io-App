@@ -26,6 +26,14 @@ enum DemoLaunch {
             case "profile": model.homePath.append(ProfileRoute.player(id: nil, name: nil))
             case "updates": model.homePath.append(UpdatesRoute.all)
             case "save-points": model.homePath.append(GameDataRoute.savePoints)
+            case "find-friends": model.homePath.append(ProfileRoute.findFriends)
+            case "player": model.homePath.append(ProfileRoute.player(id: DemoData.palID, name: "pal"))
+            case "feedback":
+                model.selectedTab = .games
+                model.gamesPath.append(GamesRoute.feedback(reason: nil))
+            case "conversation":
+                model.selectedTab = .messages
+                model.messagesPath.append(MessagesRoute.conversation(id: DemoData.palID, name: "pal"))
             default: break
             }
             return model
@@ -58,6 +66,7 @@ final class DemoSite: URLProtocol {
 /// A player a few weeks in: friends, a request waiting, scores in all three games, some pumpkins (shown only in September and October, PumpkinSeason), and two announcements posted since the player last looked.
 enum DemoData {
     static let picture = "/Content/Images/defaultpfp.png"
+    static let palID = "22222222-2222-2222-2222-222222222222"
 
     @MainActor
     static func seed() {
@@ -79,10 +88,12 @@ enum DemoData {
         case "/v2/app/dashboard.php": json(dashboard)
         case "/v2/app/leaderboard.php": json(leaderboard)
         case "/v2/app/account.php": json(account)
-        case "/v2/app/profile.php": json(profile)
+        case "/v2/app/profile.php": json(SiteURLs.queryValue("id", in: url) == nil ? profile : palProfile)
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
-        case "/v2/app/messages.php": json(inbox)
+        case "/v2/app/messages.php": json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation)
+        case "/v2/app/sessions.php": json(sessions)
+        case "/v2/app/feedback.php": json(feedback)
         default: nil
         }
     }
@@ -141,6 +152,52 @@ enum DemoData {
                 ]]
     }
 
+    /// With pal, whoever was asked for.
+    static var conversation: [String: Any] {
+        let now = Int(Date().timeIntervalSince1970)
+        func message(_ id: Int, _ text: String, minutesAgo: Int, fromMe: Bool, _ more: [String: Any] = [:]) -> [String: Any] {
+            ["id": id, "from_me": fromMe, "text": text, "sent": now - minutesAgo * 60, "read": id < 498].merging(more) { $1 }
+        }
+        let messages: [[String: Any]] = [
+            message(490, "did you see the new spin game?", minutesAgo: 26 * 60, fromMe: false),
+            message(491, "yeah!! the upgrades are so good", minutesAgo: 26 * 60 - 2, fromMe: true,
+                    ["reactions": ["mine": NSNull(), "theirs": "🔥"] as [String: Any]]),
+            message(492, "I'm at prestige 37 already, and I only started last week. Where did you get to?", minutesAgo: 26 * 60 - 3, fromMe: true),
+            message(494, "not telling 🙈", minutesAgo: 25 * 60, fromMe: false, ["edited": now - 24 * 3600]),
+            message(495, "I'll find out: https://empanadas.io/leaderboard", minutesAgo: 24, fromMe: true, ["reply_to": 494]),
+            message(496, "wrong chat, sorry", minutesAgo: 20, fromMe: false, ["deleted": true]),
+            message(498, "race you to 25?", minutesAgo: 4, fromMe: false, ["reactions": ["mine": "👍", "theirs": NSNull()] as [String: Any]]),
+            message(499, "loser buys empanadas", minutesAgo: 3, fromMe: false),
+        ]
+        var reply: [String: Any] = ["ok": true, "api": 1, "can_message": true, "reason": NSNull(), "blocked": false,
+                                    "has_more": false, "seen_up_to": 495, "max_length": 1000, "csrf": "screenshots"]
+        reply["with"] = friends[0]
+        reply["messages"] = messages
+        reply["now"] = now
+        return reply
+    }
+
+    static var sessions: [String: Any] {
+        func session(_ id: Int, _ name: String, _ kind: String, app: Bool, secondsAgo: Int) -> [String: Any] {
+            ["id": id, "name": name, "kind": kind, "app": app, "ip": "203.0.113.\(id)", "seconds_ago": secondsAgo, "current": id == 1]
+        }
+        return ["ok": true, "api": 1, "csrf": "screenshots", "trusted_browsers": 2,
+                "sessions": [
+                    session(1, "Empanadas.io on iPhone", "ios", app: true, secondsAgo: 0),
+                    session(2, "Empanadas.io for Windows", "desktop", app: true, secondsAgo: 3 * 3600),
+                    session(3, "Safari on Mac", "browser", app: false, secondsAgo: 9 * 86400),
+                ],
+                "activity": [
+                    ["id": 9, "action": "Signed in on Safari on Mac", "seconds_ago": 9 * 86400] as [String: Any],
+                    ["id": 8, "action": "Added a passkey", "seconds_ago": 30 * 86400] as [String: Any],
+                ]]
+    }
+
+    static var feedback: [String: Any] {
+        ["ok": true, "api": 1, "csrf": "screenshots", "email": "tester@example.com", "email_verified": true,
+         "subjects": FeedbackForm.builtIn.subjects.map { ["id": $0.id, "key": $0.key, "label": $0.label] as [String: Any] }]
+    }
+
     static var posts: [[String: Any]] { [
         post("k3n9q2", "Spin Got a Makeover", "2 hours ago", """
             <p>The <b>Spin</b> game has a fresh look, and it&#39;s <i>faster</i> on every device.</p>
@@ -197,7 +254,7 @@ enum DemoData {
     }
 
     private static var friends: [[String: Any]] { [
-        friend("pal", "22222222-2222-2222-2222-222222222222", state: "online", label: "Online"),
+        friend("pal", palID, state: "online", label: "Online"),
         friend("spinmaster", "33333333-3333-3333-3333-333333333333", state: "idle", label: "Idle"),
         friend("flapjack", "66666666-6666-6666-6666-666666666666", state: "offline", label: "Last seen 2h ago"),
         friend("towerqueen", "77777777-7777-7777-7777-777777777777", state: "offline", label: "Last seen yesterday"),
@@ -339,6 +396,32 @@ enum DemoData {
         profile["stats"] = stats
         profile["friends"] = friendsCard
         return profile
+    }
+
+    /// Ahead of the player in some games, behind in others.
+    static var palProfile: [String: Any] {
+        var pal = profile
+        var player = pal["profile"] as? [String: Any] ?? [:]
+        player["id"] = palID
+        player["username"] = "pal"
+        player["is_self"] = false
+        player["supporter"] = false
+        player["bio"] = "Tower or bust."
+        pal["profile"] = player
+        pal["relationship"] = ["state": "friends", "accepts_requests": true] as [String: Any]
+
+        var stats = pal["stats"] as? [String: Any] ?? [:]
+        stats["spin"] = ["lifetime": 690_000, "current": 12_400, "ascends": 4, "prestige": 69]
+        stats["flappy"] = ["high": 33, "played": 58, "recent": 9]
+        stats["tower"] = ["high": 27, "played": 112, "recent": 21, "best_streak": 9, "perfects": 84]
+        pal["stats"] = stats
+
+        var you = friend("tester", "11111111-1111-1111-1111-111111111111", state: "online", label: "Online")
+        you["relation"] = "self"
+        you["is_you"] = true
+        let list: [[String: Any]] = [you] + friends[1...2]
+        pal["friends"] = ["total": 3, "pending": 0, "list": list] as [String: Any]
+        return pal
     }
 }
 #endif

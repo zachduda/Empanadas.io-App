@@ -76,7 +76,10 @@ struct UpdatesView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await updates.refresh(app: model, fresh: true) }
+        .refreshable {
+            await updates.refresh(app: model, fresh: true)
+            Haptics.play(updates.error == nil ? "light" : "error")
+        }
         .task { await updates.open(app: model) }
         .onChange(of: model.isOnline) { _, online in
             if online, updates.posts.isEmpty || updates.error != nil { retry(updates) }
@@ -93,7 +96,7 @@ struct UpdatesView: View {
                     .foregroundStyle(Palette.secondaryText)
                 if model.isOnline {
                     Button("Try Again") { retry(updates) }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -157,7 +160,7 @@ struct AnnouncementView: View {
                     Button { model.pushOnCurrentTab(UpdatesRoute.all) } label: {
                         Label("See All Updates", systemImage: "bell").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.readableBordered)
                 } else if isMissing {
                     ContentUnavailableView {
                         Label("Not Found", systemImage: "magnifyingglass")
@@ -196,7 +199,10 @@ struct AnnouncementView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Update")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .refreshable {
+            await load()
+            Haptics.play(failed ? "error" : "light")
+        }
         .task {
             if post == nil { await load() }
         }
@@ -240,7 +246,7 @@ struct AnnouncementCard: View {
                         .padding(.vertical, 3)
                         .background(Palette.badge, in: Capsule())
                 }
-                Text(title)
+                WholeWords(title)
                     .font(.brand(.title3, .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -255,9 +261,11 @@ struct AnnouncementCard: View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
+                RowOrStack(spacing: 8) {
                     Label("Announcement", systemImage: "megaphone.fill")
                         .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(.white.opacity(0.18), in: Capsule())
@@ -269,9 +277,8 @@ struct AnnouncementCard: View {
                             .background(Palette.badge, in: Capsule())
                     }
                 }
-                Text(title)
+                WholeWords(title)
                     .font(.brand(.title2, .extraBold))
-                    .fixedSize(horizontal: false, vertical: true)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 byline(onBanner: true)
@@ -320,16 +327,18 @@ struct AnnouncementCard: View {
     private func author(onBanner: Bool) -> some View {
         HStack(spacing: 10) {
             Avatar(url: post.author.pictureURL, size: 34)
+                .background(.white.opacity(onBanner ? 0.9 : 0), in: Circle())
                 .overlay(Circle().stroke(.white.opacity(onBanner ? 0.8 : 0), lineWidth: 2))
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(post.author.username)
+                RowOrStack(spacing: 6, stacked: 2) {
+                    WholeWords(post.author.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()
                     if post.author.isAdmin {
                         Label("Staff", systemImage: "checkmark.shield.fill")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(onBanner ? Color.white : Color.accentColor)
+                            .lineLimit(1)
+                            .foregroundStyle(onBanner ? Color.white : Palette.accentText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(onBanner ? Color.black.opacity(0.22) : Color.accentColor.opacity(0.12),
@@ -339,7 +348,7 @@ struct AnnouncementCard: View {
                 if !post.date.isEmpty {
                     Text("Posted \(post.date)")
                         .font(.caption)
-                        .foregroundStyle(onBanner ? Color.white.opacity(0.92) : Palette.secondaryText)
+                        .foregroundStyle(onBanner ? Color.white : Palette.secondaryText)
                 }
             }
             Spacer(minLength: 0)

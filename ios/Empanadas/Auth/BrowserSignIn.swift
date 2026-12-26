@@ -51,12 +51,7 @@ final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProv
     }
 
     nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated {
-            UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
-        }
+        MainActor.assumeIsolated { Dialogs.window ?? ASPresentationAnchor() }
     }
 }
 

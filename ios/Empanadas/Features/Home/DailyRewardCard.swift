@@ -114,7 +114,7 @@ struct DailyRewardCard: View {
     }
 
     private func header(now: Date) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        RowOrStack(alignment: .top, spacing: 12, stacked: 10) {
             Image(systemName: "gift.fill")
                 .font(.system(size: badgeSize * 0.48, weight: .semibold))
                 .foregroundStyle(.white)
@@ -163,12 +163,11 @@ struct DailyRewardCard: View {
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
-        .lineLimit(1)
+        .oneLineUntilLargeText(2, scale: 0.5)
         .foregroundStyle(lit ? DailyColors.ink : Palette.secondaryText)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
-        .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(lit ? String(localized: "\(daily.streak) day streak") : String(localized: "No streak yet")))
     }
@@ -184,7 +183,7 @@ struct DailyRewardCard: View {
             return String(localized: "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted()).")
         }
         if daily.streak > 0 {
-            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())-day streak alive.")
+            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())\u{2011}day streak alive.")
         }
         if daily.total > 0 {
             return String(localized: "Your streak went out. Light it back up today!")
@@ -232,9 +231,10 @@ struct DailyRewardCard: View {
                     if isClaiming {
                         ProgressView().tint(.white)
                     }
-                    Text(isClaiming ? String(localized: "Claiming...") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
+                    Text(isClaiming ? String(localized: "Claiming…") : lapsed ? String(localized: "Claim Today's Peppers") : String(localized: "Claim \(amount) Peppers"))
                 }
                 .font(.body.weight(.bold))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -265,9 +265,11 @@ private struct DayTile: View {
     let heat: Double
     let phase: Double
     var time: Double?
-    @ScaledMetric(relativeTo: .caption2) private var flameScale: CGFloat = 1
+    @ScaledMetric(relativeTo: .caption2) private var textScale: CGFloat = 1
 
     var body: some View {
+        // No wider than the tile, which doesn't grow with the text.
+        let flameScale = min(textScale, 1.8)
         VStack(spacing: 6) {
             Text(day.today ? String(localized: "Today") : String(localized: "Day \(day.day)"))
                 .font(.caption2.weight(day.today ? .bold : .semibold))
@@ -306,6 +308,7 @@ private struct DayTile: View {
             if day.done {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2.weight(.bold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, DailyColors.ink)
                     .offset(x: 4, y: -4)

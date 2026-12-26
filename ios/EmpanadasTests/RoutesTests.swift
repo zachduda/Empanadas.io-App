@@ -121,6 +121,17 @@ final class AccountAPITests: XCTestCase {
         XCTAssertFalse(AccountAPI.cookie(cookie([.domain: "empanadas.io", .expires: Date.distantPast]), appliesTo: site))
     }
 
+    func testARedirectTakesTheCookiesOnlyWithinTheSite() {
+        func followed(_ address: String) -> String? {
+            var request = URLRequest(url: URL(string: address)!)
+            request.setValue("PHPSESSID=x", forHTTPHeaderField: "Cookie")
+            return AccountAPI.redirected(request).value(forHTTPHeaderField: "Cookie")
+        }
+        XCTAssertEqual(followed("https://www.empanadas.io/v2/app/account.php"), "PHPSESSID=x")
+        XCTAssertNil(followed("https://example.com/"))
+        XCTAssertNil(followed("http://empanadas.io/"))
+    }
+
     func testTheSessionCookieReachesTheAccountEndpoint() {
         let session = cookie([.domain: "empanadas.io", .path: "/v2"])
         XCTAssertTrue(AccountAPI.cookie(session, appliesTo: SiteURLs.appAccount))
@@ -175,6 +186,14 @@ final class AccountAPITests: XCTestCase {
         XCTAssertEqual(snap.account.connections, [])
     }
 
+    func testASettingTheSiteDoesNotSendHasItsDefault() throws {
+        let snap = try snapshot(#"{"ok":true,"account":{"username":"tester"},"settings":{"theme":2,"promoemails":0},"csrf":"tok"}"#)
+        XCTAssertEqual(snap.settings.theme, 2)
+        XCTAssertEqual(snap.settings.promoemails, 0)
+        XCTAssertEqual(snap.settings.publicaccount, 1)
+        XCTAssertEqual(snap.settings.newsignins, 1)
+    }
+
     func testReadsTheOlderGetDataAnswer() throws {
         let snap = try snapshot("""
             {"result":1,"username":"tester","email":"t@example.com","pfp":"https://cdn.example/x.png",
@@ -195,8 +214,8 @@ final class AccountAPITests: XCTestCase {
 
     func testLoadErrorsSayWhatWentWrong() {
         XCTAssertEqual(AccountError.unavailable("server_error").errorDescription,
-                       "Your account couldn't be loaded (server_error).")
-        XCTAssertEqual(AccountError.unavailable("").errorDescription, "Your account couldn't be loaded.")
+                       "Something went wrong on our end (server_error). Try again!")
+        XCTAssertEqual(AccountError.unavailable("").errorDescription, "Something went wrong on our end. Try again!")
     }
 
     func testSiteReasonsBecomePlainText() {

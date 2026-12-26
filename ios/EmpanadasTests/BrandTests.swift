@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Empanadas
@@ -9,5 +10,28 @@ final class BrandTests: XCTestCase {
         for weight in Poppins.allCases {
             XCTAssertNotNil(UIFont(name: weight.rawValue, size: 17), "\(weight.rawValue) isn't registered")
         }
+    }
+
+    func testNoWordIsBrokenAtTheLargestTextSize() {
+        func height(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: view.font(.brand(.headline, .semibold)).dynamicTypeSize(.accessibility5))
+                .sizeThatFits(in: CGSize(width: 240, height: 10_000)).height
+        }
+        let line = height(Text("Go"))
+        XCTAssertGreaterThan(height(Text("Leaderboards")), line * 1.5, "not too long for the line, so it tests nothing")
+        XCTAssertLessThanOrEqual(height(WholeWords("Leaderboards")), line)
+        XCTAssertLessThan(height(WholeWords("Leaderboards Go")), line * 2, "both words smaller, one to a line")
+        XCTAssertEqual(height(WholeWords("Go")), line)
+        XCTAssertLessThanOrEqual(height(WholeWords("10:25:00\u{202F}AM")), line, "a time keeps its AM on the line")
+    }
+
+    func testTheEndsOfARowGoOneUnderTheOtherWhenTheyDontFit() {
+        func height(_ trailing: String?) -> CGFloat {
+            UIHostingController(rootView: EndsRow { Text("Experience") } trailing: { if let trailing { Text(trailing).lineLimit(1) } })
+                .sizeThatFits(in: CGSize(width: 240, height: 10_000)).height
+        }
+        let line = height(nil)
+        XCTAssertEqual(height("733 XP"), line)
+        XCTAssertGreaterThan(height("733 XP to Eldest Empanada"), line * 1.8)
     }
 }

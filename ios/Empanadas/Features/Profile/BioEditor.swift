@@ -45,12 +45,13 @@ struct BioEditor: View {
                             }
                         }
                 } footer: {
-                    HStack(alignment: .firstTextBaseline) {
+                    EndsRow {
                         Text("Shown on your profile, under your name.")
-                        Spacer()
+                            .foregroundStyle(Palette.secondaryText)
+                    } trailing: {
                         Text("\(length)/\(Self.limit)")
                             .monospacedDigit()
-                            .foregroundStyle(tooLong ? Color.red : Palette.secondaryText)
+                            .foregroundStyle(tooLong ? Palette.dangerText : Palette.secondaryText)
                             .accessibilityLabel(tooLong
                                 ? String(localized: "\(length - Self.limit) characters over the \(Self.limit) limit")
                                 : String(localized: "\(length) of \(Self.limit) characters"))

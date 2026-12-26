@@ -124,6 +124,7 @@ enum NativeRoute: Equatable {
         if SiteURLs.isPath(url, in: SiteURLs.dashboardPaths) { return .home }
         if SiteURLs.isPath(url, in: SiteURLs.leaderboardPaths) { return .leaderboard }
         if SiteURLs.isPath(url, in: SiteURLs.accountPaths) { return .settings }
+        if SiteURLs.isPath(url, in: SiteURLs.searchPaths) { return .findFriends }
         if let route = profileRoute(url) { return route }
         if let route = feedbackRoute(url) { return route }
         if SiteURLs.isPath(url, in: SiteURLs.updatesPaths) {

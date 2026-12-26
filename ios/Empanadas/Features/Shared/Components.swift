@@ -36,6 +36,14 @@ enum Palette {
 
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
+    static let dangerText = adaptive(light: 0xC62828, dark: Color(hex: 0xFF6961))
+    /// The accent colour, on a tint of itself or a button's grey.
+    static let accentText = adaptive(light: 0x3350E0, dark: Color(hex: 0x8A9BFF))
+    static let chartText = adaptive(light: 0x0A6AB0, dark: Color(hex: 0x4FB9FF))
+    /// For large text only.
+    static let pumpkinText = adaptive(light: 0xC75F00, dark: Color(hex: 0xF08000))
+    /// Under white, where the badge or accent colour would call for attention.
+    static let quietBadge = Color(hex: 0x6B6B73)
 
     static let friendsText = adaptive(light: 0x7952B3, dark: Color(hex: 0xB79AE6))
     /// The system's secondary label is under 4.5:1 on the cards.
@@ -63,7 +71,7 @@ extension Game {
     }
 
     var tint: Color { Color(hex: tintHex) }
-    
+
     var deepTintHex: UInt32 {
         switch self {
         case .spin: 0x1F6AD0
@@ -149,7 +157,18 @@ private struct ReadableListWidth: ViewModifier {
     }
 }
 
-struct BalancedGrid: Layout {
+/// A layout without alignment guides, which SwiftUI otherwise looks for by laying everything out once more.
+protocol UnguidedLayout: Layout {}
+
+extension UnguidedLayout {
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout Cache) -> CGFloat? { nil }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout Cache) -> CGFloat? { nil }
+}
+
+struct BalancedGrid: UnguidedLayout {
     var minItemWidth: CGFloat
     var spacing: CGFloat = 16
     var fillsLastRow = false
@@ -212,7 +231,7 @@ struct BalancedGrid: Layout {
     }
 }
 
-struct MasonryColumns: Layout {
+struct MasonryColumns: UnguidedLayout {
     var minColumnWidth: CGFloat
     var maxColumns: Int = 2
     var spacing: CGFloat = 16
@@ -248,8 +267,9 @@ struct MasonryColumns: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let arrangement = arrange(width: bounds.width, subviews)
         for (subview, frame) in zip(subviews, arrangement.frames) {
+            // At its own height: given one, a card's rows share it out evenly and squeeze the taller ones.
             subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: frame.width, height: frame.height))
+                          proposal: ProposedViewSize(width: frame.width, height: nil))
         }
     }
 }
@@ -285,13 +305,15 @@ struct Card<Content: View>: View {
                                                                             style: .continuous))
                             .accessibilityHidden(true)
                     }
-                    Text(title)
-                        .font(.brand(.headline, .semibold))
-                    Spacer(minLength: 8)
-                    if let aside {
-                        Text(aside)
-                            .font(.subheadline)
-                            .foregroundStyle(Palette.secondaryText)
+                    EndsRow {
+                        WholeWords(title)
+                            .font(.brand(.headline, .semibold))
+                    } trailing: {
+                        if let aside {
+                            Text(aside)
+                                .font(.subheadline)
+                                .foregroundStyle(Palette.secondaryText)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -366,13 +388,13 @@ struct StatTile: View {
                 }
                 .font(.brand(.headline, .bold, size: 18))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .shrinksToFitWidth(0.6)
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if opens {
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.bold))
@@ -381,13 +403,15 @@ struct StatTile: View {
             }
         }
         .padding(12)
+        // As tall as the tile beside it.
+        .frame(maxHeight: .infinity)
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
-    
+
 @MainActor
 @Observable
 final class SlowRefresh {
@@ -431,11 +455,15 @@ struct OfflineNotice: View {
     var connecting = false
     var retry: (() -> Void)?
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     private var showsConnecting: Bool { isOnline && connecting }
 
     var body: some View {
         if !isOnline || refreshFailed || connecting {
-            HStack(spacing: 10) {
+            let stacked = textSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 Group {
                     if showsConnecting {
                         ProgressView()
@@ -449,25 +477,32 @@ struct OfflineNotice: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(showsConnecting ? String(localized: "Connecting…") : isOnline ? String(localized: "Couldn't Refresh") : String(localized: "You're Offline"))
                         .font(.subheadline.weight(.semibold))
-                    if let updatedAt {
-                        TimelineView(.periodic(from: .now, by: 30)) { _ in
-                            Text("Showing what was saved \(updatedAt, format: .relative(presentation: .named))")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondaryText)
-                    }
+                    if let updatedAt { saved(updatedAt) }
                 }
-                Spacer(minLength: 0)
+                if !stacked { Spacer(minLength: 0) }
                 if isOnline, !connecting, let retry {
                     Button("Retry", action: retry)
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.readableBordered)
                         .controlSize(.small)
                 }
             }
             .padding(12)
+            .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    private func saved(_ date: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            if context.date.timeIntervalSince(date) < 60 {
+                Text("Showing what was saved just now")
+            } else {
+                Text("Showing what was saved \(date, format: .relative(presentation: .named))")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Palette.secondaryText)
     }
 }
 
@@ -475,11 +510,12 @@ struct LowPowerNotice: View {
     var dismiss: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 10) {
+        NoticeRow(spacing: 10) {
             Image(systemName: "battery.25percent")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.yellow)
                 .accessibilityHidden(true)
+        } words: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Conserving Battery")
                     .font(.subheadline.weight(.semibold))
@@ -488,7 +524,8 @@ struct LowPowerNotice: View {
                     .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } close: {
             if let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
@@ -498,12 +535,11 @@ struct LowPowerNotice: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding([.vertical, .trailing], -12)
                 .accessibilityLabel("Dismiss")
             }
         }
-        .padding(.leading, 12)
-        .padding(.vertical, 12)
-        .padding(.trailing, dismiss == nil ? 10 : 0)
+        .padding(12)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -756,16 +792,323 @@ extension View {
 /// Above the default size, room to wrap rather than cut a name short.
 private struct OneLineUntilLargeText: ViewModifier {
     let lines: Int
+    let scale: CGFloat
     @Environment(\.dynamicTypeSize) private var size
 
     func body(content: Content) -> some View {
-        content.lineLimit(size > .large ? lines : 1)
+        content.lineLimit(size > .large ? lines : 1).shrinksToFitWidth(scale)
+    }
+}
+
+/// A heading or a name. At the accessibility sizes, it shrinks rather than break a word in two.
+struct WholeWords: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            WrappingText(text)
+        } else {
+            Text(text)
+        }
+    }
+}
+
+/// A text `ViewThatFits` takes for as long as its widest word fits, wrapping the rest. With less room than that, it shrinks.
+struct WrappingText: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    /// A line doesn't break at every space: a time keeps its AM with it.
+    private var words: [Substring] {
+        text.split { $0.isWhitespace && !"\u{A0}\u{202F}".contains($0) }
+    }
+
+    var body: some View {
+        WidestWord {
+            Text(text).minimumScaleFactor(WidestWord.smallest)
+            Text(words.joined(separator: "\n")).lineLimit(nil).hidden()
+        }
+    }
+}
+
+/// A text, and its words one to a line to tell how wide the widest is.
+private struct WidestWord: Layout {
+    static let smallest: CGFloat = 0.2
+
+    func makeCache(subviews: Subviews) -> CGFloat {
+        subviews[1].sizeThatFits(.unspecified).width
+    }
+
+    /// With less than the widest word needs, both the width and the height are scaled down, so the text can't fit by breaking that word.
+    private func room(for proposal: ProposedViewSize, _ text: LayoutSubview, word: CGFloat) -> ProposedViewSize {
+        let width = proposal.width ?? word
+        // A width measured before can come back a hair short.
+        guard width < word - 1 else { return ProposedViewSize(width: max(width, word), height: nil) }
+        let scale = max(width / word, Self.smallest)
+        let height = text.sizeThatFits(ProposedViewSize(width: word, height: nil)).height
+        return ProposedViewSize(width: word * scale, height: height * scale)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache word: inout CGFloat) -> CGSize {
+        subviews[0].sizeThatFits(room(for: proposal, subviews[0], word: word))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache word: inout CGFloat) {
+        subviews[0].place(at: bounds.origin, proposal: room(for: proposal, subviews[0], word: word))
+        subviews[1].place(at: bounds.origin, proposal: .zero)
+    }
+
+    /// The text's baselines, for what stands beside it.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache word: inout CGFloat) -> CGFloat? {
+        bounds.minY + subviews[0].dimensions(in: room(for: proposal, subviews[0], word: word))[guide]
+    }
+}
+
+/// The system's bordered button, whose accent coloured text is too faint for its grey.
+struct ReadableBorderedStyle: PrimitiveButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let text = configuration.role == .destructive ? Palette.dangerText : Palette.accentText
+        Button(role: configuration.role) {
+            configuration.trigger()
+        } label: {
+            configuration.label.foregroundStyle(isEnabled ? AnyShapeStyle(text) : AnyShapeStyle(.tertiary))
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
+extension PrimitiveButtonStyle where Self == ReadableBorderedStyle {
+    static var readableBordered: ReadableBorderedStyle { ReadableBorderedStyle() }
+}
+
+private struct MenuUntilLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if size.isAccessibilitySize {
+            content.pickerStyle(.navigationLink)
+        } else {
+            content.pickerStyle(.menu)
+        }
+    }
+}
+
+private struct SegmentedUntilLargeText: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        if size.isAccessibilitySize {
+            content.pickerStyle(.menu)
+        } else {
+            content.pickerStyle(.segmented)
+        }
+    }
+}
+
+/// A round button beside a name, with 44 points to tap around it.
+struct RowButtonLabel: View {
+    let systemImage: String
+    let foreground: Color
+    let background: Color
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(foreground)
+            .scaledSquare(32, relativeTo: .subheadline)
+            .background(background, in: Circle())
+            // Two in a row don't touch once they outgrow the 44.
+            .padding(4)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Side by side, or one above the other at the accessibility sizes, whose text needs the whole width.
+struct RowOrStack<Content: View>: View {
+    var alignment: VerticalAlignment = .center
+    var spacing: CGFloat
+    /// Between them when one is above the other.
+    var stacked: CGFloat = 8
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: stacked))
+            : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        layout { content }
+    }
+}
+
+/// A symbol, what it says and the button that closes it. The words go under the other two at the accessibility sizes.
+struct NoticeRow<Symbol: View, Words: View, Close: View>: View {
+    var alignment: VerticalAlignment = .center
+    var spacing: CGFloat
+    @ViewBuilder let symbol: Symbol
+    @ViewBuilder let words: Words
+    @ViewBuilder let close: Close
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 0) {
+                    symbol
+                    Spacer(minLength: 8)
+                    close.accessibilitySortPriority(-1)
+                }
+                words
+            }
+        } else {
+            HStack(alignment: alignment, spacing: spacing) {
+                symbol
+                words
+                close
+            }
+        }
+    }
+}
+
+/// A text at either end of the line, or one under the other when they don't both fit.
+struct EndsRow<Leading: View, Trailing: View>: View {
+    var alignment: VerticalAlignment = .firstTextBaseline
+    /// Between the two when one is under the other.
+    var spacing: CGFloat = 2
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        Ends(alignment: alignment, spacing: spacing) {
+            leading
+            trailing
+        }
+    }
+}
+
+/// `ViewThatFits` would do, but it makes its views again each time it measures, which adds up in every heading.
+private struct Ends: UnguidedLayout {
+    let alignment: VerticalAlignment
+    let spacing: CGFloat
+    private static let gap: CGFloat = 16
+
+    private func arrange(width: CGFloat?, _ subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let line = widths.reduce(0, +) + Self.gap * CGFloat(max(0, widths.count - 1))
+        let width = width ?? line
+        guard widths.count == 2, line <= width else {
+            var frames: [CGRect] = [], size = CGSize(width: width, height: 0)
+            for subview in subviews {
+                let needs = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+                let top = frames.isEmpty ? 0 : size.height + spacing
+                frames.append(CGRect(x: 0, y: top, width: width, height: needs.height))
+                size = CGSize(width: max(size.width, needs.width), height: top + needs.height)
+            }
+            return (frames, size)
+        }
+        let leading = subviews[0].dimensions(in: ProposedViewSize(width: width - Self.gap - widths[1], height: nil))
+        let trailing = subviews[1].dimensions(in: ProposedViewSize(width: widths[1], height: nil))
+        let above = max(leading[alignment], trailing[alignment])
+        let below = max(leading.height - leading[alignment], trailing.height - trailing[alignment])
+        return ([CGRect(x: 0, y: above - leading[alignment], width: width - Self.gap - widths[1], height: leading.height),
+                 CGRect(x: width - widths[1], y: above - trailing[alignment], width: widths[1], height: trailing.height)],
+                CGSize(width: width, height: above + below))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, arrange(width: bounds.width, subviews).frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: frame.width, height: nil))
+        }
+    }
+}
+
+/// Facts with a dot between them, or one under the other when they don't fit, with no dot left at the end of a line.
+struct DottedFacts: View {
+    let facts: [String]
+
+    init(_ facts: [String]) {
+        self.facts = facts
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(facts.joined(separator: " · "))
+                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(facts, id: \.self) { fact in
+                    Text(fact)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// The value in the grey that reads on the cards, for the system's dimmer one.
+struct ReadableValues: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent {
+            configuration.content.foregroundStyle(Palette.secondaryText)
+        } label: {
+            configuration.label
+        }
+        .labeledContentStyle(.automatic)
+    }
+}
+
+/// An email address, or a sentence with one. It wraps after the @ and dots, where large text would hyphenate a word of it; at the ordinary sizes, a sentence has it whole on the next line instead.
+struct AddressText: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    private var wrapping: String {
+        text.replacingOccurrences(of: "@", with: "@\u{200B}").replacingOccurrences(of: ".", with: ".\u{200B}")
+    }
+
+    var body: some View {
+        Text(textSize.isAccessibilitySize || !text.contains(" ") ? wrapping : text)
+            .accessibilityLabel(text)
     }
 }
 
 extension View {
-    func oneLineUntilLargeText(_ lines: Int = 3) -> some View {
-        modifier(OneLineUntilLargeText(lines: lines))
+    func oneLineUntilLargeText(_ lines: Int = 3, scale: CGFloat = 0.8) -> some View {
+        modifier(OneLineUntilLargeText(lines: lines, scale: scale))
+    }
+
+    /// minimumScaleFactor alone shrinks for the height as well, so a number got smaller when its label wrapped.
+    func shrinksToFitWidth(_ scale: CGFloat) -> some View {
+        minimumScaleFactor(scale).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A menu keeps its choice to one line, cut short at the largest sizes. Those get a page to choose on.
+    func menuUntilLargeText() -> some View {
+        modifier(MenuUntilLargeText())
+    }
+
+    /// The system's segments keep their small text, whatever the text size: a menu's grows.
+    func segmentedUntilLargeText() -> some View {
+        modifier(SegmentedUntilLargeText())
     }
 }
 

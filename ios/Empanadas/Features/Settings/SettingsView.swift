@@ -99,16 +99,16 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(model.forgettingMessageKey)
-                    // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
-                    .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
-                                        titleVisibility: .visible) {
-                        Button("Sign Out", role: .destructive) { model.signOut() }
-                        Button("Sign Out and Forget This \(AccountAPI.deviceLabel)", role: .destructive) {
-                            model.signOutForgettingMessageKey()
-                        }
-                    } message: {
-                        Text("On an \(AccountAPI.deviceLabel) others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                // On the button rather than the screen: on an iPad or Mac the question is a popover and points at whatever it is attached to.
+                .confirmationDialog("Sign out of Empanadas.io?", isPresented: $confirmingSignOut,
+                                    titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) { model.signOut() }
+                    Button("Sign Out and Forget This \(AccountAPI.deviceLabel)", role: .destructive) {
+                        model.signOutForgettingMessageKey()
                     }
+                } message: {
+                    Text("On an \(AccountAPI.deviceLabel) others use, Sign Out and Forget also stops it reading encrypted messages sent after you sign out.")
+                }
             }
 
             Section {
@@ -133,6 +133,7 @@ struct SettingsView: View {
             defer { pulling = false }
             Task { await model.serverStatus.refresh(force: true) }
             await settings.load(app: model)
+            Haptics.play(settings.loadError == nil ? "light" : "error")
         }
         .onChange(of: model.isOnline) { _, online in
             if online { Task { await settings.load(app: model) } }
@@ -191,12 +192,12 @@ struct SettingsView: View {
                         Text(account.username)
                             .font(.headline)
                         if !account.email.isEmpty {
-                            Text(account.email)
+                            AddressText(account.email)
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.secondaryText)
                         }
                         if let pending = account.pendingEmail {
-                            Text("Confirm \(pending) from your inbox")
+                            AddressText(String(localized: "Confirm \(pending) from your inbox"))
                                 .font(.caption)
                                 .foregroundStyle(Palette.warningText)
                         }
@@ -224,6 +225,8 @@ struct SettingsView: View {
                 Text("Light").tag(1)
                 Text("Dark").tag(2)
             }
+            .menuUntilLargeText()
+            .tint(Palette.secondaryText)
             .disabled(settings.isSaving("theme"))
         } header: {
             Text("Appearance").foregroundStyle(Palette.secondaryText)
@@ -236,6 +239,8 @@ struct SettingsView: View {
                 Text("Public").tag(1)
                 Text("Friends Only").tag(0)
             }
+            .menuUntilLargeText()
+            .tint(Palette.secondaryText)
             .disabled(settings.isSaving("publicaccount"))
             if settings.snapshot?.hasBirthday == true {
                 Toggle("Show Star Sign", isOn: toggle(\.starsign, "starsign"))
@@ -335,9 +340,12 @@ struct SettingsView: View {
                 }
             case .on:
                 LabeledContent("Notifications", value: String(localized: "On"))
-                Toggle("Daily Reward Reminder", isOn: Bindable(push).reminders)
-                Toggle("Friends Beating Your Best", isOn: Bindable(push).scores)
-                Toggle("Announcements", isOn: Bindable(push).broadcasts)
+                pushSwitch("Messages", .messages)
+                pushSwitch("Friend Requests", .friends)
+                pushSwitch("Tower Versus Challenges", .challenges)
+                pushSwitch("Friends Beating Your Best", .scores)
+                pushSwitch("Daily Reward Reminder", .reminders)
+                pushSwitch("Announcements", .broadcast)
                 Button("Notification Settings") { push.openSystemSettings() }
             case .off:
                 LabeledContent("Notifications", value: String(localized: "Off"))
@@ -347,9 +355,15 @@ struct SettingsView: View {
             Text("Notifications").foregroundStyle(Palette.secondaryText)
         } footer: {
             Text(String(localized: "Get notified when friends add you, challenge you or message you, plus the occasional update.")
-                + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : ""))
+                + (push.permission == .on ? " " + String(localized: "The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.") : "")
+                + (push.permission == .on && !push.isOn(.messages) ? " " + String(localized: "With Messages off, the app icon still counts them, and you're still told when a new device asks for them.") : ""))
                 .foregroundStyle(Palette.secondaryText)
         }
+    }
+
+    private func pushSwitch(_ title: LocalizedStringKey, _ kind: PushKind) -> some View {
+        let push = PushNotifications.shared
+        return Toggle(title, isOn: Binding(get: { push.isOn(kind) }, set: { push.set(kind, on: $0) }))
     }
 
     private var appSection: some View {
@@ -438,14 +452,19 @@ struct SettingsView: View {
         } header: {
             Text("Game Center").foregroundStyle(Palette.secondaryText)
         } footer: {
-            if !gameCenter.isSignedIn && !gameCenter.canSignIn {
-                Text("Keep the competition going with your friends by syncing your progress with Game Center.").foregroundStyle(Palette.secondaryText)
-            } else if gameCenter.postsScores {
-                Text("Your best scores are synced as well as your leaderboard placements.").foregroundStyle(Palette.secondaryText)
-            } else {
-                Text("Your account will not sync to Game Center.").foregroundStyle(Palette.secondaryText)
-            }
+            Text(gameCenterNote).foregroundStyle(Palette.secondaryText)
         }
+    }
+
+    /// Once turned down, only the Settings app can sign in.
+    private var gameCenterNote: String {
+        let gameCenter = model.gameCenter
+        guard gameCenter.isSignedIn else {
+            let note = String(localized: "Keep the competition going with your friends by syncing your progress with Game Center.")
+            return gameCenter.canSignIn ? note : note + " " + String(localized: "To turn it on, sign in to Game Center in the Settings app.")
+        }
+        return gameCenter.postsScores ? String(localized: "Your best scores are synced as well as your leaderboard placements.")
+                                      : String(localized: "Your account will not sync to Game Center.")
     }
 
     private var aboutSection: some View {
@@ -471,6 +490,7 @@ struct SettingsView: View {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -562,7 +582,7 @@ private struct DeleteAccountView: View {
     private static let confirmationPhrase = "DELETE"
 
     private var confirmed: Bool {
-        phrase.trimmingCharacters(in: .whitespacesAndNewlines) == Self.confirmationPhrase
+        phrase.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == Self.confirmationPhrase
     }
 
     private var deleting: Bool { settings.isSaving(SettingsModel.deleteField) }
@@ -586,9 +606,9 @@ private struct DeleteAccountView: View {
                         .onSubmit { if confirmed { delete() } }
                         .accessibilityLabel("Type \(Self.confirmationPhrase) to confirm")
                 } header: {
-                    Text("Type \(Self.confirmationPhrase) to confirm")
+                    Text("Type \(Self.confirmationPhrase) to confirm").foregroundStyle(Palette.secondaryText)
                 } footer: {
-                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.")
+                    Text("We'll email you a link that brings the account back. It works once, for 7 days. Your friends and messages don't come back with it.").foregroundStyle(Palette.secondaryText)
                 }
                 Section {
                     Button(role: .destructive) {

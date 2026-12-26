@@ -267,7 +267,7 @@ extension ConversationView {
             if conversation.offline && conversation.loaded {
                 Label("Couldn't reach Empanadas.io. Showing what's saved on this \(AccountAPI.deviceLabel).", systemImage: "wifi.slash")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)

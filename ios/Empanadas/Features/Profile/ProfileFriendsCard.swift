@@ -122,7 +122,7 @@ struct ProfileFriendsCard: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Palette.friendsText)
-                    .frame(width: 44, height: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Sort Friends")
@@ -133,9 +133,11 @@ struct ProfileFriendsCard: View {
     private func group<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let title {
-                Text(title.uppercased())
+                Text(title)
                     .font(.caption2.weight(.bold))
+                    .textCase(.uppercase)
                     .foregroundStyle(Palette.secondaryText)
+                    .accessibilityAddTraits(.isHeader)
                     .padding(.top, 4)
             }
             content()
@@ -143,7 +145,7 @@ struct ProfileFriendsCard: View {
     }
 
     private func row(_ friend: PlayerProfile.Friend) -> some View {
-        HStack(spacing: 10) {
+        RowOrStack(spacing: 10, stacked: 4) {
             NavigationLink(value: ProfileRoute.player(id: friend.playerID, name: friend.username)) {
                 FriendIdentity(friend: friend)
             }
@@ -151,22 +153,14 @@ struct ProfileFriendsCard: View {
             .disabled(friend.playerID.isEmpty)
 
             if data.isSelf {
-                actions(friend)
-                    .disabled(profile.working != nil || !model.isOnline)
+                HStack(spacing: 0) {
+                    if friend.relation == .friends { FriendMessageButton(playerID: friend.playerID, name: friend.username) }
+                    actions(friend)
+                        .disabled(profile.working != nil || !model.isOnline)
+                }
             }
         }
         .padding(.vertical, 4)
-    }
-
-    /// 44 points to tap around it.
-    private func answerLabel(_ systemImage: String, foreground: Color, background: Color) -> some View {
-        Image(systemName: systemImage)
-            .font(.subheadline.weight(.bold))
-            .foregroundStyle(foreground)
-            .scaledSquare(32, relativeTo: .subheadline)
-            .background(background, in: Circle())
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -180,14 +174,14 @@ struct ProfileFriendsCard: View {
                     Button {
                         Task { await profile.answer(friend.playerID, accept: true, app: model) }
                     } label: {
-                        answerLabel("checkmark", foreground: .white, background: Palette.flappy)
+                        RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Accept \(friend.username)")
                     Button(role: .destructive) {
                         Task { await profile.answer(friend.playerID, accept: false, app: model) }
                     } label: {
-                        answerLabel("xmark", foreground: .red, background: Color.red.opacity(0.15))
+                        RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Decline \(friend.username)")
@@ -209,6 +203,7 @@ struct ProfileFriendsCard: View {
                 .accessibilityLabel("Cancel request to \(friend.username)")
             case .friends, .me, .stranger:
                 Menu {
+                    ChallengeButton(playerID: friend.playerID)
                     Button(role: .destructive) {
                         remove(Removal(playerID: friend.playerID, username: friend.username, isRequest: false))
                     } label: {
@@ -218,7 +213,8 @@ struct ProfileFriendsCard: View {
                     Image(systemName: "ellipsis")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Palette.secondaryText)
-                        .frame(width: 44, height: 44)
+                        .padding(4)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("More for \(friend.username)")
@@ -241,16 +237,10 @@ private struct FriendIdentity: View {
     var body: some View {
         HStack(spacing: 12) {
             Avatar(url: friend.pictureURL, size: 38)
-                .overlay(alignment: .bottomTrailing) {
-                    if friend.state != nil {
-                        PresenceDot(state: friend.state)
-                            .scaledSquare(11, relativeTo: .caption)
-                            .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
-                    }
-                }
+                .presence(friend.state)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(friend.username)
+                    WholeWords(friend.username)
                         .font(.subheadline.weight(.semibold))
                         .oneLineUntilLargeText()
                     if friend.isYou {

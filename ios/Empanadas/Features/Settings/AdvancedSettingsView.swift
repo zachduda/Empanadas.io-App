@@ -24,6 +24,8 @@ struct AdvancedSettingsView: View {
                         Text("\(fps) FPS").tag(fps)
                     }
                 }
+                .menuUntilLargeText()
+                .tint(Palette.secondaryText)
                 LabeledContent("Cache Size", value: cacheSize.map { $0.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)) } ?? "…")
                 LabeledContent("Offline Games", value: offlineGamesStatus)
                 LabeledContent("Average Ping", value: log.averagePing.map { String(localized: "\($0) ms") } ?? String(localized: "No data"))
@@ -41,9 +43,9 @@ struct AdvancedSettingsView: View {
                 }
                 .disabled(testingPing || !model.isOnline)
             } header: {
-                Text("Performance")
+                Text("Performance").foregroundStyle(Palette.secondaryText)
             } footer: {
-                Text(String(localized: "\(log.latencyCount) Requests") + "\n" + String(localized: "Average time each request took to get a response."))
+                Text(String(localized: "\(log.latencyCount) Requests") + "\n" + String(localized: "Average time each request took to get a response.")).foregroundStyle(Palette.secondaryText)
             }
 
             Section {
@@ -62,7 +64,7 @@ struct AdvancedSettingsView: View {
                     Label(copied ? String(localized: "Copied") : String(localized: "Copy Debug Info"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
             } header: {
-                Text("Debugging")
+                Text("Debugging").foregroundStyle(Palette.secondaryText)
             }
 
             Section {
@@ -73,9 +75,9 @@ struct AdvancedSettingsView: View {
                         if model.friendsLeaderboard.board != nil { Task { await model.friendsLeaderboard.reload(app: model) } }
                     }
             } header: {
-                Text("Leaderboards")
+                Text("Leaderboards").foregroundStyle(Palette.secondaryText)
             } footer: {
-                Text("Zach has been doing this a while, so he's hidden from leaderboards to give others hope.")
+                Text("Zach has been doing this a while, so he's hidden from leaderboards to give others hope.").foregroundStyle(Palette.secondaryText)
             }
 
             Section {
@@ -104,9 +106,9 @@ struct AdvancedSettingsView: View {
                     }
                 }
             } header: {
-                Text("Network")
+                Text("Network").foregroundStyle(Palette.secondaryText)
             } footer: {
-                Text("Kept locally on your \(AccountAPI.deviceLabel) while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent.")
+                Text("Kept locally on your \(AccountAPI.deviceLabel) while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent.").foregroundStyle(Palette.secondaryText)
             }
         }
         .readableListWidth()
@@ -121,8 +123,8 @@ struct AdvancedSettingsView: View {
 
     private var offlineGamesStatus: String {
         let offline = model.offlineGames
-        if offline.isSaving { return String(localized: "Saving...") }
-        return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download...")
+        if offline.isSaving { return String(localized: "Saving…") }
+        return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download…")
     }
 
     private var debugRows: [(String, String)] {
@@ -204,8 +206,9 @@ struct NetworkLogView: View {
                     Toggle("Failures Only", isOn: $failuresOnly)
                     Button("Clear", role: .destructive) { log.clear() }
                 } label: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
+                    Image(systemName: failuresOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                         .accessibilityLabel("Filter")
+                        .accessibilityValue(failuresOnly ? String(localized: "Failures Only") : "")
                 }
             }
         }
@@ -217,23 +220,25 @@ private struct NetworkLogRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(entry.method)
-                    .font(.caption.monospaced().weight(.semibold))
-                Text(entry.status.map(String.init) ?? (entry.error ?? String(localized: "Failed")))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(entry.succeeded ? Palette.successText : .red)
-                Spacer()
+            EndsRow {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(entry.method)
+                        .font(.caption.monospaced().weight(.semibold))
+                    Text(entry.status.map(String.init) ?? (entry.error ?? String(localized: "Failed")))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(entry.succeeded ? Palette.successText : Palette.dangerText)
+                }
+            } trailing: {
                 Text(entry.date, format: .dateTime.hour().minute().second())
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
             }
             Text(entry.endpoint)
                 .font(.footnote.monospaced())
                 .lineLimit(2)
             Text("\(entry.duration.formatted(.units(allowed: [.seconds, .milliseconds], width: .narrow))) · \(Int64(entry.responseBytes).formatted(.byteCount(style: .file)))")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
         }
         .padding(.vertical, 2)
     }

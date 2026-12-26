@@ -92,12 +92,12 @@ struct SavePointsView: View {
         }
         .refreshable {
             await saves.refresh(app: model)
-            Haptics.play("light")
+            Haptics.play(saves.error == nil ? "light" : "error")
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
+        RowOrStack(alignment: .top, spacing: 14, stacked: 12) {
             Image(systemName: "externaldrive.fill.badge.timemachine")
                 .font(.title2.weight(.semibold))
                 .scaledSquare(48, relativeTo: .title2)
@@ -108,7 +108,6 @@ struct SavePointsView: View {
                     .font(.brand(.headline, .bold))
                 Text("Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.")
                     .font(.subheadline)
-                    .opacity(0.9)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -235,11 +234,6 @@ private var restoreFill: LinearGradient {
                    startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
-/// A step below the solid fill the confirm in RestoreSheet keeps.
-private let restoreInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-    ? UIColor(red: 0x8A / 255, green: 0x9B / 255, blue: 0xFF / 255, alpha: 1)
-    : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
-
 // MARK: - Rows
 
 /// Or as the site wrote it if its date can't be read.
@@ -282,52 +276,34 @@ private struct SavePointCard: View {
     }
 
     private var card: some View {
-        let when = SavedWhen(point: point)
-
-        let stacked = textSize.isAccessibilitySize
-        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
-
-        return VStack(alignment: .leading, spacing: 14) {
-            heading {
-                CalendarBadge(date: point.savedAt, faded: !point.restorable)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(when.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                    if !when.ago.isEmpty {
-                        Text(when.ago.capitalizedFirst)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.secondaryText)
+        VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                if textSize < .xxxLarge {
+                    HStack(spacing: 12) {
+                        badge
+                        saved
+                        Spacer(minLength: 8)
+                        action
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Saved \(when.sentence)")
-                if !stacked { Spacer(minLength: 8) }
-                if point.restorable {
-                    Label("Restore", systemImage: "arrow.counterclockwise")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(restoreInk)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(restoreInk.opacity(0.14), in: Capsule())
-                } else {
-                    Image(systemName: "lock.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.secondaryText)
-                        .accessibilityLabel("Can't be restored")
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        badge
+                        saved
+                    }
+                    action
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    badge
+                    saved
+                    action
                 }
             }
 
             if !point.full || !point.restorable {
-                HStack(spacing: 6) {
-                    if !point.full {
-                        Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Palette.spin)
-                    }
-                    if !point.restorable {
-                        Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { tags }
+                    VStack(alignment: .leading, spacing: 6) { tags }
                 }
             }
 
@@ -342,6 +318,52 @@ private struct SavePointCard: View {
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private var badge: some View {
+        CalendarBadge(date: point.savedAt, faded: !point.restorable)
+    }
+
+    private var saved: some View {
+        let when = SavedWhen(point: point)
+        return VStack(alignment: .leading, spacing: 3) {
+            WrappingText(when.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+            if !when.ago.isEmpty {
+                WrappingText(when.ago.capitalizedFirst)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Palette.secondaryText)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Saved \(when.sentence)")
+    }
+
+    @ViewBuilder private var action: some View {
+        if point.restorable {
+            Label("Restore", systemImage: "arrow.counterclockwise")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Palette.accentText.opacity(0.14), in: Capsule())
+                .fixedSize()
+        } else {
+            Image(systemName: "lock.fill")
+                .font(.subheadline)
+                .foregroundStyle(Palette.secondaryText)
+                .accessibilityLabel("Can't be restored")
+        }
+    }
+
+    @ViewBuilder private var tags: some View {
+        if !point.full {
+            Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
+        }
+        if !point.restorable {
+            Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
+        }
     }
 }
 
@@ -363,12 +385,12 @@ private struct CalendarBadge: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(date?.formatted(.dateTime.month(.abbreviated)).uppercased() ?? "—")
+            Text(date?.formatted(.dateTime.month(.abbreviated)).uppercased() ?? "–")
                 .font(.caption2.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 2)
-                .background(faded ? AnyShapeStyle(Color.gray) : AnyShapeStyle(restoreFill))
+                .background(faded ? AnyShapeStyle(Palette.quietBadge) : AnyShapeStyle(restoreFill))
             Text(date?.formatted(.dateTime.day()) ?? "?")
                 .font(.title3.weight(.bold).monospacedDigit())
                 .foregroundStyle(.primary)
@@ -398,7 +420,7 @@ private struct Tag: View {
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(tint.opacity(0.14), in: Capsule())
+        .background(tint.opacity(0.1), in: Capsule())
     }
 }
 
@@ -415,7 +437,7 @@ private struct SaveStatsGrid: View {
     private var tiled: Bool { point == nil }
 
     var body: some View {
-        let columns = textSize.isAccessibilitySize ? 1 : 3
+        let columns = textSize.isAccessibilitySize ? 1 : textSize >= .xLarge ? 2 : 3
         let shown: [SaveStat] = [.prestige, .ascensions, .manualSpins, .peppers, .flappyBest, .towerBest]
         Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: tiled ? 10 : 14) {
             ForEach(Array(stride(from: 0, to: shown.count, by: columns)), id: \.self) { start in
@@ -448,13 +470,17 @@ private struct SaveStatsGrid: View {
                 Text(stat.label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.secondaryText)
+                    // A single word shrinks a little rather than break in two.
+                    .lineLimit(stat.label.contains(" ") ? nil : 1)
+                    .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxHeight: tiled ? .infinity : nil, alignment: .top)
             Text(SaveStatsGrid.value(stats[stat]))
                 .font(.headline.monospacedDigit())
-                .foregroundStyle(kept ? HierarchicalShapeStyle.tertiary : .primary)
+                .foregroundStyle(kept ? Palette.secondaryText : Color.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .shrinksToFitWidth(0.6)
             if kept {
                 Text("Unchanged")
                     .font(.caption2.weight(.medium))
@@ -464,7 +490,7 @@ private struct SaveStatsGrid: View {
             }
         }
         .padding(tiled ? 10 : 0)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: tiled ? .infinity : nil, alignment: .topLeading)
         .background(tiled ? stat.tint.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -472,7 +498,7 @@ private struct SaveStatsGrid: View {
     }
 
     static func value(_ number: Int?) -> String {
-        number?.formatted() ?? "—"
+        number?.formatted() ?? "–"
     }
 }
 
@@ -528,9 +554,10 @@ private struct TrendArrow: View {
 // MARK: - Restoring
 
 /// Shows what each number becomes (gdConfirm() on the web).
-private struct RestoreSheet: View {
+struct RestoreSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     let point: SavePoint
     let saves: SavePointsModel
 
@@ -593,7 +620,7 @@ private struct RestoreSheet: View {
                     LabeledContent(stat.label) { change(stat) }
                 }
             } header: {
-                Text("Now → Save Point")
+                Text("Now → Save Point").foregroundStyle(Palette.secondaryText)
             }
 
             Section {
@@ -614,6 +641,7 @@ private struct RestoreSheet: View {
                             ProgressView().tint(.white)
                         } else {
                             Image(systemName: "arrow.counterclockwise")
+                                .accessibilityHidden(true)
                         }
                         Text("Overwrite My Saves")
                     }
@@ -627,7 +655,7 @@ private struct RestoreSheet: View {
                 .listRowBackground(Color.clear)
             } footer: {
                 if !model.isOnline {
-                    Text("You're offline. Restoring a save needs a connection.")
+                    Text("You're offline. Restoring a save needs a connection.").foregroundStyle(Palette.secondaryText)
                 }
             }
         }
@@ -635,18 +663,29 @@ private struct RestoreSheet: View {
 
     @ViewBuilder
     private func change(_ stat: SaveStat) -> some View {
-        if point.changes(stat) {
-            HStack(spacing: 6) {
-                Text(SaveStatsGrid.value(now[stat]))
-                    .foregroundStyle(Palette.secondaryText)
+        let trend = SaveTrend(point.stats[stat], now: now[stat])
+        if point.changes(stat), trend != .same {
+            let before = Text(SaveStatsGrid.value(now[stat]))
+                .foregroundStyle(Palette.secondaryText)
+            let after = HStack(spacing: 6) {
                 Image(systemName: "arrow.right")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Palette.secondaryText)
                     .accessibilityLabel("becomes")
                 Text(SaveStatsGrid.value(point.stats[stat]))
                     .fontWeight(.semibold)
-                    .foregroundStyle(.primary)
-                TrendArrow(trend: SaveTrend(point.stats[stat], now: now[stat]))
+                    .foregroundStyle(Color.primary)
+                TrendArrow(trend: trend)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    before
+                    after
+                }
+                VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    before
+                    after
+                }
             }
             .monospacedDigit()
             .accessibilityElement(children: .combine)

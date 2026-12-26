@@ -21,13 +21,13 @@ struct TypingBubble: View {
         HStack(spacing: 4) {
             ForEach(0..<3, id: \.self) { index in
                 Circle()
-                    .frame(width: 7, height: 7)
+                    .scaledSquare(7)
                     .opacity(up ? 0.9 : 0.35)
                     .offset(y: up ? -2 : 1)
                     .animation(calm ? nil : .easeInOut(duration: 0.5).repeatForever().delay(Double(index) * 0.15), value: up)
             }
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Palette.secondaryText)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -99,7 +99,7 @@ struct Bubble: View {
             .italic(muted)
             .padding(.horizontal, 13)
             .padding(.vertical, 8)
-            .foregroundStyle(muted ? Color.secondary : (fromMe && !failed ? Color.white : Color.primary))
+            .foregroundStyle(muted ? Palette.secondaryText : (fromMe && !failed ? Color.white : Color.primary))
             .tint(fromMe && !failed ? Color.white : Color.accentColor)
             .background(fill, in: shape)
             .overlay {

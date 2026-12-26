@@ -72,11 +72,6 @@ final class PasskeyPRF: NSObject, ASAuthorizationControllerDelegate, ASAuthoriza
     }
 
     nonisolated func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        MainActor.assumeIsolated {
-            UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
-        }
+        MainActor.assumeIsolated { Dialogs.window ?? ASPresentationAnchor() }
     }
 }

@@ -57,7 +57,7 @@ final class AccountAPI {
         // Silence between bytes, not the whole request: with the two retries a dead connection says so in about half a minute rather than nearly a whole one.
         configuration.timeoutIntervalForRequest = 10
         configuration.protocolClasses = protocolClasses + (configuration.protocolClasses ?? [])
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
         sendsCookies = protocolClasses.isEmpty
         cookieStore = WKWebsiteDataStore.default().httpCookieStore
         cookieWatch.changed = { [weak self] in
@@ -111,7 +111,6 @@ final class AccountAPI {
         return board
     }
 
-
     func profile(id: String? = nil) async throws -> PlayerProfile {
         let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appProfile(id: id)))
@@ -163,6 +162,14 @@ final class AccountAPI {
         text.split(whereSeparator: \.isNewline)
             .joined(separator: " ")
             .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// The cookies are set on each request by hand (AccountAPI.send), so URLSession would take them along to another host.
+private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(AccountAPI.redirected(request))
     }
 }
 

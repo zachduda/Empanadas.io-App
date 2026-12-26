@@ -4,6 +4,7 @@ import SwiftUI
 struct LeaderboardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var pulling = false
 
     private var game: Game { model.leaderboardGame }
@@ -23,22 +24,11 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
 
-                    Picker("Players", selection: $model.leaderboardFriends) {
-                        Text("Everyone").tag(false)
-                        Text("Friends").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
-                    .listRowBackground(Color.clear)
-
-                    if game == .tower {
-                        Picker("Tower board", selection: $model.leaderboardDaily) {
-                            Text("All Time").tag(false)
-                            Text("Today").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
-                        .listRowBackground(Color.clear)
+                    if !textSize.isAccessibilitySize {
+                        pickers
+                            .pickerStyle(.segmented)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                            .listRowBackground(Color.clear)
                     }
 
                     let connecting = leaderboard.board != nil && leaderboard.isSlow && !pulling
@@ -50,6 +40,11 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
+                }
+
+                // As segmentedUntilLargeText(), in a card of their own.
+                if textSize.isAccessibilitySize {
+                    Section { pickers.pickerStyle(.menu).tint(Palette.secondaryText) }
                 }
 
                 if let board = leaderboard.board {
@@ -103,7 +98,7 @@ struct LeaderboardView: View {
                 pulling = true
                 defer { pulling = false }
                 await leaderboard.load(app: model)
-                Haptics.play("light")
+                Haptics.play(leaderboard.error == nil ? "light" : "error")
             }
             .task(id: Showing(phase: scenePhase, friends: model.leaderboardFriends)) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
@@ -111,6 +106,21 @@ struct LeaderboardView: View {
             }
             .haptic(on: selection)
             .haptic(on: model.leaderboardFriends)
+        }
+    }
+
+    @ViewBuilder
+    private var pickers: some View {
+        @Bindable var model = model
+        Picker("Players", selection: $model.leaderboardFriends) {
+            Text("Everyone").tag(false)
+            Text("Friends").tag(true)
+        }
+        if game == .tower {
+            Picker("Tower board", selection: $model.leaderboardDaily) {
+                Text("All Time").tag(false)
+                Text("Today").tag(true)
+            }
         }
     }
 
@@ -130,18 +140,28 @@ struct LeaderboardView: View {
                     }
                     .disabled(row.uuid.isEmpty)
                     .listRowBackground(board.isYou(row) ? game.tint.opacity(0.14) : nil)
+                    .contextMenu {
+                        if board.isFriends, !board.isYou(row), PlayerID.isValid(row.uuid) {
+                            Button { model.leaderboardPath.append(MessagesRoute.conversation(id: row.uuid, name: row.username)) } label: {
+                                Label("Message", systemImage: "bubble.left.fill")
+                            }
+                            ChallengeButton(playerID: row.uuid)
+                        }
+                    }
                 }
             }
         } footer: {
-            Text(footer)
+            Text(footer).foregroundStyle(Palette.secondaryText)
         }
 
         if let own = board.ownRow(for: selection, dashboard: model.dashboard.data) {
-            Section("Your Place") {
+            Section {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: own.username)) {
                     LeaderboardRow(row: own, board: selection, isYou: true)
                 }
                 .listRowBackground(game.tint.opacity(0.14))
+            } header: {
+                Text("Your Place").foregroundStyle(Palette.secondaryText)
             }
         }
     }
@@ -211,8 +231,7 @@ private struct LeaderboardBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(Self.title(for: shown(game)))
                     .font(.brand(.title2, .extraBold))
-                    .oneLineUntilLargeText()
-                    .minimumScaleFactor(0.7)
+                    .oneLineUntilLargeText(scale: 0.7)
                     .accessibilityAddTraits(.isHeader)
                 Text(friends ? String(localized: "Ranked among you and your friends.") : Self.subtitle(for: shown(game)))
                     .font(.subheadline)
@@ -227,7 +246,7 @@ private struct LeaderboardBanner: View {
     }
 
     private var places: some View {
-        let columns = textSize.isAccessibilitySize ? 2 : max(1, games.count)
+        let columns = textSize.isAccessibilitySize ? 1 : textSize >= .xxLarge ? 2 : max(1, games.count)
         return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
             ForEach(Array(stride(from: 0, to: games.count, by: columns)), id: \.self) { start in
                 GridRow {
@@ -272,8 +291,10 @@ private struct LeaderboardBanner: View {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(isOnline ? Palette.online : Color.white.opacity(0.5))
-                        .frame(width: 8, height: 8)
+                        .scaledSquare(8, relativeTo: .caption)
                     Text(isOnline ? Self.freshness(generated, now: context.date) : String(localized: "Saved for offline"))
+                        .lineLimit(1)
+                        .shrinksToFitWidth(0.5)
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
@@ -287,10 +308,13 @@ private struct LeaderboardBanner: View {
         let selected = option == game
         let rank = board?.place(on: shown(option))
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        // One to a line: the place goes at its end.
+        let wide = textSize.isAccessibilitySize
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 2))
         return Button {
             withAnimation(.smooth) { game = option }
         } label: {
-            VStack(spacing: 2) {
+            layout {
                 // Not a Label: in a List row it takes the row's layout, the symbol at one edge and the name at the other.
                 HStack(spacing: 4) {
                     Image(systemName: option.systemImage)
@@ -298,18 +322,20 @@ private struct LeaderboardBanner: View {
                     Text(option.title)
                 }
                 .font(.caption.weight(.bold))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
+                // A single word shrinks rather than break in two.
+                .lineLimit(option.title.contains(" ") ? 2 : 1)
+                .multilineTextAlignment(wide ? .leading : .center)
                 .minimumScaleFactor(0.65)
+                .frame(maxWidth: wide ? .infinity : nil, maxHeight: .infinity, alignment: wide ? .leading : .center)
                 Text(rank.map { "#\($0.formatted())" } ?? "–")
                     .font(.brand(.headline, .extraBold))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .shrinksToFitWidth(0.6)
             }
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 8)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, wide ? 12 : 4)
             .background(selected ? Color.white : Color.black.opacity(0.18), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(selected ? 0 : 0.3), lineWidth: 1))
             .contentShape(shape)
@@ -337,7 +363,8 @@ private struct LeaderboardRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At the largest sizes, the place above the name rather than taking a third of its width.
+        RowOrStack(spacing: 12, stacked: 4) {
             Text(row.rank, format: .number)
                 .font(.subheadline.weight(.heavy).monospacedDigit())
                 .lineLimit(1)
@@ -354,12 +381,12 @@ private struct LeaderboardRow: View {
                 Avatar(url: row.pictureURL, size: 42)
             }
 
-            let stacked = textSize.isAccessibilitySize
+            let stacked = textSize >= .xxLarge
             let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(row.username)
+                        WholeWords(row.username)
                             .font(.body.weight(.semibold))
                             .oneLineUntilLargeText()
                         if isYou {
@@ -371,16 +398,15 @@ private struct LeaderboardRow: View {
                                 .background(board.game.deepTint, in: Capsule())
                         }
                     }
-                    let detail = row.detail(for: board)
-                    if !detail.isEmpty {
-                        Text(detail)
+                    let details = row.details(for: board)
+                    if !details.isEmpty {
+                        DottedFacts(details)
                             .font(.caption)
                             .foregroundStyle(Palette.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-
-                if !stacked { Spacer(minLength: 8) }
+                // All the width the score leaves: a Spacer would take its share first.
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if row.isPrivate || row.score == nil {
                     Image(systemName: "lock.fill")
@@ -390,6 +416,8 @@ private struct LeaderboardRow: View {
                     VStack(alignment: stacked ? .leading : .trailing, spacing: 0) {
                         Text(score, format: .number)
                             .font(.body.weight(.bold).monospacedDigit())
+                            .lineLimit(1)
+                            .shrinksToFitWidth(0.5)
                         Text(Leaderboard.unit(for: board, count: score))
                             .font(.caption2)
                             .foregroundStyle(Palette.secondaryText)
@@ -411,8 +439,6 @@ private struct LeaderboardRow: View {
         } else {
             text += String(localized: ", private profile")
         }
-        let detail = row.detail(for: board)
-        if !detail.isEmpty { text += ", \(detail)" }
-        return text
+        return ([text] + row.details(for: board)).joined(separator: ", ")
     }
 }

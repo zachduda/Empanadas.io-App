@@ -418,6 +418,7 @@ final class AppModel {
         case .games:
             activeGame = nil
             selectedTab = .games
+            gamesPath = NavigationPath()
         case .leaderboard:
             activeGame = nil
             selectedTab = .leaderboard
@@ -505,8 +506,6 @@ final class AppModel {
         switch route {
         case .profile, .findFriends, .updates:
             homePath = NavigationPath()
-        case .games:
-            gamesPath = NavigationPath()
         default:
             break
         }
@@ -614,7 +613,7 @@ final class AppModel {
     }
 
     func openExternally(_ url: URL) {
-        guard ["https", "mailto", "tel", "sms"].contains(url.scheme?.lowercased() ?? "") else { return }
+        guard ["https", "http", "mailto", "tel", "sms"].contains(url.scheme?.lowercased() ?? "") else { return }
         UIApplication.shared.open(url)
     }
 
@@ -919,7 +918,6 @@ final class AppModel {
         saveGamesForOffline()
     }
 
-
     func watchServerStatus(every interval: TimeInterval) async {
         var asked = false
         while !Task.isCancelled {
@@ -930,7 +928,6 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(PowerMode.paced(interval)))
         }
     }
-
 
     private func retryLaunchFailures() {
         // The welcome screen warns about an outage too.

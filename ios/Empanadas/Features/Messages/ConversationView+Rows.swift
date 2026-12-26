@@ -8,7 +8,7 @@ extension ConversationView {
         case .encrypted:
             Label(encryptionNote, systemImage: "lock.fill")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, 6)
         case .devices(let fresh):
@@ -21,7 +21,7 @@ extension ConversationView {
                     Button("Got It") { conversation.dismissNewDevices() }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
             }
@@ -44,7 +44,7 @@ extension ConversationView {
                     Button("Not Now") { historyHintSeen = true }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
             }
@@ -70,7 +70,7 @@ extension ConversationView {
                     }
                 }
                 .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
                 .buttonBorderShape(.capsule)
                 .controlSize(.small)
                 .disabled(conversation.working)
@@ -82,7 +82,7 @@ extension ConversationView {
         case .event(let message):
             Label(eventText(message), systemImage: message.kind == "e2ee_on" ? "lock.fill" : "lock.open.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
@@ -94,7 +94,7 @@ extension ConversationView {
                 VStack { Divider() }
                 Text(MessageTime.day(date))
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .layoutPriority(1)
                 VStack { Divider() }
             }
@@ -104,7 +104,7 @@ extension ConversationView {
         case .gap(let date):
             Text(MessageTime.gap(date))
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
         case .unread:
@@ -112,7 +112,7 @@ extension ConversationView {
                 VStack { Divider().overlay(Color.red.opacity(0.5)) }
                 Text("New Messages")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.dangerText)
                     .layoutPriority(1)
                 VStack { Divider().overlay(Color.red.opacity(0.5)) }
             }
@@ -136,7 +136,7 @@ extension ConversationView {
                 if revealed == message.id, let sent = message.sent {
                     Text(sent.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .padding(.horizontal, 8)
                         .transition(.opacity)
                         .accessibilityHidden(true)
@@ -155,7 +155,7 @@ extension ConversationView {
                 if message.edited != nil && !message.deleted {
                     Text("Edited")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .padding(.horizontal, 8)
                 }
             }
@@ -164,7 +164,7 @@ extension ConversationView {
             .overlay(alignment: message.fromMe ? .trailing : .leading) {
                 if swipe.id == message.id && abs(swipe.offset) > 12 {
                     Image(systemName: "arrowshape.turn.up.left.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.secondaryText)
                         .opacity(min(1, abs(swipe.offset) / Self.swipeToReply))
                         .accessibilityHidden(true)
                 }
@@ -177,7 +177,7 @@ extension ConversationView {
                     quote(replyTo, fromMe: true)
                 }
                 Bubble(text: message.text, fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? String(localized: "Reconnecting...") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
+                       status: message.waiting == true ? String(localized: "Reconnecting…") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
                        failed: message.failed != nil && message.waiting != true)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
@@ -185,11 +185,11 @@ extension ConversationView {
                     VStack(alignment: .trailing, spacing: 8) {
                         Label(failed, systemImage: message.waiting == true ? "wifi.slash" : "exclamationmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(message.waiting == true ? Color.secondary : Color.red)
+                            .foregroundStyle(message.waiting == true ? Palette.secondaryText : Palette.dangerText)
                             .multilineTextAlignment(.trailing)
                         HStack(spacing: 10) {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.readableBordered)
                             Button(message.stale == true ? String(localized: "Send") : String(localized: "Try Again")) { conversation.retry(message, app: model) }
                                 .buttonStyle(.borderedProminent)
                         }
@@ -209,7 +209,7 @@ extension ConversationView {
                 Label("Show Latest Messages", systemImage: "arrow.down")
                     .font(.footnote.weight(.semibold))
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.readableBordered)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             .padding(.vertical, 8)
@@ -219,7 +219,7 @@ extension ConversationView {
                 Label(MessageTime.seen(conversation.seenAt, now: context.date), systemImage: "checkmark")
             }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 4)
         case .typing:
@@ -409,9 +409,9 @@ extension ConversationView {
                     .font(.caption2.weight(.semibold))
                 Text(verbatim: words)
                     .font(.caption)
-                    .lineLimit(1)
+                    .oneLineUntilLargeText(2, scale: 1)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.secondaryText)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

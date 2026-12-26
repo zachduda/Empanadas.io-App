@@ -38,6 +38,7 @@ extension PlayerProfile {
 struct ProfileHero: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var textSize
     let data: PlayerProfile
     let profile: ProfileModel
     let editBio: () -> Void
@@ -93,6 +94,8 @@ struct ProfileHero: View {
                             .scaledSquare(30, relativeTo: .footnote)
                             .background(.white, in: Circle())
                             .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                            // Or it covers the picture, which doesn't grow with the text.
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
             }
             .buttonStyle(.plain)
@@ -105,10 +108,9 @@ struct ProfileHero: View {
 
     private var name: some View {
         HStack(spacing: 8) {
-            Text(player.username)
+            WholeWords(player.username)
                 .font(.brand(centred ? .title : .largeTitle, .extraBold))
-                .oneLineUntilLargeText()
-                .minimumScaleFactor(0.5)
+                .oneLineUntilLargeText(scale: 0.5)
             if player.admin {
                 Image(systemName: "crown.fill")
                     .font(.title3)
@@ -159,20 +161,23 @@ struct ProfileHero: View {
     private var highlights: [ProfileHighlight] { data.highlights }
 
     private var highlightStrip: some View {
-        HStack(spacing: 0) {
+        let stacked = textSize.isAccessibilitySize
+        let strip = stacked ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 0))
+        let highlight = stacked ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8)) : AnyLayout(VStackLayout(spacing: 0))
+        return strip {
             ForEach(Array(highlights.enumerated()), id: \.element.id) { index, item in
-                if index > 0 {
+                if index > 0, !stacked {
                     Rectangle()
                         .fill(.white.opacity(0.25))
                         .frame(width: 1)
                         .padding(.vertical, 4)
                         .accessibilityHidden(true)
                 }
-                VStack(spacing: 0) {
+                highlight {
                     Text(item.value, format: .number)
                         .font(.brand(.title3, .extraBold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .shrinksToFitWidth(0.6)
                         .contentTransition(.numericText(value: Double(item.value)))
                     Text(item.label)
                         .font(.caption.weight(.semibold))
@@ -223,7 +228,7 @@ struct ProfileHero: View {
                             Text(text)
                                 .multilineTextAlignment(.leading)
                         } else {
-                            Text("Set your status…").opacity(0.75)
+                            Text("Set your status…").opacity(0.9)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "pencil")
@@ -258,7 +263,6 @@ struct ProfileHero: View {
         } else if player.isPrivate {
             Text("Only \(player.username)'s friends can see the rest of this profile.")
                 .font(.subheadline)
-                .opacity(0.85)
         }
     }
 }
@@ -269,7 +273,7 @@ private struct PresencePill: View {
     var body: some View {
         HStack(spacing: 5) {
             PresenceDot(state: presence.state)
-                .frame(width: 8, height: 8)
+                .scaledSquare(8, relativeTo: .caption)
             Text(presence.label.isEmpty ? PresenceDot.name(for: presence.state) : presence.label)
         }
         .font(.caption.weight(.semibold))
@@ -306,6 +310,19 @@ struct PresenceDot: View {
     }
 }
 
+extension Avatar {
+    /// The dot grows with the picture, which doesn't grow with the text. Nothing for nil, a state the site doesn't tell.
+    func presence(_ state: String?, ring: Color = Color(uiColor: .secondarySystemGroupedBackground)) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            if let state {
+                PresenceDot(state: state)
+                    .frame(width: size * 0.28, height: size * 0.28)
+                    .overlay(Circle().stroke(ring, lineWidth: 2))
+            }
+        }
+    }
+}
+
 /// On someone else's banner, where it is seen first: white for what moves things forward, outlined for the rest. Letting a friend go and taking a request back are in a menu and asked again before they happen. Under them, profile.php's words for where the two stand.
 private struct BannerFriendActions: View {
     @Environment(AppModel.self) private var model
@@ -328,7 +345,6 @@ private struct BannerFriendActions: View {
             if let message {
                 Text(message)
                     .font(.footnote)
-                    .opacity(0.85)
                     .multilineTextAlignment(centred ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }

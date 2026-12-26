@@ -60,7 +60,7 @@ struct HomeView: View {
                 pulling = true
                 defer { pulling = false }
                 await dashboard.reload(app: model)
-                Haptics.play("light")
+                Haptics.play(dashboard.error == nil ? "light" : "error")
             }
             .task(id: scenePhase) { await keepFresh() }
             .onChange(of: model.isOnline) { _, online in
@@ -230,14 +230,10 @@ private struct HeroCard: View {
     let pictureURL: URL?
     let show: (ProfileRoute) -> Void
     let open: (WebLink) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let stacked = textSize.isAccessibilitySize
-        let heading = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
-        let buttons = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(alignment: .leading, spacing: 16) {
-            heading {
+        VStack(alignment: .leading, spacing: 16) {
+            RowOrStack(spacing: 16, stacked: 12) {
                 Button { open(.profilePicture) } label: {
                     BannerAvatar(url: pictureURL, size: 72)
                 }
@@ -245,10 +241,9 @@ private struct HeroCard: View {
                 .accessibilityLabel("Change profile picture")
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Hey \(account.username) 👋")
+                    WholeWords(String(localized: "Hey \(account.username) 👋"))
                         .font(.brand(.title, .extraBold))
-                        .oneLineUntilLargeText()
-                        .minimumScaleFactor(0.6)
+                        .oneLineUntilLargeText(scale: 0.6)
                         .accessibilityAddTraits(.isHeader)
                     subtitle
                         .font(.subheadline)
@@ -256,9 +251,9 @@ private struct HeroCard: View {
                 }
             }
 
-            buttons {
-                heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
-                heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { buttons }
+                VStack(alignment: .leading, spacing: 10) { buttons }
             }
 
             nudge
@@ -286,6 +281,12 @@ private struct HeroCard: View {
                       message: String(localized: "Add a profile picture so your friends know it's you."),
                       button: String(localized: "Upload Picture"), systemImage: "photo.fill") { open(.profilePicture) }
         }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        heroButton(String(localized: "My Profile"), systemImage: "person.crop.circle") { show(.player(id: nil, name: nil)) }
+        heroButton(String(localized: "Find Friends"), systemImage: "magnifyingglass") { show(.findFriends) }
     }
 
     private func heroButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
@@ -381,13 +382,13 @@ private struct GameStatsCard: View {
     var body: some View {
         Button(action: play) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
+                EndsRow {
                     Label {
                         Text(game.title).font(.brand(.headline, .semibold))
                     } icon: {
                         Image(systemName: game.systemImage).foregroundStyle(game.tint)
                     }
-                    Spacer()
+                } trailing: {
                     HStack(spacing: 4) {
                         Text("Play")
                         Image(systemName: "chevron.right").font(.caption.weight(.bold))
@@ -396,31 +397,23 @@ private struct GameStatsCard: View {
                     .foregroundStyle(game.textTint)
                 }
 
-                VStack(spacing: 6) {
-                    ForEach(rows) { row in
-                        HStack {
-                            Text(row.label).foregroundStyle(Palette.secondaryText)
-                            Spacer()
-                            Text(row.value, format: .number)
-                                .fontWeight(.semibold)
-                                .monospacedDigit()
-                        }
-                        .font(.subheadline)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    numbers(stacked: false)
+                    numbers(stacked: true)
                 }
 
                 Meter(value: progress, tint: game.tint)
 
-                HStack {
+                EndsRow {
                     Text(meterLabel)
-                    Spacer()
+                } trailing: {
                     Text(meterValue).monospacedDigit()
                 }
                 .font(.caption)
                 .foregroundStyle(Palette.secondaryText)
             }
             .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -428,6 +421,23 @@ private struct GameStatsCard: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Plays \(game.title)")
+    }
+
+    private func numbers(stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: stacked ? 10 : 6) {
+            ForEach(rows) { row in
+                layout {
+                    Text(row.label).foregroundStyle(Palette.secondaryText)
+                    if !stacked { Spacer() }
+                    Text(row.value, format: .number)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -458,9 +468,12 @@ private struct FriendsCard: View {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "person.badge.plus")
+                            .accessibilityHidden(true)
                         requestsWaiting
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
                     }
                     .font(.subheadline)
                     .foregroundStyle(Palette.friendsText)
@@ -500,7 +513,7 @@ private struct FriendsCard: View {
                 Button { show(.player(id: nil, name: nil)) } label: {
                     Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.readableBordered)
             }
         }
     }
@@ -512,19 +525,16 @@ private struct FriendRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Avatar(url: SiteURLs.resolve(friend.pfp), size: 38)
-                .overlay(alignment: .bottomTrailing) {
-                    PresenceDot(state: friend.state)
-                        .scaledSquare(11, relativeTo: .caption)
-                        .overlay(Circle().stroke(Color(uiColor: .secondarySystemGroupedBackground), lineWidth: 2))
-                }
+                .presence(friend.state)
             VStack(alignment: .leading, spacing: 1) {
-                Text(friend.username).font(.subheadline.weight(.semibold))
+                WholeWords(friend.username).font(.subheadline.weight(.semibold))
                 Text(friend.label).font(.caption).foregroundStyle(Palette.secondaryText)
             }
             Spacer()
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -541,22 +551,20 @@ private struct ExperienceCard: View {
             HStack(spacing: 8) {
                 Text(xp.icon)
                     .font(.title3)
-                Text(xp.rank)
+                WholeWords(xp.rank)
                     .font(.brand(.title3, .bold))
             }
 
             Meter(value: xp.progress, tint: Palette.experience)
 
-            HStack {
+            EndsRow {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
-                    Spacer()
-                    Text("\(Int(xp.progress.rounded()))%")
                 } else {
                     Text("Top rank reached")
-                    Spacer()
-                    Text("100%")
                 }
+            } trailing: {
+                Text(xp.next == nil || xp.nextRank == nil ? "100%" : "\(Int(xp.progress.rounded()))%")
             }
             .font(.caption)
             .foregroundStyle(Palette.secondaryText)
@@ -564,7 +572,7 @@ private struct ExperienceCard: View {
             Button { show(.player(id: nil, name: nil)) } label: {
                 Text("View Breakdown").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.readableBordered)
         }
     }
 }
@@ -579,7 +587,7 @@ private struct PumpkinCard: View {
                 Text("🎃 Pumpkin Season").font(.headline)
                 Text(pumpkins, format: .number)
                     .font(.custom(Poppins.extraBold.rawValue, fixedSize: countSize))
-                    .foregroundStyle(Palette.pumpkin)
+                    .foregroundStyle(Palette.pumpkinText)
                 Text("Pumpkins Collected").font(.caption).foregroundStyle(Palette.secondaryText)
                 Text("Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!")
                     .font(.subheadline)
@@ -597,11 +605,14 @@ private struct HomeFooter: View {
         VStack(spacing: 4) {
             Text("Empanadas.io")
                 .font(.brand(.title3, .extraBold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Text("Made with \(heart) by \(Text("Zach").bold())")
                 .font(.caption)
+                .multilineTextAlignment(.center)
                 .opacity(0.9)
         }
-        .padding(.vertical, 20)
+        .padding(20)
         .frame(maxWidth: .infinity)
         .waveBanner(cornerRadius: 18)
         .accessibilityElement(children: .ignore)
@@ -615,7 +626,7 @@ private struct PeppersCard: View {
 
     var body: some View {
         Card {
-            HStack(alignment: .top, spacing: 12) {
+            RowOrStack(alignment: .top, spacing: 12) {
                 Image(systemName: "flame.fill")
                     .foregroundStyle(.white)
                     .scaledSquare(36)

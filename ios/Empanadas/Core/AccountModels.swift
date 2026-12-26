@@ -3,6 +3,7 @@ import Foundation
 import UIKit
 import WebKit
 
+/// The defaults are the site's own (accountSettingFields()), for one it doesn't send.
 struct AccountSettings: Decodable, Equatable {
     var publicaccount: Int
     var starsign: Int
@@ -13,6 +14,23 @@ struct AccountSettings: Decodable, Equatable {
     var otheremails: Int
     var recapemails: Int
     var newsignins: Int
+
+    enum CodingKeys: String, CodingKey {
+        case publicaccount, starsign, allownf, analytics, theme, promoemails, otheremails, recapemails, newsignins
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        publicaccount = c.lenient(.publicaccount, 1)
+        starsign = c.lenient(.starsign, 1)
+        allownf = c.lenient(.allownf, 1)
+        analytics = c.lenient(.analytics, 1)
+        theme = c.lenient(.theme, 0)
+        promoemails = c.lenient(.promoemails, 1)
+        otheremails = c.lenient(.otheremails, 1)
+        recapemails = c.lenient(.recapemails, 1)
+        newsignins = c.lenient(.newsignins, 1)
+    }
 }
 
 struct AccountProfile: Decodable, Equatable {
@@ -28,7 +46,7 @@ struct AccountProfile: Decodable, Equatable {
     var createdAt: String?
     var birthday: String?
     var starSign: String?
-    /// Lowercased: "google", "github", "discord".
+    /// Lowercased: "apple", "google", "github", "discord".
     var connections: [String]
     var twoFactor: Bool
     var passkeys: Int
@@ -135,8 +153,8 @@ enum AccountError: LocalizedError, Equatable {
         case .rateLimited: String(localized: "That's a lot at once. Try again in a minute.")
         case .staleToken: String(localized: "Your session needs refreshing. Try again.")
         case .unavailable(let detail): detail.isEmpty
-            ? String(localized: "Your account couldn't be loaded.")
-            : String(localized: "Your account couldn't be loaded (\(detail)).")
+            ? String(localized: "Something went wrong on our end. Try again!")
+            : String(localized: "Something went wrong on our end (\(detail)). Try again!")
         case .server(let reason): reason.isEmpty ? String(localized: "Something went wrong on our end. Try again!") : reason
         case .network: String(localized: "Couldn't reach Empanadas.io. Check your connection.")
         }

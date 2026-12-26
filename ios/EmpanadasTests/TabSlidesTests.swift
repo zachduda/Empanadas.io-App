@@ -38,8 +38,7 @@ final class TabSlidesTests: XCTestCase {
         selection.tab = 2
         try await waitFor { controller.selectedIndex == 2 }
         XCTAssertNotNil(controller.transitionCoordinator)
-        try await settle()
-        XCTAssertNil(controller.transitionCoordinator)
+        try await waitFor { controller.transitionCoordinator == nil }
         XCTAssertEqual(controller.selectedIndex, 2)
     }
 
@@ -60,7 +59,7 @@ final class TabSlidesTests: XCTestCase {
         XCTAssertFalse(swipe.canBegin(towards: -1), "One swipe at a time")
         swipe.follow(-250, width: 390)
         swipe.letGo(at: -250, speed: -100, width: 390, cancelled: false)
-        try await settle()
+        try await waitFor { controller.transitionCoordinator == nil && controller.selectedIndex == 1 }
 
         XCTAssertEqual(controller.selectedIndex, 1)
         XCTAssertEqual(selection.tab, 1)
@@ -77,7 +76,7 @@ final class TabSlidesTests: XCTestCase {
         swipe.follow(-120, width: 390)
         try await Task.sleep(for: .seconds(0.1))
         swipe.letGo(at: -120, speed: 0, width: 390, cancelled: false)
-        try await settle()
+        try await waitFor { controller.transitionCoordinator == nil && selection.tab == 0 }
 
         XCTAssertEqual(controller.selectedIndex, 0)
         XCTAssertEqual(selection.tab, 0)
@@ -91,7 +90,7 @@ final class TabSlidesTests: XCTestCase {
         swipe.begin(to: 1)
         swipe.follow(-50, width: 390)
         swipe.letGo(at: -50, speed: -1500, width: 390, cancelled: false)
-        try await settle()
+        try await waitFor { controller.transitionCoordinator == nil && controller.selectedIndex == 1 }
 
         XCTAssertEqual(controller.selectedIndex, 1)
         XCTAssertEqual(selection.tab, 1)
@@ -105,7 +104,7 @@ final class TabSlidesTests: XCTestCase {
         swipe.begin(to: 1)
         swipe.follow(-300, width: 390)
         swipe.letGo(at: -300, speed: -800, width: 390, cancelled: true)
-        try await settle()
+        try await waitFor { controller.transitionCoordinator == nil && selection.tab == 0 }
 
         XCTAssertEqual(controller.selectedIndex, 0)
         XCTAssertEqual(selection.tab, 0)
@@ -116,13 +115,13 @@ final class TabSlidesTests: XCTestCase {
         let controller = try await show(Tabs(selection: selection))
         let swipe = TabSwipe.attach(to: controller)
 
+        XCTAssertTrue(swipe.canBegin(towards: -1))
+        // A swipe from the edge goes back instead.
         selection.path.append(1)
-        try await settle()
-        XCTAssertFalse(swipe.canBegin(towards: -1), "A swipe from the edge goes back instead")
+        try await waitFor { !swipe.canBegin(towards: -1) }
 
         selection.path = NavigationPath()
-        try await settle()
-        XCTAssertTrue(swipe.canBegin(towards: -1))
+        try await waitFor { swipe.canBegin(towards: -1) }
     }
 
     // MARK: - Helpers
@@ -157,17 +156,14 @@ final class TabSlidesTests: XCTestCase {
         return nil
     }
 
-    private func settle() async throws {
-        try await Task.sleep(for: .seconds(0.8))
-    }
-
-    private func waitFor(_ condition: () -> Bool) async throws {
+    /// Up to five seconds: a busy build machine takes its time over an animation.
+    private func waitFor(_ condition: () -> Bool, line: UInt = #line) async throws {
         var tries = 0
-        while !condition(), tries < 100 {
+        while !condition(), tries < 500 {
             try await Task.sleep(for: .milliseconds(10))
             tries += 1
         }
-        XCTAssertTrue(condition())
+        XCTAssertTrue(condition(), line: line)
     }
 }
 

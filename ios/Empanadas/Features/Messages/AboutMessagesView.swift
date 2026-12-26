@@ -70,7 +70,6 @@ struct AboutMessagesView: View {
                     .padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.blue)
             .controlSize(.large)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
@@ -101,7 +100,7 @@ struct AboutMessagesView: View {
                 .multilineTextAlignment(.center)
             Text("Chat with friends, privately. Here's how it works.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
         }
     }
@@ -112,7 +111,7 @@ private struct PointRow: View {
     @ScaledMetric(relativeTo: .headline) private var iconSize: CGFloat = 44
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        RowOrStack(alignment: .top, spacing: 16, stacked: 10) {
             Image(systemName: point.symbol)
                 .font(.system(size: iconSize * 0.45, weight: .semibold))
                 .foregroundStyle(.white)
@@ -120,11 +119,11 @@ private struct PointRow: View {
                 .background(point.color.gradient, in: RoundedRectangle(cornerRadius: iconSize * 0.27, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(point.title)
+                WholeWords(point.title)
                     .font(.brand(.headline, .bold))
                 Text(point.text)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

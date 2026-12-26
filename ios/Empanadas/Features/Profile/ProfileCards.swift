@@ -18,10 +18,9 @@ struct ProfileExperienceCard: View {
                     .background(Palette.experience.opacity(0.15), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(xp.rank)
+                    WholeWords(xp.rank)
                         .font(.brand(.title3, .bold))
-                        .oneLineUntilLargeText()
-                        .minimumScaleFactor(0.7)
+                        .oneLineUntilLargeText(scale: 0.7)
                     if !xp.range.isEmpty {
                         Text(xp.range)
                             .font(.caption.weight(.semibold))
@@ -34,7 +33,7 @@ struct ProfileExperienceCard: View {
                         Text(xp.total, format: .number)
                             .font(.brand(.title2, .extraBold))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .shrinksToFitWidth(0.6)
                             .contentTransition(.numericText(value: Double(xp.total)))
                         Text("Total XP")
                             .font(.caption.weight(.semibold))
@@ -47,13 +46,13 @@ struct ProfileExperienceCard: View {
             Meter(value: xp.progress, tint: Palette.experience,
                   label: xp.nextRank.map { String(localized: "Progress to \($0)") } ?? String(localized: "Rank progress"))
 
-            HStack {
+            EndsRow {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
                 } else {
                     Text("Top rank reached")
                 }
-                Spacer()
+            } trailing: {
                 if let days {
                     Text(String(localized: "Member for \(days) days"))
                 }
@@ -66,34 +65,47 @@ struct ProfileExperienceCard: View {
                     .font(.subheadline)
                     .foregroundStyle(Palette.secondaryText)
             } else {
-                DisclosureGroup("What Earned It", isExpanded: $showsBreakdown) {
-                    VStack(spacing: 6) {
-                        ForEach(xp.breakdown) { part in
-                            HStack {
-                                Text(part.label)
-                                Spacer()
-                                Text("\(part.xp.formatted()) XP")
-                                    .fontWeight(.semibold)
-                                    .monospacedDigit()
-                                Text("\(part.percent)%")
-                                    .foregroundStyle(Palette.secondaryText)
-                                    .monospacedDigit()
-                                    .frame(minWidth: 40, alignment: .trailing)
-                            }
-                            .font(.subheadline)
-                        }
+                DisclosureGroup(isExpanded: $showsBreakdown) {
+                    ViewThatFits(in: .horizontal) {
+                        breakdown(stacked: false)
+                        breakdown(stacked: true)
                     }
                     .padding(.top, 8)
+                } label: {
+                    Text("What Earned It").multilineTextAlignment(.leading)
                 }
                 .font(.subheadline.weight(.semibold))
                 .tint(Palette.successText)
             }
         }
     }
+
+    private func breakdown(stacked: Bool) -> some View {
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: stacked ? 10 : 6) {
+            ForEach(xp.breakdown) { part in
+                layout {
+                    Text(part.label)
+                    if !stacked { Spacer() }
+                    HStack {
+                        Text("\(part.xp.formatted()) XP")
+                            .fontWeight(.semibold)
+                        Text("\(part.percent)%")
+                            .foregroundStyle(Palette.secondaryText)
+                            .frame(minWidth: 40, alignment: .trailing)
+                    }
+                    .monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// Two to a row, as the dashboard's tiles are.
 struct ComparisonCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let comparison: FriendComparison
     let username: String
 
@@ -105,26 +117,31 @@ struct ComparisonCard: View {
             VStack(spacing: 10) {
                 HStack {
                     Text("You").frame(maxWidth: .infinity, alignment: .leading)
-                    Text(username).lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                    Text(username).lineLimit(1).shrinksToFitWidth(0.6).frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.secondaryText)
-                .accessibilityHidden(true)
+                .accessibilityElement(children: .combine)
                 ForEach(comparison.rows) { row($0) }
             }
         }
     }
 
     private func row(_ row: FriendComparison.Row) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            number(row.yours, leads: row.yours > row.theirs)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.label)
-                .font(.caption)
-                .foregroundStyle(Palette.secondaryText)
-                .multilineTextAlignment(.center)
-            number(row.theirs, leads: row.theirs > row.yours)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+        let stacked = textSize.isAccessibilitySize
+        let label = Text(row.label)
+            .font(.caption)
+            .foregroundStyle(Palette.secondaryText)
+            .multilineTextAlignment(.center)
+        return VStack(spacing: 2) {
+            if stacked { label }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                number(row.yours, leads: row.yours > row.theirs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !stacked { label }
+                number(row.theirs, leads: row.theirs > row.yours)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.label): you \(row.yours.formatted()), \(username) \(row.theirs.formatted())")
@@ -135,6 +152,7 @@ struct ComparisonCard: View {
             .font(.brand(.headline, leads ? .extraBold : .semibold))
             .foregroundStyle(leads ? Palette.friendsText : Palette.secondaryText)
             .lineLimit(1)
+            .shrinksToFitWidth(0.6)
     }
 }
 
@@ -150,6 +168,7 @@ struct ProfileStatsCard: View {
     }
 
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 24
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Card(String(localized: "Stats"), systemImage: "trophy.fill", tint: Color(hex: 0xFF9D47)) {
@@ -225,7 +244,12 @@ struct ProfileStatsCard: View {
                     .font(.brand(.subheadline, .semibold))
             }
 
-            if let rows {
+            if let rows, textSize >= .accessibility3 {
+                // Half the width would break "Ascensions" in two.
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(rows) { cell($0) }
+                }
+            } else if let rows {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(stride(from: 0, to: rows.count, by: 2)), id: \.self) { start in
                         HStack(alignment: .top, spacing: 12) {
@@ -255,7 +279,7 @@ struct ProfileStatsCard: View {
             Text(row.value, format: .number)
                 .font(.brand(.headline, .bold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .shrinksToFitWidth(0.6)
             Text(row.label)
                 .font(.caption)
                 .foregroundStyle(Palette.secondaryText)
@@ -274,7 +298,7 @@ struct StarSignCard: View {
 
     var body: some View {
         Card {
-            HStack(alignment: .top, spacing: 14) {
+            RowOrStack(alignment: .top, spacing: 14) {
                 Text(sign.symbol.isEmpty ? "✨" : sign.symbol)
                     .font(.largeTitle)
                     .frame(width: tileSize, height: tileSize)
@@ -285,8 +309,9 @@ struct StarSignCard: View {
                     )
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("STAR SIGN")
+                    Text("Star Sign")
                         .font(.caption2.weight(.bold))
+                        .textCase(.uppercase)
                         .tracking(0.8)
                         .foregroundStyle(Palette.secondaryText)
                     Text(sign.name)

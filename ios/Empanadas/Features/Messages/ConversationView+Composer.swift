@@ -35,7 +35,7 @@ extension ConversationView {
             Text(MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "",
                                      maxLength: conversation.maxLength))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding()
@@ -45,12 +45,13 @@ extension ConversationView {
                 if let replying = conversation.replying {
                     composerBar(cancelLabel: String(localized: "Cancel Reply"), cancel: { conversation.stopReplying() }) {
                         Image(systemName: "arrowshape.turn.up.left")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondaryText)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(replying.fromMe ? String(localized: "Replying to yourself") : String(localized: "Replying to \(name)"))
                                 .fontWeight(.semibold)
                             Text(verbatim: replying.shownText.split(whereSeparator: \.isNewline).joined(separator: " "))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.secondaryText)
                         }
                         .lineLimit(1)
                     }
@@ -59,7 +60,7 @@ extension ConversationView {
                     composerBar(cancelLabel: String(localized: "Cancel Edit"), cancel: { conversation.stopEditing() }) {
                         Label("Editing Message", systemImage: "pencil")
                             .fontWeight(.semibold)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Palette.warningText)
                     }
                 }
                 HStack(alignment: .bottom, spacing: 10) {
@@ -84,15 +85,16 @@ extension ConversationView {
                         Image(systemName: conversation.editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill")
                             .font(.largeTitle)
                             .symbolRenderingMode(.hierarchical)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.bottom, 4)
                     .disabled(!conversation.canSend || (!model.isOnline && conversation.editing != nil))
                     .accessibilityLabel(conversation.editing == nil ? String(localized: "Send") : String(localized: "Save Edit"))
                 }
                 if let left = conversation.charactersLeft {
                     Text("\(left)")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(left < 0 ? Color.red : Color.secondary)
+                        .foregroundStyle(left < 0 ? Palette.dangerText : Palette.secondaryText)
                         .padding(.trailing, 58)
                         .accessibilityLabel(left < 0 ? String(localized: "\(-left) characters over") : String(localized: "\(left) characters left"))
                 }
@@ -116,8 +118,8 @@ extension ConversationView {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
                     .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+                    .foregroundStyle(Palette.secondaryText)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

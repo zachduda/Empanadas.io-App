@@ -1,6 +1,5 @@
 import Foundation
 
-
 /// The site's words, except "self", which Swift keeps for itself.
 enum Relationship: String, Decodable, Equatable {
     case me = "self"

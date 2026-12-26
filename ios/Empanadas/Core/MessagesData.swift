@@ -1,6 +1,5 @@
 import Foundation
 
-
 /// dmPerson(). Presence only for a friend.
 struct MessagePerson: Decodable, Equatable, Hashable {
     var playerID = ""

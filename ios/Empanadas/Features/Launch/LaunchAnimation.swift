@@ -100,7 +100,7 @@ struct LaunchScene: View {
     ]
 
     private static let sparkLife: TimeInterval = 0.85
-    
+
     private func progress(_ start: TimeInterval, _ duration: TimeInterval, _ curve: UnitCurve = .linear) -> Double {
         let linear = min(max((elapsed - start) / duration, 0), 1)
         return curve.value(at: linear)

@@ -2,14 +2,21 @@ import SwiftUI
 import XCTest
 @testable import Empanadas
 
-/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
+/// Draws the native screens, with a made-up account, at the sizes the app runs at: an iPhone's own screen, upright and (in dark mode) on its side; an iPad both ways round, in Split View, and a wide Mac window; and both devices again with large text. The iPhone's "whole" ones are as tall as what the screen scrolls through, at the default text size, the largest ordinary one (in dark mode) and the largest there is. Nothing is compared: the pictures are for looking at, and the iOS workflow uploads them as the "screenshots" artifact. Only runs when SCREENSHOTS_DIR names a folder (from xcodebuild, TEST_RUNNER_SCREENSHOTS_DIR=...). It signs the simulator's copy in as the made-up account and leaves it signed out, so it is skipped in a plain Cmd-U.
 @MainActor
 final class ScreenshotTests: XCTestCase {
     private struct Size {
         let name: String
         let size: CGSize
         let horizontal: UIUserInterfaceSizeClass
+        var vertical: UIUserInterfaceSizeClass = .regular
         var textSize: UIContentSizeCategory = .large
+        /// `more` too.
+        var everyScreen = false
+        var whole = false
+        var dark = false
+        /// The launch has no text that grows, and nothing to scroll to.
+        var launches: Bool { textSize == .large && !whole }
     }
 
     private struct Screen {
@@ -17,6 +24,8 @@ final class ScreenshotTests: XCTestCase {
         var signedIn = true
         var tab: AppTab = .home
         var route: (any Hashable)?
+        /// Instead of the tabs.
+        var view: (@MainActor () -> AnyView)?
         /// Instead of a screen.
         var launchAt: TimeInterval?
     }
@@ -34,6 +43,60 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "launch-rising", launchAt: 0.2),
         Screen(name: "launch", launchAt: 0.95),
     ]
+
+    private static let more = [
+        Screen(name: "conversation", tab: .messages,
+               route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
+        Screen(name: "find-friends", route: ProfileRoute.findFriends),
+        Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
+        Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
+        Screen(name: "restore", view: { AnyView(restoreSheet) }),
+        Screen(name: "backup", view: { AnyView(backupSettings) }),
+        Screen(name: "notices", view: { AnyView(notices) }),
+        Screen(name: "sessions", view: { AnyView(NavigationStack { SessionsView() }) }),
+        Screen(name: "feedback", view: { AnyView(NavigationStack { FeedbackView() }) }),
+        Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
+        Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
+        Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
+    ]
+
+    private static var notices: some View {
+        let link = AppAlert.Link(url: SiteURLs.page("/v2/updates"), label: "Read More")
+        return ScrollView {
+            VStack(spacing: 16) {
+                OfflineNotice(isOnline: false, updatedAt: Date().addingTimeInterval(-600), refreshFailed: false)
+                OfflineNotice(isOnline: true, updatedAt: Date(), refreshFailed: true, retry: {})
+                OfflineNotice(isOnline: true, updatedAt: nil, refreshFailed: false, connecting: true)
+                LowPowerNotice(dismiss: {})
+                AlertBanner(alert: AppAlert(id: 1, title: "Scheduled Maintenance", message: "The site is down for an hour tonight.",
+                                            style: .warning, link: link), open: { _ in }, dismiss: {})
+                AlertBanner(alert: AppAlert(id: 2, message: "Accounts are unavailable right now.", style: .critical, dismissible: false))
+            }
+            .padding()
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    private static var backupSettings: some View {
+        let view = MessageHistoryView()
+        let day: TimeInterval = 86_400
+        view.history.state = AccountAPI.RecoveryState(
+            available: true, set: true, attemptsLeft: 10, cloud: true,
+            passkeys: [AccountAPI.BackupPasskey(credential: "a", name: "iCloud Keychain", created: Date().addingTimeInterval(-40 * day))],
+            accountPasskeys: ["a", "b"])
+        view.history.devices = [
+            AccountAPI.MessageDevice(device: "a", label: "iPhone", seen: Date(), current: true),
+            AccountAPI.MessageDevice(device: "b", label: "Chrome on Windows", seen: Date().addingTimeInterval(-3 * day), current: false),
+        ]
+        return NavigationStack { Form { view.advanced }.navigationTitle("Advanced").navigationBarTitleDisplayMode(.inline) }
+    }
+
+    @ViewBuilder private static var restoreSheet: some View {
+        if let answer = DemoData.answer(for: SiteURLs.page("/v2/gamehistory.php")),
+           let page = try? JSONDecoder().decode(SavePointsPage.self, from: answer), let point = page.points.first {
+            RestoreSheet(point: point, now: page.current, saves: SavePointsModel())
+        }
+    }
 
     private var directory: URL!
     private var wasSignedIn = false
@@ -75,13 +138,18 @@ final class ScreenshotTests: XCTestCase {
                 Size(name: "split-view", size: CGSize(width: ((landscape.width - 10) / 2).rounded(), height: landscape.height),
                      horizontal: .compact),
                 Size(name: "mac-window", size: CGSize(width: 1600, height: 1000), horizontal: .regular),
-                Size(name: "large-text", size: portrait, horizontal: .regular, textSize: .accessibilityLarge),
+                Size(name: "large-text", size: portrait, horizontal: .regular, textSize: .accessibilityLarge, everyScreen: true),
             ]
         } else {
             device = "iphone"
             sizes = [
                 Size(name: "portrait", size: portrait, horizontal: .compact),
-                Size(name: "large-text", size: portrait, horizontal: .compact, textSize: .accessibilityLarge),
+                Size(name: "landscape-dark", size: landscape, horizontal: .compact, vertical: .compact, everyScreen: true, dark: true),
+                Size(name: "whole", size: portrait, horizontal: .compact, everyScreen: true, whole: true),
+                Size(name: "whole-larger-text-dark", size: portrait, horizontal: .compact, textSize: .extraExtraExtraLarge,
+                     everyScreen: true, whole: true, dark: true),
+                Size(name: "whole-largest-text", size: portrait, horizontal: .compact,
+                     textSize: .accessibilityExtraExtraExtraLarge, everyScreen: true, whole: true),
             ]
         }
 
@@ -89,11 +157,14 @@ final class ScreenshotTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         for size in sizes {
-            for screen in Self.screens where size.textSize == .large || screen.launchAt == nil {
+            // An iPad's window is drawn at either size; a phone has to turn for its safe area.
+            if device == "iphone" { try await turn(scene, to: size.vertical == .compact ? .landscapeRight : .portrait) }
+            for screen in Self.screens.filter({ size.launches || $0.launchAt == nil }) + (size.everyScreen ? Self.more : []) {
                 let image = try await draw(screen, size: size, in: scene)
                 let name = "\(screen.name)-\(size.name)"
-                try XCTUnwrap(image.pngData()).write(to: folder.appending(path: name + ".png"))
-                let attachment = XCTAttachment(image: image)
+                let png = try XCTUnwrap(image.pngData())
+                try png.write(to: folder.appending(path: name + ".png"))
+                let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
                 attachment.name = "\(device)-\(name)"
                 attachment.lifetime = .keepAlways
                 add(attachment)
@@ -101,26 +172,45 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    private func turn(_ scene: UIWindowScene, to orientation: UIInterfaceOrientationMask) async throws {
+        let landscape = orientation != .portrait
+        guard scene.interfaceOrientation.isLandscape != landscape else { return }
+        // A busy runner can take a while, or miss the first request.
+        for attempt in 0..<40 where scene.interfaceOrientation.isLandscape != landscape {
+            if attempt % 10 == 0 { scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTAssertEqual(scene.interfaceOrientation.isLandscape, landscape, "the simulator didn't turn")
+        // The safe area settles.
+        try await Task.sleep(for: .seconds(1))
+    }
+
     private func draw(_ screen: Screen, size: Size, in scene: UIWindowScene) async throws -> UIImage {
         DemoData.seed()
         UserDefaults.standard.set(screen.signedIn, forKey: Preferences.signedInKey)
         let model = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))
         model.selectedTab = screen.tab
-        if let route = screen.route { model.homePath.append(route) }
+        if let route = screen.route {
+            if screen.tab == .messages { model.messagesPath.append(route) } else { model.homePath.append(route) }
+        }
 
         let root: AnyView
         if let launchAt = screen.launchAt {
             root = AnyView(LaunchScene(elapsed: launchAt))
+        } else if let view = screen.view {
+            root = view()
         } else if screen.signedIn {
-            root = AnyView(MainTabView().environment(model))
+            root = AnyView(MainTabView())
         } else {
-            root = AnyView(WelcomeView().environment(model))
+            root = AnyView(WelcomeView())
         }
-        let host = UIHostingController(rootView: root)
+        // Outside a scene it is .background, where the messages wait. The value style is MainTabView's.
+        let host = UIHostingController(rootView: root.environment(model).environment(\.scenePhase, .active)
+            .labeledContentStyle(ReadableValues()))
         host.traitOverrides.horizontalSizeClass = size.horizontal
-        host.traitOverrides.verticalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = size.vertical
         host.traitOverrides.preferredContentSizeCategory = size.textSize
-        host.overrideUserInterfaceStyle = screen.signedIn && screen.launchAt == nil ? .light : .dark
+        host.overrideUserInterfaceStyle = screen.signedIn && screen.launchAt == nil && !size.dark ? .light : .dark
 
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: size.size)
@@ -134,9 +224,14 @@ final class ScreenshotTests: XCTestCase {
         // The answers from DemoSite, the pictures, the charts' animation.
         try await Task.sleep(for: .seconds(2))
         window.layoutIfNeeded()
+        if size.whole { try await grow(window) }
 
         let screenBounds = scene.screen.bounds
-        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.preferredRange = .standard
+        // The tall ones take minutes to encode at 3x.
+        if size.whole { format.scale = 2 }
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
         return renderer.image { context in
             // Where the window fits on the simulator's screen. Wider than that (landscape on a portrait simulator, the Mac window), drawHierarchy leaves out what is off screen, so the layers are drawn instead: right for layout, though blurs come out flat.
             if screenBounds.contains(window.frame) {
@@ -145,5 +240,22 @@ final class ScreenshotTests: XCTestCase {
                 window.layer.render(in: context.cgContext)
             }
         }
+    }
+
+    /// Until nothing is left to scroll to. A few times over, since a list only knows its height once its rows are laid out.
+    private func grow(_ window: UIWindow) async throws {
+        for _ in 0..<6 {
+            guard let scroll = Self.scrollViews(in: window).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+            let insets = scroll.adjustedContentInset
+            let hidden = (scroll.contentSize.height + insets.top + insets.bottom - scroll.bounds.height).rounded(.up)
+            guard hidden > 0 else { return }
+            window.frame.size.height += hidden
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap { scrollViews(in: $0) }
     }
 }

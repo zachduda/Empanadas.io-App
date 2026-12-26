@@ -2,21 +2,30 @@ import SwiftUI
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // On a phone on its side, the buttons would be below the edge of the screen.
+        let sideBySide = height == .compact && !textSize.isAccessibilitySize
+        let layout = sideBySide ? AnyLayout(HStackLayout(spacing: 40)) : AnyLayout(VStackLayout(spacing: 0))
         GeometryReader { proxy in
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 32)
+                layout {
+                    if !sideBySide { Spacer(minLength: 32) }
                     header
-                    Spacer(minLength: 40)
-                    question
-                    footer
-                        .padding(.top, 15)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity)
+                    if !sideBySide { Spacer(minLength: 40) }
+                    VStack(spacing: 15) {
+                        question
+                        footer
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 12)
-                .frame(maxWidth: 460)
+                .frame(maxWidth: sideBySide ? 760 : 460)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -35,6 +44,8 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text("Empanadas.io")
                     .font(.brand(.largeTitle, .extraBold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .accessibilityAddTraits(.isHeader)
                 Text("Welcome! Let's get you started.")
                     .font(.subheadline)
@@ -49,6 +60,7 @@ struct WelcomeView: View {
         return VStack(spacing: 12) {
             Text("Got an account? 🤔")
                 .font(.brand(.title2, .bold))
+                .multilineTextAlignment(.center)
                 .accessibilityLabel("Got an account?")
                 .padding(.bottom, 4)
 
@@ -93,6 +105,7 @@ struct WelcomeView: View {
         } else if !model.isOnline {
             Label("You're offline. Signing in needs a connection.", systemImage: "wifi.slash")
                 .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.85))
                 .transition(.opacity)
         } else {
@@ -158,6 +171,9 @@ private struct WelcomeButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return configuration.label
             .font(.headline)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(prominent ? Color("Brand") : Color.white)
             .background(shape.fill(prominent ? Color.white : Color.white.opacity(0.1)))

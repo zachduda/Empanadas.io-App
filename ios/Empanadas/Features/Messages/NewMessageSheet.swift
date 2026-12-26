@@ -14,16 +14,18 @@ struct NewMessageSheet: View {
     @State var filter = ""
     @State var others: [PlayerSearch.Result] = []
     @State var searchedFor = ""
+    @State var searchFailed = false
     @State var profile: PlayerSearch.Result?
+
+    private var term: String { filter.trimmingCharacters(in: .whitespaces) }
 
     private var shown: [PlayerProfile.Friend] {
         let list = friends ?? []
-        let term = filter.trimmingCharacters(in: .whitespaces)
         return term.isEmpty ? list : list.filter { $0.username.localizedCaseInsensitiveContains(term) }
     }
 
     private var shownOthers: [PlayerSearch.Result] {
-        searchedFor == filter.trimmingCharacters(in: .whitespaces) ? others : []
+        searchedFor == term ? others : []
     }
 
     var body: some View {
@@ -37,7 +39,7 @@ struct NewMessageSheet: View {
                             HStack(spacing: 12) {
                                 Avatar(url: friend.pictureURL, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(friend.username)
+                                    WholeWords(friend.username)
                                         .font(.brand(.body, .bold))
                                         .foregroundStyle(Color.primary)
                                     if let label = friend.label {
@@ -45,12 +47,12 @@ struct NewMessageSheet: View {
                                             if let dot = Self.dot(for: friend.state) {
                                                 Circle()
                                                     .fill(dot)
-                                                    .frame(width: 7, height: 7)
+                                                    .scaledSquare(7, relativeTo: .caption)
                                             }
                                             Text(label)
                                         }
                                         .font(.caption)
-                                        .foregroundStyle(Color.secondary)
+                                        .foregroundStyle(Palette.secondaryText)
                                     }
                                 }
                             }
@@ -65,25 +67,26 @@ struct NewMessageSheet: View {
                                 HStack(spacing: 12) {
                                     Avatar(url: player.pictureURL, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(player.username)
+                                        WholeWords(player.username)
                                             .font(.brand(.body, .bold))
                                             .foregroundStyle(Color.primary)
                                         Text(Self.note(for: player.relation))
                                             .font(.caption)
-                                            .foregroundStyle(Color.secondary)
+                                            .foregroundStyle(Palette.secondaryText)
                                     }
                                     Spacer(minLength: 8)
                                     Image(systemName: "chevron.right")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(.tertiary)
+                                        .accessibilityHidden(true)
                                 }
                             }
                             .disabled(player.playerID.isEmpty)
                         }
                     } header: {
-                        Text("Other Players")
+                        Text("Other Players").foregroundStyle(Palette.secondaryText)
                     } footer: {
-                        Text("You can message players once you're friends.")
+                        Text("You can message players once you're friends.").foregroundStyle(Palette.secondaryText)
                     }
                 }
             }
@@ -92,40 +95,33 @@ struct NewMessageSheet: View {
             }
             .profileDestinations()
             .task(id: filter) {
-                let term = filter.trimmingCharacters(in: .whitespaces)
-                guard let query = PlayerSearch.term(term) else {
-                    others = []
-                    searchedFor = term
-                    return
+                if PlayerSearch.term(term) != nil {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled else { return }
                 }
-                try? await Task.sleep(for: .milliseconds(300))
-                guard !Task.isCancelled else { return }
-                let found = (try? await model.account.searchPlayers(query))?.results ?? []
-                guard !Task.isCancelled else { return }
-                let friendIDs = Set((friends ?? []).map { PlayerID.raw($0.playerID) ?? $0.playerID })
-                others = found.filter { player in
-                    !player.isPrivate && player.relation != .me && player.relation != .friends
-                        && !friendIDs.contains(PlayerID.raw(player.playerID) ?? player.playerID)
-                }
-                searchedFor = term
+                await search()
+            }
+            .onChange(of: model.isOnline) { _, online in
+                guard online else { return }
+                if friends == nil { Task { await loadFriends() } }
+                if searchFailed { Task { await search() } }
             }
             .overlay {
                 if friends == nil, let error {
-                    ContentUnavailableView {
-                        Label("Couldn't Load Your Friends", systemImage: "exclamationmark.triangle")
-                    } description: {
-                        Text(error.localizedDescription)
-                    } actions: {
-                        Button("Try Again") { Task { await loadFriends() } }
-                            .buttonStyle(.borderedProminent)
-                    }
+                    problem(String(localized: "Couldn't Load Your Friends"), error.localizedDescription,
+                            offline: String(localized: "Your friends show up here once you're back online.")) { await loadFriends() }
                 } else if friends == nil {
                     ProgressView()
                 } else if friends?.isEmpty == true && filter.isEmpty {
                     ContentUnavailableView("No Friends Yet", systemImage: "person.2",
                                            description: Text("Once you have friends, you can message them here. Search for players above."))
-                } else if shown.isEmpty && shownOthers.isEmpty && searchedFor == filter.trimmingCharacters(in: .whitespaces) {
-                    ContentUnavailableView.search(text: filter)
+                } else if shown.isEmpty && shownOthers.isEmpty && searchedFor == term {
+                    if searchFailed {
+                        problem(String(localized: "Couldn't Search"), AccountError.network.localizedDescription,
+                                offline: String(localized: "Players can be searched for once you're back online.")) { await search() }
+                    } else {
+                        ContentUnavailableView.search(text: filter)
+                    }
                 }
             }
             .searchable(text: $filter, prompt: "Search friends and players")
@@ -138,6 +134,39 @@ struct NewMessageSheet: View {
             }
             .task { await loadFriends() }
         }
+    }
+
+    private func problem(_ title: String, _ text: String, offline: String, retry: @escaping () async -> Void) -> some View {
+        ContentUnavailableView {
+            Label(model.isOnline ? title : String(localized: "You're Offline"),
+                  systemImage: model.isOnline ? "exclamationmark.triangle" : "wifi.slash")
+        } description: {
+            Text(model.isOnline ? text : offline)
+        } actions: {
+            if model.isOnline {
+                Button("Try Again") { Task { await retry() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func search() async {
+        let term = self.term
+        guard let query = PlayerSearch.term(term) else {
+            others = []
+            searchFailed = false
+            searchedFor = term
+            return
+        }
+        let found = try? await model.account.searchPlayers(query)
+        guard !Task.isCancelled, term == self.term else { return }
+        let friendIDs = Set((friends ?? []).map { PlayerID.raw($0.playerID) ?? $0.playerID })
+        others = (found?.results ?? []).filter { player in
+            !player.isPrivate && player.relation != .me && player.relation != .friends
+                && !friendIDs.contains(PlayerID.raw(player.playerID) ?? player.playerID)
+        }
+        searchFailed = found == nil
+        searchedFor = term
     }
 
     private func loadFriends() async {
