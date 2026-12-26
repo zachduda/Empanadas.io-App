@@ -109,6 +109,8 @@ enum NativeRoute: Equatable {
     /// A deep link only; the site has no page of the games.
     case games
     case leaderboard
+    /// The Leaderboard widget's.
+    case board(Leaderboard.Board, friends: Bool)
     case settings
     case game(Game, GameQuery? = nil)
     /// Nil for the player's own.
@@ -166,7 +168,7 @@ enum NativeRoute: Equatable {
         return .profile(id)
     }
 
-    /// empanadas-io://home, games, leaderboard, settings, play/<game> (Tower with ?vs=, ?challenge= or ?versus), profile[/<id>], friends, feedback (?reason=<subject>), updates[/<id>] and messages[/<id>]. Anything else is ignored.
+    /// empanadas-io://home, games, leaderboard[/<board>] (?friends=1), settings, play/<game> (Tower with ?vs=, ?challenge= or ?versus), profile[/<id>], friends, feedback (?reason=<subject>), updates[/<id>] and messages[/<id>]. Anything else is ignored.
     static func of(deepLink url: URL) -> NativeRoute? {
         guard url.scheme?.lowercased() == AppConfig.urlScheme else { return nil }
         let path = url.path(percentEncoded: false).split(separator: "/").map(String.init)
@@ -174,6 +176,8 @@ enum NativeRoute: Equatable {
         case "home"? where path.isEmpty: return .home
         case "games"? where path.isEmpty: return .games
         case "leaderboard"? where path.isEmpty: return .leaderboard
+        case "leaderboard"? where path.count == 1:
+            return Leaderboard.Board(rawValue: path[0]).map { .board($0, friends: SiteURLs.queryValue("friends", in: url) == "1") }
         case "settings"? where path.isEmpty: return .settings
         case "play"? where path.count == 1: return Game(rawValue: path[0]).map { .game($0, GameQuery.of(url, for: $0)) }
         case "profile"? where path.isEmpty: return .profile(nil)

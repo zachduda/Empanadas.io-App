@@ -1359,6 +1359,9 @@
     "Daily Reward Reminder" : {
 
     },
+    "Daily Tower" : {
+
+    },
     "Dark" : {
 
     },
@@ -2787,6 +2790,9 @@
 
     },
     "Record Network Requests" : {
+
+    },
+    "Refresh" : {
 
     },
     "Refresh Ping" : {

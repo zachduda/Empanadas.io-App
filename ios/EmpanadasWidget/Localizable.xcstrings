@@ -1,12 +1,25 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "#%lld" : {
+
+    },
     "%@ %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
           }
         }
       }
@@ -32,6 +45,12 @@
           }
         }
       }
+    },
+    "%lld online" : {
+
+    },
+    "Board" : {
+
     },
     "Claim" : {
 
@@ -70,7 +89,19 @@
     "Daily streak. Open the app" : {
 
     },
+    "Daily Tower" : {
+
+    },
     "Empanadas.io" : {
+
+    },
+    "Everyone" : {
+
+    },
+    "Find" : {
+
+    },
+    "Find Friends" : {
 
     },
     "Flappy" : {
@@ -79,7 +110,13 @@
     "Fly between the pipes" : {
 
     },
+    "Friends" : {
+
+    },
     "Games" : {
+
+    },
+    "Idle" : {
 
     },
     "Jump Back In" : {
@@ -88,7 +125,38 @@
     "Jump back into the game you played last, with your best scores." : {
 
     },
+    "Leaderboard" : {
+
+    },
+    "Nobody here yet. Tap to find your friends." : {
+
+    },
+    "Nobody's on this board yet." : {
+
+    },
     "Not played here yet" : {
+
+    },
+    "Not ranked yet" : {
+
+    },
+    "Number %lld, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Number %1$lld, %2$@"
+          }
+        }
+      }
+    },
+    "Number %lld, you" : {
+
+    },
+    "Offline" : {
+
+    },
+    "Online" : {
 
     },
     "Open Empanadas.io to claim your reward." : {
@@ -97,7 +165,16 @@
     "Open the app" : {
 
     },
+    "Open the app to see where you rank." : {
+
+    },
+    "Open the app to see which friends are online." : {
+
+    },
     "Opens the game you played last." : {
+
+    },
+    "Picks the board, and who it ranks." : {
 
     },
     "Play" : {
@@ -110,6 +187,21 @@
 
     },
     "Played just now" : {
+
+    },
+    "Players" : {
+
+    },
+    "Refresh" : {
+
+    },
+    "See which of your friends are online." : {
+
+    },
+    "Sign in to see where you rank." : {
+
+    },
+    "Sign in to see which friends are online." : {
 
     },
     "Sign in to see your games here." : {
@@ -125,6 +217,15 @@
 
     },
     "Tower" : {
+
+    },
+    "Updated %@" : {
+
+    },
+    "You're number %lld" : {
+
+    },
+    "Your place on a game's leaderboard, against everyone or just your friends." : {
 
     },
     "Your streak, and whether today's reward is claimed." : {

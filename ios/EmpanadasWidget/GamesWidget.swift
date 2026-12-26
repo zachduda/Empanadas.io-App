@@ -8,6 +8,8 @@ struct EmpanadasWidgets: WidgetBundle {
     var body: some Widget {
         GamesWidget()
         StreakWidget()
+        LeaderboardWidget()
+        FriendsWidget()
         if #available(iOS 18.0, *) {
             PlayControl()
         }
@@ -217,18 +219,6 @@ private struct SignedOutView: View {
     }
 }
 
-struct GameBackground: View {
-    let tint: UInt32
-
-    var body: some View {
-        ZStack {
-            Color(hex: tint)
-            LinearGradient(colors: [.clear, .black.opacity(0.18)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
-}
-
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255,
@@ -237,7 +227,7 @@ extension Color {
     }
 }
 
-private extension GamesSnapshot {
+extension GamesSnapshot {
     static let sample = GamesSnapshot(games: [
         Entry(id: "spin", title: String(localized: "Spin"), subtitle: String(localized: "Spin the empanada"), systemImage: "arrow.triangle.2.circlepath",
               tint: 0x1F6AD0, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),

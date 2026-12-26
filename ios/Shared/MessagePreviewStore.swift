@@ -25,13 +25,23 @@ struct MessagePreviewStore: Codable, Equatable {
     }
 }
 
-/// A copy of this device's message key where the extension can read it: the App Group is a Keychain access group too. Never leaves the device, and readable after the first unlock, as the app's own is (MessageKeychain).
+/// A copy of this device's message key where the extension can read it.
 enum MessagePreviewKeychain {
-    /// Tests only: an unsigned test host has no Keychain.
-    nonisolated(unsafe) static var inMemory: Data??
+    private static let secret = SharedSecret(service: "io.empanadas.app.message-preview")
 
-    static func key() -> Data? {
-        if let inMemory { return inMemory }
+    static func key() -> Data? { secret.read() }
+    static func set(_ raw: Data?) { secret.write(raw) }
+}
+
+/// Something the app leaves in the Keychain for its extensions: the App Group is an access group too. Never leaves the device, and readable after the first unlock, as the app's own message key is (MessageKeychain).
+struct SharedSecret: Sendable {
+    let service: String
+
+    /// Tests only: an unsigned test host has no Keychain.
+    nonisolated(unsafe) static var inMemory: [String: Data]?
+
+    func read() -> Data? {
+        if let inMemory = Self.inMemory { return inMemory[service] }
         var q = query
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -39,23 +49,23 @@ enum MessagePreviewKeychain {
         return SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess ? item as? Data : nil
     }
 
-    static func set(_ raw: Data?) {
-        if inMemory != nil {
-            inMemory = .some(raw)
+    func write(_ data: Data?) {
+        if Self.inMemory != nil {
+            Self.inMemory?[service] = data
             return
         }
-        if let raw, key() == raw { return }
+        if let data, read() == data { return }
         SecItemDelete(query as CFDictionary)
-        guard let raw else { return }
+        guard let data else { return }
         var q = query
-        q[kSecValueData as String] = raw
+        q[kSecValueData as String] = data
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(q as CFDictionary, nil)
     }
 
-    private static var query: [String: Any] {
+    private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "io.empanadas.app.message-preview",
+         kSecAttrService as String: service,
          kSecAttrAccount as String: "key",
          kSecAttrAccessGroup as String: GamesSnapshot.appGroup]
     }

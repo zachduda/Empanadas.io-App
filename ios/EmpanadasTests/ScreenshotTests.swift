@@ -60,7 +60,50 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
+        Screen(name: "widgets", view: { AnyView(widgets) }),
     ]
+
+    /// The Friends and Leaderboard widgets on an iPhone SE's Home Screen and a larger phone's, but for what the Home Screen does to them.
+    private static var widgets: some View {
+        let now = Date()
+        let dashboard = DemoData.answer(for: SiteURLs.appDashboard).flatMap { try? JSONDecoder().decode(Dashboard.self, from: $0) }
+        let board = DemoData.answer(for: SiteURLs.appLeaderboard).flatMap { try? JSONDecoder().decode(Leaderboard.self, from: $0) }
+        let friends = dashboard.map { HomeScreenWidget.friends($0.friends, asOf: now) }
+        let boards = board.map { HomeScreenWidget.boards($0, dashboard: dashboard, asOf: now) }
+        let games = WidgetBoard.all(HomeScreenWidget.snapshot(dashboard: dashboard, lastPlayed: [:]).games)
+        let pictures = [DemoData.picture].compactMap(SiteURLs.resolve).reduce(into: [URL: UIImage]()) { $0[$1] = UIImage(data: DemoData.plate) }
+
+        func widget(_ size: CGSize, _ tint: UInt32, _ content: some View) -> some View {
+            content
+                .padding(16)
+                .frame(width: size.width, height: size.height)
+                .background { GameBackground(tint: tint) }
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        func people(_ size: CGSize, _ snapshot: FriendsSnapshot?, signedIn: Bool = true, at date: Date) -> some View {
+            widget(size, FriendsWidgetView.tint, FriendsWidgetView(snapshot: snapshot, signedIn: signedIn, pictures: pictures, now: date, large: size.height > 200))
+        }
+        func ranks(_ size: CGSize, _ game: WidgetBoard, friends: Bool = false, signedIn: Bool = true) -> some View {
+            widget(size, game.tint, LeaderboardWidgetView(board: game, friends: friends, snapshot: boards, signedIn: signedIn, pictures: pictures, now: now, large: size.height > 200))
+        }
+        let (medium, large) = (CGSize(width: 321, height: 148), CGSize(width: 321, height: 324))
+        let (wide, tall) = (CGSize(width: 364, height: 170), CGSize(width: 364, height: 382))
+        return ScrollView {
+            VStack(spacing: 14) {
+                people(medium, friends, at: now)
+                people(wide, friends, at: now.addingTimeInterval(3000))
+                people(large, friends, at: now)
+                people(medium, nil, signedIn: false, at: now)
+                ForEach(games.prefix(4), id: \.id) { ranks($0.id == "spin" ? wide : medium, $0, friends: $0.id == "tower_daily") }
+                ranks(large, games[0])
+                ranks(tall, games[1], friends: true)
+                ranks(medium, games[0], signedIn: false)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
 
     /// Two picked, and one still being made ready.
     private static var photos: some View {

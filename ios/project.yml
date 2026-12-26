@@ -98,12 +98,15 @@ targets:
     platform: iOS
     sources:
       - path: EmpanadasTests
+      # For ScreenshotTests to draw.
+      - path: EmpanadasWidget/SocialViews.swift
     dependencies:
       - target: Empanadas
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: io.empanadas.app.tests
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_PICTURES
 
   EmpanadasUITests:
     type: bundle.ui-testing

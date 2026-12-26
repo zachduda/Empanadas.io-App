@@ -58,6 +58,52 @@ final class FriendsAndStreakTests: XCTestCase {
         XCTAssertEqual(HomeScreenWidget.streak(first, asOf: now)?.encoded(), HomeScreenWidget.streak(second, asOf: now.addingTimeInterval(60.4))?.encoded())
     }
 
+    // MARK: Friends and boards on the Home Screen
+
+    func testTheWidgetsAreLeftWhatTheAppSaw() throws {
+        let board = try JSONDecoder().decode(Leaderboard.self, from: Data(#"""
+            {"you":"cc12cd34000011112222333344445555","scope":"friends","places":{"tower":14,"spin":null},
+             "tower":[{"rank":1,"id":"ab12cd34000011112222333344445555","username":"ana","pfp":"/a.png","score":25},
+                      {"rank":2,"id":"bb12cd34000011112222333344445555","username":"leo","pfp":"/d.png","default_pfp":true,"private":true,"score":24}]}
+            """#.utf8))
+        let boards = HomeScreenWidget.boards(board, dashboard: try dashboard(), asOf: now).boards
+        let tower = try XCTUnwrap(boards["tower"])
+        XCTAssertEqual(tower.rows.map(\.rank), [1, 2, 14], "theirs too, below the list")
+        XCTAssertEqual(tower.rows.map(\.score), [25, nil, 18], "none from a private profile")
+        XCTAssertEqual(tower.rows.map(\.picture?.absoluteString), ["https://empanadas.io/a.png", nil, nil])
+        XCTAssertEqual(tower.rows.last?.name, "me")
+        XCTAssertNil(boards["spin"]?.place)
+
+        let friends = try JSONDecoder().decode(Dashboard.Friends.self, from: Data(#"""
+            {"total":12,"online":1,"list":[{"username":"ana","uuid":"a","pfp":"/a.png","state":"online","label":"Online"}]}
+            """#.utf8))
+        let snapshot = HomeScreenWidget.friends(friends, asOf: now)
+        XCTAssertEqual(snapshot, FriendsSnapshot(total: 12, online: 1, friends: [.init(id: "a", name: "ana", picture: URL(string: "https://empanadas.io/a.png"),
+                                                                                      state: "online", label: "Online")], asOf: now))
+    }
+
+    @MainActor
+    func testTheWidgetsHaveAKeyWhileSignedIn() async {
+        SharedSecret.inMemory = [:]
+        KeySite.given = 0
+        HomeScreenWidget.clear()
+        defer {
+            HomeScreenWidget.clear()
+            SharedSecret.inMemory = nil
+        }
+        let api = AccountAPI(protocolClasses: [KeySite.self])
+        await HomeScreenWidget.keepKey(for: "me", account: api)
+        XCTAssertEqual(WidgetKey.load()?.key, "k-1")
+        XCTAssertEqual(WidgetKey.load()?.player, "me")
+        await HomeScreenWidget.keepKey(for: "me", account: api)
+        XCTAssertEqual(KeySite.given, 1, "the dashboard refreshes every minute")
+        HomeScreenWidget.clear()
+        XCTAssertNil(WidgetKey.load(), "signed out")
+        await HomeScreenWidget.keepKey(for: "you", account: api)
+        XCTAssertEqual(WidgetKey.load()?.key, "k-2")
+        XCTAssertEqual(WidgetKey.load()?.player, "you")
+    }
+
     // MARK: Compare and share
 
     func testComparesWithAFriend() throws {
@@ -164,6 +210,30 @@ private final class BoardSite: URLProtocol {
         Self.asked.append(url.query ?? "")
         let scope = Self.friends ? #""scope":"friends","# : ""
         let body = #"{"ok":true,"api":1,\#(scope)"tower":[{"rank":1,"id":"ab12cd34000011112222333344445555","username":"ana","score":25}]}"#
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class KeySite: URLProtocol {
+    nonisolated(unsafe) static var given = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let body: String
+        if url == WidgetSite.page, request.httpMethod == "POST" {
+            Self.given += 1
+            body = #"{"ok":true,"api":1,"key":"k-\#(Self.given)"}"#
+        } else {
+            body = #"{"ok":true,"api":1,"csrf":"account-token"}"#
+        }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))

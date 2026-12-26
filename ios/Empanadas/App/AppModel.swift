@@ -433,6 +433,13 @@ final class AppModel {
             activeGame = nil
             selectedTab = .leaderboard
             leaderboardPath = NavigationPath()
+        case .board(let board, let friends):
+            if openGames.contains(board.game) {
+                leaderboardGame = board.game
+                leaderboardDaily = board == .towerDaily
+            }
+            leaderboardFriends = friends
+            navigate(to: .leaderboard)
         case .settings:
             guard session == .signedIn else { return }
             activeGame = nil
@@ -834,6 +841,9 @@ final class AppModel {
     func dashboardUpdated() {
         guard session == .signedIn else { return }
         updateHomeScreen()
+        if let player = dashboard.data?.account.uuid, !DemoLaunch.isActive {
+            Task { await HomeScreenWidget.keepKey(for: player, account: account) }
+        }
         if let friends = dashboard.data?.friends {
             Spotlight.show(.friend, friends.list.map { .init(playerID: $0.uuid, name: $0.username) }, complete: friends.total <= friends.list.count)
         }

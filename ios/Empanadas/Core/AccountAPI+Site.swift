@@ -53,6 +53,20 @@ extension AccountAPI {
         _ = try Self.messagesBody(data, status: response.statusCode)
     }
 
+    /// For the widgets to ask the site with (WidgetSite). The last this sign-in had ends.
+    func widgetKey() async throws -> String {
+        try await withToken { csrf in
+            var request = URLRequest(url: WidgetSite.page)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.formBody([("action", "key"), ("csrf", csrf)])
+            let (data, response) = try await self.send(request)
+            let object = try JSONSerialization.jsonObject(with: Self.messagesBody(data, status: response.statusCode)) as? [String: Any]
+            guard let key = object?["key"] as? String, !key.isEmpty else { throw AccountError.unavailable("unexpected reply") }
+            return key
+        }
+    }
+
     /// A MessageRefusal for the reasons the screens explain.
     nonisolated static func messagesBody(_ data: Data, status: Int) throws -> Data {
         let reply = nativeReply(data)
