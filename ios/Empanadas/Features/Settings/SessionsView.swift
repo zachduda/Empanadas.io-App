@@ -167,7 +167,7 @@ private struct SessionRow: View {
         RowOrStack(spacing: 12, stacked: 6) {
             Image(systemName: session.systemImage)
                 .font(.title3)
-                .foregroundStyle(session.current ? Color.green : session.app ? Color.accentColor : Color.secondary)
+                .foregroundStyle(session.current ? Color.green : session.app ? Palette.accent : Color.secondary)
                 .scaledSquare(32, relativeTo: .title3)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

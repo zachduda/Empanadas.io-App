@@ -127,11 +127,12 @@ struct AdvancedSettingsView: View {
         return offline.isSaved ? String(localized: "Saved") : String(localized: "Waiting for Download…")
     }
 
+    /// In English whatever the app's language: it's sent to us.
     private var debugRows: [(String, String)] {
         let push = switch PushNotifications.shared.permission {
-        case .notAsked: String(localized: "Not Asked")
-        case .on: String(localized: "On")
-        case .off: String(localized: "Off")
+        case .notAsked: "Not Asked"
+        case .on: "On"
+        case .off: "Off"
         }
         return [
             ("App Version", "\(AppConfig.version) (\(AppConfig.build))"),
@@ -140,7 +141,7 @@ struct AdvancedSettingsView: View {
             ("Locale", Locale.current.identifier),
             ("Signed In", model.session == .signedIn ? "Yes" : "No"),
             ("Connection", model.isOnline ? (model.isLowDataMode ? "Online (Low Data)" : "Online") : "Offline"),
-            ("Server Status", model.isOnline ? model.serverStatus.level.title : "Unknown"),
+            ("Server Status", model.isOnline ? "\(model.serverStatus.level)".capitalized : "Unknown"),
             ("Low Power Mode", model.isSystemLowPowerMode ? "System" : (model.lowPowerChosen ? "On" : "Off")),
             ("Offline Games", model.offlineGames.isSaving ? "Saving" : (model.offlineGames.isSaved ? "Saved" : "Not Saved")),
             ("Cache", cacheSize.map { $0.formatted(.byteCount(style: .file)) } ?? "…"),

@@ -29,15 +29,16 @@ extension AccountAPI {
     // MARK: - Push notifications
 
     /// A token another account had here becomes this one's.
-    /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder.
+    /// timeZone: the device's IANA zone, for the site's 8PM daily reward reminder. language: what the site words notifications in.
     func registerPush(token: String, environment: String, timeZone: String = TimeZone.current.identifier,
-                      off: Set<PushKind> = []) async throws {
+                      language: String = PushToken.language, off: Set<PushKind> = []) async throws {
         try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appPush)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
-                                              ("environment", environment), ("timezone", timeZone), ("csrf", csrf)]
+                                              ("environment", environment), ("timezone", timeZone),
+                                              ("language", language), ("csrf", csrf)]
                                              + PushKind.allCases.map { ($0.rawValue, off.contains($0) ? "0" : "1") })
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
@@ -51,6 +52,20 @@ extension AccountAPI {
         request.httpBody = Self.formBody([("action", "unregister"), ("token", token)])
         let (data, response) = try await sendNative(request)
         _ = try Self.messagesBody(data, status: response.statusCode)
+    }
+
+    /// For the widgets to ask the site with (WidgetSite). The last this sign-in had ends.
+    func widgetKey() async throws -> String {
+        try await withToken { csrf in
+            var request = URLRequest(url: WidgetSite.page)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.formBody([("action", "key"), ("csrf", csrf)])
+            let (data, response) = try await self.send(request)
+            let object = try JSONSerialization.jsonObject(with: Self.messagesBody(data, status: response.statusCode)) as? [String: Any]
+            guard let key = object?["key"] as? String, !key.isEmpty else { throw AccountError.unavailable("unexpected reply") }
+            return key
+        }
     }
 
     /// A MessageRefusal for the reasons the screens explain.

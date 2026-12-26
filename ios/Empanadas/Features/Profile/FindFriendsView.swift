@@ -178,8 +178,8 @@ private struct TopFriendRow: View {
                         WholeWords(friend.username)
                             .font(.body.weight(.semibold))
                             .oneLineUntilLargeText()
-                        if !friend.label.isEmpty {
-                            Text(friend.label)
+                        if let seen = PresenceWords.seen(friend.label, state: friend.state) {
+                            Text(seen)
                                 .font(.caption)
                                 .foregroundStyle(Palette.secondaryText)
                         }

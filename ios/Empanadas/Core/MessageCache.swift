@@ -19,13 +19,19 @@ enum MessageCache {
         var untraced: [Int] = []
         /// The site's `now` when this was its answer, to ask what changed since.
         var since: Date?
+        /// What opens each photo, by message, and the messages whose photo is broken.
+        var photos: [Int: MessageCrypto.Photo]?
+        var brokenPhotos: [Int]?
+        var photoBytes: Int?
 
         func restored() -> [DirectMessage] {
-            let unopened = Set(self.sealed), untracedIDs = Set(self.untraced)
+            let unopened = Set(self.sealed), untracedIDs = Set(self.untraced), broken = Set(brokenPhotos ?? [])
             return messages.map { message in
                 var message = message
                 message.sealed = unopened.contains(message.id)
                 message.untraced = untracedIDs.contains(message.id)
+                message.photo = photos?[message.id]
+                message.photoBroken = broken.contains(message.id)
                 return message
             }
         }
@@ -43,6 +49,9 @@ enum MessageCache {
     }
 
     static var root: URL { OfflineStore.directory.appending(path: "Messages", directoryHint: .isDirectory) }
+
+    /// MessagePhotos' own files, sealed as they came.
+    static var photos: URL? { folder?.appending(path: "photos", directoryHint: .isDirectory) }
 
     private static func file(_ name: String) -> URL? {
         folder?.appending(path: name + ".json", directoryHint: .notDirectory)
@@ -65,11 +74,14 @@ enum MessageCache {
         let ids = Set(thread.messages.map(\.id))
         thread.sealed = thread.sealed.filter(ids.contains)
         thread.untraced = thread.untraced.filter(ids.contains)
+        thread.photos = thread.photos?.filter { ids.contains($0.key) }
+        thread.brokenPhotos = thread.brokenPhotos?.filter(ids.contains)
         write(thread, conversation(playerID), generation: generation)
     }
 
     static func forget(_ playerID: String) {
         guard let url = file(conversation(playerID)) else { return }
+        for (id, photo) in thread(playerID)?.photos ?? [:] { MessagePhotos.shared.forget(photo, in: id) }
         decoded.removeObject(forKey: url as NSURL)
         deferred[url] = nil
         missing.insert(url)
@@ -191,6 +203,7 @@ enum MessageCache {
     }
 
     static func clear() {
+        MessagePhotos.shared.clear()
         decoded.removeAllObjects()
         missing = []
         deferred = [:]

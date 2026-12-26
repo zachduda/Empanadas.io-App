@@ -9,9 +9,9 @@ enum MessageTime {
         if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day {
             if days == 1 { return String(localized: "Yesterday") }
-            if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)) }
+            if days < 7 { return date.formatted(.dateTime.weekday(.abbreviated)).capitalizedFirst }
         }
-        return monthAndDay(date, now: now)
+        return monthAndDay(date, now: now).capitalizedFirst
     }
 
     private static func monthAndDay(_ date: Date, now: Date) -> String {
@@ -33,9 +33,9 @@ enum MessageTime {
         if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today") }
         if isYesterday(date, now: now) { return String(localized: "Yesterday") }
         if calendar.component(.year, from: date) != calendar.component(.year, from: now) {
-            return date.formatted(.dateTime.weekday(.wide).month(.wide).day().year())
+            return date.formatted(.dateTime.weekday(.wide).month(.wide).day().year()).capitalizedFirst
         }
-        return date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        return date.formatted(.dateTime.weekday(.wide).month(.wide).day()).capitalizedFirst
     }
 
     static let gapAfter: TimeInterval = 15 * 60

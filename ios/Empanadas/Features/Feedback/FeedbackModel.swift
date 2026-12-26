@@ -1,5 +1,11 @@
 import Foundation
 
+struct FeedbackDraft: Equatable {
+    let subject: Int
+    let message: String
+    let wantsReply: Bool
+}
+
 @MainActor
 @Observable
 final class FeedbackModel {
@@ -33,7 +39,8 @@ final class FeedbackModel {
 
     /// A reload after a failure keeps what the player already typed.
     func load(app: AppModel) async {
-        guard form == nil, !isLoading else { return }
+        if isLoading { guard await loadEnded({ isLoading }) else { return } }
+        guard form == nil else { return }
         isLoading = true
         loadError = nil
         defer { isLoading = false }
@@ -41,6 +48,7 @@ final class FeedbackModel {
             let fresh = try await app.account.feedbackForm()
             form = fresh
             subjectID = fresh.initialSubject(reason).id
+            restore(app.feedbackDraft)
         } catch let error as AccountError {
             guard !Task.isCancelled else { return }
             if error == .signedOut { app.observe(.unsure) }
@@ -48,6 +56,23 @@ final class FeedbackModel {
         } catch {
             guard !Task.isCancelled else { return }
             loadError = .network
+        }
+    }
+
+    /// One about something else waits for its own subject.
+    private func restore(_ draft: FeedbackDraft?) {
+        guard message.isEmpty, let draft, form?.subject(draft.subject) != nil, reason == nil || subjectID == draft.subject else { return }
+        subjectID = draft.subject
+        message = draft.message
+        wantsReply = draft.wantsReply
+    }
+
+    func keepDraft(app: AppModel) {
+        guard app.session == .signedIn, !sent, let subjectID else { return }
+        if !cleanedMessage.isEmpty {
+            app.feedbackDraft = FeedbackDraft(subject: subjectID, message: message, wantsReply: wantsReply)
+        } else if app.feedbackDraft?.subject == subjectID {
+            app.feedbackDraft = nil
         }
     }
 
@@ -60,6 +85,7 @@ final class FeedbackModel {
             try await app.account.sendFeedback(subject: subject.id, message: message, wantsReply: reply)
             replyRequested = reply
             sent = true
+            if app.feedbackDraft?.subject == subject.id { app.feedbackDraft = nil }
             Haptics.play("success")
         } catch {
             Haptics.play("error")

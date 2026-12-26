@@ -65,7 +65,7 @@ function holdBehindModal() {
 function dismissModal() {
 	const root = $('modal-root');
 	if (closeConfirm) closeConfirm();
-	const cancel = root.querySelector('.modal .actions .btn, .status-sheet-bar .btn.primary');
+	const cancel = root.querySelector('.modal .actions .btn, .status-sheet-bar .btn.primary, .dm-viewer-close');
 	if (cancel) cancel.click();
 	return !root.querySelector('.modal');
 }

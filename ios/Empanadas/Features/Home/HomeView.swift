@@ -14,6 +14,9 @@ struct HomeView: View {
         NavigationStack(path: $model.homePath) {
             ScrollView {
                 VStack(spacing: 16) {
+                    ColumnTitle("Home")
+                        .padding(.bottom, -6)
+
                     AlertBanners(screen: .home)
 
                     OfflineNotice(isOnline: model.isOnline,
@@ -47,7 +50,7 @@ struct HomeView: View {
                 .animation(.smooth, value: dashboard.data?.alerts)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Home")
+            .tabTitle("Home")
             .glassNavigationBar()
             .toolbar { AccountToolbar(push: { model.homePath.append($0) }) }
             .navigationDestination(for: WebLink.self) { link in
@@ -528,7 +531,7 @@ private struct FriendRow: View {
                 .presence(friend.state)
             VStack(alignment: .leading, spacing: 1) {
                 WholeWords(friend.username).font(.subheadline.weight(.semibold))
-                Text(friend.label).font(.caption).foregroundStyle(Palette.secondaryText)
+                Text(PresenceWords.seen(friend.label, state: friend.state) ?? "").font(.caption).foregroundStyle(Palette.secondaryText)
             }
             Spacer()
             Image(systemName: "chevron.right")

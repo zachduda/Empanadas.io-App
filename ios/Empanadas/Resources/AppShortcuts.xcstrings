@@ -1,0 +1,98 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Claim my ${applicationName} reward" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Claim my ${applicationName} reward",
+              "Claim my daily reward on ${applicationName}",
+              "Claim my peppers on ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Reclamar mi recompensa de ${applicationName}",
+              "Reclama mi recompensa diaria en ${applicationName}",
+              "Reclama mis chiles en ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Jump back in to ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Jump back in to ${applicationName}",
+              "Jump back in on ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Volver a jugar en ${applicationName}",
+              "Vuelve a jugar en ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${applicationName} messages" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${applicationName} messages",
+              "Open my messages on ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Abrir los mensajes de ${applicationName}",
+              "Abre mis mensajes en ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Play ${game} on ${applicationName}" : {
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Play ${game} on ${applicationName}",
+              "Play ${game} in ${applicationName}",
+              "Play a game on ${applicationName}"
+            ]
+          }
+        },
+        "es" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Jugar a ${game} en ${applicationName}",
+              "Juega a ${game} en ${applicationName}",
+              "Jugar una partida en ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

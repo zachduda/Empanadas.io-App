@@ -74,6 +74,8 @@ final class AppModel {
     let messagesLock = MessagesLock()
     let settings: SettingsModel
     let updates: UpdatesModel
+    /// Typed on Send Feedback and not sent, for when it opens again. Not kept past a sign-out or the app's end.
+    @ObservationIgnored var feedbackDraft: FeedbackDraft?
     let gameCenter: GameCenter
     /// saveGamesForOffline
     let offlineGames: OfflineGames
@@ -285,6 +287,7 @@ final class AppModel {
             leaderboardFriends = false
             messagesAsk = nil
             removedConversation = nil
+            feedbackDraft = nil
             messagesLock.reset()
             account.forgetToken()
             account.forgetMessages()
@@ -405,6 +408,13 @@ final class AppModel {
         }
     }
 
+    /// Back from the site's account or verify pages: Home still said "Verify Email", or the old username, until its next refresh.
+    func accountMayHaveChanged() {
+        settings.invalidate()
+        guard session == .signedIn, isOnline else { return }
+        Task { await dashboard.reload(app: self) }
+    }
+
     // MARK: - Navigation
 
     func navigate(to route: NativeRoute) {
@@ -423,6 +433,13 @@ final class AppModel {
             activeGame = nil
             selectedTab = .leaderboard
             leaderboardPath = NavigationPath()
+        case .board(let board, let friends):
+            if openGames.contains(board.game) {
+                leaderboardGame = board.game
+                leaderboardDaily = board == .towerDaily
+            }
+            leaderboardFriends = friends
+            navigate(to: .leaderboard)
         case .settings:
             guard session == .signedIn else { return }
             activeGame = nil
@@ -785,7 +802,7 @@ final class AppModel {
     func performQuickAction(_ type: String) {
         let prefix = QuickActions.playPrefix
         guard type.hasPrefix(prefix), let game = Game(rawValue: String(type.dropFirst(prefix.count))) else { return }
-        navigate(to: .game(game))
+        navigateFromOutside(to: .game(game))
     }
 
     var openGames: [Game] { dashboard.data?.games ?? Game.open(goop: false) }
@@ -824,6 +841,9 @@ final class AppModel {
     func dashboardUpdated() {
         guard session == .signedIn else { return }
         updateHomeScreen()
+        if let player = dashboard.data?.account.uuid, !DemoLaunch.isActive {
+            Task { await HomeScreenWidget.keepKey(for: player, account: account) }
+        }
         if let friends = dashboard.data?.friends {
             Spotlight.show(.friend, friends.list.map { .init(playerID: $0.uuid, name: $0.username) }, complete: friends.total <= friends.list.count)
         }

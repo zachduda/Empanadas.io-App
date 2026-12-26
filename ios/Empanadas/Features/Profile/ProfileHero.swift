@@ -274,7 +274,7 @@ private struct PresencePill: View {
         HStack(spacing: 5) {
             PresenceDot(state: presence.state)
                 .scaledSquare(8, relativeTo: .caption)
-            Text(presence.label.isEmpty ? PresenceDot.name(for: presence.state) : presence.label)
+            Text(PresenceWords.seen(presence.label, state: presence.state) ?? PresenceDot.name(for: presence.state))
         }
         .font(.caption.weight(.semibold))
         .padding(.horizontal, 8)

@@ -198,6 +198,7 @@ extension AccountAPI {
     /// A cancelled task (a screen gone, the app sent to the back) throws CancellationError rather than AccountError.network, so callers don't show it as a failure.
     func transfer(_ request: URLRequest, retries: Int = AccountAPI.retryDelays.count) async throws -> (Data, URLResponse) {
         var attempt = 0
+        let session = (request.httpBody?.count ?? 0) > 256 * 1024 ? patientSession : session
         while true {
             let canRetry = attempt < min(retries, Self.retryDelays.count)
             let started = ContinuousClock.now

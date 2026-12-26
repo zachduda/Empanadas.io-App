@@ -37,6 +37,8 @@ enum Palette {
     static let warningText = adaptive(light: 0xB45309, dark: .orange)
     static let successText = adaptive(light: 0x1B7A34, dark: .green)
     static let dangerText = adaptive(light: 0xC62828, dark: Color(hex: 0xFF6961))
+    /// The AccentColor asset's, for what mustn't depend on it: some launches miss the asset and draw the system's blue.
+    static let accent = adaptive(light: 0x3756E9, dark: Color(hex: 0x5B7CFA))
     /// The accent colour, on a tint of itself or a button's grey.
     static let accentText = adaptive(light: 0x3350E0, dark: Color(hex: 0x8A9BFF))
     static let chartText = adaptive(light: 0x0A6AB0, dark: Color(hex: 0x4FB9FF))
@@ -154,6 +156,57 @@ private struct ReadableListWidth: ViewModifier {
     private var margin: CGFloat? {
         let margin = ((width - maxWidth) / 2).rounded()
         return margin > 24 ? margin : nil
+    }
+}
+
+extension View {
+    /// The first screen of a tab: the system's large title, or on an iPad or Mac the content's own (ColumnTitle).
+    func tabTitle(_ title: LocalizedStringKey) -> some View {
+        modifier(TabTitle(title: title))
+    }
+}
+
+private struct TabTitle: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var width
+    let title: LocalizedStringKey
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            let own = ColumnTitle.isShown(width)
+            content
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(own ? .inline : .automatic)
+                .toolbar(removing: own ? .title : nil)
+        } else {
+            content.navigationTitle(title)
+        }
+    }
+}
+
+/// Heads the centred column: the system's large title would stay at the window's edge. From iOS 18, where the iPad's tabs are in the bar and its title can be left out.
+struct ColumnTitle: View {
+    @Environment(\.horizontalSizeClass) private var width
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        if Self.isShown(width) {
+            Text(title)
+                .font(.brand(.largeTitle, .extraBold))
+                .foregroundStyle(Color.primary)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .textCase(nil)
+                .padding(.leading, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    static func isShown(_ width: UserInterfaceSizeClass?) -> Bool {
+        if #available(iOS 18.0, *) { width == .regular && UIDevice.current.userInterfaceIdiom == .pad } else { false }
     }
 }
 
@@ -283,7 +336,7 @@ struct Card<Content: View>: View {
 
     @ScaledMetric(relativeTo: .headline) private var tileSize: CGFloat = 28
 
-    init(_ title: String? = nil, systemImage: String? = nil, tint: Color = .accentColor, aside: String? = nil,
+    init(_ title: String? = nil, systemImage: String? = nil, tint: Color = Palette.accent, aside: String? = nil,
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.systemImage = systemImage
@@ -330,7 +383,7 @@ struct Card<Content: View>: View {
 
 struct Meter: View {
     let value: Double
-    var tint: Color = .accentColor
+    var tint: Color = Palette.accent
     var label: String = String(localized: "Progress")
 
     private var fraction: Double { min(max(value, 0), 100) / 100 }
@@ -683,7 +736,7 @@ final class ImageStore {
     nonisolated static let maxPixels = 1600
 
     /// Decoded off the main actor and no larger than maxPixels. UIImage(data:) defers decoding to first draw, on the main thread mid-scroll, and kept a photo at its uploaded size.
-    private nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
+    nonisolated static func decode(_ data: Data, side: Int) -> UIImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
         let options: [CFString: Any] = [

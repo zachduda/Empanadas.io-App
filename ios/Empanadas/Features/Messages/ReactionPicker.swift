@@ -4,6 +4,7 @@ import SwiftUI
 struct ReactionPicker: View {
     @Environment(\.dismiss) private var dismiss
     let mine: String?
+    /// Empty takes theirs off, as tapping it anywhere else does.
     let pick: (String) -> Void
 
     static let common = [
@@ -23,11 +24,11 @@ struct ReactionPicker: View {
                         .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 4)], spacing: 4) {
                         ForEach(Self.common, id: \.self) { emoji in
-                            Button { choose(emoji) } label: {
+                            Button { choose(emoji == mine ? "" : emoji) } label: {
                                 Text(verbatim: emoji)
                                     .font(.title)
                                     .frame(maxWidth: .infinity, minHeight: 48)
-                                    .background(emoji == mine ? Color.accentColor.opacity(0.18) : Color.clear,
+                                    .background(emoji == mine ? Palette.accent.opacity(0.18) : Color.clear,
                                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)

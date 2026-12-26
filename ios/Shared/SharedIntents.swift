@@ -20,6 +20,16 @@ struct ClaimRewardIntent: LiveActivityIntent {
     }
 }
 
+/// The Friends and Leaderboard widgets' button: WidgetKit draws a widget again after its button is pressed, which asks the site.
+struct RefreshWidgetIntent: AppIntent {
+    static let title: LocalizedStringResource = "Refresh"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        .result()
+    }
+}
+
 struct PlayLastGameIntent: AppIntent {
     static let title: LocalizedStringResource = "Jump Back In"
     static let description = IntentDescription("Opens the game you played last.")

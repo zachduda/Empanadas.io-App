@@ -63,8 +63,11 @@ extension ConversationView {
                             .foregroundStyle(Palette.warningText)
                     }
                 }
+                if conversation.isSendingPhotos { photoStrip }
                 HStack(alignment: .bottom, spacing: 10) {
-                    TextField("Message \(name)", text: $conversation.draft, axis: .vertical)
+                    if conversation.takesPhotos { photoButton }
+                    TextField(conversation.isSendingPhotos ? String(localized: "Add a caption") : String(localized: "Message \(name)"),
+                              text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
                         .id(conversation.composerEpoch)

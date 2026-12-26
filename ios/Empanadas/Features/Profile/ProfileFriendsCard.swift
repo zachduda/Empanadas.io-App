@@ -49,7 +49,7 @@ struct ProfileFriendsCard: View {
                 }
             }
             if data.isSelf && !friends.outgoing.isEmpty {
-                group(String(localized: "Sent")) {
+                group(String(localized: "Sent (requests)", defaultValue: "Sent")) {
                     ForEach(friends.outgoing) { row($0) }
                 }
             }
@@ -230,7 +230,7 @@ private struct FriendIdentity: View {
         switch friend.relation {
         case .incoming: return String(localized: "Wants to be friends")
         case .outgoing: return String(localized: "Request sent")
-        default: return friend.label
+        default: return PresenceWords.seen(friend.label, state: friend.state)
         }
     }
 

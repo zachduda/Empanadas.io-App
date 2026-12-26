@@ -10,7 +10,8 @@
             "value" : "Empanadas.io"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "CFBundleName" : {
       "comment" : "Bundle name",
@@ -22,10 +23,11 @@
             "value" : "Empanadas"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "Empanadas" : {
-
+      "shouldTranslate" : false
     },
     "NSCameraUsageDescription" : {
       "extractionState" : "manual",
@@ -33,7 +35,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empanadas.io uses the camera to scan the QR code your new device shows, to send it your message history, and to take a profile picture if you choose to."
+            "value" : "Empanadas.io uses the camera to take photos for your messages or a profile picture, if you choose to, and to scan the QR code your new device shows, to send it your message history."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empanadas.io usa la cámara para tomar fotos para tus mensajes o tu foto de perfil, si así lo eliges, y para escanear el código QR que muestra tu dispositivo nuevo y enviarle tu historial de mensajes."
           }
         }
       }
@@ -46,6 +54,12 @@
             "state" : "translated",
             "value" : "Empanadas.io uses Face ID to unlock Messages, if you turn that on."
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empanadas.io usa Face ID para desbloquear Mensajes, si activas esa opción."
+          }
         }
       }
     },
@@ -55,7 +69,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Empanadas.io saves your score card to your photos when you choose Save Image."
+            "value" : "Empanadas.io saves your score card, or a photo from a message, to your photos when you choose Save Image."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empanadas.io guarda tu tarjeta de puntuación, o una foto de un mensaje, en tus fotos cuando eliges Guardar imagen."
           }
         }
       }

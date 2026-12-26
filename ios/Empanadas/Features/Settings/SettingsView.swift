@@ -406,7 +406,7 @@ struct SettingsView: View {
     }
 
     private var appNote: String {
-        let note = String(localized: "Vibrations in supported games for a more immersive experience.")
+        let note = String(localized: "Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.")
         guard model.isSystemLowPowerMode else { return note }
         return note + " " + String(localized: "Your \(AccountAPI.deviceLabel) is on Low Power Mode, so your games will show reduced effects by default.")
     }
@@ -579,7 +579,7 @@ private struct DeleteAccountView: View {
     @State private var phrase = ""
     @FocusState private var phraseFocused: Bool
 
-    private static let confirmationPhrase = "DELETE"
+    private static var confirmationPhrase: String { String(localized: "DELETE (typed to confirm)", defaultValue: "DELETE") }
 
     private var confirmed: Bool {
         phrase.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == Self.confirmationPhrase
@@ -656,7 +656,7 @@ private struct DeleteAccountView: View {
         guard confirmed, !settings.isSaving else { return }
         Haptics.play("warning")
         Task {
-            if await settings.deleteAccount(confirmation: Self.confirmationPhrase, app: model) {
+            if await settings.deleteAccount(confirmation: "DELETE", app: model) {
                 dismiss()
                 model.accountDeleted()
             }

@@ -128,6 +128,38 @@ final class FeedbackTests: XCTestCase {
 
     // MARK: - Links that open it
 
+    @MainActor
+    func testWhatWasTypedIsThereTheNextTime() async throws {
+        defer {
+            OfflineStore.clear()
+            UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+        }
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        let app = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))
+        let first = FeedbackModel(reason: nil)
+        await first.load(app: app)
+        let subjects = try XCTUnwrap(first.form).subjects.map(\.id)
+        let about = subjects[1], other = subjects[2]
+        first.subjectID = about
+        first.message = "The bird is too fast"
+        first.wantsReply = false
+        first.keepDraft(app: app)
+
+        let elsewhere = FeedbackModel(reason: other)
+        await elsewhere.load(app: app)
+        XCTAssertEqual(elsewhere.message, "", "about something else")
+        elsewhere.keepDraft(app: app)
+
+        let again = FeedbackModel(reason: nil)
+        await again.load(app: app)
+        XCTAssertEqual(again.subjectID, about)
+        XCTAssertEqual(again.message, "The bird is too fast")
+        XCTAssertFalse(again.wantsReply)
+        again.message = ""
+        again.keepDraft(app: app)
+        XCTAssertNil(app.feedbackDraft)
+    }
+
     func testTheFeedbackPageOpensTheNativeForm() {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/feedback")), .feedback(nil))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/feedback.php")), .feedback(nil))

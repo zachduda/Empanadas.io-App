@@ -95,6 +95,10 @@ enum SiteURLs {
     /// The app's Updates screen stands in for it.
     static let updatesPaths: Set<String> = ["/updates", "/updates.php"]
 
+    static func update(_ id: String) -> URL {
+        page("/updates").appending(queryItems: [URLQueryItem(name: "post", value: id)])
+    }
+
     static let api = URL(string: "https://api.empanadas.io")!
 
     /// As the site's Updates page asks (updates.js): by `page`, 0 the newest, or by id `post`. `fresh` asks past the ten minutes the answer is cached for.
@@ -138,6 +142,11 @@ enum SiteURLs {
         if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
         components.queryItems = items
         return components.url!
+    }
+
+    /// Sealed, for either player.
+    static func appMessages(photoIn messageID: Int) -> URL {
+        appMessages.appending(queryItems: [URLQueryItem(name: "photo", value: String(messageID))])
     }
 
     /// `before`: the page after the last one's `next`.

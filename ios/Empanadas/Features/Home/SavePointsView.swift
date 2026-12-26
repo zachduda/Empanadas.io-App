@@ -327,7 +327,7 @@ private struct SavePointCard: View {
     private var saved: some View {
         let when = SavedWhen(point: point)
         return VStack(alignment: .leading, spacing: 3) {
-            WrappingText(when.title)
+            WrappingText(when.title.capitalizedFirst)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
             if !when.ago.isEmpty {
@@ -523,12 +523,6 @@ private struct DeltaPill: View {
     }
 }
 
-private extension String {
-    var capitalizedFirst: String {
-        prefix(1).uppercased() + dropFirst()
-    }
-}
-
 private struct TrendArrow: View {
     let trend: SaveTrend
     @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 9
@@ -697,6 +691,16 @@ struct RestoreSheet: View {
     }
 
     private var restored: some View {
+        GeometryReader { space in
+            ScrollView {
+                restoredNote
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var restoredNote: some View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: checkmarkSize))
@@ -720,7 +724,6 @@ struct RestoreSheet: View {
         }
         .padding(24)
         .frame(maxWidth: 460)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func restore() {
@@ -728,6 +731,7 @@ struct RestoreSheet: View {
         Haptics.play("warning")
         Task {
             if let message = await saves.restore(point, app: model) {
+                Haptics.play("error")
                 failure = message
             } else {
                 Haptics.play("success")

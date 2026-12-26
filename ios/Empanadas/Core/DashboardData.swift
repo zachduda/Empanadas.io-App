@@ -103,10 +103,10 @@ struct Dashboard: Decodable, Equatable {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             total = c.lenient(.total, 0)
-            rank = c.lenient(.rank, "")
+            rank = SiteNames.localized(c.lenient(.rank, ""))
             icon = c.lenient(.icon, "")
             next = try? c.decodeIfPresent(Int.self, forKey: .next)
-            nextRank = try? c.decodeIfPresent(String.self, forKey: .nextRank)
+            nextRank = (try? c.decodeIfPresent(String.self, forKey: .nextRank)).map(SiteNames.localized)
             progress = c.lenient(.progress, 0.0)
         }
     }
@@ -467,6 +467,16 @@ enum SpinHistory {
             case .all: String(localized: "all time")
             }
         }
+
+        var heading: String {
+            switch self {
+            case .week: String(localized: "This Week")
+            case .month: String(localized: "This Month")
+            case .quarter: String(localized: "In 3 Months")
+            case .year: String(localized: "This Year")
+            case .all: String(localized: "All Time (spins)", defaultValue: "All Time")
+            }
+        }
     }
 
     static func points(_ days: [Dashboard.SpinDay], calendar: Calendar = gregorian) -> [SpinPoint] {
@@ -737,7 +747,8 @@ struct Leaderboard: Decodable, Equatable {
         // Shown apart from its number, so the catalog can't pick the plural.
         let one = count == 1
         return switch board {
-        case .spin: one ? String(localized: "Spin") : String(localized: "Spins")
+        // "Spin" is also the game's name, which stays as it is.
+        case .spin: one ? String(localized: "Spin (count)", defaultValue: "Spin") : String(localized: "Spins")
         case .flappy, .goop: one ? String(localized: "Point") : String(localized: "Points")
         case .tower, .towerDaily: one ? String(localized: "Floor") : String(localized: "Floors")
         }

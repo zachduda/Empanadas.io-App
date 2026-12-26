@@ -36,7 +36,10 @@ final class SettingsModel {
     func load(app: AppModel, maxAge: TimeInterval = 0) async {
         if isFresh(maxAge) { return }
         // One at a time: a second would end the first's spinner when it finished first.
-        guard !isLoading else { return }
+        if isLoading {
+            let before = updatedAt
+            guard await loadEnded({ isLoading }), updatedAt == before, loadError == nil else { return }
+        }
         let generation = self.generation
         let changes = self.changes
         let invalidated = self.invalidated

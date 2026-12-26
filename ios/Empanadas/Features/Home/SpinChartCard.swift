@@ -144,7 +144,7 @@ struct SpinChartCard: View {
                     .font(.brand(.headline, .bold))
                     .foregroundStyle(gained > 0 ? Game.flappy.textTint : Palette.secondaryText)
                     .contentTransition(.numericText())
-                Text(range.label.capitalized)
+                Text(range.heading)
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
             }
@@ -241,7 +241,7 @@ struct SpinChartCard: View {
 
     private func callout(for point: SpinPoint) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(point.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+            Text(point.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year()).capitalizedFirst)
                 .font(.caption2)
                 .foregroundStyle(Palette.secondaryText)
             Text(mode == .total ? point.total : point.gained, format: .number)

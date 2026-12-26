@@ -40,6 +40,9 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
+                } header: {
+                    ColumnTitle("Leaderboards")
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 }
 
                 // As segmentedUntilLargeText(), in a card of their own.
@@ -75,7 +78,7 @@ struct LeaderboardView: View {
             }
             .listStyle(.insetGrouped)
             .readableListWidth()
-            .navigationTitle("Leaderboards")
+            .tabTitle("Leaderboards")
             .glassNavigationBar()
             .toolbar {
                 if let card = ScoreCard(game, dashboard: model.dashboard.data) {
@@ -218,14 +221,14 @@ private struct LeaderboardBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center) {
+            RowOrStack(spacing: 8) {
                 Image(systemName: "trophy.fill")
                     .font(.headline)
                     .scaledSquare(36, relativeTo: .headline)
                     .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
-                Spacer(minLength: 8)
                 live
+                    .frame(maxWidth: .infinity, alignment: textSize.isAccessibilitySize ? .leading : .trailing)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -294,7 +297,7 @@ private struct LeaderboardBanner: View {
                         .scaledSquare(8, relativeTo: .caption)
                     Text(isOnline ? Self.freshness(generated, now: context.date) : String(localized: "Saved for offline"))
                         .lineLimit(1)
-                        .shrinksToFitWidth(0.5)
+                        .shrinksToFitWidth(0.4)
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)

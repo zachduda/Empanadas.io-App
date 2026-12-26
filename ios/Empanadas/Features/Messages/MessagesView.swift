@@ -260,7 +260,7 @@ struct MessagesView: View {
     }
 
     private var removeTitle: String {
-        let label = confirmingNotMe.map { $0.label.isEmpty ? String(localized: "This Device") : $0.label } ?? ""
+        let label = confirmingNotMe.map { $0.label.isEmpty ? AccountAPI.unnamedDevice : $0.label } ?? ""
         return String(localized: "Remove \(label)?")
     }
 
@@ -378,7 +378,7 @@ struct MessagesView: View {
                             Task { await inbox.loadOlder(app: model) }
                         } label: {
                             HStack {
-                                Text("Load Older Messages")
+                                Text("Show Older Conversations")
                                 if inbox.isLoadingOlder {
                                     Spacer()
                                     ProgressView()
@@ -441,7 +441,7 @@ struct MessagesView: View {
                             asked: asked, pinned: inbox.isPinned(conversation))
         }
         .disabled(conversation.with.playerID.isEmpty)
-        .listRowBackground(isOpen(conversation) ? Color.accentColor.opacity(0.14) : nil)
+        .listRowBackground(isOpen(conversation) ? Palette.accent.opacity(0.14) : nil)
         .contextMenu {
             if conversation.canMessage { ChallengeButton(playerID: conversation.with.playerID) }
             readButton(conversation)
@@ -463,7 +463,7 @@ struct MessagesView: View {
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             readButton(conversation)
-                .tint(.accentColor)
+                .tint(Palette.accent)
             pinButton(conversation)
                 .tint(.orange)
         }
@@ -726,7 +726,7 @@ private struct SearchHitRow: View {
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
                     Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
-                         + MessageSearchModel.marked(hit.message.text, terms: terms))
+                         + MessageSearchModel.marked(MessageText.line(hit.message.text), terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(Palette.secondaryText)
                         .lineLimit(textSize.isAccessibilitySize ? 3 : 2)
@@ -750,7 +750,7 @@ struct PresenceAvatar: View {
                     PresenceDot(state: state)
                         .frame(width: size * 0.28, height: size * 0.28)
                         .overlay(Circle().stroke(ring, lineWidth: 2))
-                        .accessibilityLabel(person.label ?? PresenceDot.name(for: state))
+                        .accessibilityLabel(PresenceWords.seen(person.label, state: state) ?? PresenceDot.name(for: state))
                 }
             }
     }

@@ -118,19 +118,27 @@ struct WelcomeView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 6) {
-            legalLink(String(localized: "Privacy Policy"), title: String(localized: "Privacy Policy"), url: SiteURLs.privacy)
-            Text("·")
-                .accessibilityHidden(true)
-            legalLink(String(localized: "Terms"), title: String(localized: "Terms"), url: SiteURLs.terms)
+        let privacy = legalLink(String(localized: "Privacy Policy"), url: SiteURLs.privacy)
+        let terms = legalLink(String(localized: "Terms"), url: SiteURLs.terms)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                privacy
+                Text("·")
+                    .accessibilityHidden(true)
+                terms
+            }
+            VStack(spacing: 0) {
+                privacy
+                terms
+            }
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(.white.opacity(0.7))
         .buttonStyle(.plain)
     }
 
-    private func legalLink(_ label: String, title: String, url: URL) -> some View {
-        Button { model.openWeb(url, title: title) } label: {
+    private func legalLink(_ label: String, url: URL) -> some View {
+        Button { model.openWeb(url, title: label) } label: {
             Text(label)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())

@@ -46,8 +46,8 @@ struct FeedbackView: View {
                 }
             }
         }
-        // A swipe would throw away what was typed; Cancel is still there.
-        .interactiveDismissDisabled(model.isSending || (!model.sent && !model.cleanedMessage.isEmpty))
+        .interactiveDismissDisabled(model.isSending)
+        .onDisappear { model.keepDraft(app: app) }
         .task { await model.load(app: app) }
         .onChange(of: app.isOnline) { _, online in
             if online { Task { await model.load(app: app) } }

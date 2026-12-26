@@ -44,7 +44,7 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(profile.player.presence?.state, "online")
         XCTAssertEqual(profile.player.starSign?.symbol, "♌")
         XCTAssertEqual(profile.xp?.rank, "Grand Empanada")
-        XCTAssertEqual(profile.xp?.breakdown.map(\.label), ["Lifetime Spins", "Ascentions"])
+        XCTAssertEqual(profile.xp?.breakdown.map(\.label), ["Lifetime Spins", "Ascensions"])
         XCTAssertEqual(profile.stats?.spin?.lifetime, 12000)
         XCTAssertNil(profile.stats?.flappy, "a game never played")
         XCTAssertEqual(profile.stats?.peppers.lifetime, 35)

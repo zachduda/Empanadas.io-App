@@ -44,9 +44,11 @@ final class LeaderboardModel {
         do {
             let fresh = try await app.account.leaderboard(friends: friends)
             guard generation == self.generation else { return }
+            let now = Date()
             board = fresh
-            updatedAt = Date()
+            updatedAt = now
             error = nil
+            HomeScreenWidget.update(board: fresh, asOf: now, dashboard: app.dashboard.data)
         } catch let failure as AccountError {
             guard generation == self.generation, !Task.isCancelled else { return }
             if failure == .signedOut { app.observe(.unsure) }

@@ -70,13 +70,13 @@ final class MessagePreviewTests: XCTestCase {
     @MainActor
     func testTheExtensionIsGivenWhatItNeedsAndNothingOnceItShouldnt() throws {
         MessageKeychain.inMemory = [:]
-        MessagePreviewKeychain.inMemory = .some(nil)
+        SharedSecret.inMemory = [:]
         let owner = UserDefaults.standard.string(forKey: MessageStore.ownerKey)
         defer {
             MessageKeychain.sessionAccount = nil
             MessagePreviews.forget()
             MessageKeychain.inMemory = nil
-            MessagePreviewKeychain.inMemory = nil
+            SharedSecret.inMemory = nil
             UserDefaults.standard.set(owner, forKey: MessageStore.ownerKey)
             UserDefaults.standard.removeObject(forKey: MessagesLock.key)
         }

@@ -84,8 +84,6 @@ enum SessionTime {
     static func ago(_ seconds: Int?, now: Date = Date()) -> String {
         guard let seconds else { return "" }
         if seconds < 60 { return String(localized: "Just now") }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: now.addingTimeInterval(-Double(seconds)), relativeTo: now)
+        return RelativeDateTimeFormatter().localizedString(for: now.addingTimeInterval(-Double(seconds)), relativeTo: now).capitalizedFirst
     }
 }

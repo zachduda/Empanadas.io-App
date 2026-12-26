@@ -60,9 +60,9 @@ struct PlayerProfile: Decodable, Equatable {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            name = c.lenient(.name, "")
+            name = SiteNames.localized(c.lenient(.name, ""))
             symbol = c.lenient(.symbol, "")
-            blurb = c.lenient(.blurb, "")
+            blurb = SiteNames.localized(c.lenient(.blurb, ""))
         }
     }
 
@@ -142,7 +142,7 @@ struct PlayerProfile: Decodable, Equatable {
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
-                label = c.lenient(.label, "")
+                label = SiteNames.localized(c.lenient(.label, ""))
                 xp = c.lenient(.xp, 0)
                 percent = c.lenient(.percent, 0)
             }
@@ -166,11 +166,11 @@ struct PlayerProfile: Decodable, Equatable {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             total = c.lenient(.total, 0)
-            rank = c.lenient(.rank, "")
+            rank = SiteNames.localized(c.lenient(.rank, ""))
             icon = c.lenient(.icon, "")
-            range = c.lenient(.range, "")
+            range = SiteNames.localized(c.lenient(.range, ""))
             next = try? c.decodeIfPresent(Int.self, forKey: .next)
-            nextRank = try? c.decodeIfPresent(String.self, forKey: .nextRank)
+            nextRank = (try? c.decodeIfPresent(String.self, forKey: .nextRank)).map(SiteNames.localized)
             progress = c.lenient(.progress, 0.0)
             breakdown = c.lenient(.breakdown, [])
         }
@@ -466,4 +466,9 @@ struct Lenient<T: Decodable>: Decodable {
     init(from decoder: Decoder) throws {
         value = try? T(from: decoder)
     }
+}
+
+/// What the site sends in English from a fixed list (accountXp, xpRank and starSignBlurb there), in the player's language when the catalog has it.
+enum SiteNames {
+    static func localized(_ name: String) -> String { Bundle.main.localizedString(forKey: name, value: name, table: nil) }
 }

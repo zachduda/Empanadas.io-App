@@ -286,6 +286,14 @@ extension StatusPage: WKNavigationDelegate {
         return allows(url) ? .allow : .cancel
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard navigationResponse.isForMainFrame, let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode,
+              (500...599).contains(status) else { return .allow }
+        endRefreshing()
+        loadError = WebPage.ServerError(status: status)
+        return .cancel
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         loadError = nil
     }

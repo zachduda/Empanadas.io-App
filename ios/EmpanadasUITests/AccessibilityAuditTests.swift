@@ -30,12 +30,12 @@ final class AccessibilityAuditTests: XCTestCase {
         let screenshot = app.screenshot()
         let snapshot = try app.snapshot()
         let texts = texts(in: snapshot, within: visible)
-        let disabled = disabled(in: snapshot)
+        let faint = disabled(in: snapshot) + scrolledUnder(app.navigationBars.firstMatch, in: snapshot)
         var issues: [String] = []
         var frames: [CGRect] = []
         func run(_ types: XCUIAccessibilityAuditType) throws {
             try app.performAccessibilityAudit(for: types) { issue in
-                if self.isFalsePositive(issue, among: texts, disabled: disabled, within: visible, in: screenshot.image) { return true }
+                if self.isFalsePositive(issue, among: texts, faint: faint, within: visible, in: screenshot.image) { return true }
                 let element = issue.element.map { "type \($0.elementType.rawValue) '\($0.label)' \($0.frame)" } ?? "no element"
                 issues.append("\(screen): \(issue.compactDescription): \(element): \(issue.detailedDescription)"
                     .replacingOccurrences(of: "\n", with: " "))
@@ -66,6 +66,20 @@ final class AccessibilityAuditTests: XCTestCase {
         element.isEnabled ? element.children.flatMap { disabled(in: $0) } : [element.frame.insetBy(dx: -1, dy: -1)]
     }
 
+    /// What has scrolled under the see-through top bar, or into the blur just below it.
+    @MainActor
+    private func scrolledUnder(_ bar: XCUIElement, in snapshot: any XCUIElementSnapshot) -> [CGRect] {
+        guard bar.exists else { return [] }
+        func content(_ element: any XCUIElementSnapshot) -> [CGRect] {
+            guard element.elementType != .navigationBar else { return [] }
+            return (element.elementType == .staticText ? [element.frame] : []) + element.children.flatMap { content($0) }
+        }
+        let frame = bar.frame
+        let texts = content(snapshot)
+        guard texts.contains(where: { $0.intersects(frame) }) else { return [] }
+        return texts.filter { $0.minY < frame.maxY + 24 }.map { $0.insetBy(dx: -1, dy: -1) }
+    }
+
     /// Everything written there, except on disabled controls.
     @MainActor
     private func texts(in element: any XCUIElementSnapshot, within visible: CGRect) -> [CGRect] {
@@ -76,7 +90,7 @@ final class AccessibilityAuditTests: XCTestCase {
 
     /// Only findings checked by eye or measured on the screenshots.
     @MainActor
-    private func isFalsePositive(_ issue: XCUIAccessibilityAuditIssue, among texts: [CGRect], disabled: [CGRect],
+    private func isFalsePositive(_ issue: XCUIAccessibilityAuditIssue, among texts: [CGRect], faint: [CGRect],
                                  within visible: CGRect, in image: UIImage) -> Bool {
         let label = issue.element?.label ?? ""
         // An email address and the site's name are what VoiceOver should say.
@@ -88,7 +102,7 @@ final class AccessibilityAuditTests: XCTestCase {
             // The audit misreads text on gradients and tinted cards, and now and then doesn't say which text it means; 4.5:1 is what small text needs. Under the see-through tab bar, or scrolled out of sight, it measures the bar's pixels.
             let frames = issue.element.map { [$0.frame] } ?? texts
             return frames.allSatisfy { frame in
-                frame.maxY > visible.maxY || disabled.contains { $0.contains(frame) } || contrast(in: frame, of: image) >= 4.5
+                frame.maxY > visible.maxY || faint.contains { $0.contains(frame) } || contrast(in: frame, of: image) >= 4.5
             }
         case .textClipped:
             // Without an element, it was a text the screen laid out anew at another size, which the audit can't find again. The others are whole at every size: the system's search field, a line with an emoji (which the audit takes for taller) and an address that breaks after its @.

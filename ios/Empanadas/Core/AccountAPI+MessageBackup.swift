@@ -578,8 +578,6 @@ extension AccountAPI {
 
     func historyReceived() {
         opened = [:]
-        lateSlots = []
-        frankedBySlot = [:]
         signers = [:]
     }
 }

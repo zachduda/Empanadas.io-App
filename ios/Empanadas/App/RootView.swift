@@ -113,7 +113,7 @@ struct RootView: View {
     }
 }
 
-/// Puts the app's light or dark on the window itself, so everything follows. preferredColorScheme has been known not to give the window back to the device's setting when it goes back to nil (Dark, then Match Device).
+/// Puts the app's light or dark, and its accent colour, on the window itself, so everything follows. preferredColorScheme has been known not to give the window back to the device's setting when it goes back to nil (Dark, then Match Device).
 private struct WindowStyle: UIViewRepresentable {
     let style: UIUserInterfaceStyle
 
@@ -137,9 +137,12 @@ private struct WindowStyle: UIViewRepresentable {
             apply()
         }
 
+        private static let tint = UIColor(Palette.accent)
+
         private func apply() {
-            guard let window, window.overrideUserInterfaceStyle != style else { return }
-            window.overrideUserInterfaceStyle = style
+            guard let window else { return }
+            window.tintColor = Self.tint
+            if window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
         }
     }
 }

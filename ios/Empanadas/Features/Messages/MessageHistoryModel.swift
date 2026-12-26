@@ -213,13 +213,14 @@ final class MessageHistoryModel {
     }
 
     static func count(_ n: Int) -> String { String(localized: "\(n) messages") }
+    private static func olderCount(_ n: Int) -> String { String(localized: "\(n) older messages") }
 
     enum Result { case restored, sent(String), copy(String), received }
 
     /// What a grant run did, and why when nothing went. unopenable: messages the granting key couldn't open itself.
     static func result(_ kind: Result, _ done: AccountAPI.HistoryProgress) -> String {
         let n = done.granted, missing = done.unopenable
-        let older = String(localized: "\(missing) older messages")
+        let older = olderCount(missing)
         func sent(_ name: String, copy: Bool) -> String {
             let place = copy ? String(localized: "\(name)'s new device") : name
             if n > 0 {
@@ -270,7 +271,7 @@ final class MessageHistoryModel {
 
     static func backedUp(_ done: AccountAPI.HistoryProgress) -> String {
         (done.granted > 0 ? String(localized: "\(count(done.granted)) backed up.") + " " : "")
-            + (done.unopenable > 0 ? String(localized: "\(count(done.unopenable)) older ones couldn't be, because this \(AccountAPI.deviceLabel) can't read them. Turn backup on from a device that can to include them.") + " " : "")
+            + (done.unopenable > 0 ? String(localized: "\(olderCount(done.unopenable)) couldn't be, because this \(AccountAPI.deviceLabel) can't read them. Turn backup on from a device that can to include them.") + " " : "")
             + String(localized: "New messages are backed up as they arrive.") + " "
     }
 

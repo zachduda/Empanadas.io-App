@@ -218,6 +218,7 @@ struct AnnouncementView: View {
             let reply = try await model.account.announcement(id: id)
             post = reply.post
             isMissing = reply.post == nil
+            if let post { await model.updates.opened(post.id, app: model) }
         } catch {
             guard !Task.isCancelled else { return }
             failed = post == nil
@@ -232,6 +233,18 @@ struct AnnouncementCard: View {
     var featured = false
 
     private var title: String { post.title.isEmpty ? String(localized: "Announcement") : post.title }
+
+    private var share: some View {
+        ShareLink(item: SiteURLs.update(post.id), subject: Text(title)) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(featured ? Color.white : Palette.accentText)
+                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share \(title)")
+    }
 
     var body: some View {
         if featured {
@@ -250,7 +263,10 @@ struct AnnouncementCard: View {
                     .font(.brand(.title3, .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                byline(onBanner: false)
+                HStack(spacing: 8) {
+                    byline(onBanner: false)
+                    share
+                }
                 Divider()
                 details
             }
@@ -281,7 +297,10 @@ struct AnnouncementCard: View {
                     .font(.brand(.title2, .extraBold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                byline(onBanner: true)
+                HStack(spacing: 8) {
+                    byline(onBanner: true)
+                    share
+                }
             }
             .foregroundStyle(.white)
             .padding(18)
@@ -303,7 +322,7 @@ struct AnnouncementCard: View {
     private var details: some View {
         PostBody(blocks: post.blocks)
         if let edited = post.edited, !edited.isEmpty {
-            Label("Edited \(edited)", systemImage: "pencil")
+            Label("Edited \(PresenceWords.ago(edited))", systemImage: "pencil")
                 .font(.caption)
                 .foregroundStyle(Palette.secondaryText)
         }
@@ -341,12 +360,12 @@ struct AnnouncementCard: View {
                             .foregroundStyle(onBanner ? Color.white : Palette.accentText)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(onBanner ? Color.black.opacity(0.22) : Color.accentColor.opacity(0.12),
+                            .background(onBanner ? Color.black.opacity(0.22) : Palette.accent.opacity(0.12),
                                         in: Capsule())
                     }
                 }
                 if !post.date.isEmpty {
-                    Text("Posted \(post.date)")
+                    Text("Posted \(PresenceWords.ago(post.date))")
                         .font(.caption)
                         .foregroundStyle(onBanner ? Color.white : Palette.secondaryText)
                 }

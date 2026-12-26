@@ -133,11 +133,11 @@ struct MessageHistoryView: View {
 
     private var removingName: String {
         guard let removing else { return "" }
-        return removing.label.isEmpty ? String(localized: "This Device") : removing.label
+        return removing.label.isEmpty ? AccountAPI.unnamedDevice : removing.label
     }
 
     private var foundName: String {
-        guard let found = history.found, !found.label.isEmpty else { return String(localized: "This Device") }
+        guard let found = history.found, !found.label.isEmpty else { return AccountAPI.unnamedDevice }
         return found.label
     }
 

@@ -1,14 +1,45 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "📷 Photo" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "📷 Foto"
+          }
+        }
+      }
+    },
     "Played %@" : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugado %@"
+          }
+        }
+      }
     },
     "Played just now" : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugado hace un momento"
+          }
+        }
+      }
     },
     "Sent you a message." : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te envió un mensaje."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

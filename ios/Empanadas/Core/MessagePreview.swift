@@ -40,7 +40,7 @@ enum MessagePreview {
     }
 
     static func line(_ text: String) -> String {
-        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let words = MessageText.line(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return words.count > maxLength ? words.prefix(maxLength - 1) + "\u{2026}" : words
     }
 }

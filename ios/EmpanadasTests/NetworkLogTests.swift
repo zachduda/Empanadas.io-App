@@ -18,7 +18,7 @@ final class NetworkLogTests: XCTestCase {
     }
 
     func testSensitiveKeysAreRedacted() {
-        for key in ["csrf", "access_token", "publicKey", "pin", "email", "message_cipher", "sealed", "franking", "text", "deviceId", "preview", "note", "m"] {
+        for key in ["csrf", "access_token", "publicKey", "pin", "email", "message_cipher", "sealed", "franking", "text", "deviceId", "preview", "note", "m", "photo", "photo_seed", "photo_info"] {
             XCTAssertTrue(NetworkLog.isSensitive(key), key)
         }
         for key in ["ok", "reason", "username", "status", "message", "keyboard", "score", "mode"] {

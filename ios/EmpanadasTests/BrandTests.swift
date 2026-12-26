@@ -12,6 +12,17 @@ final class BrandTests: XCTestCase {
         }
     }
 
+    /// Without it every button, link and the selected tab is the system's blue.
+    func testTheAccentIsTheSites() throws {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "NSAccentColorName") as? String, "AccentColor")
+        let brand = try XCTUnwrap(UIColor(named: "AccentColor"))
+        for (style, red) in [(UIUserInterfaceStyle.light, 0x37), (.dark, 0x5B)] {
+            var found: CGFloat = 0
+            brand.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&found, green: nil, blue: nil, alpha: nil)
+            XCTAssertEqual(found, CGFloat(red) / 255, accuracy: 0.01)
+        }
+    }
+
     func testNoWordIsBrokenAtTheLargestTextSize() {
         func height(_ view: some View) -> CGFloat {
             UIHostingController(rootView: view.font(.brand(.headline, .semibold)).dynamicTypeSize(.accessibility5))

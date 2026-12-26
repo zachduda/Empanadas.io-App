@@ -47,6 +47,8 @@ final class ScreenshotTests: XCTestCase {
     private static let more = [
         Screen(name: "conversation", tab: .messages,
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
+        Screen(name: "photos", view: { AnyView(photos) }),
+        Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "find-friends", route: ProfileRoute.findFriends),
         Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
         Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
@@ -58,7 +60,63 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "advanced", view: { AnyView(NavigationStack { AdvancedSettingsView() }) }),
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
+        Screen(name: "widgets", view: { AnyView(widgets) }),
     ]
+
+    /// The Friends and Leaderboard widgets on an iPhone SE's Home Screen and a larger phone's, but for what the Home Screen does to them.
+    private static var widgets: some View {
+        let now = Date()
+        let dashboard = DemoData.answer(for: SiteURLs.appDashboard).flatMap { try? JSONDecoder().decode(Dashboard.self, from: $0) }
+        let board = DemoData.answer(for: SiteURLs.appLeaderboard).flatMap { try? JSONDecoder().decode(Leaderboard.self, from: $0) }
+        let friends = dashboard.map { HomeScreenWidget.friends($0.friends, asOf: now) }
+        let boards = board.map { HomeScreenWidget.boards($0, dashboard: dashboard, asOf: now) }
+        let games = WidgetBoard.all(HomeScreenWidget.snapshot(dashboard: dashboard, lastPlayed: [:]).games)
+        let pictures = [DemoData.picture].compactMap(SiteURLs.resolve).reduce(into: [URL: UIImage]()) { $0[$1] = UIImage(data: DemoData.plate) }
+
+        func widget(_ size: CGSize, _ tint: UInt32, _ content: some View) -> some View {
+            content
+                .padding(16)
+                .frame(width: size.width, height: size.height)
+                .background { GameBackground(tint: tint) }
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        func people(_ size: CGSize, _ snapshot: FriendsSnapshot?, signedIn: Bool = true, at date: Date) -> some View {
+            widget(size, FriendsWidgetView.tint, FriendsWidgetView(snapshot: snapshot, signedIn: signedIn, pictures: pictures, now: date, large: size.height > 200))
+        }
+        func ranks(_ size: CGSize, _ game: WidgetBoard, friends: Bool = false, signedIn: Bool = true) -> some View {
+            widget(size, game.tint, LeaderboardWidgetView(board: game, friends: friends, snapshot: boards, signedIn: signedIn, pictures: pictures, now: now, large: size.height > 200))
+        }
+        let (medium, large) = (CGSize(width: 321, height: 148), CGSize(width: 321, height: 324))
+        let (wide, tall) = (CGSize(width: 364, height: 170), CGSize(width: 364, height: 382))
+        return ScrollView {
+            VStack(spacing: 14) {
+                people(medium, friends, at: now)
+                people(wide, friends, at: now.addingTimeInterval(3000))
+                people(large, friends, at: now)
+                people(medium, nil, signedIn: false, at: now)
+                ForEach(games.prefix(4), id: \.id) { ranks($0.id == "spin" ? wide : medium, $0, friends: $0.id == "tower_daily") }
+                ranks(large, games[0])
+                ranks(tall, games[1], friends: true)
+                ranks(medium, games[0], signedIn: false)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+    }
+
+    /// Two picked, and one still being made ready.
+    private static var photos: some View {
+        let draft = PhotoDraft.of(DemoData.palID), plate = DemoData.plate
+        draft.add([{ plate }, { plate }, { try await Task.sleep(for: .seconds(60)); return nil }], maxBytes: nil) { _ in }
+        return NavigationStack { ConversationView(id: DemoData.palID, name: "pal") }
+    }
+
+    private static var photo: some View {
+        var message = DirectMessage(id: DemoData.photoID, fromMe: false, text: MessageText.photoWords("lunch is served"), sent: Date(timeIntervalSince1970: 1_764_147_600))
+        message.photo = DemoData.photo?.opens
+        return PhotoViewer(message: message, sender: "pal")
+    }
 
     private static var notices: some View {
         let link = AppAlert.Link(url: SiteURLs.page("/v2/updates"), label: "Read More")
@@ -116,6 +174,8 @@ final class ScreenshotTests: XCTestCase {
     override func tearDown() async throws {
         guard directory != nil else { return }
         OfflineStore.clear()
+        MessageStore.forget()
+        MessageKeychain.inMemory = nil
         OfflineGamesRecord.forget()
         UserDefaults.standard.set(wasSignedIn, forKey: Preferences.signedInKey)
         UserDefaults.standard.set(lastSeenUpdate, forKey: Preferences.updatesSeenKey)
@@ -215,6 +275,8 @@ final class ScreenshotTests: XCTestCase {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(origin: .zero, size: size.size)
         window.rootViewController = host
+        // As RootView does the app's own.
+        window.tintColor = UIColor(Palette.accent)
         window.isHidden = false
         defer {
             window.isHidden = true
@@ -242,16 +304,21 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// Until nothing is left to scroll to. A few times over, since a list only knows its height once its rows are laid out.
+    /// Until nothing is left to scroll to, and what moved meanwhile is at rest. A few times over, since a list only knows its height once its rows are laid out.
     private func grow(_ window: UIWindow) async throws {
-        for _ in 0..<6 {
+        var resting = false
+        for _ in 0..<8 {
             guard let scroll = Self.scrollViews(in: window).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
             let insets = scroll.adjustedContentInset
             let hidden = (scroll.contentSize.height + insets.top + insets.bottom - scroll.bounds.height).rounded(.up)
-            guard hidden > 0 else { return }
-            window.frame.size.height += hidden
-            window.layoutIfNeeded()
-            try await Task.sleep(for: .milliseconds(300))
+            if hidden > 0 {
+                window.frame.size.height += hidden
+                window.layoutIfNeeded()
+            } else if resting {
+                return
+            }
+            resting = hidden <= 0
+            try await Task.sleep(for: .milliseconds(resting ? 600 : 300))
         }
     }
 

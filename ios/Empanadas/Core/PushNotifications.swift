@@ -390,6 +390,9 @@ enum PushToken {
         return "production"
         #endif
     }
+
+    /// What the app shows here, of the languages it has.
+    static var language: String { Bundle.main.preferredLocalizations.first ?? "en" }
 }
 
 enum PushPermission: Equatable, Sendable {
@@ -434,11 +437,12 @@ final class PushNotifications: NSObject {
     private static let sentAtKey = "push.sentAt"
     /// The zone the site was given with it: a trip somewhere else sends it again, so the daily reminder comes at 8PM there.
     private static let sentZoneKey = "push.sentZone"
+    private static let sentLanguageKey = "push.sentLanguage"
     private static func choiceKey(_ kind: PushKind) -> String { "push.\(kind.rawValue)" }
     private static let sentOffKey = "push.sentOff"
-    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores, 4 messages, friend requests and challenges.
+    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores, 4 messages, friend requests and challenges, 5 the app's language.
     private static let sentVersionKey = "push.sentVersion"
-    private static let version = 4
+    private static let version = 5
     /// Counts sign-ins and sign-outs.
     @ObservationIgnored private var signInEpoch = 0
     /// The sign-out couldn't reach the site.
@@ -508,6 +512,7 @@ final class PushNotifications: NSObject {
         let off = self.off
         if defaults.string(forKey: Self.sentTokenKey) == token,
            defaults.string(forKey: Self.sentZoneKey) == zone,
+           defaults.string(forKey: Self.sentLanguageKey) == PushToken.language,
            Set(defaults.stringArray(forKey: Self.sentOffKey) ?? []) == Set(off.map(\.rawValue)),
            defaults.integer(forKey: Self.sentVersionKey) == Self.version,
            let at = defaults.object(forKey: Self.sentAtKey) as? Date,
@@ -525,6 +530,7 @@ final class PushNotifications: NSObject {
                 }
                 defaults.set(token, forKey: Self.sentTokenKey)
                 defaults.set(zone, forKey: Self.sentZoneKey)
+                defaults.set(PushToken.language, forKey: Self.sentLanguageKey)
                 defaults.set(off.map(\.rawValue), forKey: Self.sentOffKey)
                 defaults.set(Self.version, forKey: Self.sentVersionKey)
                 defaults.set(Date(), forKey: Self.sentAtKey)

@@ -159,7 +159,7 @@ struct DailyRewardCard: View {
                           time: still ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
             }
             .frame(width: chipFlame * 0.8, height: chipFlame)
-            Text(lit ? String(localized: "\(daily.streak.formatted())-day streak") : String(localized: "No streak yet"))
+            Text(lit ? String(localized: "\(daily.streak)-day streak") : String(localized: "No streak yet"))
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -183,7 +183,7 @@ struct DailyRewardCard: View {
             return String(localized: "Today's \(daily.reward.formatted()) peppers are yours. Tomorrow pays \(daily.tomorrow.formatted()).")
         }
         if daily.streak > 0 {
-            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak.formatted())\u{2011}day streak alive.")
+            return String(localized: "Claim today's \(daily.reward.formatted()) peppers to keep your \(daily.streak)\u{2011}day streak alive.")
         }
         if daily.total > 0 {
             return String(localized: "Your streak went out. Light it back up today!")

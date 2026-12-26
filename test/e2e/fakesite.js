@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
+const dme2ee = require('../../lib/dme2ee');
 const resourcesLib = require('../../lib/resources');
 
 const ME = '1a2b3c4d-0000-4000-8000-00000000c0de';
@@ -55,6 +56,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
 		saves: [],
 		early: true,
+		photos: new Map(),
 		messages: new Map([[FRIENDS[0][0], [
 			{ id: 1, from_me: true, text: 'gg on that last prestige!', sent: Math.floor(Date.now() / 1000) - 7200, read: true },
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
@@ -182,8 +184,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 	const canMessage = (id) => (state.blocked.has(id) ? 'blocked' : state.friends.has(id) ? null : 'not_friends');
 	const dashed = (raw) => String(raw || '').toLowerCase().replace(/-/g, '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 
+	const raw = (id) => id.replace(/-/g, '');
+	const me = { me: raw(ME) };
 	function messages(req, url, form) {
 		if (req.method !== 'POST') {
+			const photo = url.searchParams.get('photo');
+			if (photo) return state.photos.has(Number(photo)) ? { bytes: state.photos.get(Number(photo)) } : { status: 404, body: { ok: false, api: 1, reason: 'not_found' } };
 			const id = url.searchParams.get('with');
 			const q = url.searchParams.get('search');
 			if (q) {
@@ -207,7 +213,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const other = dashed(id);
 			const list = state.messages.get(other) || [];
 			const after = Number(url.searchParams.get('after')) || 0;
-			return { ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
+			const keys = state.theirKey ? { keys: { mine: [], theirs: [{ device: state.theirKey.device, key: state.theirKey.publicKey }] } } : {};
+			return { ...me, ...keys, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
 				messages: list.filter((m) => m.id > after), has_more: false,
 				seen_up_to: list.filter((m) => m.from_me && m.read).reduce((n, m) => Math.max(n, m.id), 0), max_length: 1000, csrf };
 		}
@@ -234,8 +241,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			return { ok: true, api: 1, blocked: action === 'block', unread: 0 };
 		}
 		if (action === 'report') {
-			state.reports.push({ message: Number(form.get('message')), reason: form.get('reason'), note: form.get('note') });
+			state.reports.push({ message: Number(form.get('message')), reason: form.get('reason'), note: form.get('note'), text: form.get('text'), photo: form.get('photo_info') });
 			return { ok: true, api: 1, reported: true };
+		}
+		if (action === 'register_key') {
+			state.deviceKey = form.get('public_key');
+			return { ok: true, api: 1 };
 		}
 		return { status: 400, body: { ok: false, api: 1, reason: 'unknown_action' } };
 	}
@@ -245,6 +256,18 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		list.push({ id: ++state.messageId, from_me: false, text, sent: Math.floor(Date.now() / 1000), read: false });
 		state.messages.set(id, list);
 		for (const m of list) if (m.from_me) m.read = true;
+	};
+
+	// Sealed for the app's key, as another player's app sends it. Its id.
+	state.sendPhoto = async (id, jpeg, caption) => {
+		const theirs = state.theirKey = state.theirKey || await dme2ee.newDeviceKey(true);
+		const { sealed, info } = await dme2ee.sealPhoto(jpeg);
+		const message = { id: ++state.messageId, from_me: false, text: 'Encrypted message', sent: Math.floor(Date.now() / 1000), read: false, nonce: crypto.randomBytes(16).toString('hex') };
+		message.cipher = await dme2ee.seal(dme2ee.photoWords(caption), [{ device: await dme2ee.deviceId(state.deviceKey), key: state.deviceKey }],
+			{ from: theirs, sender: raw(id), recipient: raw(ME), nonce: message.nonce, photo: info });
+		state.photos.set(message.id, Buffer.from(sealed));
+		state.messages.set(id, (state.messages.get(id) || []).concat(message));
+		return message.id;
 	};
 
 	function signedIn(req) {
@@ -441,6 +464,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			}
 			case '/v2/app/messages.php': {
 				const answer = messages(req, url, form);
+				if (answer.bytes) return send(res, 200, answer.bytes, { 'content-type': 'application/octet-stream' });
 				return answer.status ? send(res, answer.status, answer.body) : send(res, 200, answer);
 			}
 			case '/v2/app/daily.php': {

@@ -162,7 +162,9 @@ extension ConversationView {
             }
             Button("Cancel", role: .cancel) { reportNote = "" }
         } message: { target in
-            Text("Report it as \(target.reason.title.lowercased())? We'll take a look, and \(name) won't know who reported it.")
+            Text(target.message.hasPhoto
+                 ? String(localized: "Report it as \(target.reason.title.lowercased())? We'll take a look, at the photo too, and \(name) won't know who reported it.")
+                 : String(localized: "Report it as \(target.reason.title.lowercased())? We'll take a look, and \(name) won't know who reported it."))
         }
         .alert("Thanks for Telling Us", isPresented: $offeringBlock) {
             Button("Block \(name)", role: .destructive) {

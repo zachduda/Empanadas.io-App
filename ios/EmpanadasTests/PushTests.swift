@@ -185,13 +185,14 @@ final class PushTests: XCTestCase {
         let api = AccountAPI(protocolClasses: [PushSite.self])
         _ = try await api.conversations()
         let token = String(repeating: "a1", count: 32)
-        try await api.registerPush(token: token, environment: "sandbox", timeZone: "America/Chicago")
+        try await api.registerPush(token: token, environment: "sandbox", timeZone: "America/Chicago", language: "es")
         try await api.unregisterPush(token: token)
         XCTAssertEqual(PushSite.posted.count, 2)
         XCTAssertEqual(PushSite.posted[0]["action"], "register")
         XCTAssertEqual(PushSite.posted[0]["token"], token)
         XCTAssertEqual(PushSite.posted[0]["environment"], "sandbox")
         XCTAssertEqual(PushSite.posted[0]["timezone"], "America/Chicago", "the zone the daily reminder is sent at 8PM in")
+        XCTAssertEqual(PushSite.posted[0]["language"], "es", "what the notifications are worded in")
         for kind in ["messages", "friends", "challenges", "scores", "reminders", "broadcast"] {
             XCTAssertEqual(PushSite.posted[0][kind], "1", "\(kind) is on unless turned off")
         }

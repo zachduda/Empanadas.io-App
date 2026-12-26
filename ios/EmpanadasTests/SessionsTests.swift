@@ -64,6 +64,8 @@ final class SessionsTests: XCTestCase {
         XCTAssertEqual(SessionsModel.message(for: .unavailable("current")), "To sign out this device, use Sign Out in Settings.")
         XCTAssertTrue(SessionsModel.message(for: .unavailable("tfa_required")).contains("Two-Factor Authentication"))
         XCTAssertEqual(SessionTime.ago(5), "Just now")
+        XCTAssertEqual(SessionTime.ago(3 * 3600), "3 hours ago")
+        XCTAssertEqual(SessionTime.ago(8 * 86400), "1 week ago")
         XCTAssertEqual(SessionTime.ago(nil), "")
     }
 }

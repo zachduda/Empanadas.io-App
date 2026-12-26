@@ -101,8 +101,12 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var resealed = false
     /// Its envelope says so too (r: 1): sealed by its sender. Without, a reseal from an older client, by a device of either player.
     var late = false
+    /// From its envelope alone, never the site's word (nor decoded: MessageCache keeps them apart).
+    var photo: MessageCrypto.Photo?
+    var photoBroken = false
 
     var encrypted: Bool { cipher != nil }
+    var hasPhoto: Bool { (photo != nil || photoBroken) && !deleted && !sealed }
 
     enum CodingKeys: String, CodingKey {
         case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed, late
@@ -147,12 +151,15 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var shownText: String {
         if deleted { return String(localized: "Message deleted") }
         if sealed { return String(localized: "\u{1F512} Can't be read on this device") }
-        return text
+        return MessageText.line(text)
     }
+
+    /// Under its photo.
+    var caption: String { MessageText.photoCaption(text) }
 
     /// By the site's clock (`serverNow`).
     func canEdit(serverNow: Date) -> Bool {
-        guard kind == nil, fromMe, id > 0, !deleted, !sealed, let editableUntil else { return false }
+        guard kind == nil, fromMe, id > 0, !deleted, !sealed, !hasPhoto, let editableUntil else { return false }
         return serverNow < editableUntil
     }
 }
@@ -562,9 +569,16 @@ struct MessageThread: Decodable, Equatable {
     var muted: ConversationMute?
     /// Nil from a site from before, or a poll.
     var restore: MessageRestore?
+    /// The most a sealed photo can be: 0 with photos turned off, nil from a site from before them.
+    var photoBytes: Int?
+
+    private struct Photos: Decodable {
+        var maxBytes: Int
+        enum CodingKeys: String, CodingKey { case maxBytes = "max_bytes" }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore
+        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore, photos
         case plainLeft = "plain_left"
         case anyReaction = "any_reaction"
         case canMessage = "can_message"
@@ -604,6 +618,7 @@ struct MessageThread: Decodable, Equatable {
         plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil
         muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
         restore = c.contains(.restore) ? c.lenient(.restore, MessageRestore()) : nil
+        photoBytes = c.contains(.photos) ? ((try? c.decodeIfPresent(Photos.self, forKey: .photos)) ?? nil)?.maxBytes ?? 0 : nil
     }
 }
 
@@ -663,6 +678,11 @@ struct ChangedMessage: Decodable {
     var message: DirectMessage
 }
 
+struct UploadedPhoto: Decodable {
+    /// What its message names it by.
+    var photo: String
+}
+
 struct SentMessage: Decodable {
     var message: DirectMessage
     /// The nonce had been used: this is the message stored the first time.
@@ -698,6 +718,7 @@ struct MessageRefusal: LocalizedError, Equatable {
         "no_keys", "keys_changed", "too_late", "deleted", "encryption_required", "invalid",
         "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code", "wrong_key", "not_passkey",
         "last_copy", "no_other_copy",
+        "photos_off", "too_large", "photo_limit", "photos_full", "photo_gone", "not_editable",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
@@ -707,7 +728,7 @@ struct MessageRefusal: LocalizedError, Equatable {
 
     /// The site won't take this message as it is, so it isn't resent by itself: the box went, or the words were refused.
     var isFinal: Bool {
-        closesConversation || ["too_long", "empty", "invalid", "self", "not_found"].contains(reason)
+        closesConversation || ["too_long", "empty", "invalid", "self", "not_found", "too_large", "photo_gone", "photo_lost"].contains(reason)
     }
 
     static func == (a: MessageRefusal, b: MessageRefusal) -> Bool {
@@ -733,6 +754,14 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "self": return String(localized: "You can't message yourself.")
         case "no_keys": return name.isEmpty ? String(localized: "They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.")
             : String(localized: "\(name) has no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.")
+        case "no_photo_keys": return String(localized: "Photos are always encrypted, and \(who) has no device set up for that yet. They need to open Messages on the website or an updated app.")
+        case "photos_off": return String(localized: "Photos can't be sent right now.")
+        case "too_large": return String(localized: "That picture is too big to send.")
+        case "photo_limit": return String(localized: "You've sent a lot of photos today. Try again tomorrow.")
+        case "photos_full": return String(localized: "There's no room for more of your photos. Deleting some you've sent makes room after 30 days.")
+        case "photo_gone": return String(localized: "That photo couldn't be sent. Try again.")
+        case "photo_lost": return String(localized: "That photo isn't on this device any more.")
+        case "not_editable": return String(localized: "Messages with a photo can't be changed, only deleted.")
         case "keys_changed": return String(localized: "Their devices changed. Try again.")
         case "too_late": return String(localized: "Messages can only be edited for a minute after they're sent.")
         case "deleted": return String(localized: "That message was deleted.")

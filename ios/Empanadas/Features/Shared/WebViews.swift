@@ -72,7 +72,7 @@ struct WebScreen: View {
         if let server = error as? WebPage.ServerError {
             return ConnectionErrorView(
                 title: String(localized: "Server Error"),
-                message: String(localized: "There was an issue connecting to the server. Try again? (\(server.status))"),
+                message: String(localized: "There was an issue connecting to the server. Try again? (\(String(server.status)))"),
                 systemImage: "exclamationmark.icloud",
                 offersStatus: true
             ) { page.reload() }
@@ -98,7 +98,7 @@ struct WebScreen: View {
         // Its code, so a report says what.
         return ConnectionErrorView(
             title: String(localized: "Couldn't Load This Page"),
-            message: String(localized: "Something went wrong (\((error as NSError).code)). Try again."),
+            message: String(localized: "Something went wrong (\(String((error as NSError).code))). Try again."),
             systemImage: "exclamationmark.triangle"
         ) { page.reload() }
     }
@@ -146,6 +146,7 @@ struct WebDestination: View {
         }
         .onDisappear {
             if url == SiteURLs.profilePicture { model.pictureMayHaveChanged() }
+            if url == SiteURLs.verifyEmail || url == SiteURLs.account { model.accountMayHaveChanged() }
         }
     }
 }
