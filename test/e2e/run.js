@@ -408,6 +408,50 @@ async function main() {
 		assert.strictEqual(site.state.reports.length, 0, 'a report was sent');
 	});
 
+	await step('Messages: a photo shows, opens full size, copies, saves, and goes with a report', async () => {
+		const jpeg = (size, ...look) => execFileSync('convert', ['-size', size, ...look, '-quality', '85', 'jpg:-'], { maxBuffer: 8 << 20 });
+		const wide = jpeg('1200x900', 'gradient:#f5b301-#361cc1', '-swirl', '120');
+		const tall = jpeg('700x1100', 'radial-gradient:#2dd67f-#0a0c12');
+		await until('the key to reach the site', () => site.state.deviceKey);
+		const friend = 'ab12cd34-1111-4111-8111-111111111111';
+		await site.state.sendPhoto(friend, tall, '');
+		const id = await site.state.sendPhoto(friend, wide, 'Fresh out of the oven https://empanadas.io');
+		const picture = '[data-id="' + id + '"] .dm-photo img';
+		await win.waitForSelector(picture, { timeout: 15000 });
+		await until('both pictures to draw', () => win.$$eval('.dm-photo img', (els) => els.length === 2 && els.every((e) => e.complete && e.naturalWidth)));
+		assert.deepStrictEqual(await win.$eval(picture, (e) => [e.naturalWidth, e.naturalHeight, e.offsetWidth]), [1200, 900, 320]);
+		assert.ok(await win.$eval('.dm-row[data-id="' + id + '"] .dm-caption a', (e) => e.textContent.startsWith('https://')));
+		await shot('06-messages-photos');
+
+		await win.click(picture);
+		await win.waitForSelector('.dm-viewer img');
+		await shot('06-messages-photo-open');
+		await win.click('.dm-viewer button:has-text("Copy")');
+		const copied = () => electronApp.evaluate(async ({ clipboard, nativeImage }) => {
+			const item = (await clipboard.read()).find((i) => i.types.includes('image/png'));
+			return item ? nativeImage.createFromBuffer(Buffer.from(await (await item.getType('image/png')).arrayBuffer())).getSize() : null;
+		});
+		assert.deepStrictEqual(await until('the picture on the clipboard', copied), { width: 1200, height: 900 });
+		await win.waitForSelector('.toast.success:has-text("Copied.")');
+		const saved = path.join(tmp, 'saved.jpg');
+		await electronApp.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, saved);
+		await win.click('.dm-viewer button:has-text("Save")');
+		await win.waitForSelector('.toast.success:has-text("Photo saved.")');
+		assert.ok(fs.readFileSync(saved).equals(wide), 'not the photo that was sent');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-viewer', { state: 'detached' });
+		assert.strictEqual(await win.locator('.dm-sheet').count(), 1, 'Messages closed with the photo');
+
+		await pickFromMenu('Report as Spam');
+		await win.click(picture, { button: 'right' });
+		await win.click('.modal:has-text("at the photo too") button:has-text("Report")');
+		await until('the report', () => site.state.reports.length);
+		assert.deepStrictEqual([site.state.reports[0].message, JSON.parse(site.state.reports[0].photo).width], [id, 1200]);
+		await win.click('.modal button:has-text("Not Now")');
+		site.state.reports.length = 0;
+		assert.ok(!(await win.evaluate(() => fetch('/__photo?m=1&k=x').then((r) => r.ok))), 'an address of its own making opened a photo');
+	});
+
 	await step('My Profile', async () => {
 		await nav('My Profile');
 		await win.waitForSelector('.profile-head');

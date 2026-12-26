@@ -7,7 +7,7 @@
 // - persist:play: the games; its https requests are answered by lib/gameprotocol.js and its empanadas.io cookies mirror the default session's (lib/cookiebridge.js) so games save to the signed-in account.
 
 const {
-	app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
+	app, BrowserWindow, WebContentsView, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification,
 	powerMonitor, protocol, safeStorage, screen, shell, session, systemPreferences, Tray
 } = require('electron');
 const fs = require('fs');
@@ -423,6 +423,12 @@ async function shellProtocol(request) {
 		const picture = await images.get(url.searchParams.get('u'));
 		if (!picture) return new Response('', { status: 404 });
 		return new Response(picture.body, { headers: { 'content-type': picture.type, 'cache-control': 'max-age=600' } });
+	}
+	if (url.host === 'shell' && url.pathname === '/__photo') {
+		const id = url.searchParams.get('m');
+		const jpeg = url.searchParams.get('k') === photoPass(id) ? await photoJpeg(id).catch(() => null) : null;
+		if (!jpeg) return new Response('', { status: 404 });
+		return new Response(jpeg, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 	}
 
 	const file = url.host === 'shell' ? shellFile(url.pathname) : loadingFile(url.pathname);
@@ -947,6 +953,37 @@ function readAgain() {
 	searchIndex.rewalk(account);
 }
 
+// Photos in conversations, opened here: the Messages screen shows one at an address only it is told, as the site's own windows can ask for app:// pictures too.
+const photoSecret = crypto.randomBytes(32);
+const photoPass = (id) => crypto.createHmac('sha256', photoSecret).update(String(id)).digest('hex');
+
+function photoJpeg(id) {
+	const account = keptAccountId();
+	return api.photo(id, account ? dmCache.photos(account) : null);
+}
+
+async function savePhoto(id) {
+	const jpeg = await photoJpeg(id);
+	const to = await dialog.showSaveDialog(win, {
+		defaultPath: path.join(app.getPath('pictures'), 'empanadas-photo-' + Number(id) + '.jpg'),
+		filters: [{ name: 'JPEG', extensions: ['jpg', 'jpeg'] }]
+	});
+	if (to.canceled || !to.filePath) return { saved: false };
+	try {
+		await fs.promises.writeFile(to.filePath, jpeg);
+	} catch (err) {
+		throw new ApiError('not_saved', "The photo couldn't be saved there. Try another folder.");
+	}
+	return { saved: true };
+}
+
+async function copyPhoto(id) {
+	const picture = nativeImage.createFromBuffer(await photoJpeg(id));
+	if (picture.isEmpty()) throw new ApiError('bad_photo', "This photo can't be copied.");
+	await clipboard.write([new ClipboardItem({ 'image/png': new Blob([picture.toPNG()], { type: 'image/png' }) })]);
+	return { copied: true };
+}
+
 const ACTIONS = {
 	addFriend: (p) => api.addFriend(p.id),
 	answerFriend: (p) => api.answerFriend(p.id, p.accept === true),
@@ -1014,6 +1051,12 @@ const ACTIONS = {
 	forgetMessageKey: () => api.forgetMessageKey(),
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : '', p.plainOk === true),
 	deleteMessage: (p) => api.deleteMessage(p.message, p.id),
+	openPhoto: async (p) => {
+		await photoJpeg(p.message);
+		return { src: '/__photo?m=' + Number(p.message) + '&k=' + photoPass(p.message) };
+	},
+	savePhoto: (p) => savePhoto(p.message),
+	copyPhoto: (p) => copyPhoto(p.message),
 	prepareMessages: () => api.prepareMessages(),
 	setEncrypted: (p) => api.setEncrypted(p.id, p.on === true),
 	reportMessage: (p) => api.reportMessage(p.message, p.reason, p.note, p.text),

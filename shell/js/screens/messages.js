@@ -7,6 +7,7 @@ import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
 import { openAboutMessages } from '../aboutmessages.js';
+import { createPhotos, photoName, photoWidth, viewPhoto } from '../photos.js';
 
 // Slower the longer a conversation is quiet.
 const THREAD_POLL = 4000;
@@ -599,7 +600,7 @@ export function mount(container, { app, params, onClose }) {
 	let inboxFresh = true;
 	let skew = 0;
 	const serverNow = () => Date.now() / 1000 + skew;
-	const canEdit = (m) => !!(m && m.from_me && m.id && !m.deleted && !m.sealed && m.editable_until && serverNow() < m.editable_until);
+	const canEdit = (m) => !!(m && m.from_me && m.id && !m.deleted && !m.sealed && !m.photo && m.editable_until && serverNow() < m.editable_until);
 
 	function renderInbox(result) {
 		if (destroyed || !result) return;
@@ -1778,6 +1779,7 @@ export function mount(container, { app, params, onClose }) {
 	async function open(id, preview) {
 		stopThreadPoll();
 		stopTyping(current);
+		if (current) current.photos.close();
 		const convo = {
 			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
@@ -1799,7 +1801,8 @@ export function mount(container, { app, params, onClose }) {
 		}, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
-		Object.assign(convo, { head, scroller, footer, pill, pillText, offline, footerMode: null, field: null });
+		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src) });
+		Object.assign(convo, { head, scroller, footer, pill, pillText, offline, photos, footerMode: null, field: null });
 		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, h('div', { class: 'dm-dock' }, pill, footer));
 		replace(main, thread);
 		drawThread(true);
@@ -2073,8 +2076,11 @@ export function mount(container, { app, params, onClose }) {
 				continue;
 			}
 			if (canEdit(m)) nextExpiry = Math.min(nextExpiry, m.editable_until);
-			const big = !m.deleted && !m.sealed && isEmojiOnly(m.text);
-			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : ''), title: stamp(m.sent) }, m.deleted || m.sealed ? m.text : linked(m.text));
+			const photo = m.id && !m.deleted && !m.sealed ? m.photo : null;
+			const big = !m.deleted && !m.sealed && !photo && isEmojiOnly(m.text);
+			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : '') + (photo ? ' photo' + (photo.caption ? ' captioned' : '') : ''), title: stamp(m.sent),
+				style: photo ? { width: photoWidth(photo) + 'px' } : null },
+				m.deleted || m.sealed ? m.text : photo ? [current.photos.view(m), photo.caption ? h('div', { class: 'dm-caption' }, linked(photo.caption)) : null] : linked(m.text));
 			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '')
 				+ (joins(all[i - 1], m) ? ' cont' : '') + (joins(m, all[i + 1]) ? ' cont-next' : '');
@@ -2809,13 +2815,34 @@ export function mount(container, { app, params, onClose }) {
 		if (threadTimer && pollWait > THREAD_POLL) schedulePoll(THREAD_POLL);
 	}
 
+	async function savePhoto(m) {
+		const result = await act('savePhoto', { message: m.id });
+		if (!result.ok) app.toast(result.error.message, 'error');
+		else if (result.data && result.data.saved) app.toast('Photo saved.', 'success');
+	}
+
+	async function copyPhoto(m) {
+		const result = await act('copyPhoto', { message: m.id });
+		app.toast(result.ok ? 'Copied.' : result.error.message, result.ok ? 'success' : 'error');
+	}
+
+	function openPhoto(convo, m, src) {
+		viewPhoto({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
+			onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (close) => messageMenu(m, close),
+			onClose: () => { if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + m.id); } });
+	}
+
 	async function copyMessage(m) {
-		if (await copyText(m.text)) app.toast('Copied.', 'success');
+		if (await copyText(m.photo ? m.photo.caption : m.text)) app.toast('Copied.', 'success');
 		else app.toast("Couldn't copy that. Select the text instead.", 'error');
 	}
 
-	function messageMenu(m) {
-		const items = m.sealed || m.deleted ? [] : [{ id: 'copy', label: 'Copy' }];
+	// close: puts the photo's viewer away, for what goes on in the conversation.
+	function messageMenu(m, close = () => {}) {
+		const photo = !m.sealed && !m.deleted && m.photo;
+		const items = m.sealed || m.deleted ? [] : !photo ? [{ id: 'copy', label: 'Copy' }]
+			: (current.photos.usable(m) ? [{ id: 'save-photo', label: 'Save Photo…' }, { id: 'copy-photo', label: 'Copy Photo' }] : [])
+				.concat(photo.caption ? [{ id: 'copy', label: 'Copy Caption' }] : []);
 		if (m.id && !m.deleted && current.canMessage) items.unshift({ id: 'reply', label: 'Reply' });
 		if (m.from_me && m.id && !m.deleted) {
 			if (canEdit(m)) items.push({ id: 'edit', label: 'Edit' });
@@ -2826,6 +2853,9 @@ export function mount(container, { app, params, onClose }) {
 			for (const r of REPORT_REASONS) items.push({ id: 'report:' + r.id, label: 'Report as ' + r.label + '…' });
 		}
 		app.contextMenu(items, (choice) => {
+			if (choice === 'save-photo') { savePhoto(m); return; }
+			if (choice === 'copy-photo') { copyPhoto(m); return; }
+			close();
 			if (choice === 'reply') startReplying(m);
 			else if (choice === 'edit') startEditing(m);
 			else if (choice === 'delete') deleteMessage(m);
@@ -2848,7 +2878,7 @@ export function mount(container, { app, params, onClose }) {
 		const name = (current && current.with && current.with.username) || 'They';
 		const note = await app.confirm({
 			title: 'Report this message?',
-			message: "We'll take a look. " + name + " won't know who reported it.",
+			message: "We'll take a look" + (m.photo && !m.photo.broken ? ', at the photo too' : '') + '. ' + name + " won't know who reported it.",
 			confirm: 'Report',
 			danger: true,
 			input: { placeholder: 'Anything to add? (optional)' }
@@ -2994,6 +3024,7 @@ export function mount(container, { app, params, onClose }) {
 		},
 		destroy() {
 			destroyed = true;
+			if (current) current.photos.close();
 			if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); }
 			stopThreadPoll();
 			clearTimeout(editTimer);

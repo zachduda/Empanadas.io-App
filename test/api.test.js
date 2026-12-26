@@ -610,6 +610,132 @@ check('a report of an encrypted message carries the words as sealed and the fran
 	assert.ok(!/[\uD800-\uDBFF]$/.test(cut.text) && cut.text.endsWith('\u{1F32E}'), 'never half an emoji');
 });
 
+// The shortest thing whose header reads as a JPEG of that size.
+const jpegOf = (width, height, filler) => Buffer.concat([
+	Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]),
+	Buffer.alloc(3000, filler), Buffer.from([0xFF, 0xD9])]);
+
+// THEM sends a photo in message 7; `state` is what the site does with it.
+async function photoSite({ caption = '', swap = false } = {}) {
+	const jpeg = jpegOf(640, 480, 'a');
+	const photo = await dme2ee.sealPhoto(jpeg);
+	const theirs = await dme2ee.newDeviceKey(true);
+	const other = await dme2ee.newDeviceKey(true);
+	const nonce = 'nonce-photo1';
+	const state = { mode: 'ok', deleted: false, fetches: 0, posted: [], mine: null, cipher: null };
+	const seal = (from, info) => dme2ee.seal(dme2ee.photoWords(caption), [state.mine, listedKey(theirs)], { from, sender: THEM, recipient: ME, nonce, photo: info });
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (init.body) {
+				const form = Object.fromEntries(new URLSearchParams(init.body));
+				state.posted.push(form);
+				if (form.action === 'register_key') state.mine = { device: await dme2ee.deviceId(form.public_key), key: form.public_key };
+				return json({ ok: true, api: 1 });
+			}
+			const query = new URL(url).searchParams;
+			if (query.get('photo')) {
+				state.fetches++;
+				if (state.mode === 'down') throw new TypeError('fetch failed');
+				if (state.mode === 'gone') return json({ ok: false, api: 1, reason: 'not_found' }, 404);
+				const bytes = state.mode === 'swapped' ? (await dme2ee.sealPhoto(jpegOf(640, 480, 'b'))).sealed : photo.sealed;
+				return new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } });
+			}
+			if (state.mine && !state.cipher) {
+				state.cipher = await seal(theirs, photo.info);
+				if (swap) state.cipher = JSON.stringify(Object.assign(JSON.parse(state.cipher), { p: JSON.parse(await seal(other, photo.info)).p }));
+			}
+			const message = { id: 7, from_me: false, nonce, sent: 1, cipher: state.deleted ? null : state.cipher, text: state.deleted ? 'This message was deleted.' : 'locked', deleted: state.deleted };
+			return json({ ok: true, api: 1, messages: state.mine ? [message] : [], keys: { mine: state.mine ? [state.mine] : [], theirs: [listedKey(theirs)] },
+				e2ee: { on: true, by: null }, now: 1000, me: ME, csrf: 'token1' });
+		}]
+	]);
+	const store = new Map();
+	const client = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
+	await client().prepareMessages();
+	return { state, jpeg, photo, client };
+}
+
+check('a photo: the screens get its size and caption, the main process opens it, and a report carries what the site checks it with', async () => {
+	const { state, jpeg, photo, client } = await photoSite({ caption: 'dinner' });
+	const reader = client();
+	const body = await reader.thread(THEM);
+	assert.deepStrictEqual([body.messages[0].text, body.messages[0].photo], ['\u{1F4F7} dinner', { caption: 'dinner', width: 640, height: 480 }]);
+	const about = JSON.parse(photo.info);
+	assert.ok(!JSON.stringify(body).includes(about.key) && !JSON.stringify(body).includes(about.sha256), 'nothing that opens it');
+	assert.ok(jpeg.equals(await reader.photo(7)));
+	assert.ok(jpeg.equals(await reader.photo(7)));
+	assert.strictEqual(state.fetches, 1, 'asked of the site once');
+	await assert.rejects(reader.photo(8), (e) => e.code === 'not_found', 'only one whose message was shown');
+
+	await reader.reportMessage(7, 'inappropriate', 'not dinner');
+	const report = state.posted.filter((p) => p.action === 'report').pop();
+	assert.deepStrictEqual([report.text, report.photo_info], ['\u{1F4F7} dinner', photo.info]);
+	const key = require('crypto').createHmac('sha256', Buffer.from(dme2ee.fromB64u(report.photo_seed)))
+		.update('empanadas-dm/v3/photo/commit\n' + THEM + '\n' + ME + '\nnonce-photo1\n' + photo.info).digest();
+	assert.ok(key.equals(Buffer.from(dme2ee.fromB64u(report.franking))), 'the photo is the one its franking key was made over');
+
+	state.deleted = true;
+	assert.strictEqual((await reader.thread(THEM)).messages[0].photo, undefined);
+	await assert.rejects(reader.photo(7), (e) => e.code === 'not_found', 'gone from here once deleted');
+});
+
+check('a photo that is gone, swapped, broken or out of reach says which, and only the last is worth another try', async () => {
+	const { state, jpeg, client } = await photoSite();
+	const reader = client();
+	assert.deepStrictEqual((await reader.thread(THEM)).messages[0].photo, { caption: '', width: 640, height: 480 });
+	for (const [mode, code] of [['gone', 'not_found'], ['swapped', 'bad_photo'], ['down', 'network']]) {
+		state.mode = mode;
+		await assert.rejects(reader.photo(7), (e) => e.code === code, mode);
+	}
+	state.mode = 'ok';
+	assert.ok(jpeg.equals(await reader.photo(7)));
+
+	const broken = await photoSite({ caption: 'hi', swap: true });
+	const other = broken.client();
+	const m = (await other.thread(THEM)).messages[0];
+	assert.deepStrictEqual([m.text, m.photo], ['\u{1F4F7} hi', { caption: 'hi', broken: true }], 'the words still show');
+	await assert.rejects(other.photo(7), (e) => e.code === 'bad_photo');
+	await other.reportMessage(7, 'spam');
+	assert.strictEqual(broken.state.posted.pop().photo_seed, undefined, 'reported by its words alone');
+	assert.strictEqual(broken.state.fetches, 0);
+});
+
+check('photos are kept on this computer sealed, for offline, until their message is deleted or there are too many', async () => {
+	const dir = fs.mkdtempSync(path.join(tmp, 'photos-'));
+	const { state, jpeg, photo, client } = await photoSite();
+	const cache = dmcache.createMessageCache(dir, undefined, 45000);
+	const reader = client();
+	await reader.thread(THEM);
+	assert.ok(jpeg.equals(await reader.photo(7, cache.photos('42'))));
+	const file = path.join(dir, '42', 'photos', '7');
+	assert.ok(fs.readFileSync(file).equals(Buffer.from(photo.sealed)), 'as the site has it');
+
+	state.mode = 'down';
+	const later = client();
+	await later.thread(THEM);
+	assert.ok(jpeg.equals(await later.photo(7, cache.photos('42'))), 'without the site');
+	fs.writeFileSync(file, 'damaged');
+	const again = client();
+	await again.thread(THEM);
+	await assert.rejects(again.photo(7, cache.photos('42')), (e) => e.code === 'network', 'a damaged one is asked for again');
+	state.mode = 'ok';
+	assert.ok(jpeg.equals(await again.photo(7, cache.photos('42'))));
+
+	cache.record('42', THEM, { messages: [{ id: 7, deleted: true, text: '' }], has_more: false });
+	assert.ok(!fs.existsSync(file), 'deleted with its message');
+	const store = cache.photos('42');
+	for (const id of [1, 2, 3]) {
+		await store.write(id, Buffer.alloc(16000));
+		fs.utimesSync(path.join(dir, '42', 'photos', String(id)), id, id);
+	}
+	await store.write(4, Buffer.alloc(16000));
+	assert.deepStrictEqual(fs.readdirSync(path.join(dir, '42', 'photos')).sort(), ['3', '4'], 'the oldest go first');
+	cache.clear();
+	await store.write(5, Buffer.alloc(16));
+	assert.ok(!fs.existsSync(dir), 'nothing written after sign-out');
+});
+
 check('a reaction to an encrypted message comes back readable, opened as the conversation\'s', async () => {
 	const { site, store, client } = await messagesSite();
 	await client.sendMessage(THEM, 'sealed words', 'nonce-react1');
