@@ -96,7 +96,8 @@ final class UpdatesModel {
 
     /// The newest post opened by itself (a link, a notification) is read, if it is the only new one.
     func opened(_ id: String, app: AppModel) async {
-        if checkedAt == nil {
+        // Posted since the bell last asked, as one whose notification was tapped usually is.
+        if counted?.newest != id {
             guard await loadEnded({ isChecking }) else { return }
             await check(app: app, maxAge: 60)
         }

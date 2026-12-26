@@ -28,6 +28,7 @@ final class AccessibilityAuditTests: XCTestCase {
         var visible = app.windows.firstMatch.frame
         if tabBar.exists { visible.size.height = tabBar.frame.minY - 24 - visible.minY }
         let screenshot = app.screenshot()
+        try save(screenshot, marking: [], as: "app-" + screen)
         let snapshot = try app.snapshot()
         let texts = texts(in: snapshot, within: visible)
         let disabled = disabled(in: snapshot)
