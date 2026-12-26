@@ -563,7 +563,7 @@ try {
 	failures.push('updater.js test suite failed');
 }
 
-for (const name of ['updateprompts', 'badge', 'files']) {
+for (const name of ['updateprompts', 'badge', 'files', 'strings']) {
 	try {
 		execFileSync(process.execPath, [path.join(root, 'test', name + '.test.js')], { stdio: 'inherit' });
 	} catch (err) {

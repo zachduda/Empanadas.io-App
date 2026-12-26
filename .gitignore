@@ -16,6 +16,9 @@ xcuserdata/
 DerivedData/
 ios/.DS_Store
 
+# Written by npm run strings:export
+/ios/Translations/
+
 # Screenshots from npm run e2e
 /test/e2e/out/
 

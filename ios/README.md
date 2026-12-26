@@ -108,6 +108,19 @@ one without it, or with other arguments than the English. Names and symbols are
 marked "Don't Translate". To see the iPhone's screens in Spanish, start the
 `iOS` workflow by hand with `es` as its language.
 
+For a friend to proofread or translate, the catalogs convert to YAML and back:
+
+```
+npm run strings:export               # every language, to ios/Translations/
+npm run strings:export -- fr         # one language, new or not
+npm run strings:import -- --dry-run  # what would change
+npm run strings:import               # or: -- path/to/es.yml
+```
+
+The catalogs stay the source; the YAML is not committed. Import skips and lists
+strings with a missing `{placeholder}` or whose English has changed since the
+export. Corrected English goes in the catalog, not the Swift code.
+
 What the site sends stays in English (posts, the games, sign-in and other web
 pages, account activity), apart from how long ago something was ("3 days ago"),
 ranks, the parts of a player's XP and star signs, which the app words itself
