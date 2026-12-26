@@ -15,7 +15,8 @@
     "test": "node scripts/validate.js",
     "e2e": "node test/e2e/run.js",
     "strings:export": "node scripts/strings.js export",
-    "strings:import": "node scripts/strings.js import"
+    "strings:import": "node scripts/strings.js import",
+    "strings:check": "node scripts/strings.js check"
   },
   "author": "Zach Duda (https://zachduda.com)",
   "license": "GPL-3.0",

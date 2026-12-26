@@ -116,10 +116,11 @@ npm run strings:export               # every language
 npm run strings:export -- fr         # one language, new or not
 npm run strings:import -- --dry-run  # what would change
 npm run strings:import               # or: -- path/to/es.csv
+npm run strings:check                # whether the two match
 ```
 
 The catalogs stay the source: export after adding strings, import after a CSV
-is edited. Import skips and lists strings with a missing `{placeholder}` or
+is edited. The `iOS` workflow fails when the two differ. Import skips and lists strings with a missing `{placeholder}` or
 whose English has changed since the export. Corrected English goes in the
 catalog, not the Swift code.
 

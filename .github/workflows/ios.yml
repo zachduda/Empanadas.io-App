@@ -38,6 +38,14 @@ jobs:
         fi
         echo "ios=$ios" >> "$GITHUB_OUTPUT"
 
+  # On every pull request, as a change to the script alone can put them apart too.
+  strings:
+    name: Strings match
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v5
+    - run: node scripts/strings.js check
+
   device:
     name: ${{ matrix.name }}
     needs: changes
@@ -139,13 +147,14 @@ jobs:
 
   test:
     name: Build and test
-    needs: [changes, device]
+    needs: [changes, strings, device]
     # Also after a failed or cancelled job: skipped would pass.
     if: ${{ always() && needs.changes.outputs.ios != 'false' }}
     runs-on: ubuntu-latest
     steps:
     - env:
         RESULT: ${{ needs.device.result }}
+        STRINGS: ${{ needs.strings.result }}
       run: |
-        echo "iPhone and iPad: $RESULT"
-        [ "$RESULT" = success ]
+        echo "iPhone and iPad: $RESULT, strings: $STRINGS"
+        [ "$RESULT" = success ] && [ "$STRINGS" = success ]

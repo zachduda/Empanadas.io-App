@@ -365,16 +365,36 @@ function pending(file) {
 	}
 }
 
+function languagesIn(catalogs) {
+	const existing = Object.values(catalogs).flatMap((c) => Object.values(c.strings).flatMap((e) => Object.keys(e.localizations || {})));
+	return [...new Set([SOURCE, ...existing, ...listed().map((file) => languageOf(path.basename(file, '.csv')))])];
+}
+
 function outdated() {
 	const catalogs = load();
-	return listed().filter((file) => read(file).replace(/\r\n/g, '\n') !== toCsv(catalogs, languageOf(path.basename(file, '.csv'))));
+	return languagesIn(catalogs).filter((language) => !fs.existsSync(fileOf(language)) ||
+		read(fileOf(language)).replace(/\r\n/g, '\n') !== toCsv(catalogs, language)).map(fileOf);
+}
+
+function check() {
+	const files = outdated();
+	for (const file of files) {
+		const shown = path.relative(process.cwd(), file);
+		const advice = fs.existsSync(file) && pending(file)
+			? 'has wording the app does not. Run npm run strings:import, or npm run strings:export -- --force to keep the app\'s'
+			: 'is behind the app. Run npm run strings:export';
+		console.error((process.env.GITHUB_ACTIONS ? '::error file=' + shown + '::' : '') + shown + ' ' + advice + ', then commit.');
+	}
+	if (files.length) {
+		process.exitCode = 1;
+		const edited = files.filter((file) => fs.existsSync(file) && pending(file));
+		if (edited.length) importFiles(edited, true);
+	} else console.log('the CSVs match the app');
 }
 
 function exportFiles(names, force) {
 	const catalogs = load();
-	const existing = Object.values(catalogs).flatMap((c) => Object.values(c.strings).flatMap((e) => Object.keys(e.localizations || {})));
-	const languages = names.length ? names.map(languageOf)
-		: [...new Set([SOURCE, ...existing, ...listed().map((file) => languageOf(path.basename(file, '.csv')))])];
+	const languages = names.length ? names.map(languageOf) : languagesIn(catalogs);
 	fs.mkdirSync(FOLDER, { recursive: true });
 	for (const language of languages) {
 		const file = fileOf(language);
@@ -431,12 +451,13 @@ if (require.main === module) {
 	const [command, ...rest] = process.argv.slice(2);
 	const flags = rest.filter((arg) => arg.startsWith('--'));
 	const names = rest.filter((arg) => !arg.startsWith('--'));
-	const allowed = { export: '--force', import: '--dry-run' }[command];
+	const allowed = { export: '--force', import: '--dry-run', check: 'none' }[command];
 	try {
 		if (!allowed || flags.some((flag) => flag !== allowed)) {
-			throw new Error('usage: strings.js export [language...] [--force]\n       strings.js import [file...] [--dry-run]');
+			throw new Error('usage: strings.js export [language...] [--force]\n       strings.js import [file...] [--dry-run]\n       strings.js check');
 		}
 		if (command === 'export') exportFiles(names, flags.length > 0);
+		else if (command === 'check') check();
 		else importFiles(names, flags.length > 0);
 	} catch (err) {
 		console.error(err.message);
