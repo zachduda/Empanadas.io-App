@@ -2,6 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Claim my ${applicationName} reward" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringSet" : {
@@ -26,6 +27,7 @@
       }
     },
     "Jump back in to ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringSet" : {
@@ -48,6 +50,7 @@
       }
     },
     "Open ${applicationName} messages" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringSet" : {
@@ -70,6 +73,7 @@
       }
     },
     "Play ${game} on ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringSet" : {

@@ -4,6 +4,9 @@
     "#%lld" : {
       "shouldTranslate" : false
     },
+    "%@" : {
+
+    },
     "%@ %@" : {
       "localizations" : {
         "en" : {
