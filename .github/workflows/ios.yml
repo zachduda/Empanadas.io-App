@@ -38,11 +38,57 @@ jobs:
         fi
         echo "ios=$ios" >> "$GITHUB_OUTPUT"
 
+  # Puts the wording of ios/Translations in the catalogs and commits it to the
+  # pull request. A fork's branch can't be pushed to: there only the build has it.
+  strings:
+    name: Sync the strings
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.ios != 'false' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      pushed: ${{ steps.commit.outputs.pushed }}
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        ref: ${{ github.head_ref }}
+
+    # A branch from before the script has nothing to sync.
+    - name: Sync
+      run: if [ -f scripts/strings.js ]; then node scripts/strings.js sync; fi
+
+    # A push from here starts no workflows, so this one is started again on the
+    # new commit, and the rest of this run is skipped.
+    - name: Commit
+      id: commit
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: ${{ github.head_ref }}
+      run: |
+        git add -- ios
+        if git diff --cached --quiet; then
+          echo "Nothing changed."
+          exit 0
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit -m "Sync the app's strings with ios/Translations"
+        if ! git push origin "HEAD:refs/heads/$BRANCH"; then
+          echo "::warning::The synced strings could not be pushed to $BRANCH."
+          exit 0
+        fi
+        if gh workflow run ios.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"; then
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::Strings synced and pushed to $BRANCH. The build runs on that commit."
+        fi
+
   device:
     name: ${{ matrix.name }}
-    needs: changes
+    needs: [changes, strings]
     # Runs if the check above failed, rather than passing as skipped.
-    if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.ios != 'false' && needs.strings.outputs.pushed != 'true' }}
     # macos-15 jobs sat queued until GitHub gave up ("not acquired by Runner").
     runs-on: macos-26
     timeout-minutes: 45
@@ -66,6 +112,9 @@ jobs:
 
     steps:
     - uses: actions/checkout@v5
+
+    - name: Sync the strings
+      run: node ../scripts/strings.js sync
 
     - name: Install XcodeGen
       run: brew install xcodegen
@@ -139,9 +188,9 @@ jobs:
 
   test:
     name: Build and test
-    needs: [changes, device]
+    needs: [changes, strings, device]
     # Also after a failed or cancelled job: skipped would pass.
-    if: ${{ always() && needs.changes.outputs.ios != 'false' }}
+    if: ${{ always() && needs.changes.outputs.ios != 'false' && needs.strings.outputs.pushed != 'true' }}
     runs-on: ubuntu-latest
     steps:
     - env:

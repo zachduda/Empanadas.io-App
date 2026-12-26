@@ -563,7 +563,7 @@ try {
 	failures.push('updater.js test suite failed');
 }
 
-for (const name of ['updateprompts', 'badge', 'files']) {
+for (const name of ['updateprompts', 'badge', 'files', 'strings']) {
 	try {
 		execFileSync(process.execPath, [path.join(root, 'test', name + '.test.js')], { stdio: 'inherit' });
 	} catch (err) {
@@ -574,6 +574,11 @@ for (const name of ['updateprompts', 'badge', 'files']) {
 console.log('line endings');
 
 check('shell/ uses LF (its hash must match the published set)', () => require('./check-eol').assertLf(path.join(root, 'shell')));
+
+for (const file of require('./strings').outdated()) {
+	notes.push(path.relative(root, file) + ' and the app\'s strings differ. The iOS workflow syncs them on a pull request, or run: ' +
+		'npm run strings:sync');
+}
 
 console.log('');
 

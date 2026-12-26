@@ -108,6 +108,24 @@ one without it, or with other arguments than the English. Names and symbols are
 marked "Don't Translate". To see the iPhone's screens in Spanish, start the
 `iOS` workflow by hand with `es` as its language.
 
+For friends to proofread or translate, `Translations/` has the catalogs as one
+CSV per language (its README is written for them):
+
+```
+npm run strings:export               # every language
+npm run strings:export -- fr         # one language, new or not
+npm run strings:import -- --dry-run  # what would change
+npm run strings:import               # or: -- path/to/es.csv
+npm run strings:sync                 # both: the CSVs win, then get the new strings
+```
+
+On a pull request that changes `ios/`, the `iOS` workflow syncs and commits the
+result to its branch, so pull before you push again. The CSVs win: change the
+wording there, as an edit to a translation in Xcode is overwritten. New strings
+still start in Xcode. Strings with a missing `{placeholder}`, or whose English
+has changed since the export, are skipped with a warning. Corrected English goes
+in the catalog, not the Swift code.
+
 What the site sends stays in English (posts, the games, sign-in and other web
 pages, account activity), apart from how long ago something was ("3 days ago"),
 ranks, the parts of a player's XP and star signs, which the app words itself
