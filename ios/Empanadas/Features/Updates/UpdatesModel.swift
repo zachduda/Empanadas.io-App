@@ -94,6 +94,17 @@ final class UpdatesModel {
         return min(ids.count, max(1, unread))
     }
 
+    /// The newest post opened by itself (a link, a notification) is read, if it is the only new one.
+    func opened(_ id: String, app: AppModel) async {
+        if checkedAt == nil {
+            guard await loadEnded({ isChecking }) else { return }
+            await check(app: app, maxAge: 60)
+        }
+        guard unread == 1, counted?.newest == id else { return }
+        lastSeen = id
+        unread = 0
+    }
+
     // MARK: - The feed
 
     /// Read from the top, unless that was a few minutes ago and nothing new came since. Coming back from a profile opened from a post keeps the place.

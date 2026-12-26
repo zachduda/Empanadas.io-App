@@ -79,12 +79,14 @@ struct StreakWidgetView: View {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
                 Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
+                    .font(entry.snapshot == nil ? .title2 : .caption.weight(.semibold))
                     .widgetAccentable()
-                Text(streak, format: .number)
-                    .font(.brand(.title3, .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                if entry.snapshot != nil {
+                    Text(streak, format: .number)
+                        .font(.brand(.title3, .bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
             }
             .padding(4)
         }

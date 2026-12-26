@@ -406,7 +406,7 @@ struct SettingsView: View {
     }
 
     private var appNote: String {
-        let note = String(localized: "Vibrations in supported games for a more immersive experience.")
+        let note = String(localized: "Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.")
         guard model.isSystemLowPowerMode else { return note }
         return note + " " + String(localized: "Your \(AccountAPI.deviceLabel) is on Low Power Mode, so your games will show reduced effects by default.")
     }

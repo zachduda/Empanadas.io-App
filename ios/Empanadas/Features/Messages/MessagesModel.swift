@@ -791,7 +791,7 @@ final class ConversationModel {
         } catch {
             guard !Task.isCancelled else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            if messages.isEmpty { self.error = error } else { offline = (error as? AccountError) == .network || !app.isOnline }
+            if !loaded { self.error = error } else { offline = (error as? AccountError) == .network || !app.isOnline }
         }
     }
 
@@ -1500,6 +1500,7 @@ final class ConversationModel {
             return
         }
         replying = nil
+        if savingDraft != nil { saveDraftNow() }
         if editing == nil { draftBeforeEdit = draft }
         editing = message
         draft = message.text

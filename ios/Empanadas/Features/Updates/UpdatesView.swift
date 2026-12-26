@@ -218,6 +218,7 @@ struct AnnouncementView: View {
             let reply = try await model.account.announcement(id: id)
             post = reply.post
             isMissing = reply.post == nil
+            if let post { await model.updates.opened(post.id, app: model) }
         } catch {
             guard !Task.isCancelled else { return }
             failed = post == nil
@@ -232,6 +233,18 @@ struct AnnouncementCard: View {
     var featured = false
 
     private var title: String { post.title.isEmpty ? String(localized: "Announcement") : post.title }
+
+    private var share: some View {
+        ShareLink(item: SiteURLs.update(post.id), subject: Text(title)) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(featured ? Color.white : Palette.accentText)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share \(title)")
+    }
 
     var body: some View {
         if featured {
@@ -250,7 +263,10 @@ struct AnnouncementCard: View {
                     .font(.brand(.title3, .bold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                byline(onBanner: false)
+                RowOrStack(spacing: 8) {
+                    byline(onBanner: false)
+                    share
+                }
                 Divider()
                 details
             }
@@ -281,7 +297,10 @@ struct AnnouncementCard: View {
                     .font(.brand(.title2, .extraBold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                byline(onBanner: true)
+                RowOrStack(spacing: 8) {
+                    byline(onBanner: true)
+                    share
+                }
             }
             .foregroundStyle(.white)
             .padding(18)

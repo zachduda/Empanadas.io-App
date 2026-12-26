@@ -214,6 +214,31 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(UpdatesModel.newCount(ids: [], seen: "a", unread: 3), 0)
     }
 
+    @MainActor
+    func testTheOnlyNewPostOpenedByItselfIsRead() async {
+        let seen = UserDefaults.standard.string(forKey: Preferences.updatesSeenKey)
+        defer {
+            OfflineStore.clear()
+            UserDefaults.standard.set(seen, forKey: Preferences.updatesSeenKey)
+            UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+        }
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        let app = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))
+
+        UserDefaults.standard.set("a1b2c3", forKey: Preferences.updatesSeenKey)
+        await app.updates.opened("k3n9q2", app: app)
+        XCTAssertEqual(app.updates.unread, 2, "the other is still new")
+
+        app.updates.reset()
+        UserDefaults.standard.set("f7h2m1", forKey: Preferences.updatesSeenKey)
+        await app.updates.opened("a1b2c3", app: app)
+        XCTAssertEqual(app.updates.unread, 1, "an old one")
+        await app.updates.opened("k3n9q2", app: app)
+        XCTAssertEqual(app.updates.unread, 0)
+        await app.updates.check(app: app)
+        XCTAssertEqual(app.updates.unread, 0)
+    }
+
     // MARK: - Links that open it
 
     func testTheUpdatesPageOpensNatively() {
@@ -221,6 +246,7 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates.php")), .updates(nil))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates?post=k3n9q2")), .updates("k3n9q2"))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/updates?post=<b>")), .updates(nil), "not an id")
+        XCTAssertEqual(SiteURLs.update("k3n9q2"), url("https://empanadas.io/updates?post=k3n9q2"), "as Share sends it")
         XCTAssertNil(NativeRoute.of(url("https://example.com/updates")))
         XCTAssertNil(NativeRoute.of(url("https://empanadas.io/updates/old")))
     }

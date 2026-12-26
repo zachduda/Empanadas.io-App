@@ -112,7 +112,7 @@ struct NewMessageSheet: View {
                             offline: String(localized: "Your friends show up here once you're back online.")) { await loadFriends() }
                 } else if friends == nil {
                     ProgressView()
-                } else if friends?.isEmpty == true && filter.isEmpty {
+                } else if friends?.isEmpty == true && term.isEmpty {
                     ContentUnavailableView("No Friends Yet", systemImage: "person.2",
                                            description: Text("Once you have friends, you can message them here. Search for players above."))
                 } else if shown.isEmpty && shownOthers.isEmpty && searchedFor == term {
@@ -120,7 +120,7 @@ struct NewMessageSheet: View {
                         problem(String(localized: "Couldn't Search"), AccountError.network.localizedDescription,
                                 offline: String(localized: "Players can be searched for once you're back online.")) { await search() }
                     } else {
-                        ContentUnavailableView.search(text: filter)
+                        ContentUnavailableView.search(text: term)
                     }
                 }
             }

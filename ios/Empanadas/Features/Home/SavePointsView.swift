@@ -697,6 +697,16 @@ struct RestoreSheet: View {
     }
 
     private var restored: some View {
+        GeometryReader { space in
+            ScrollView {
+                restoredNote
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var restoredNote: some View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: checkmarkSize))
@@ -720,7 +730,6 @@ struct RestoreSheet: View {
         }
         .padding(24)
         .frame(maxWidth: 460)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func restore() {
@@ -728,6 +737,7 @@ struct RestoreSheet: View {
         Haptics.play("warning")
         Task {
             if let message = await saves.restore(point, app: model) {
+                Haptics.play("error")
                 failure = message
             } else {
                 Haptics.play("success")

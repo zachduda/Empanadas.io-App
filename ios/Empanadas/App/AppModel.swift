@@ -74,6 +74,8 @@ final class AppModel {
     let messagesLock = MessagesLock()
     let settings: SettingsModel
     let updates: UpdatesModel
+    /// Typed on Send Feedback and not sent, for when it opens again. Not kept past a sign-out or the app's end.
+    @ObservationIgnored var feedbackDraft: FeedbackDraft?
     let gameCenter: GameCenter
     /// saveGamesForOffline
     let offlineGames: OfflineGames
@@ -285,6 +287,7 @@ final class AppModel {
             leaderboardFriends = false
             messagesAsk = nil
             removedConversation = nil
+            feedbackDraft = nil
             messagesLock.reset()
             account.forgetToken()
             account.forgetMessages()
@@ -403,6 +406,13 @@ final class AppModel {
             await dashboard.reload(app: self)
             await refreshTheme()
         }
+    }
+
+    /// Back from the site's account or verify pages: Home still said "Verify Email", or the old username, until its next refresh.
+    func accountMayHaveChanged() {
+        settings.invalidate()
+        guard session == .signedIn, isOnline else { return }
+        Task { await dashboard.reload(app: self) }
     }
 
     // MARK: - Navigation
@@ -785,7 +795,7 @@ final class AppModel {
     func performQuickAction(_ type: String) {
         let prefix = QuickActions.playPrefix
         guard type.hasPrefix(prefix), let game = Game(rawValue: String(type.dropFirst(prefix.count))) else { return }
-        navigate(to: .game(game))
+        navigateFromOutside(to: .game(game))
     }
 
     var openGames: [Game] { dashboard.data?.games ?? Game.open(goop: false) }

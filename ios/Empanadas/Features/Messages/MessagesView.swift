@@ -378,7 +378,7 @@ struct MessagesView: View {
                             Task { await inbox.loadOlder(app: model) }
                         } label: {
                             HStack {
-                                Text("Load Older Messages")
+                                Text("Show Older Conversations")
                                 if inbox.isLoadingOlder {
                                     Spacer()
                                     ProgressView()

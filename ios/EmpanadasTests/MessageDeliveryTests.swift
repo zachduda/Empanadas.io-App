@@ -117,6 +117,34 @@ final class MessageDeliveryTests: XCTestCase {
         try await wait { self.keptIDs() == Array(151...200) }
     }
 
+    func testAKeptConversationWithNoMessagesSaysItIsOffline() async throws {
+        let app = makeApp()
+        LongSite.count = 0
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        try await wait { MessageCache.thread(self.player) != nil }
+
+        LongSite.isOffline = true
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        XCTAssertTrue(conversation.loaded)
+        await conversation.load(app: app)
+        XCTAssertTrue(conversation.offline)
+        XCTAssertNil(conversation.error)
+    }
+
+    func testADraftJustTypedIsKeptWhenAnEditStarts() throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        conversation.draft = "half a thought"
+        conversation.draftChanged(app: app)
+        let mine = try JSONDecoder().decode(DirectMessage.self, from: Data(#"{"id":2,"from_me":true,"text":"old","sent":1764147600,"editable_until":4102444800}"#.utf8))
+        conversation.startEditing(mine)
+        XCTAssertNotNil(conversation.editing)
+        XCTAssertEqual(MessageDrafts.load(player), "half a thought")
+        conversation.stopEditing()
+        XCTAssertEqual(conversation.draft, "half a thought")
+    }
+
     // MARK: - Sending
 
     func testMessagesSentJustBeforeLeavingAllGo() async throws {
@@ -382,7 +410,7 @@ final class LongSite: URLProtocol {
             kind = "grants"
             body = #"{"ok":true,"api":1,"total":3,"read":3,"items":[],"next":0,"done":true}"#
         } else if SiteURLs.queryValue("with", in: url) != nil {
-            let all = Array(1...Self.count)
+            let all = Array(1..<(Self.count + 1))
             let page: [Int]
             if let around = value("around") {
                 kind = "around"

@@ -393,6 +393,10 @@ struct GamePlayerView: View {
                     } else {
                         ConnectionErrorView(offersStatus: true) { page.reload() }
                     }
+                } else if !page.hasContent {
+                    ProgressView()
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 

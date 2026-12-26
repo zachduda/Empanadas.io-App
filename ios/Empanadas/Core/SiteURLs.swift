@@ -95,6 +95,10 @@ enum SiteURLs {
     /// The app's Updates screen stands in for it.
     static let updatesPaths: Set<String> = ["/updates", "/updates.php"]
 
+    static func update(_ id: String) -> URL {
+        page("/updates").appending(queryItems: [URLQueryItem(name: "post", value: id)])
+    }
+
     static let api = URL(string: "https://api.empanadas.io")!
 
     /// As the site's Updates page asks (updates.js): by `page`, 0 the newest, or by id `post`. `fresh` asks past the ten minutes the answer is cached for.

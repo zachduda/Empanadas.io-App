@@ -1723,6 +1723,9 @@
     "Haptics" : {
 
     },
+    "Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery." : {
+
+    },
     "Harassment or Bullying" : {
 
     },
@@ -1945,9 +1948,6 @@
 
     },
     "Link to Your .gif" : {
-
-    },
-    "Load Older Messages" : {
 
     },
     "Lock your messages" : {
@@ -3016,6 +3016,9 @@
     "Share" : {
 
     },
+    "Share %@" : {
+
+    },
     "Share Anyway" : {
 
     },
@@ -3032,6 +3035,9 @@
 
     },
     "Show Messages in Notifications" : {
+
+    },
+    "Show Older Conversations" : {
 
     },
     "Show Star Sign" : {
@@ -3131,7 +3137,7 @@
     "Something Else" : {
 
     },
-    "Something went wrong (%lld). Try again." : {
+    "Something went wrong (%@). Try again." : {
 
     },
     "Something went wrong on our end (%@). Try again!" : {
@@ -3410,7 +3416,7 @@
     "Theme" : {
 
     },
-    "There was an issue connecting to the server. Try again? (%lld)" : {
+    "There was an issue connecting to the server. Try again? (%@)" : {
 
     },
     "There were no encrypted messages to send." : {
@@ -3813,9 +3819,6 @@
 
     },
     "Versus" : {
-
-    },
-    "Vibrations in supported games for a more immersive experience." : {
 
     },
     "View Breakdown" : {
