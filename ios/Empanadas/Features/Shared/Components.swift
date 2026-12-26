@@ -157,6 +157,57 @@ private struct ReadableListWidth: ViewModifier {
     }
 }
 
+extension View {
+    /// The first screen of a tab: the system's large title, or on an iPad or Mac the content's own (ColumnTitle).
+    func tabTitle(_ title: LocalizedStringKey) -> some View {
+        modifier(TabTitle(title: title))
+    }
+}
+
+private struct TabTitle: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var width
+    let title: LocalizedStringKey
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            let own = ColumnTitle.isShown(width)
+            content
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(own ? .inline : .automatic)
+                .toolbar(removing: own ? .title : nil)
+        } else {
+            content.navigationTitle(title)
+        }
+    }
+}
+
+/// Heads the centred column: the system's large title would stay at the window's edge. From iOS 18, where the iPad's tabs are in the bar and its title can be left out.
+struct ColumnTitle: View {
+    @Environment(\.horizontalSizeClass) private var width
+    let title: LocalizedStringKey
+
+    init(_ title: LocalizedStringKey) {
+        self.title = title
+    }
+
+    var body: some View {
+        if Self.isShown(width) {
+            Text(title)
+                .font(.brand(.largeTitle, .extraBold))
+                .foregroundStyle(Color.primary)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .textCase(nil)
+                .padding(.leading, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    static func isShown(_ width: UserInterfaceSizeClass?) -> Bool {
+        if #available(iOS 18.0, *) { width == .regular && UIDevice.current.userInterfaceIdiom == .pad } else { false }
+    }
+}
+
 /// A layout without alignment guides, which SwiftUI otherwise looks for by laying everything out once more.
 protocol UnguidedLayout: Layout {}
 

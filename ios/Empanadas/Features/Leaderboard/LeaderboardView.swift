@@ -40,6 +40,9 @@ struct LeaderboardView: View {
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
+                } header: {
+                    ColumnTitle("Leaderboards")
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                 }
 
                 // As segmentedUntilLargeText(), in a card of their own.
@@ -75,7 +78,7 @@ struct LeaderboardView: View {
             }
             .listStyle(.insetGrouped)
             .readableListWidth()
-            .navigationTitle("Leaderboards")
+            .tabTitle("Leaderboards")
             .glassNavigationBar()
             .toolbar {
                 if let card = ScoreCard(game, dashboard: model.dashboard.data) {

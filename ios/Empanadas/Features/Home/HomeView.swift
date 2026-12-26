@@ -14,6 +14,9 @@ struct HomeView: View {
         NavigationStack(path: $model.homePath) {
             ScrollView {
                 VStack(spacing: 16) {
+                    ColumnTitle("Home")
+                        .padding(.bottom, -6)
+
                     AlertBanners(screen: .home)
 
                     OfflineNotice(isOnline: model.isOnline,
@@ -47,7 +50,7 @@ struct HomeView: View {
                 .animation(.smooth, value: dashboard.data?.alerts)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Home")
+            .tabTitle("Home")
             .glassNavigationBar()
             .toolbar { AccountToolbar(push: { model.homePath.append($0) }) }
             .navigationDestination(for: WebLink.self) { link in

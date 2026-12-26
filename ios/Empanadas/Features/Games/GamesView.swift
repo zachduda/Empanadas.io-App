@@ -24,7 +24,7 @@ struct GamesView: View {
                 .readableWidth(ReadableWidth.wide)
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Games")
+            .tabTitle("Games")
             .glassNavigationBar()
             .toolbar {
                 AccountToolbar { model.gamesPath.append($0) }
@@ -53,6 +53,9 @@ struct GamesView: View {
         let dashboard = model.dashboard.data
         let latest = PlayHistory.latest(model.lastPlayed)?.game
         return VStack(spacing: 16) {
+            ColumnTitle("Games")
+                .padding(.bottom, -6)
+
             AlertBanners(screen: .games)
 
             if !model.isOnline {
