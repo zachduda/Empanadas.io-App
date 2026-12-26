@@ -116,13 +116,15 @@ npm run strings:export               # every language
 npm run strings:export -- fr         # one language, new or not
 npm run strings:import -- --dry-run  # what would change
 npm run strings:import               # or: -- path/to/es.csv
-npm run strings:check                # whether the two match
+npm run strings:sync                 # both: the CSVs win, then get the new strings
 ```
 
-The catalogs stay the source: export after adding strings, import after a CSV
-is edited. The `iOS` workflow fails when the two differ. Import skips and lists strings with a missing `{placeholder}` or
-whose English has changed since the export. Corrected English goes in the
-catalog, not the Swift code.
+On a pull request that changes `ios/`, the `iOS` workflow syncs and commits the
+result to its branch, so pull before you push again. The CSVs win: change the
+wording there, as an edit to a translation in Xcode is overwritten. New strings
+still start in Xcode. Strings with a missing `{placeholder}`, or whose English
+has changed since the export, are skipped with a warning. Corrected English goes
+in the catalog, not the Swift code.
 
 What the site sends stays in English (posts, the games, sign-in and other web
 pages, account activity), apart from how long ago something was ("3 days ago"),

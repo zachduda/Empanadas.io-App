@@ -576,8 +576,8 @@ console.log('line endings');
 check('shell/ uses LF (its hash must match the published set)', () => require('./check-eol').assertLf(path.join(root, 'shell')));
 
 for (const file of require('./strings').outdated()) {
-	notes.push(path.relative(root, file) + ' and the app\'s strings differ. If a friend edited it, run: ' +
-		'npm run strings:import. If the app changed, run: npm run strings:export');
+	notes.push(path.relative(root, file) + ' and the app\'s strings differ. The iOS workflow syncs them on a pull request, or run: ' +
+		'npm run strings:sync');
 }
 
 console.log('');

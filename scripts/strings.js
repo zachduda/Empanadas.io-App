@@ -352,13 +352,30 @@ function read(file) {
 	}
 }
 
+function warn(file, text) {
+	const shown = path.relative(process.cwd(), file);
+	if (!process.env.GITHUB_ACTIONS) console.error('  skipped ' + shown + ': ' + text);
+	else console.log('::warning file=' + path.relative(path.join(__dirname, '..'), file) + '::' + text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
+}
+
 const fileOf = (language) => path.join(FOLDER, language + '.csv');
 const listed = () => (fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER).filter((name) => /^[\w-]+\.csv$/.test(name)).map((name) => path.join(FOLDER, name)) : []);
+
+// A file whose columns were moved would put one language in another's place.
+function readOwn(file) {
+	const source = read(file);
+	const [head] = parseCsv(source);
+	const language = head[3]?.trim() ? languageOf(head[3].trim()) : SOURCE;
+	if (path.resolve(file) !== fileOf(language) && path.dirname(path.resolve(file)) === FOLDER) {
+		throw new Error('its columns are for ' + language);
+	}
+	return source;
+}
 
 // Whether it has wording the catalogs don't.
 function pending(file) {
 	try {
-		const { changed, problems } = fromCsv(load(), read(file));
+		const { changed, problems } = fromCsv(load(), readOwn(file));
 		return changed.length + problems.length > 0;
 	} catch {
 		return true;
@@ -376,20 +393,20 @@ function outdated() {
 		read(fileOf(language)).replace(/\r\n/g, '\n') !== toCsv(catalogs, language)).map(fileOf);
 }
 
-function check() {
-	const files = outdated();
-	for (const file of files) {
-		const shown = path.relative(process.cwd(), file);
-		const advice = fs.existsSync(file) && pending(file)
-			? 'has wording the app does not. Run npm run strings:import, or npm run strings:export -- --force to keep the app\'s'
-			: 'is behind the app. Run npm run strings:export';
-		console.error((process.env.GITHUB_ACTIONS ? '::error file=' + shown + '::' : '') + shown + ' ' + advice + ', then commit.');
-	}
-	if (files.length) {
-		process.exitCode = 1;
-		const edited = files.filter((file) => fs.existsSync(file) && pending(file));
-		if (edited.length) importFiles(edited, true);
-	} else console.log('the CSVs match the app');
+// The CSVs win: their wording goes in the catalogs, then new strings go in the CSVs. What can't be used is warned about and kept.
+function sync() {
+	const usable = listed().filter((file) => {
+		try {
+			fromCsv(load(), readOwn(file));
+			return true;
+		} catch (err) {
+			warn(file, err.message);
+			return false;
+		}
+	});
+	if (usable.length) importFiles(usable, false);
+	exportFiles([], false);
+	process.exitCode = 0;
 }
 
 function exportFiles(names, force) {
@@ -415,7 +432,7 @@ function importFiles(names, dryRun) {
 	const catalogs = load();
 	const current = new Set(listed().filter((file) => !pending(file)));
 	// English last: changing it would make the others look out of date.
-	const sources = files.map((file) => ({ file, source: read(file) }));
+	const sources = files.map((file) => ({ file, source: readOwn(file) }));
 	const isSource = ({ source }) => !parseCsv(source)[0]?.[3]?.trim();
 	sources.sort((a, b) => isSource(a) - isSource(b));
 	for (const { file, source } of sources) {
@@ -431,7 +448,7 @@ function importFiles(names, dryRun) {
 		for (const { where, was, now } of changed) {
 			if (was !== undefined) console.log('  ' + where + '\n    - ' + JSON.stringify(was) + '\n    + ' + JSON.stringify(now));
 		}
-		for (const problem of problems) console.error('  skipped ' + problem);
+		for (const problem of problems) warn(file, problem);
 		const own = path.resolve(file) === fileOf(language);
 		if (problems.length) {
 			process.exitCode = 1;
@@ -451,13 +468,13 @@ if (require.main === module) {
 	const [command, ...rest] = process.argv.slice(2);
 	const flags = rest.filter((arg) => arg.startsWith('--'));
 	const names = rest.filter((arg) => !arg.startsWith('--'));
-	const allowed = { export: '--force', import: '--dry-run', check: 'none' }[command];
+	const allowed = { export: '--force', import: '--dry-run', sync: 'none' }[command];
 	try {
 		if (!allowed || flags.some((flag) => flag !== allowed)) {
-			throw new Error('usage: strings.js export [language...] [--force]\n       strings.js import [file...] [--dry-run]\n       strings.js check');
+			throw new Error('usage: strings.js export [language...] [--force]\n       strings.js import [file...] [--dry-run]\n       strings.js sync');
 		}
 		if (command === 'export') exportFiles(names, flags.length > 0);
-		else if (command === 'check') check();
+		else if (command === 'sync') sync();
 		else importFiles(names, flags.length > 0);
 	} catch (err) {
 		console.error(err.message);
