@@ -568,7 +568,8 @@ private struct DeleteAccountView: View {
     private var deleting: Bool { settings.isSaving(SettingsModel.deleteField) }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var settings = settings
+        return NavigationStack {
             Form {
                 Section {
                     Label {
@@ -617,6 +618,9 @@ private struct DeleteAccountView: View {
             .onChange(of: deleting) { _, deleting in model.sheetIsBusy = deleting }
             .onDisappear { model.sheetIsBusy = false }
             .onAppear { phraseFocused = true }
+            .navigationDestination(isPresented: $settings.needsConfirmation) {
+                WebDestination(url: SiteURLs.confirmIdentity, title: String(localized: "Confirm It's You"))
+            }
             .alert("Couldn't Delete", isPresented: Binding(
                 get: { settings.saveError != nil },
                 set: { if !$0 { settings.saveError = nil } }

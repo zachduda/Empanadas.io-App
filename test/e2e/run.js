@@ -460,6 +460,23 @@ async function main() {
 		await shot('08-settings');
 	});
 
+	await step('deleting after an old sign-in opens the confirm page, which closes itself', async () => {
+		site.state.oldSignIn = true;
+		await win.click('button:has-text("Delete…")');
+		await win.fill('.modal input', 'DELETE');
+		const [page] = await Promise.all([
+			electronApp.waitForEvent('window'),
+			win.click('.modal button:has-text("Delete Account")')
+		]);
+		await page.waitForSelector('button:has-text("Confirm")');
+		const closed = page.waitForEvent('close');
+		await page.click('button:has-text("Confirm")');
+		await closed;
+		await win.waitForSelector('text=Choose Delete Account again.');
+		assert.strictEqual(site.state.oldSignIn, false);
+		assert.ok(site.state.sessions.size, 'signed out');
+	});
+
 	await step('Updates, with the post\'s script dropped', async () => {
 		await win.click('.titlebar button[title="Updates"]');
 		await win.waitForSelector('text=The desktop app goes native');

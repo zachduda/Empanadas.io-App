@@ -18,7 +18,7 @@ const updater = require('./updater');
 const pgp = require('./lib/pgp');
 
 const {
-	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl,
+	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl, isConfirmedUrl,
 	isBrowserSignInUrl, isAuthDeepLink, authRedeemUrl, browserUserAgent,
 	AUTH_HOSTS
 } = require('./lib/urls');
@@ -1046,6 +1046,7 @@ async function act(action, params) {
 		}
 		return { ok: true, data: forShell(reply) };
 	} catch (err) {
+		if (err instanceof ApiError && err.code === 'confirm_identity') openSitePage('confirmIdentity');
 		return { ok: false, error: errorOf(err) };
 	}
 }
@@ -1813,7 +1814,9 @@ const SITE_PAGES = {
 	account: '/v2/account',
 	picture: '/v2/update_pfp',
 	twoFactor: '/v2/account_2fa',
-	verifyEmail: '/v2/verify_email'
+	verifyEmail: '/v2/verify_email',
+	// Lands on ?confirmed=app once done, which guardSite() takes as the cue to close the window.
+	confirmIdentity: '/v2/auth/confirm?next=' + encodeURIComponent('/v2/account?confirmed=app')
 };
 
 const EXTERNAL = {
@@ -2352,6 +2355,13 @@ function guardSite(contents) {
 
 		if (isAppUrl(url)) {
 			if (!isMainFrame) return;
+			if (isConfirmedUrl(url)) {
+				event.preventDefault();
+				const w = siteWindowOf(contents);
+				if (w && !w.isDestroyed()) setImmediate(() => w.close());
+				toast("Thanks, that's you. Choose Delete Account again.", 'success');
+				return;
+			}
 			// A site page with its own app screen (dashboard after verifying the address, a profile) closes the window and shows that screen.
 			const route = routes.siteRoute(url);
 			if (route && !/^\/v2\/account(\/|\/index\.php)?$/.test(new URL(url).pathname)) {

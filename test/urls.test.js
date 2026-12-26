@@ -2,7 +2,7 @@
 
 const assert = require('assert');
 const {
-	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl,
+	isAppUrl, isAuthUrl, isSsoUrl, isPopupUrl, isHandoffUrl, isConfirmedUrl,
 	isBrowserSignInUrl, isAuthDeepLink, authRedeemUrl, browserUserAgent
 } = require('../lib/urls');
 
@@ -78,6 +78,9 @@ check('a popup keeps the pages that are still mid-sign-in', () => {
 	assert(!isHandoffUrl('https://empanadas.io/v2/account_edit.php?403=1'), 'the captcha check');
 	assert(!isHandoffUrl('https://empanadas.io/v2/accounts'), 'a path that only starts the same');
 	assert(!isHandoffUrl('https://github.com/v2/account'), 'another host');
+assert(isConfirmedUrl('https://empanadas.io/v2/account?confirmed=app'), 'confirmed');
+assert(!isConfirmedUrl('https://empanadas.io/v2/account'), 'the account page as it is');
+assert(!isConfirmedUrl('https://empanadas.io/v2/dashboard?confirmed=app'), 'another page');
 });
 
 const TICKET = 'aB3'.repeat(20) + 'xyz1';

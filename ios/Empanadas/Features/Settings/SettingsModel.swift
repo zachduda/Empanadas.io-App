@@ -14,6 +14,7 @@ final class SettingsModel {
     func isSaving(_ field: String) -> Bool { savingFields.contains(field) }
     var saveError: String?
     var needsCaptcha = false
+    var needsConfirmation = false
 
     @ObservationIgnored private var generation = 0
     /// Moves as each save starts and ends: an answer asked for before may not have it.
@@ -99,6 +100,7 @@ final class SettingsModel {
         savingFields = []
         saveError = nil
         needsCaptcha = false
+        needsConfirmation = false
     }
 
     func value(_ keyPath: KeyPath<AccountSettings, Int>) -> Int {
@@ -169,6 +171,8 @@ final class SettingsModel {
             app.observe(.unsure)
         case .needsCaptcha?:
             needsCaptcha = true
+        case .needsConfirmation?:
+            needsConfirmation = true
         case let error?:
             saveError = error.localizedDescription
         case nil:

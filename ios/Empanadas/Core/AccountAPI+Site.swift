@@ -295,6 +295,7 @@ extension AccountAPI {
 
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if Self.intValue(reply["result"]) == 1 { return }
+        if reply["reauth_required"] as? Bool == true { throw AccountError.needsConfirmation }
         let reason = reply["reason"] as? String ?? ""
         switch reason {
         case "no_session": throw AccountError.signedOut

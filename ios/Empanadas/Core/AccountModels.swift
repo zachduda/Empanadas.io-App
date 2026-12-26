@@ -121,6 +121,8 @@ struct AccountSnapshot: Decodable {
 enum AccountError: LocalizedError, Equatable {
     case signedOut
     case needsCaptcha
+    /// The sign-in is too old for this change: the site's confirm page renews it.
+    case needsConfirmation
     case rateLimited
     case staleToken
     /// The detail (site's reason or HTTP status) is shown so a report says what went wrong.
@@ -132,6 +134,7 @@ enum AccountError: LocalizedError, Equatable {
         switch self {
         case .signedOut: String(localized: "You've been signed out.")
         case .needsCaptcha: String(localized: "Please complete a quick check first.")
+        case .needsConfirmation: String(localized: "Confirm it's you first, then try again.")
         case .rateLimited: String(localized: "That's a lot at once. Try again in a minute.")
         case .staleToken: String(localized: "Your session needs refreshing. Try again.")
         case .unavailable(let detail): detail.isEmpty
