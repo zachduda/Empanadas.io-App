@@ -5,7 +5,7 @@
       "shouldTranslate" : false
     },
     "%@" : {
-
+      "shouldTranslate" : false
     },
     "%@ %@" : {
       "localizations" : {
@@ -75,6 +75,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld en línea"
+          }
+        }
+      }
+    },
+    "Best" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mejor"
           }
         }
       }
@@ -582,12 +592,32 @@
         }
       }
     },
+    "Spins" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giros"
+          }
+        }
+      }
+    },
     "Stack it as high as you can" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apila lo más alto que puedas"
+          }
+        }
+      }
+    },
+    "Tallest" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más alta"
           }
         }
       }

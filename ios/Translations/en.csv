@@ -1283,10 +1283,10 @@ app.273e9daf,,"Zach has been doing this a while, so he's hidden from leaderboard
 permissions.f0234895,,"Empanadas.io uses the camera to take photos for your messages or a profile picture, if you choose to, and to scan the QR code your new device shows, to send it your message history."
 permissions.c9e9fb32,,"Empanadas.io uses Face ID to unlock Messages, if you turn that on."
 permissions.95e34a88,,"Empanadas.io saves your score card, or a photo from a message, to your photos when you choose Save Image."
-widget.ee17b004,,{text}
 widget.3f438b3a,one,{number} Day
 widget.3f438b3a,other,{number} Days
 widget.9fc4917a,,{number} online
+widget.c47d21c6,,Best
 widget.4816cbfd,,Board
 widget.4ca41db0,,Claim
 widget.aa242051,,Claim {number}
@@ -1334,7 +1334,9 @@ widget.a6addc0a,,Sign in to see where you rank.
 widget.1d698c15,,Sign in to see which friends are online.
 widget.786cbeaf,,Sign in to see your games here.
 widget.e6649ca7,,Spin the empanada
+widget.b3494b53,,Spins
 widget.ced42182,,Stack it as high as you can
+widget.585630e2,,Tallest
 widget.98e7a27c,,Updated {text}
 widget.b6669a0c,,You're number {number}
 widget.e596e8e3,,"Your place on a game's leaderboard, against everyone or just your friends."

@@ -1297,10 +1297,10 @@ siri.3e10bb5e,2,Open my messages on {applicationName},Abre mis mensajes en {appl
 siri.625e1eb1,1,Play {game} on {applicationName},Jugar a {game} en {applicationName}
 siri.625e1eb1,2,Play {game} in {applicationName},Juega a {game} en {applicationName}
 siri.625e1eb1,3,Play a game on {applicationName},Jugar una partida en {applicationName}
-widget.ee17b004,,{text},
 widget.3f438b3a,one,{number} Day,{number} día
 widget.3f438b3a,other,{number} Days,{number} días
 widget.9fc4917a,,{number} online,{number} en línea
+widget.c47d21c6,,Best,Mejor
 widget.4816cbfd,,Board,Clasificación
 widget.4ca41db0,,Claim,Reclamar
 widget.aa242051,,Claim {number},Reclamar {number}
@@ -1349,7 +1349,9 @@ widget.a6addc0a,,Sign in to see where you rank.,Inicia sesión para ver tu puest
 widget.1d698c15,,Sign in to see which friends are online.,Inicia sesión para ver qué amigos están en línea.
 widget.786cbeaf,,Sign in to see your games here.,Inicia sesión para ver tus juegos aquí.
 widget.e6649ca7,,Spin the empanada,Haz girar la empanada
+widget.b3494b53,,Spins,Giros
 widget.ced42182,,Stack it as high as you can,Apila lo más alto que puedas
+widget.585630e2,,Tallest,Más alta
 widget.98e7a27c,,Updated {text},Actualizado: {text}
 widget.b6669a0c,,You're number {number},Estás en el puesto {number}
 widget.e596e8e3,,"Your place on a game's leaderboard, against everyone or just your friends.","Tu puesto en la clasificación de un juego, frente a todos o solo a tus amigos."

@@ -232,10 +232,10 @@ extension Color {
 extension GamesSnapshot {
     static let sample = GamesSnapshot(games: [
         Entry(id: "spin", title: String(localized: "Spin"), subtitle: String(localized: "Spin the empanada"), systemImage: "arrow.triangle.2.circlepath",
-              tint: 0x1F6AD0, stats: [Stat(label: "Spins", text: "12K")], lastPlayed: nil),
+              tint: 0x1F6AD0, stats: [Stat(label: String(localized: "Spins"), text: "12K")], lastPlayed: nil),
         Entry(id: "flappy", title: String(localized: "Flappy"), subtitle: String(localized: "Fly between the pipes"), systemImage: "bird.fill",
-              tint: 0x0F7A55, stats: [Stat(label: "Best", text: "41")], lastPlayed: Date().addingTimeInterval(-7200)),
+              tint: 0x0F7A55, stats: [Stat(label: String(localized: "Best"), text: "41")], lastPlayed: Date().addingTimeInterval(-7200)),
         Entry(id: "tower", title: String(localized: "Tower"), subtitle: String(localized: "Stack it as high as you can"), systemImage: "square.stack.3d.up.fill",
-              tint: 0xA85A0C, stats: [Stat(label: "Tallest", text: "18")], lastPlayed: nil),
+              tint: 0xA85A0C, stats: [Stat(label: String(localized: "Tallest"), text: "18")], lastPlayed: nil),
     ])
 }
