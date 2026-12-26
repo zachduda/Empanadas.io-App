@@ -23,6 +23,7 @@ enum MessageCache {
         var photos: [Int: MessageCrypto.Photo]?
         var brokenPhotos: [Int]?
         var photoBytes: Int?
+        var photosWebP: Bool?
 
         func restored() -> [DirectMessage] {
             let unopened = Set(self.sealed), untracedIDs = Set(self.untraced), broken = Set(brokenPhotos ?? [])

@@ -54,8 +54,7 @@ extension ConversationView {
                                 .scaledToFill()
                                 .accessibilityLabel("Photo \(index + 1) of \(items.count)")
                         } else {
-                            ProgressView()
-                                .accessibilityLabel("Getting the photo ready")
+                            PhotoProgress(done: item.progress)
                         }
                     }
                     .frame(width: 84, height: 84)
@@ -130,7 +129,7 @@ extension ConversationView {
     /// As it was copied, else as the system draws it.
     private func pastePhoto() {
         let board = UIPasteboard.general
-        for type in [UTType.heic, .jpeg, .png, .webP, .gif, .tiff] {
+        for type in [UTType.heic, .heif, .jpeg, .png, .webP, .gif, .tiff, .bmp] {
             guard let data = board.data(forPasteboardType: type.identifier) else { continue }
             conversation.attach([{ data }])
             return
@@ -146,5 +145,32 @@ extension ConversationView {
                 conversation.actionError = (error as? MessagePhotos.Trouble)?.text ?? error.localizedDescription
             }
         }
+    }
+}
+
+/// How far a photo's compressing has got.
+struct PhotoProgress: View {
+    let done: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(.quaternary, lineWidth: 4)
+            Circle()
+                .trim(from: 0, to: done)
+                .stroke(.tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.2), value: done)
+            Text(done, format: .percent.precision(.fractionLength(0)))
+                .font(.caption2.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(7)
+        }
+        .frame(width: 48, height: 48)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Compressing the photo")
+        .accessibilityValue(Text(done, format: .percent.precision(.fractionLength(0))))
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }

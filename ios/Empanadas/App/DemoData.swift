@@ -218,7 +218,7 @@ enum DemoData {
         reply["messages"] = messages.compactMap { $0 }
         reply["now"] = now
         reply["me"] = meID
-        reply["photos"] = ["max_bytes": 1_884_188]
+        reply["photos"] = ["max_bytes": 1_884_188, "webp": true] as [String: Any]
         reply["keys"] = ["mine": [["device": myKey.device, "key": myKey.publicKey]], "theirs": [["device": palKey.device, "key": palKey.publicKey]]]
         return reply
     }

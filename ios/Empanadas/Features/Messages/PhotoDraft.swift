@@ -13,6 +13,8 @@ final class PhotoDraft {
         let id = UUID()
         /// Nil until it is ready to go.
         var ready: PhotoEncoder.Prepared?
+        /// How far it has got, 0 to 1.
+        var progress = 0.0
     }
 
     private(set) var items: [Item] = []
@@ -38,7 +40,7 @@ final class PhotoDraft {
     var isReady: Bool { items.allSatisfy { $0.ready != nil } }
 
     /// One after another, so a few large ones never take the memory of all at once.
-    func add(_ pictures: [Picture], maxBytes: Int?, failed: @escaping @MainActor (String) -> Void) {
+    func add(_ pictures: [Picture], maxBytes: Int?, webp: Bool, failed: @escaping @MainActor (String) -> Void) {
         if pictures.count > room { failed(String(localized: "Up to \(MessagePhoto.most) photos at a time.")) }
         let taken = pictures.prefix(max(0, room)).map { (item: Item(), picture: $0) }
         guard !taken.isEmpty else { return }
@@ -48,7 +50,9 @@ final class PhotoDraft {
             await previous?.value
             for (item, picture) in taken where items.contains(where: { $0.id == item.id }) {
                 do {
-                    let ready = try await Self.prepare(picture, maxBytes: maxBytes)
+                    let ready = try await Self.prepare(picture, maxBytes: maxBytes, webp: webp) { done in
+                        Task { @MainActor in self.advance(item.id, to: done) }
+                    }
                     if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].ready = ready }
                 } catch {
                     guard items.contains(where: { $0.id == item.id }) else { continue }
@@ -59,9 +63,16 @@ final class PhotoDraft {
         }
     }
 
-    private nonisolated static func prepare(_ picture: Picture, maxBytes: Int?) async throws -> PhotoEncoder.Prepared {
+    /// Never back, as what doesn't fit is tried again.
+    func advance(_ id: Item.ID, to done: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }), done > items[index].progress else { return }
+        items[index].progress = done
+    }
+
+    private nonisolated static func prepare(_ picture: Picture, maxBytes: Int?, webp: Bool, progress: @escaping PhotoEncoder.Progress) async throws -> PhotoEncoder.Prepared {
         guard let data = try await picture() else { throw PhotoEncoder.Trouble.unreadable }
-        return try PhotoEncoder.prepare(data, maxBytes: maxBytes)
+        progress(0.1)
+        return try PhotoEncoder.prepare(data, maxBytes: maxBytes, webp: webp, progress: progress)
     }
 
     func remove(_ item: Item) {

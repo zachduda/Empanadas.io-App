@@ -571,10 +571,13 @@ struct MessageThread: Decodable, Equatable {
     var restore: MessageRestore?
     /// The most a sealed photo can be: 0 with photos turned off, nil from a site from before them.
     var photoBytes: Int?
+    /// Photos can be WebP, else JPEG alone.
+    var photosWebP = false
 
     private struct Photos: Decodable {
         var maxBytes: Int
-        enum CodingKeys: String, CodingKey { case maxBytes = "max_bytes" }
+        var webp: Bool?
+        enum CodingKeys: String, CodingKey { case maxBytes = "max_bytes", webp }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -618,7 +621,9 @@ struct MessageThread: Decodable, Equatable {
         plainLeft = (try? c.decodeIfPresent(Int.self, forKey: .plainLeft)) ?? nil
         muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
         restore = c.contains(.restore) ? c.lenient(.restore, MessageRestore()) : nil
-        photoBytes = c.contains(.photos) ? ((try? c.decodeIfPresent(Photos.self, forKey: .photos)) ?? nil)?.maxBytes ?? 0 : nil
+        let photos = (try? c.decodeIfPresent(Photos.self, forKey: .photos)) ?? nil
+        photoBytes = c.contains(.photos) ? photos?.maxBytes ?? 0 : nil
+        photosWebP = photos?.webp ?? false
     }
 }
 

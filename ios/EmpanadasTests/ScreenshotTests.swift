@@ -108,7 +108,8 @@ final class ScreenshotTests: XCTestCase {
     /// Two picked, and one still being made ready.
     private static var photos: some View {
         let draft = PhotoDraft.of(DemoData.palID), plate = DemoData.plate
-        draft.add([{ plate }, { plate }, { try await Task.sleep(for: .seconds(60)); return nil }], maxBytes: nil) { _ in }
+        draft.add([{ plate }, { plate }, { try await Task.sleep(for: .seconds(60)); return nil }], maxBytes: nil, webp: true) { _ in }
+        draft.advance(draft.items[2].id, to: 0.62)
         return NavigationStack { ConversationView(id: DemoData.palID, name: "pal") }
     }
 

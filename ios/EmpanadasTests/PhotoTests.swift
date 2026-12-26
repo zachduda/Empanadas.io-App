@@ -130,13 +130,69 @@ final class PhotoTests: XCTestCase {
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         XCTAssertNotNil(properties(data as Data)[kCGImagePropertyGPSDictionary])
 
-        let ready = try PhotoEncoder.prepare(data as Data, maxBytes: nil)
-        XCTAssertEqual(ready.photo.height, 2048)
-        XCTAssertEqual(ready.photo.width, 1365, accuracy: 1)
-        let jpeg = try MessagePhoto.open(ready.sealed, ready.photo)
-        XCTAssertNil(properties(jpeg)[kCGImagePropertyGPSDictionary])
-        XCTAssertEqual(properties(jpeg)[kCGImagePropertyOrientation] as? Int ?? 1, 1)
-        XCTAssertGreaterThan(ready.preview.size.height, ready.preview.size.width)
+        for webp in [true, false] {
+            let heard = Heard()
+            let ready = try PhotoEncoder.prepare(data as Data, maxBytes: nil, webp: webp) { heard.add($0) }
+            XCTAssertEqual([ready.photo.width, ready.photo.height], [1080, 1620])
+            let sent = try MessagePhoto.open(ready.sealed, ready.photo)
+            XCTAssertEqual(type(sent), webp ? .webP : .jpeg)
+            XCTAssertNil(properties(sent)[kCGImagePropertyGPSDictionary])
+            XCTAssertEqual(properties(sent)[kCGImagePropertyOrientation] as? Int ?? 1, 1)
+            XCTAssertGreaterThan(ready.preview.size.height, ready.preview.size.width)
+            XCTAssertEqual(heard.all, heard.all.sorted())
+            XCTAssertEqual(heard.all.last, 1)
+            if webp { XCTAssertGreaterThan(heard.all.count, 10, "as it goes") }
+        }
+    }
+
+    func testNoPhotoIsLargerThan1080p() {
+        for (from, to) in [((4032, 3024), (1440, 1080)), ((3024, 4032), (1080, 1440)), ((3840, 2160), (1920, 1080)), ((10000, 1000), (1920, 192)),
+                           ((1920, 1080), (1920, 1080)), ((640, 480), (640, 480)), ((9000, 1), (1920, 1))] {
+            XCTAssertEqual(PhotoEncoder.fit(from.0, from.1), MessagePhoto.Size(width: to.0, height: to.1))
+        }
+    }
+
+    /// Whatever the photo library, the camera, a copy or a drop gives.
+    func testEveryUsualKindOfPictureIsSentAsWebP() throws {
+        let image = try XCTUnwrap(UIImage(data: picture(2000, 1500, .init(red: 0.8, green: 0.2, blue: 0.1, alpha: 1)))?.cgImage)
+        let made = try XCTUnwrap(CGImageDestinationCopyTypeIdentifiers() as? [String])
+        for kind in [UTType.jpeg, .heic, .png, .gif, .tiff, .bmp] {
+            // The simulator of an Intel Mac has no HEIC encoder.
+            guard made.contains(kind.identifier) else { continue }
+            let data = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(data, kind.identifier as CFString, 1, nil) else { continue }
+            CGImageDestinationAddImage(destination, image, nil)
+            guard CGImageDestinationFinalize(destination) else { continue }
+            let ready = try PhotoEncoder.prepare(data as Data, maxBytes: nil, webp: true)
+            let sent = try MessagePhoto.open(ready.sealed, ready.photo)
+            XCTAssertEqual(type(sent), .webP, kind.identifier)
+            XCTAssertEqual([ready.photo.width, ready.photo.height], [1440, 1080], kind.identifier)
+            let colour = try pixel(ready.preview)
+            for (got, wanted) in zip(colour, [204, 51, 26]) { XCTAssertEqual(Int(got), wanted, accuracy: 8, kind.identifier) }
+        }
+        let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
+        XCTAssertEqual(try PhotoEncoder.prepare(webp, maxBytes: nil, webp: true).photo.width, 8)
+    }
+
+    /// The website's tests have the same (dm_photos_test.mjs).
+    func testOnlyOnePlainWebPFrameIsAPhoto() throws {
+        let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
+        XCTAssertEqual(MessagePhoto.size(of: webp), MessagePhoto.Size(width: 8, height: 6))
+        let made = try MessagePhoto.seal(webp)
+        XCTAssertEqual(try MessagePhoto.open(made.sealed, made.photo), webp)
+        XCTAssertNotNil(ImageStore.decode(webp, side: 100))
+
+        func changed(_ at: Int, _ byte: UInt8) -> Data {
+            var data = webp
+            data[at] = byte
+            return data
+        }
+        let refused = [webp + Data([0, 0]), webp.dropLast(2), webp.prefix(29), changed(0, 0x52 + 1), changed(8, 0), changed(15, 0x4C), changed(15, 0x58),
+                       changed(20, webp[20] | 1), changed(23, 0)]
+        for data in refused {
+            XCTAssertNil(MessagePhoto.size(of: Data(data)))
+            XCTAssertThrowsError(try MessagePhoto.seal(Data(data)))
+        }
     }
 
     func testAPictureFitsWhatTheSiteTakes() throws {
@@ -150,11 +206,11 @@ final class PhotoTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(data: &pixels, width: 2400, height: 2400, bitsPerComponent: 8, bytesPerRow: 2400 * 4, space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let noise = try XCTUnwrap(UIImage(cgImage: try XCTUnwrap(context.makeImage())).jpegData(compressionQuality: 0.9))
-        let ready = try PhotoEncoder.prepare(noise, maxBytes: 1_000_000)
-        XCTAssertLessThanOrEqual(ready.sealed.count, 1_000_000)
-        XCTAssertLessThan(ready.photo.width, 2048, "smaller until it fits")
-        XCTAssertThrowsError(try PhotoEncoder.prepare(noise, maxBytes: 20_000)) { XCTAssertEqual($0 as? PhotoEncoder.Trouble, .tooLarge) }
-        XCTAssertThrowsError(try PhotoEncoder.prepare(Data("not a picture".utf8), maxBytes: nil)) { XCTAssertEqual($0 as? PhotoEncoder.Trouble, .unreadable) }
+        let ready = try PhotoEncoder.prepare(noise, maxBytes: 300_000, webp: true)
+        XCTAssertLessThanOrEqual(ready.sealed.count, 300_000)
+        XCTAssertLessThan(ready.photo.width, 1080, "smaller until it fits")
+        XCTAssertThrowsError(try PhotoEncoder.prepare(noise, maxBytes: 20_000, webp: true)) { XCTAssertEqual($0 as? PhotoEncoder.Trouble, .tooLarge) }
+        XCTAssertThrowsError(try PhotoEncoder.prepare(Data("not a picture".utf8), maxBytes: nil, webp: true)) { XCTAssertEqual($0 as? PhotoEncoder.Trouble, .unreadable) }
     }
 
     func testWhatIsSeeThroughIsSentOnWhite() throws {
@@ -162,12 +218,31 @@ final class PhotoTests: XCTestCase {
         format.scale = 1
         format.opaque = false
         let png = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format).pngData { _ in }
-        let ready = try PhotoEncoder.prepare(png, maxBytes: nil)
+        let ready = try PhotoEncoder.prepare(png, maxBytes: nil, webp: true)
+        XCTAssertGreaterThan(try pixel(ready.preview)[0], 250)
+    }
+
+    /// 8 by 6, from Pillow.
+    private static let webp = "UklGRjoAAABXRUJQVlA4IC4AAADQAQCdASoIAAYAAcAsJaACdLoB+AADsAD+7U3f/Cr43IWt//YO/oO/oO/04AAA"
+
+    /// What a picture averages to.
+    private func pixel(_ image: UIImage) throws -> [UInt8] {
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(try XCTUnwrap(ready.preview.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        XCTAssertGreaterThan(pixel[0], 250)
+        context.draw(try XCTUnwrap(image.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Array(pixel.prefix(3))
+    }
+
+    private func type(_ data: Data) -> UTType? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType).flatMap { UTType($0 as String) }
+    }
+
+    private final class Heard: @unchecked Sendable {
+        private let lock = NSLock()
+        private var told: [Double] = []
+        var all: [Double] { lock.withLock { told } }
+        func add(_ done: Double) { lock.withLock { told.append(done) } }
     }
 
     private func properties(_ data: Data) -> [CFString: Any] {
@@ -209,6 +284,33 @@ final class PhotoTests: XCTestCase {
         try await wait { self.isOnDisk(message.id) }
         _ = try await MessagePhotos.shared.whole(message, account: app.account)
         XCTAssertEqual(PhotoSite.fetches, 0, "one's own isn't fetched back")
+    }
+
+    func testASiteThatTakesNoWebPGetsAJPEG() async throws {
+        let app = makeApp()
+        for (photos, kind) in [(#"{"max_bytes":1884188}"#, UTType.jpeg), (#"{"max_bytes":1884188,"webp":true}"#, .webP), (#"{"max_bytes":1884188,"webp":false}"#, .jpeg)] {
+            PhotoSite.photos = photos
+            let conversation = await opened(app)
+            try await attach([picture()], to: conversation)
+            conversation.send(app: app)
+            try await wait { conversation.pending.isEmpty }
+            let photo = try XCTUnwrap(conversation.messages.last?.photo)
+            XCTAssertEqual(type(try MessagePhoto.open(try XCTUnwrap(PhotoSite.uploads.last?.sealed), photo)), kind)
+        }
+    }
+
+    func testAPhotosProgressOnlyGrows() async throws {
+        let draft = PhotoDraft()
+        draft.add([{ try await Task.sleep(for: .seconds(30)); return nil }], maxBytes: nil, webp: true) { _ in }
+        let item = try XCTUnwrap(draft.items.first)
+        XCTAssertEqual(item.progress, 0)
+        draft.advance(item.id, to: 0.6)
+        draft.advance(item.id, to: 0.35)
+        XCTAssertEqual(draft.items.first?.progress, 0.6)
+        XCTAssertFalse(draft.isReady)
+        draft.clear()
+        draft.advance(item.id, to: 0.7)
+        XCTAssertTrue(draft.items.isEmpty)
     }
 
     func testAfterALostConnectionOnlyTheMessageGoesAgain() async throws {
@@ -451,9 +553,10 @@ final class PhotoTests: XCTestCase {
         let back = try JSONDecoder().decode(MessageCache.ThreadCopy.self, from: JSONEncoder().encode(copy))
         XCTAssertEqual(back.restored(), first.messages)
         XCTAssertEqual(back.photoBytes, 1_884_188)
+        XCTAssertEqual(back.photosWebP, true)
 
         var older = try XCTUnwrap(try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy)) as? [String: Any])
-        for key in ["photos", "brokenPhotos", "photoBytes"] { older[key] = nil }
+        for key in ["photos", "brokenPhotos", "photoBytes", "photosWebP"] { older[key] = nil }
         let restored = try JSONDecoder().decode(MessageCache.ThreadCopy.self, from: JSONSerialization.data(withJSONObject: older)).restored()
         XCTAssertEqual(restored.map(\.text), ["\u{1F4F7} one"], "one kept before photos")
         XCTAssertNil(restored.first?.photo)
@@ -528,7 +631,7 @@ private final class PhotoSite: URLProtocol {
     static func reset() {
         isOffline = false
         theyHaveKeys = true
-        photos = #"{"max_bytes":1884188}"#
+        photos = #"{"max_bytes":1884188,"webp":true}"#
         refusals = [:]
         drops = []
         held = nil

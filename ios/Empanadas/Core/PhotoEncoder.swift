@@ -1,8 +1,9 @@
+import CWebP
 import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
-/// Makes a picture ready to send: a JPEG small enough for the site, without what the original says of where and when it was taken, and sealed.
+/// Makes a picture ready to send: at most 1080p, a WebP small enough for the site, without what the original says of where and when it was taken, and sealed.
 enum PhotoEncoder {
     struct Prepared: Sendable {
         let sealed: Data
@@ -15,44 +16,82 @@ enum PhotoEncoder {
         case tooLarge
     }
 
-    /// Smaller, then rougher, until it fits.
-    private static let steps: [(side: Int, quality: Double)] = [(2048, 0.82), (2048, 0.7), (1600, 0.7), (1280, 0.6), (960, 0.5)]
+    /// 0 to 1, from whichever thread is at work.
+    typealias Progress = @Sendable (Double) -> Void
 
-    static func prepare(_ data: Data, maxBytes: Int?) throws -> Prepared {
+    /// 1080p, either way round.
+    private static let long = 1920.0
+    private static let short = 1080.0
+    /// How much of that and at what quality, until it fits. The website's are the same (dm_photo.js).
+    private static let steps: [(share: Double, quality: Double)] = [(1, 0.78), (1, 0.65), (2.0 / 3, 0.65), (0.5, 0.5)]
+
+    /// A JPEG where the site doesn't take WebP yet.
+    static func prepare(_ data: Data, maxBytes: Int?, webp: Bool, progress: @escaping Progress = { _ in }) throws -> Prepared {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { throw Trouble.unreadable }
         let room = MessagePhoto.room(maxBytes: maxBytes)
-        var drawn: (side: Int, image: CGImage)?
+        var drawn: (share: Double, canvas: CGContext)?
         for step in steps {
-            if drawn?.side != step.side { drawn = draw(source, side: step.side).map { (step.side, $0) } }
-            guard let image = drawn?.image, let jpeg = jpeg(image, quality: step.quality) else { throw Trouble.unreadable }
-            if jpeg.count > room { continue }
-            guard let made = try? MessagePhoto.seal(jpeg), let preview = ImageStore.decode(jpeg, side: MessagePhotos.bubblePixels) else { throw Trouble.unreadable }
+            if drawn?.share != step.share { drawn = draw(source, share: step.share).map { (step.share, $0) } }
+            guard let canvas = drawn?.canvas else { throw Trouble.unreadable }
+            progress(0.35)
+            let encoded = webp ? Self.webp(canvas, quality: step.quality) { progress(0.35 + 0.6 * $0) } : nil
+            guard let picture = encoded ?? jpeg(canvas, quality: step.quality) else { throw Trouble.unreadable }
+            if picture.count > room { continue }
+            guard let made = try? MessagePhoto.seal(picture), let preview = ImageStore.decode(picture, side: MessagePhotos.bubblePixels) else { throw Trouble.unreadable }
+            progress(1)
             return Prepared(sealed: made.sealed, photo: made.photo, preview: preview)
         }
         throw Trouble.tooLarge
     }
 
+    /// Never larger than it was.
+    static func fit(_ width: Int, _ height: Int, share: Double = 1) -> MessagePhoto.Size {
+        let w = Double(width), h = Double(height)
+        let scale = min(1, long * share / max(w, h), short * share / min(w, h))
+        return MessagePhoto.Size(width: max(1, Int((w * scale).rounded())), height: max(1, Int((h * scale).rounded())))
+    }
+
     /// The right way up, on white where it is see-through.
-    private static func draw(_ source: CGImageSource, side: Int) -> CGImage? {
+    private static func draw(_ source: CGImageSource, share: Double) -> CGContext? {
+        guard let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return nil }
+        var size = fit(width, height, share: share)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        // Turned the right way up.
+        if (image.width > image.height) != (size.width > size.height) { size = MessagePhoto.Size(width: size.height, height: size.width) }
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-        let whole = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let whole = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(whole)
+        context.interpolationQuality = .high
         context.draw(image, in: whole)
-        return context.makeImage()
+        return context
     }
 
-    private static func jpeg(_ image: CGImage, quality: Double) -> Data? {
+    private static func webp(_ canvas: CGContext, quality: Double, progress: @escaping Progress) -> Data? {
+        guard let pixels = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var progress = progress, length = 0
+        let made = withUnsafeMutablePointer(to: &progress) { progress in
+            cwebp_encode(pixels, Int32(canvas.width), Int32(canvas.height), Int32(canvas.bytesPerRow), Float(quality * 100), { percent, progress in
+                progress?.assumingMemoryBound(to: Progress.self).pointee(Double(percent) / 100)
+            }, progress, &length)
+        }
+        guard let made else { return nil }
+        defer { cwebp_free(made) }
+        return Data(bytes: made, count: length)
+    }
+
+    private static func jpeg(_ canvas: CGContext, quality: Double) -> Data? {
         let out = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        guard let image = canvas.makeImage(),
+              let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
