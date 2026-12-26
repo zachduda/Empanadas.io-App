@@ -58,6 +58,7 @@ enum SiteURLs {
     static let twoFactor = page("/v2/account_2fa")
     static let profilePicture = page("/v2/update_pfp")
     static let verifyEmail = page("/v2/verify_email")
+    static let confirmIdentity = page("/v2/auth/confirm").appending(queryItems: [URLQueryItem(name: "next", value: "/v2/account?confirmed=app")])
     static let feedback = page("/v2/feedback")
     static let privacy = page("/privacy")
     static let terms = page("/terms")
@@ -262,6 +263,12 @@ enum SiteURLs {
 
     static func isPath(_ url: URL, in paths: Set<String>) -> Bool {
         isAppURL(url) && paths.contains(normalizedPath(url))
+    }
+
+    /// Where the confirm page sends the app's web view once the person has confirmed it's them.
+    static func isConfirmedURL(_ url: URL) -> Bool {
+        isPath(url, in: accountPaths)
+            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "confirmed", value: "app")) == true
     }
 
     static func isGameExitURL(_ url: URL) -> Bool {

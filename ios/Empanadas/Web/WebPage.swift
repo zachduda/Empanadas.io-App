@@ -349,6 +349,10 @@ final class WebPage: NSObject, Identifiable {
                 app.loginPageReached(from: self)
                 return .cancel
             }
+            if let close, SiteURLs.isConfirmedURL(url) {
+                close()
+                return .cancel
+            }
             if options.closesOnNativeLinks, action.navigationType == .linkActivated,
                let close, let route = NativeRoute.of(url) {
                 close()

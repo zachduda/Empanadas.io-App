@@ -236,6 +236,15 @@ check('a refused change says why, without the site\'s markup', async () => {
 	await assert.rejects(client.updateBio('x'), (e) => e.code === 'server' && e.message === 'Verify your email first.');
 });
 
+check('deleting after an old sign-in asks to confirm first', async () => {
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, csrf: 't' })],
+		[/account_edit\.php/, () => json({ result: 0, reason: 'For your security.', reauth_required: true })]
+	]);
+	const client = api.createApi({ fetch: site.fetch });
+	await assert.rejects(client.deleteAccount('DELETE'), (e) => e.code === 'confirm_identity');
+});
+
 check('a bad player id is refused before anything is sent', async () => {
 	const site = fakeFetch([]);
 	const client = api.createApi({ fetch: site.fetch });

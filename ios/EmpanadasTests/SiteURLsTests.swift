@@ -61,6 +61,14 @@ final class SiteURLsTests: XCTestCase {
         XCTAssertTrue(SiteURLs.isHandoffURL(url("https://empanadas.io/v2/login?error=oauth_err")))
     }
 
+    func testTheConfirmPageSaysWhenItIsDone() {
+        XCTAssertEqual(SiteURLs.confirmIdentity.path(), "/v2/auth/confirm")
+        XCTAssertTrue(SiteURLs.isConfirmedURL(url("https://empanadas.io/v2/account?confirmed=app")))
+        XCTAssertFalse(SiteURLs.isConfirmedURL(url("https://empanadas.io/v2/account")))
+        XCTAssertFalse(SiteURLs.isConfirmedURL(url("https://evil.test/v2/account?confirmed=app")))
+        XCTAssertFalse(SiteURLs.isConfirmedURL(SiteURLs.confirmIdentity))
+    }
+
     func testAPopupKeepsThePagesThatAreStillMidSignIn() {
         XCTAssertFalse(SiteURLs.isHandoffURL(url("https://empanadas.io/v2/auth/flow.php?code=x")))
         XCTAssertFalse(SiteURLs.isHandoffURL(url("https://empanadas.io/v2/auth/js.php?r=v2/dashboard")))

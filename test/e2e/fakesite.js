@@ -424,6 +424,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			case '/v2/account_edit.php': {
 				if (form.get('csrf') !== csrf) return send(res, 200, { result: 0, reason: 'csrf' });
 				const action = form.get('account_change');
+				if (action === 'delete_account' && state.oldSignIn) return send(res, 200, { result: 0, reason: 'Confirm first.', reauth_required: true });
 				if (action === 'settings') {
 					for (const [k, v] of form) if (k in state.settings) state.settings[k] = Number(v);
 				} else if (action === 'bio') {
@@ -455,6 +456,14 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 					{ id: 902, date: '2026-11-19 21:04:00', label: 'Nov 19, 2026 9:04 PM', prestige: 23, ascensions: 4, manual_spins: 1490000, peppers: 1250, flappy_best: 87, tower_best: 140, goop_best: 41000, full: true, restorable: true },
 					{ id: 877, date: '2026-11-12 08:30:00', label: 'Nov 12, 2026 8:30 AM', prestige: 22, ascensions: 4, manual_spins: 1380000, peppers: 1100, flappy_best: 80, tower_best: 131, goop_best: null, full: true, restorable: true }
 				], more: false, before: null });
+			case '/v2/auth/confirm':
+				if (req.method === 'POST') {
+					state.oldSignIn = false;
+					res.writeHead(303, { location: url.searchParams.get('next') });
+					return res.end();
+				}
+				res.writeHead(200, { 'content-type': 'text/html' });
+				return res.end('<!doctype html><title>Confirm</title><form method="post"><button>Confirm</button></form>');
 			default:
 				res.writeHead(200, { 'content-type': 'text/html' });
 				return res.end('<!doctype html><title>Empanadas.io</title><h1>' + p + '</h1>');
