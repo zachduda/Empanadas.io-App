@@ -50,6 +50,7 @@ function createDeviceBook(file) {
 }
 const { createAnswers } = require('./lib/answers');
 const { createMessageCache } = require('./lib/dmcache');
+const { photoType } = require('./lib/dme2ee');
 const { createSearchIndex, searchTerms } = require('./lib/dmsearch');
 const { createSealer } = require('./lib/sealedfile');
 const gamebundle = require('./lib/gamebundle');
@@ -367,13 +368,17 @@ function useBrowserUserAgentForAuth(ses) {
 const CONTENT_TYPES = {
 	'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
 	'.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
-	'.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon'
+	'.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+	'.wasm': 'application/wasm'
 };
 
 const SHELL_CSP = [
-	"default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:",
+	"default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:",
 	"font-src 'self'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
 ].join('; ');
+
+// What opens a HEIC (Content/Photo): a worker of its own, which may run WebAssembly and only read its own files.
+const CODEC_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
 
 // app://loading/...: the loading screen, only ever the app's own. Pictures come from the cache at /__img?u=.
 function decodePath(pathname) {
@@ -392,6 +397,7 @@ function bundledFile(decoded, ownRoot) {
 	const roots = [
 		['/fonts/', path.join(__dirname, 'Content', 'Fonts')],
 		['/images/', path.join(__dirname, 'Content', 'Images')],
+		['/photo/', path.join(__dirname, 'Content', 'Photo')],
 		['/', ownRoot]
 	];
 	if (decoded === '/icon.png') return path.join(__dirname, 'icon.png');
@@ -425,10 +431,11 @@ async function shellProtocol(request) {
 		return new Response(picture.body, { headers: { 'content-type': picture.type, 'cache-control': 'max-age=600' } });
 	}
 	if (url.host === 'shell' && url.pathname === '/__photo') {
-		const id = url.searchParams.get('m');
-		const jpeg = url.searchParams.get('k') === photoPass(id) ? await photoJpeg(id).catch(() => null) : null;
-		if (!jpeg) return new Response('', { status: 404 });
-		return new Response(jpeg, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+		const id = url.searchParams.get('m'), nonce = url.searchParams.get('n');
+		const picture = url.searchParams.get('k') !== photoPass(id || nonce) ? null
+			: await (id ? photoPicture(id) : api.outgoingPhoto(nonce, dmCache.unsent).then((p) => p.picture)).catch(() => null);
+		if (!picture) return new Response('', { status: 404 });
+		return new Response(picture, { headers: { 'content-type': photoType(picture), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 	}
 
 	const file = url.host === 'shell' ? shellFile(url.pathname) : loadingFile(url.pathname);
@@ -440,6 +447,7 @@ async function shellProtocol(request) {
 		const body = await fs.promises.readFile(file);
 		const headers = { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' };
 		if (type.startsWith('text/html')) headers['content-security-policy'] = SHELL_CSP;
+		else if (decoded.startsWith('/photo/')) headers['content-security-policy'] = CODEC_CSP;
 		return new Response(body, { headers });
 	} catch (err) {
 		return new Response('Not found', { status: 404 });
@@ -957,28 +965,35 @@ function readAgain() {
 const photoSecret = crypto.randomBytes(32);
 const photoPass = (id) => crypto.createHmac('sha256', photoSecret).update(String(id)).digest('hex');
 
-function photoJpeg(id) {
+const photoAt = (id) => '/__photo?m=' + Number(id) + '&k=' + photoPass(id);
+// One not sent yet, by its message's nonce.
+const outgoingAt = (nonce) => '/__photo?n=' + encodeURIComponent(nonce) + '&k=' + photoPass(nonce);
+
+const keptPhotos = () => {
 	const account = keptAccountId();
-	return api.photo(id, account ? dmCache.photos(account) : null);
-}
+	return account ? dmCache.photos(account) : null;
+};
+const photoPicture = (id) => api.photo(id, keptPhotos());
 
 async function savePhoto(id) {
-	const jpeg = await photoJpeg(id);
+	const picture = await photoPicture(id);
+	const webp = photoType(picture) === 'image/webp';
 	const to = await dialog.showSaveDialog(win, {
-		defaultPath: path.join(app.getPath('pictures'), 'empanadas-photo-' + Number(id) + '.jpg'),
-		filters: [{ name: 'JPEG', extensions: ['jpg', 'jpeg'] }]
+		defaultPath: path.join(app.getPath('pictures'), 'empanadas-photo-' + Number(id) + (webp ? '.webp' : '.jpg')),
+		filters: [webp ? { name: 'WebP', extensions: ['webp'] } : { name: 'JPEG', extensions: ['jpg', 'jpeg'] }]
 	});
 	if (to.canceled || !to.filePath) return { saved: false };
 	try {
-		await fs.promises.writeFile(to.filePath, jpeg);
+		await fs.promises.writeFile(to.filePath, picture);
 	} catch (err) {
 		throw new ApiError('not_saved', "The photo couldn't be saved there. Try another folder.");
 	}
 	return { saved: true };
 }
 
-async function copyPhoto(id) {
-	const picture = nativeImage.createFromBuffer(await photoJpeg(id));
+// png: as the screen drew it, as nativeImage opens no WebP.
+async function copyPhoto(id, png) {
+	const picture = nativeImage.createFromBuffer(png instanceof Uint8Array ? Buffer.from(png) : await photoPicture(id));
 	if (picture.isEmpty()) throw new ApiError('bad_photo', "This photo can't be copied.");
 	await clipboard.write([new ClipboardItem({ 'image/png': new Blob([picture.toPNG()], { type: 'image/png' }) })]);
 	return { copied: true };
@@ -1052,11 +1067,22 @@ const ACTIONS = {
 	editMessage: (p) => api.editMessage(p.id, p.message, p.text, p.encrypted === true, typeof p.nonce === 'string' ? p.nonce : '', p.plainOk === true),
 	deleteMessage: (p) => api.deleteMessage(p.message, p.id),
 	openPhoto: async (p) => {
-		await photoJpeg(p.message);
-		return { src: '/__photo?m=' + Number(p.message) + '&k=' + photoPass(p.message) };
+		await photoPicture(p.message);
+		return { src: photoAt(p.message) };
+	},
+	holdPhoto: async (p) => Object.assign({ src: outgoingAt(p.nonce) }, await api.holdPhoto(p.nonce, p.bytes)),
+	keepPhoto: async (p) => ({ kept: isSignedIn() && await api.keepPhoto(p.nonce, dmCache.unsent) }),
+	unsentPhoto: async (p) => {
+		await api.outgoingPhoto(p.nonce, dmCache.unsent);
+		return { src: outgoingAt(p.nonce) };
+	},
+	dropPhoto: async (p) => { api.dropPhoto(p.nonce, dmCache.unsent); },
+	sendPhoto: async (p) => {
+		const reply = await api.sendPhoto(p.id, p.caption, p.nonce, p.replyTo, dmCache.unsent, keptPhotos());
+		return reply.message && reply.message.id ? Object.assign({}, reply, { src: photoAt(reply.message.id) }) : reply;
 	},
 	savePhoto: (p) => savePhoto(p.message),
-	copyPhoto: (p) => copyPhoto(p.message),
+	copyPhoto: (p) => copyPhoto(p.message, p.png),
 	prepareMessages: () => api.prepareMessages(),
 	setEncrypted: (p) => api.setEncrypted(p.id, p.on === true),
 	reportMessage: (p) => api.reportMessage(p.message, p.reason, p.note, p.text),

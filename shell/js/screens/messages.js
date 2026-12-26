@@ -7,7 +7,8 @@ import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
 import { openAboutMessages } from '../aboutmessages.js';
-import { createPhotos, photoName, photoWidth, viewPhoto } from '../photos.js';
+import { createPhotos, photoName, photoWidth, pngOf, viewPhoto } from '../photos.js';
+import { PICTURES, attach, attachedTo, detach, drawAttached, forgetAttached, onAttached, picturesIn, takeAttached } from '../attachments.js';
 
 // Slower the longer a conversation is quiet.
 const THREAD_POLL = 4000;
@@ -57,6 +58,8 @@ function reasonText(reason, name) {
 	case 'keys_changed': return 'Their devices changed. Try again.';
 	case 'encryption_required': return 'This conversation is end-to-end encrypted now. Try again.';
 	case 'self': return "You can't message yourself.";
+	case 'no_keys_photo': return 'Photos are always encrypted, and ' + who + ' has no device set up for that yet. They need to open Messages on the website or an updated app.';
+	case 'photo_lost': return "This photo isn't on this computer any more. Pick it again.";
 	case 'not_found': return "That message couldn't be found.";
 	case 'deleted': return 'That message was deleted.';
 	case 'csrf': return 'Your session needs refreshing. Try again.';
@@ -171,6 +174,7 @@ function writeKept(base, all, now) {
 export function forgetKept() {
 	epoch++;
 	owner = null;
+	forgetAttached();
 	clearTimeout(store.timer);
 	store.data = {};
 	store.native = false;
@@ -191,7 +195,8 @@ function unsentFor(id) {
 
 function setUnsent(id, list) {
 	const all = unsentAll();
-	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0, refused: m.refused || undefined }));
+	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0, refused: m.refused || undefined,
+		photo: m.photo ? { caption: m.photo.caption, width: m.photo.width, height: m.photo.height } : undefined }));
 	else delete all[id];
 	writeKept(UNSENT_KEY, all, true);
 }
@@ -1784,7 +1789,7 @@ export function mount(container, { app, params, onClose }) {
 			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
 			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), sending: Promise.resolve(), newDevices: null,
-			replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map()
+			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map()
 		};
 		current = convo;
 		popover = null;
@@ -1799,6 +1804,7 @@ export function mount(container, { app, params, onClose }) {
 			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60 && !pill.hidden) hidePill();
 			closePopover();
 		}, { passive: true });
+		for (const over of ['scrollend', 'wheel']) scroller.addEventListener(over, () => { convo.gliding = false; }, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
 		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src) });
@@ -1854,11 +1860,11 @@ export function mount(container, { app, params, onClose }) {
 		}
 		const stale = Date.now() / 1000 - STALE_UNSENT;
 		const waiting = unsentFor(convo.id).filter((m) => !convo.pending.some((p) => p.nonce === m.nonce))
-			.map((m) => m.refused
+			.map((m) => Object.assign(m.refused
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: reasonText(m.refused, convo.with && convo.with.username), stale: true, refused: m.refused, reply_to: m.reply_to || null }
 				: (m.sent || 0) < stale
 				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
-				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null });
+				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null }, m.photo ? { photo: m.photo } : null));
 		convo.pending = convo.pending.concat(waiting);
 		// Marked until you leave.
 		if (convo.unreadFrom === undefined) {
@@ -1895,6 +1901,7 @@ export function mount(container, { app, params, onClose }) {
 		current.typing = !!data.typing;
 		if (Array.isArray(data.reactions) && data.reactions.length) reactions = data.reactions;
 		if (data.e2ee) current.e2ee = data.e2ee;
+		if ('photos' in data) current.photoRules = data.photos && data.photos.here ? data.photos : null;
 		if ('muted' in data) current.muted = data.muted || null;
 		if ('restore' in data) current.restore = data.restore || null;
 		if (typeof data.plain_left === 'number') current.plainLeft = data.plain_left;
@@ -1978,7 +1985,7 @@ export function mount(container, { app, params, onClose }) {
 	function drawMessages(toEnd) {
 		const box = current.scroller;
 		const fk = focusKeyIn(box);
-		const nearEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+		const nearEnd = current.gliding || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
 		const kept = box.scrollTop;
 		const rows = [];
 		if (current.hasMore) rows.push(h('div', { class: 'dm-older' }, withKey(button('Load Earlier Messages', loadOlder, { kind: 'small' }), 'older')));
@@ -2076,7 +2083,7 @@ export function mount(container, { app, params, onClose }) {
 				continue;
 			}
 			if (canEdit(m)) nextExpiry = Math.min(nextExpiry, m.editable_until);
-			const photo = m.id && !m.deleted && !m.sealed ? m.photo : null;
+			const photo = !m.deleted && !m.sealed ? m.photo : null;
 			const big = !m.deleted && !m.sealed && !photo && isEmojiOnly(m.text);
 			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : '') + (photo ? ' photo' + (photo.caption ? ' captioned' : '') : ''), title: stamp(m.sent),
 				style: photo ? { width: photoWidth(photo) + 'px' } : null },
@@ -2146,6 +2153,8 @@ export function mount(container, { app, params, onClose }) {
 		current.holdScroll = false;
 		if (follow && !first && (arrivedMine || arrivedTheirs) && !calm()) {
 			box.scrollTop = kept;
+			// On its way to the end, which a photo's height can put far off.
+			current.gliding = box.scrollHeight - box.clientHeight - kept > 1;
 			box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
 		} else {
 			box.scrollTop = follow ? box.scrollHeight : kept;
@@ -2465,9 +2474,11 @@ export function mount(container, { app, params, onClose }) {
 
 	function drawFooter() {
 		const mode = !current.loaded ? 'loading' : current.canMessage ? 'compose' : 'notice:' + current.reason;
+		if (mode === 'compose' && current.addPhoto) current.addPhoto.hidden = !current.photoRules;
 		if (mode === current.footerMode) return;
 		current.footerMode = mode;
 		current.field = null;
+		current.photoBar = null;
 		if (mode === 'loading') {
 			replace(current.footer);
 			return;
@@ -2482,16 +2493,23 @@ export function mount(container, { app, params, onClose }) {
 		const send = iconButton('send', 'Send', () => sendNow(), { class: 'dm-send' });
 		const editBar = h('div', { class: 'dm-editing', hidden: true });
 		const replyBar = h('div', { class: 'dm-replying', hidden: true });
+		const photoBar = h('div', { class: 'dm-attached', hidden: true });
+		const picker = h('input', { type: 'file', accept: PICTURES, multiple: true, hidden: true });
+		picker.addEventListener('change', () => { const files = Array.from(picker.files); picker.value = ''; attachPhotos(files); });
+		const addPhoto = iconButton('image', 'Send Photos', () => { if (canAttach()) picker.click(); }, { class: 'dm-add-photo' });
+		addPhoto.hidden = !current.photoRules;
 		const sync = () => {
 			const box = current.scroller;
 			const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
 			field.style.height = 'auto';
 			field.style.height = Math.min(160, field.scrollHeight + 2) + 'px';
 			if (atEnd) box.scrollTop = box.scrollHeight;
-			const left = limit - typedLength(field.value);
+			const attached = attachedTo(current.id);
+			// A caption goes after the camera its words start with.
+			const left = limit - (attached.length ? 2 : 0) - typedLength(field.value);
 			count.textContent = left < 100 ? String(left) : '';
 			count.classList.toggle('over', left < 0);
-			send.disabled = !visible(tidy(field.value)) || left < 0;
+			send.disabled = !(visible(tidy(field.value)) || (attached.length && !current.editing)) || left < 0 || attached.some((p) => p.busy);
 		};
 		field.addEventListener('input', sync);
 		field.addEventListener('input', () => {
@@ -2499,12 +2517,25 @@ export function mount(container, { app, params, onClose }) {
 			setDraft(current.id, field.value);
 			noteTyping(field.value);
 		});
+		field.addEventListener('paste', (e) => {
+			const files = picturesIn(e.clipboardData && e.clipboardData.files);
+			// Words copied from a document often come with a picture of them: the words are meant.
+			if (!files.length || !current.photoRules || current.editing || e.clipboardData.getData('text/plain')) return;
+			e.preventDefault();
+			if (canAttach()) attachPhotos(files);
+		});
 		field.value = draftFor(current.id);
 		// Return sends, Shift+Return is a new line; not while an input method is composing.
 		field.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNow(); }
 			if (e.key === 'Escape' && current.editing) { e.preventDefault(); e.stopPropagation(); stopEditing(); }
 			else if (e.key === 'Escape' && current.replying) { e.preventDefault(); e.stopPropagation(); stopReplying(); }
+			else if (e.key === 'Escape' && attachedTo(current.id).length) {
+				e.preventDefault();
+				e.stopPropagation();
+				for (const p of attachedTo(current.id)) detach(current.id, p);
+				showAttached();
+			}
 			if (e.key === 'ArrowUp' && !field.value && !current.editing) {
 				const last = [...current.messages].reverse().find((m) => m.from_me && !m.deleted && !m.kind);
 				if (canEdit(last)) { e.preventDefault(); startEditing(last); }
@@ -2518,33 +2549,87 @@ export function mount(container, { app, params, onClose }) {
 		current.limit = limit;
 		current.editBar = editBar;
 		current.replyBar = replyBar;
-		replace(current.footer, replyBar, editBar, h('div', { class: 'dm-compose' }, field, count, send));
+		current.photoBar = photoBar;
+		current.addPhoto = addPhoto;
+		replace(current.footer, replyBar, editBar, photoBar, h('div', { class: 'dm-compose' }, addPhoto, picker, field, count, send));
 		sync();
 		drawEditing();
 		drawReplying();
+		showAttached();
 	}
+
+	// Photos (the site's docs/MESSAGES.md): a message to each, always sealed, whatever the conversation is.
+	function canAttach() {
+		if (current.editing) { app.toast('Finish editing first.', 'info'); return false; }
+		if (current.photoRules.opens !== false) return true;
+		app.toast(reasonText('no_keys_photo', current.with && current.with.username), 'info');
+		return false;
+	}
+
+	function attachPhotos(files) {
+		attach(current.id, files, current.photoRules, { nonce, say: app.toast });
+		if (current.field) current.field.focus();
+	}
+	onAttached((id) => { if (current && current.id === id) showAttached(); });
+
+	function showAttached() {
+		if (!current.photoBar) return;
+		const box = current.scroller;
+		const atEnd = current.gliding || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+		drawAttached(current.photoBar, current.id, () => { showAttached(); current.field.focus(); });
+		const words = attachedTo(current.id).length ? 'Add a caption' : 'Message ' + current.with.username;
+		current.field.placeholder = words;
+		current.field.setAttribute('aria-label', words);
+		current.sync();
+		if (atEnd) box.scrollTop = box.scrollHeight;
+	}
+
+	// Dropped anywhere on the conversation.
+	let dragging = 0;
+	const showDrop = (on) => main.classList.toggle('dropping', on);
+	const dragged = (e) => !!(current && current.loaded && current.canMessage && current.photoRules && e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files'));
+	main.addEventListener('dragenter', (e) => { if (dragged(e)) { e.preventDefault(); dragging++; showDrop(true); } });
+	main.addEventListener('dragover', (e) => { if (dragged(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+	main.addEventListener('dragleave', (e) => { if (dragged(e) && --dragging <= 0) { dragging = 0; showDrop(false); } });
+	main.addEventListener('drop', (e) => {
+		if (!dragged(e)) return;
+		e.preventDefault();
+		dragging = 0;
+		showDrop(false);
+		if (canAttach()) attachPhotos(Array.from(e.dataTransfer.files));
+	});
 
 	function sendNow() {
 		const field = current && current.field;
 		if (!field) return;
 		// Tidied as the site will keep it, so the bubble doesn't change when the stored copy lands.
 		const text = tidy(field.value);
-		if (!text || !visible(text) || typedLength(text) > current.limit) return;
+		const attached = current.editing ? [] : attachedTo(current.id);
+		const said = visible(text) ? text : '';
+		if ((!said && !attached.length) || typedLength(text) > current.limit - (attached.length ? 2 : 0) || attached.some((p) => p.busy)) return;
 		if (current.editing) {
 			saveEdit(current.editing, text);
 			return;
 		}
 		field.value = '';
-		current.sync();
-		const pending = { id: 0, nonce: nonce(), from_me: true, text, sent: Math.floor(Date.now() / 1000), state: 'pending',
-			reply_to: current.replying ? current.replying.id : null };
+		takeAttached(current.id);
+		showAttached();
+		const sent = Math.floor(Date.now() / 1000);
+		const reply = current.replying ? current.replying.id : null;
+		// The words go with the first photo.
+		const going = !attached.length ? [{ id: 0, nonce: nonce(), from_me: true, text, sent, state: 'pending', reply_to: reply }]
+			: attached.map((p, i) => ({ id: 0, nonce: p.nonce, from_me: true, text: '\u{1F4F7} ' + ((!i && said) || 'Photo'), sent, state: 'pending', reply_to: i ? null : reply,
+				photo: { caption: i ? '' : said, width: p.width, height: p.height, src: p.src } }));
 		stopReplying();
 		setDraft(current.id, '');
 		current.typingSent = 0;
 		current.unreadFrom = 0;
 		noteActivity();
-		current.pending.push(pending);
-		keepUnsent(current.id, pending);
+		for (const pending of going) {
+			current.pending.push(pending);
+			if (pending.photo) act('keepPhoto', { nonce: pending.nonce });
+			keepUnsent(current.id, pending);
+		}
 		const send = current.send;
 		if (send) {
 			send.classList.remove('launch');
@@ -2555,8 +2640,8 @@ export function mount(container, { app, params, onClose }) {
 		field.focus();
 		const convo = current;
 		// After a jump back, the newest page first, so it lands after what came before.
-		if (convo.hasNewer) showLatest(convo).then(() => deliver(pending, convo));
-		else deliver(pending, convo);
+		if (convo.hasNewer) showLatest(convo).then(() => { for (const pending of going) deliver(pending, convo); });
+		else for (const pending of going) deliver(pending, convo);
 	}
 
 	// This computer saw the conversation encrypted and the site now says it is off: plain text goes only once the player says so.
@@ -2577,7 +2662,9 @@ export function mount(container, { app, params, onClose }) {
 
 	async function deliverNow(convo, pending) {
 		if (mountedIn !== epoch || pending.state !== 'pending') return;
-		const result = await plainAsked(convo, (plainOk) => act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
+		const result = pending.photo
+			? await act('sendPhoto', { id: convo.raw, caption: pending.photo.caption, nonce: pending.nonce, replyTo: pending.reply_to || undefined })
+			: await plainAsked(convo, (plainOk) => act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
 		if (mountedIn !== epoch) return;
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
@@ -2590,6 +2677,7 @@ export function mount(container, { app, params, onClose }) {
 		if (destroyed) return;
 		if (result.ok && result.data && result.data.message) {
 			convo.pending = convo.pending.filter((m) => m !== pending);
+			if (pending.photo) convo.photos.sent(pending, result.data.message, result.data.src);
 			// The same bubble, now sent: it doesn't come in again.
 			const k = mkey(result.data.message);
 			if (!convo.drawn.has(k)) {
@@ -2603,7 +2691,8 @@ export function mount(container, { app, params, onClose }) {
 			pending.state = 'failed';
 			// Goes by itself once there is a connection (sendWaiting).
 			pending.waiting = error.code === 'network';
-			pending.error = pending.waiting ? "Waiting for a connection. It sends once you're back online." : (error.message || 'Not sent.');
+			pending.error = pending.waiting ? "Waiting for a connection. It sends once you're back online."
+				: pending.photo && error.code === 'no_keys' ? reasonText('no_keys_photo', convo.with && convo.with.username) : (error.message || 'Not sent.');
 			say(pending.waiting ? pending.error : 'Not sent. ' + pending.error);
 			// Only the site saying no (403) closes the box; its own trouble is a retry away.
 			if (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code)) {
@@ -2618,6 +2707,7 @@ export function mount(container, { app, params, onClose }) {
 	function discard(m) {
 		current.pending = current.pending.filter((x) => x !== m);
 		dropUnsent(current.id, m);
+		if (m.photo) act('dropPhoto', { nonce: m.nonce });
 		drawMessages(false);
 	}
 
@@ -2822,14 +2912,16 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function copyPhoto(m) {
-		const result = await act('copyPhoto', { message: m.id });
+		const opened = await act('openPhoto', { message: m.id });
+		const png = opened.ok ? await pngOf(opened.data.src).catch(() => null) : null;
+		const result = await act('copyPhoto', { message: m.id, png });
 		app.toast(result.ok ? 'Copied.' : result.error.message, result.ok ? 'success' : 'error');
 	}
 
 	function openPhoto(convo, m, src) {
-		viewPhoto({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
-			onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (close) => messageMenu(m, close),
-			onClose: () => { if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + m.id); } });
+		viewPhoto(Object.assign({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
+			onClose: () => { if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + (m.id || 'n' + m.nonce)); } },
+		m.id ? { onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (close) => messageMenu(m, close) } : null));
 	}
 
 	async function copyMessage(m) {
@@ -2865,7 +2957,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	function unsentMenu(m) {
-		const items = [{ id: 'copy', label: 'Copy' }];
+		const items = !m.photo ? [{ id: 'copy', label: 'Copy' }] : m.photo.caption ? [{ id: 'copy', label: 'Copy Caption' }] : [];
 		if (m.state === 'failed') items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
 		app.contextMenu(items, (choice) => {
 			if (choice === 'copy') copyMessage(m);
@@ -3024,6 +3116,7 @@ export function mount(container, { app, params, onClose }) {
 		},
 		destroy() {
 			destroyed = true;
+			onAttached(null);
 			if (current) current.photos.close();
 			if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); }
 			stopThreadPoll();

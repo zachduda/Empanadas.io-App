@@ -57,6 +57,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		saves: [],
 		early: true,
 		photos: new Map(),
+		uploads: new Map(),
+		photoLimit: false,
 		messages: new Map([[FRIENDS[0][0], [
 			{ id: 1, from_me: true, text: 'gg on that last prestige!', sent: Math.floor(Date.now() / 1000) - 7200, read: true },
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
@@ -186,6 +188,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 
 	const raw = (id) => id.replace(/-/g, '');
 	const me = { me: raw(ME) };
+	const PHOTOS = { max_bytes: 1884188, webp: true };
 	function messages(req, url, form) {
 		if (req.method !== 'POST') {
 			const photo = url.searchParams.get('photo');
@@ -216,17 +219,28 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const keys = state.theirKey ? { keys: { mine: [], theirs: [{ device: state.theirKey.device, key: state.theirKey.publicKey }] } } : {};
 			return { ...me, ...keys, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
 				messages: list.filter((m) => m.id > after), has_more: false,
-				seen_up_to: list.filter((m) => m.from_me && m.read).reduce((n, m) => Math.max(n, m.id), 0), max_length: 1000, csrf };
+				seen_up_to: list.filter((m) => m.from_me && m.read).reduce((n, m) => Math.max(n, m.id), 0), max_length: 1000, photos: PHOTOS, csrf };
 		}
 		if (form.get('csrf') !== csrf) return { status: 403, body: { ok: false, api: 1, reason: 'csrf' } };
 		const action = form.get('action');
 		const other = dashed(form.get('to') || form.get('with'));
+		if (action === 'photo') {
+			if (state.photoLimit) return { status: 429, body: { ok: false, api: 1, reason: 'photo_limit' } };
+			const upload = crypto.randomBytes(16).toString('hex');
+			state.uploads.set(upload, form.file);
+			return { ok: true, api: 1, photo: upload };
+		}
 		if (action === 'send') {
 			if (canMessage(other)) return { status: 403, body: { ok: false, api: 1, reason: canMessage(other) } };
 			const list = state.messages.get(other) || [];
 			const again = list.find((m) => m.nonce && m.nonce === form.get('nonce'));
 			if (again) return { ok: true, api: 1, message: again, duplicate: true };
 			const message = { id: ++state.messageId, from_me: true, text: form.get('text'), sent: Math.floor(Date.now() / 1000), read: false, nonce: form.get('nonce') };
+			if (form.get('cipher')) Object.assign(message, { text: 'Encrypted message', cipher: form.get('cipher') });
+			if (form.get('photo')) {
+				if (!state.uploads.has(form.get('photo'))) return { status: 409, body: { ok: false, api: 1, reason: 'photo_gone' } };
+				state.photos.set(message.id, state.uploads.get(form.get('photo')));
+			}
 			list.push(message);
 			state.messages.set(other, list);
 			return { ok: true, api: 1, message, duplicate: false };
@@ -270,6 +284,24 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		return message.id;
 	};
 
+	// The words and photo of a message sent from the app, as the other player's app opens them.
+	state.openSent = async (id, message) => {
+		const got = await dme2ee.opening(message.cipher, state.theirKey, { sender: raw(ME), recipient: raw(id), nonce: message.nonce });
+		return { text: got.text, picture: Buffer.from(await dme2ee.openPhoto(state.photos.get(message.id), got.photo)) };
+	};
+
+	// Its fields, and its one file as `file`.
+	function multipart(body, boundary) {
+		const form = new URLSearchParams();
+		for (const part of body.toString('latin1').split('--' + boundary).slice(1, -1)) {
+			const at = part.indexOf('\r\n\r\n');
+			const value = Buffer.from(part.slice(at + 4, -2), 'latin1');
+			if (part.slice(0, at).includes('filename=')) form.file = value;
+			else form.append(/name="([^"]+)"/.exec(part)[1], value.toString('utf8'));
+		}
+		return form;
+	}
+
 	function signedIn(req) {
 		const cookie = req.headers.cookie || '';
 		const m = /(?:^|;\s*)UAK=([^;]+)/.exec(cookie);
@@ -312,7 +344,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		const url = new URL(req.url, 'https://' + (req.headers.host || 'empanadas.io'));
 		const host = (req.headers.host || '').split(':')[0];
 		if (!req.delayed) state.requests.push({ host, method: req.method, path: url.pathname, query: url.search, cookie: req.headers.cookie || '', ua: req.headers['user-agent'] || '', at: Date.now() });
-		const form = new URLSearchParams(body);
+		const parts = /^multipart\/form-data; boundary=(.+)$/.exec(req.headers['content-type'] || '');
+		const form = parts ? multipart(body, parts[1]) : new URLSearchParams(body.toString('utf8'));
 		const p = url.pathname.replace(/^\/v2\/ios\//, '/v2/app/');
 
 		if (host === '9c0yt9mrrj7l.statuspage.io') {
@@ -508,7 +541,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		req.on('data', (c) => chunks.push(c));
 		req.on('end', () => {
 			try {
-				handle(req, res, Buffer.concat(chunks).toString('utf8'));
+				handle(req, res, Buffer.concat(chunks));
 			} catch (err) {
 				send(res, 500, String(err.stack));
 			}
