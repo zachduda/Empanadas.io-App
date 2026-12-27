@@ -90,8 +90,8 @@ enum MessageDeviceBook {
         let fresh = NewDevices(theirs: added(keys.theirs, was.theirs, recovery: false), mine: added(keys.mine, was.mine, recovery: false),
                                theirsRecovery: added(keys.theirs, was.theirs, recovery: true) > 0,
                                mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
-        // Only the other player's: the player's own devices and backup are in Encrypted Messages.
-        return fresh.theirs > 0 || fresh.theirsRecovery ? fresh : nil
+        // Yours are said too: one you didn't add can read what you send.
+        return fresh.theirs > 0 || fresh.theirsRecovery || fresh.mine > 0 || fresh.mineRecovery ? fresh : nil
     }
 }
 

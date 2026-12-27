@@ -1181,7 +1181,7 @@ check('a device that appears in an encrypted conversation is said once', async (
 	theirs = theirs.concat([{ device: 'c'.repeat(32), key: 'z', recovery: true }]);
 	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 0, mine: 0, theirsRecovery: true, mineRecovery: false }, 'a recovery key is said as such');
 	mine = [{ device: 'd'.repeat(32), key: 'w' }];
-	assert.strictEqual((await client.thread(THEM)).new_devices, undefined, 'a new device of the player\'s own is not said');
+	assert.deepStrictEqual((await client.thread(THEM)).new_devices, { theirs: 0, mine: 1, theirsRecovery: false, mineRecovery: false }, 'a new device of the player\'s own is said');
 });
 
 check('a device first seen on a walk for search is still said when the conversation is opened', async () => {

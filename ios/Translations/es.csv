@@ -462,6 +462,7 @@ app.0300e726,,iCloud Keychain restores your messages on your Apple devices.,El l
 app.ab0171ca,,Idle,Ausente
 app.06954313,,"If that wasn't you, change your password: someone may have it.","Si no fuiste tú, cambia tu contraseña: alguien podría tenerla."
 app.914f7d2a,,"If that's unexpected, check with {text} before sending anything private.","Si te parece raro, consulta con {text} antes de enviar algo privado."
+app.5184d90d,,"If you didn't do this, change your password and check your devices in Encrypted Messages.","Si no fuiste tú, cambia tu contraseña y revisa tus dispositivos en Mensajes cifrados."
 app.ddca9a57,,Important,Importante
 app.49821e08,,in 3 months,en 3 meses
 app.01347eb3,,In 3 Months,En 3 meses
@@ -535,6 +536,7 @@ app.c3e6966e,,Message Backup,Respaldo de mensajes
 app.759676dd,,Message Backup couldn't be checked.,No se pudo comprobar el respaldo de mensajes.
 app.c666dc77,,Message Backup is off.,El respaldo de mensajes está desactivado.
 app.7c6a9023,,Message Backup isn't available right now.,El respaldo de mensajes no está disponible en este momento.
+app.8ecffc53,,"Message Backup was turned on for your account, so new messages are also encrypted for that backup.","Se activó el respaldo de mensajes en tu cuenta, así que los mensajes nuevos también se cifran para ese respaldo."
 app.7e94d4b9,,Message deleted,Mensaje eliminado
 app.6602ae42,,Message not sent,Mensaje no enviado
 app.62dd17a8,,Message Security,Seguridad de los mensajes
@@ -1200,6 +1202,8 @@ app.201264cd,,You can't message this person while they are blocked.,No puedes en
 app.dc3a4d90,,You can't message yourself.,No puedes enviarte mensajes a ti.
 app.37b839a2,one,You have {number} pepper,Tienes {number} chile
 app.37b839a2,other,You have {number} peppers,Tienes {number} chiles
+app.8a3e67e9,,You have a new device.,Tienes un dispositivo nuevo.
+app.d6717952,,You have new devices.,Tienes dispositivos nuevos.
 app.abf8e46c,,"You haven't played any games, yet!",¡Todavía no has jugado a nada!
 app.346f20ef,one,You just restored a save. Give it {number} more second and try again.,Acabas de restaurar una partida. Espera {number} segundo más e inténtalo de nuevo.
 app.346f20ef,other,You just restored a save. Give it {number} more seconds and try again.,Acabas de restaurar una partida. Espera {number} segundos más e inténtalo de nuevo.
@@ -1241,6 +1245,8 @@ app.e6ed0d1f,,You've been signed out.,Se cerró tu sesión.
 app.f58bbf76,,Young Empanada,Empanada joven
 app.eb0588b5,,"Your {text} is on Low Power Mode, so your games will show reduced effects by default.","Tu {text} está en modo de bajo consumo, así que tus juegos mostrarán menos efectos por defecto."
 app.89e60bfb,,Your Account,Tu cuenta
+app.7c58549f,one,Your account has a new device that can read new messages.,Tu cuenta tiene un dispositivo nuevo que puede leer los mensajes nuevos.
+app.7c58549f,other,Your account has {number} new devices that can read new messages.,Tu cuenta tiene {number} dispositivos nuevos que pueden leer los mensajes nuevos.
 app.0eed05a5,,Your account has no passkeys yet. Add one in Settings under Passkeys first.,"Tu cuenta aún no tiene llaves de acceso. Primero agrega una en Configuración, en Llaves de acceso."
 app.234b6200,,Your account will not sync to Game Center.,Tu cuenta no se sincronizará con Game Center.
 app.28fd9deb,,Your Apple devices will need your passkey or Backup PIN to restore your messages. The backup itself stays on.,Tus dispositivos Apple necesitarán tu llave de acceso o tu PIN de respaldo para restaurar tus mensajes. El respaldo sigue activado.
@@ -1259,6 +1265,8 @@ app.1dcbc5a0,,"Your current progress is kept as a new save point first, so you c
 app.f09fdce2,,Your Current Save,Tu partida actual
 app.3d8ad7c4,,Your dashboard shows up here once you're back online. Games you've played before still work offline.,Tu panel aparecerá aquí cuando vuelvas a tener conexión. Los juegos que ya jugaste funcionan sin conexión.
 app.7e70a184,,Your Devices,Tus dispositivos
+app.33ce08e7,,Your devices and {text}'s changed.,Cambiaron tus dispositivos y los de {text}.
+app.02a84dfa,,Your devices changed.,Cambiaron tus dispositivos.
 app.893f4bb8,,Your Empanadas.io apps are still signed in.,Tus apps de Empanadas.io siguen con la sesión iniciada.
 app.c301024c,,Your Friends,Tus amigos
 app.bfbd32b8,,Your friends show up here once you're back online.,Tus amigos aparecerán aquí cuando vuelvas a tener conexión.

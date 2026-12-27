@@ -2068,8 +2068,12 @@ export function mount(container, { app, params, onClose }) {
 		const parts = [];
 		if (n.theirs) parts.push(name + (n.theirs === 1 ? ' has a new device' : ' has ' + n.theirs + ' new devices') + '. New messages are encrypted for ' + (n.theirs === 1 ? 'it' : 'them') + ' too.');
 		if (n.theirsRecovery) parts.push(name + ' turned on Message Backup, so new messages are also encrypted for their backup.');
-		await app.confirm({ title: n.theirsRecovery && !n.theirs ? 'Backup turned on' : 'New device', cancel: null, confirm: 'Got It',
-			message: parts.join(' ') + " If that's unexpected, check with " + name + ' before sending anything private.' });
+		if (n.theirs || n.theirsRecovery) parts.push("If that's unexpected, check with " + name + ' before sending anything private.');
+		if (n.mine) parts.push('Your account has ' + (n.mine === 1 ? 'a new device' : n.mine + ' new devices') + ' that can read new messages.');
+		if (n.mineRecovery) parts.push('Message Backup was turned on for your account, so new messages are also encrypted for that backup.');
+		if (n.mine || n.mineRecovery) parts.push("If you didn't do this, change your password and check your devices under Encrypted Messages.");
+		await app.confirm({ title: n.theirs || n.mine ? 'New device' : 'Backup turned on', cancel: null, confirm: 'Got It',
+			message: parts.join(' ') });
 		if (current && current.newDevices === n) { current.newDevices = null; drawMessages(false); }
 	}
 
@@ -2124,7 +2128,11 @@ export function mount(container, { app, params, onClose }) {
 				details.addEventListener('click', () => deviceDetails(n, name));
 				const gotIt = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-ok' }, 'Got It');
 				gotIt.addEventListener('click', () => { current.newDevices = null; drawMessages(false); });
-				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), (n.theirs && !n.theirsRecovery ? name + (n.theirs === 1 ? ' has a new device. ' : ' has new devices. ') : name + "'s devices changed. "), details, ' ', gotIt));
+				const mine = n.mine || n.mineRecovery, theirs = n.theirs || n.theirsRecovery;
+				const said = mine && theirs ? 'Your devices and ' + name + "'s changed. "
+					: mine ? (n.mineRecovery ? 'Your devices changed. ' : n.mine === 1 ? 'You have a new device. ' : 'You have new devices. ')
+					: n.theirs && !n.theirsRecovery ? name + (n.theirs === 1 ? ' has a new device. ' : ' has new devices. ') : name + "'s devices changed. ";
+				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), said, details, ' ', gotIt));
 			}
 		}
 		let nextExpiry = Infinity;

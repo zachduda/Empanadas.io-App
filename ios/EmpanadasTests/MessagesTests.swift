@@ -651,7 +651,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertFalse(PasskeyPRF.synced(nil))
     }
 
-    func testOnlyTheOtherPlayersNewDevicesAreSaid() {
+    func testNewDevicesAreSaid() {
         UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key)
         defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key) }
         let theirs = MessageKeys.Device(device: String(repeating: "a", count: 32), key: "x")
@@ -659,7 +659,7 @@ final class MessagesTests: XCTestCase {
         keys.theirs = [theirs]
         XCTAssertNil(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil), "nothing the first time")
         keys.mine = [MessageKeys.Device(device: String(repeating: "b", count: 32), key: "y")]
-        XCTAssertNil(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil), "a new device of the player's own")
+        XCTAssertEqual(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil)?.mine, 1)
         keys.theirs.append(MessageKeys.Device(device: String(repeating: "c", count: 32), key: "z"))
         XCTAssertEqual(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil)?.theirs, 1)
     }
