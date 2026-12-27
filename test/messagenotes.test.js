@@ -36,6 +36,14 @@ const row = (id, last, unread, deleted = false) => ({ with: { id }, last: { id: 
 		assert.strictEqual(notes.size, 0);
 	});
 
+	await check('read, then marked unread: it still comes off', async () => {
+		const notes = createMessageNotes({ thread: () => null });
+		const n = note();
+		notes.add(n, [row(ANA, 10, 1)]);
+		await notes.retire([Object.assign(row(ANA, 10, 1), { marked_unread: true })]);
+		assert.strictEqual(n.closed, true);
+	});
+
 	await check('a conversation gone from the inbox takes its notification with it', async () => {
 		const notes = createMessageNotes({ thread: () => null });
 		const n = note();

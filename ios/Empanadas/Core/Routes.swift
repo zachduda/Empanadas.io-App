@@ -120,6 +120,17 @@ enum NativeRoute: Equatable {
     case feedback(Int?)
     case updates(String?)
     case messages(String?)
+    /// The code in another device's QR code, read by the Camera app.
+    case pairing(String)
+
+    /// A link from outside the app. A pairing code only counts from there, never from a link in a message.
+    static func of(universalLink url: URL) -> NativeRoute? {
+        if SiteURLs.isPath(url, in: SiteURLs.messagesPaths), url.fragment?.hasPrefix("pair=") == true,
+           let code = MessageCrypto.pairCode(scanned: url.absoluteString) {
+            return .pairing(code)
+        }
+        return of(url)
+    }
 
     static func of(_ url: URL) -> NativeRoute? {
         if let game = Game.of(url) { return .game(game, GameQuery.of(url, for: game)) }

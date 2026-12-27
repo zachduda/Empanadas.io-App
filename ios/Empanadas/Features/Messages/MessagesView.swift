@@ -100,6 +100,9 @@ struct MessagesView: View {
                 switch ask {
                 case .compose: composing = true
                 case .search: searchShown = true
+                case .approve(let code):
+                    inboxHistoryStart = .approve(code)
+                    showingHistory = true
                 }
             }
         }
@@ -477,6 +480,14 @@ struct MessagesView: View {
             } label: {
                 Label("Mark as Read", systemImage: "envelope.open")
             }
+        } else {
+            Button {
+                // Left open, it would be read again.
+                if isOpen(conversation) { model.messagesPath = NavigationPath() }
+                Task { await inbox.markUnread(conversation, app: model) }
+            } label: {
+                Label("Mark as Unread", systemImage: "envelope.badge")
+            }
         }
     }
 
@@ -598,7 +609,12 @@ private struct ConversationRow: View {
                             .foregroundStyle(Palette.dangerText)
                             .accessibilityLabel("Message not sent")
                     }
-                    if conversation.unread > 0 {
+                    if conversation.markedUnread {
+                        Image(systemName: "circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(conversation.isMuted ? Palette.quietBadge : Color.myBubble)
+                            .accessibilityHidden(true)
+                    } else if conversation.unread > 0 {
                         Text("\(conversation.unread)")
                             .font(.caption.weight(.bold))
                             .monospacedDigit()
@@ -613,7 +629,12 @@ private struct ConversationRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(conversation.unread > 0 ? String(localized: "\(conversation.unread) unread") : "")
+        .accessibilityValue(unreadText)
+    }
+
+    private var unreadText: String {
+        if conversation.markedUnread { return String(localized: "Marked unread") }
+        return conversation.unread > 0 ? String(localized: "\(conversation.unread) unread") : ""
     }
 }
 
@@ -649,6 +670,7 @@ private struct SearchResults: View {
             out.append(model.isOnline ? String(localized: "Couldn't search on Empanadas.io. Showing encrypted messages found on this \(AccountAPI.deviceLabel).")
                                       : String(localized: "You're offline. Showing encrypted messages found on this \(AccountAPI.deviceLabel)."))
         }
+        if search.moreFailed { out.append(String(localized: "Couldn't load more results. Try again.")) }
         if search.tooShort { out.append(String(localized: "Type a longer word to search every conversation.")) }
         if search.indexing { out.append(String(localized: "Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}")) }
         if search.unsearchable > 0 { out.append(String(localized: "\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }

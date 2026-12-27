@@ -269,6 +269,7 @@ app.c7adcc07,,Couldn't Forget This {text}
 app.1a493adc,,Couldn't Load Earlier Messages. Try Again
 app.22cd4802,,Couldn't Load It
 app.9974a99b,,Couldn't Load Messages
+app.de68d826,,Couldn't load more results. Try again.
 app.41c86c09,,Couldn't load that message. Check your connection and try again.
 app.410a1971,,Couldn't Load the Form
 app.1a84f3b0,,Couldn't load the latest messages.
@@ -518,6 +519,8 @@ app.ddd1f0a0,,Make it yours.
 app.dafeb66d,,Manage Game Data
 app.f3a9c6ed,,Manual spins
 app.75c4ef28,,Mark as Read
+app.1a9220e4,,Mark as Unread
+app.43523e7b,,Marked unread
 app.9b6d3ab5,,Match Device
 app.88431c5a,one,Member for {number} day
 app.88431c5a,other,Member for {number} days
@@ -537,6 +540,7 @@ app.04d7b483,,Messages
 app.8dbad29e,,Messages Are Locked
 app.c42054a2,,Messages can only be edited for a minute after they're sent.
 app.e5954de5,,Messages here are end-to-end encrypted.
+app.a9f4c689,,Messages need a moment to update. Try again later.
 app.82af5c22,,Messages on Empanadas.io
 app.c87d41dd,,Messages show up here once you're back online.
 app.2d85965e,,"Messages with a photo can't be changed, only deleted."
@@ -1074,6 +1078,7 @@ app.5f5119b8,,Turn Off Encryption
 app.74d76d0f,,Turn Off Encryption?
 app.860c2fd4,,Turn Off Message Backup
 app.ff748343,,Turn Off Message Backup?
+app.df69506e,,Turn off the lock on your messages
 app.1b2b49e0,,Turn Off Your Backup PIN?
 app.1154e7fb,,Turn On
 app.da473fa4,,Turn On Again

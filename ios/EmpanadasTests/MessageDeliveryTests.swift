@@ -235,6 +235,29 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertEqual(conversation.draft, "wait for me\non my way")
     }
 
+    // MARK: - Reactions
+
+    func testOfTwoQuickReactionsTheLastShows() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        let newest = try XCTUnwrap(conversation.messages.last)
+        let mine = { conversation.messages.last?.reactions.mine }
+        LongSite.held = "react"
+        let first = Task { await conversation.react(newest, emoji: "\u{1F44D}", app: app) }
+        try await wait { LongSite.isHolding }
+        LongSite.held = nil
+        await conversation.react(newest, emoji: "\u{1F525}", app: app)
+        XCTAssertEqual(mine(), "\u{1F525}")
+        LongSite.release()
+        await first.value
+        XCTAssertEqual(mine(), "\u{1F525}", "the first one's late answer doesn't show")
+        LongSite.status = 500
+        await conversation.react(newest, emoji: "", app: app)
+        XCTAssertEqual(mine(), "\u{1F525}", "put back when it couldn't be saved")
+        XCTAssertNotNil(conversation.actionError)
+    }
+
     // MARK: - The inbox
 
     func testAConversationPushedOffTheFirstPageStaysListed() async {
@@ -248,6 +271,25 @@ final class MessageDeliveryTests: XCTestCase {
         LongSite.inbox.insert(("e", 50), at: 0)
         await inbox.load(app: app)
         XCTAssertEqual(inbox.shown.map(\.with.username), ["e", "d", "c", "b", "a"])
+    }
+
+    func testAnOlderPageOfOnesThatMovedUpIsNotTheLast() async throws {
+        LongSite.inbox = [("f", 60), ("e", 50), ("d", 40), ("c", 30), ("b", 20), ("a", 10)]
+        let app = makeApp()
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        LongSite.held = "older"
+        let loading = Task { await inbox.loadOlder(app: app) }
+        try await wait { LongSite.isHolding }
+        LongSite.inbox = [("d", 80), ("c", 70), ("f", 60), ("e", 50), ("b", 20), ("a", 10)]
+        await inbox.load(app: app)
+        LongSite.release()
+        await loading.value
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["d", "c", "f", "e"])
+        XCTAssertTrue(inbox.hasMore)
+        await inbox.loadOlder(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["d", "c", "f", "e", "b", "a"])
+        XCTAssertFalse(inbox.hasMore)
     }
 
     func testAnAnswerFromBeforeADeleteDoesNotBringItBack() async throws {
@@ -264,6 +306,30 @@ final class MessageDeliveryTests: XCTestCase {
         LongSite.release()
         await loading.value
         XCTAssertEqual(inbox.shown.map(\.with.username), ["a"])
+    }
+
+    func testMarkingAsUnreadStaysUntilItIsOpened() async throws {
+        LongSite.inbox = [("d", 40), ("c", 30), ("b", 20), ("a", 10)]
+        let app = makeApp()
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        await inbox.loadOlder(app: app)
+        for name in ["d", "a"] {
+            await inbox.markUnread(try XCTUnwrap(inbox.shown.first { $0.with.username == name }), app: app)
+        }
+        XCTAssertNil(inbox.actionError)
+        XCTAssertEqual(inbox.shown.filter(\.markedUnread).map(\.with.username), ["d", "a"], "on an older page too")
+        XCTAssertEqual(app.unreadMessages, 2)
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.first?.markedUnread, true)
+        let conversation = ConversationModel(playerID: String(repeating: "d", count: 32), name: "d")
+        await conversation.load(app: app)
+        XCTAssertEqual(app.unreadMessages, 1, "opening it takes the mark off")
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.first?.unread, 0)
+        await inbox.markRead(try XCTUnwrap(inbox.shown.last), app: app)
+        XCTAssertFalse(inbox.shown.contains { $0.markedUnread || $0.unread > 0 })
+        XCTAssertEqual(app.unreadMessages, 0)
     }
 
     func testAConversationDeletedFromInsideLeavesEveryPage() async {
@@ -342,6 +408,7 @@ final class LongSite: URLProtocol {
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var isOffline = false
     nonisolated(unsafe) static var inbox: [(name: String, last: Int)] = []
+    nonisolated(unsafe) static var marked: Set<String> = []
     nonisolated(unsafe) static var sent: [(text: String, nonce: String)] = []
     nonisolated(unsafe) static var dropsNextGrant = false
     /// The kind of request whose answer, made as it comes in, waits for release().
@@ -358,6 +425,7 @@ final class LongSite: URLProtocol {
         status = 200
         isOffline = false
         inbox = []
+        marked = []
         sent = []
         dropsNextGrant = false
         held = nil
@@ -394,8 +462,15 @@ final class LongSite: URLProtocol {
                 Self.count += 1
                 Self.sent.append((form["text"] ?? "", form["nonce"] ?? ""))
                 body = #"{"ok":true,"api":1,"message":{"id":\#(Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
+            } else if kind == "react" {
+                let id = form["message"] ?? "0", emoji = form["emoji"] ?? ""
+                let mine = emoji.isEmpty ? "null" : "\"" + emoji + "\""
+                body = #"{"ok":true,"api":1,"message":{"id":\#(id),"from_me":true,"text":"message \#(id)","sent":1764147600,"reactions":{"mine":\#(mine)}}}"#
             } else if kind == "hide" {
                 Self.inbox.removeAll { Self.id($0.name) == form["with"] }
+            } else if kind == "unread" || kind == "read" {
+                if kind == "unread" { Self.marked.insert(form["with"] ?? "") } else { Self.marked.remove(form["with"] ?? "") }
+                body = #"{"ok":true,"api":1,"unread":\#(Self.marked.count)}"#
             } else if kind == "grant", Self.dropsNextGrant {
                 Self.dropsNextGrant = false
                 client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
@@ -425,13 +500,14 @@ final class LongSite: URLProtocol {
                 kind = "newest"
                 page = all.suffix(50)
             }
+            let cleared = kind == "newest" && Self.marked.remove(SiteURLs.queryValue("with", in: url) ?? "") != nil
             let messages = page.map { #"{"id":\#($0),"from_me":\#($0 % 2 == 0),"text":"message \#($0)","sent":1764147600,"read":true}"# }
-            body = #"{"ok":true,"api":1,"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":false},"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+            body = #"{"ok":true,"api":1,\#(cleared ? "\"unread\":\(Self.marked.count)," : "")"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":false},"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
         } else {
-            kind = "inbox"
+            kind = value("before") == nil ? "inbox" : "older"
             let rest = Self.inbox.filter { $0.last < value("before") ?? .max }
-            let rows = rest.prefix(2).map { #"{"with":{"id":"\#(Self.id($0.name))","username":"\#($0.name)"},"last":{"id":\#($0.last),"preview":"hi","sent":1764147600}}"# }
-            body = #"{"ok":true,"api":1,"conversations":[\#(rows.joined(separator: ","))],"has_more":\#(rest.count > 2),"next":\#(rest.prefix(2).last?.last ?? 0),"unread":0,"blocked":[],"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+            let rows = rest.prefix(2).map { #"{"with":{"id":"\#(Self.id($0.name))","username":"\#($0.name)"},"unread":\#(Self.marked.contains(Self.id($0.name)) ? 1 : 0),"marked_unread":\#(Self.marked.contains(Self.id($0.name))),"last":{"id":\#($0.last),"preview":"hi","sent":1764147600}}"# }
+            body = #"{"ok":true,"api":1,"conversations":[\#(rows.joined(separator: ","))],"has_more":\#(rest.count > 2),"next":\#(rest.prefix(2).last?.last ?? 0),"unread":\#(Self.marked.count),"blocked":[],"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
         }
         if Self.status != 200 { body = "<html>Internal Server Error</html>" }
         let response = HTTPURLResponse(url: url, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!

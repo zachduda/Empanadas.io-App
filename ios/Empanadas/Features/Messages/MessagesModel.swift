@@ -24,6 +24,8 @@ final class InboxModel {
     }
     private(set) var olderNext: Int?
     private(set) var olderMore = false
+    /// Once an older page has come, even one with nothing new in it.
+    @ObservationIgnored private var isPaged = false
     private(set) var isLoadingOlder = false
     /// Another device of the viewer's asking for their messages.
     var approval: AccountAPI.PairAsk?
@@ -79,7 +81,7 @@ final class InboxModel {
 
     /// Pushed off the first page by newer ones: they join the older pages, or they would be in neither.
     private func keepPushedOff(by fresh: Inbox) {
-        guard !older.isEmpty, fresh.hasMore, let edge = fresh.conversations.last?.last.id else { return }
+        guard isPaged || isLoadingOlder, fresh.hasMore, let edge = fresh.conversations.last?.last.id else { return }
         let still = Set(fresh.conversations.map(\.id))
         let pushed = (inbox?.conversations ?? []).filter { !still.contains($0.id) && $0.last.id < edge }
         guard !pushed.isEmpty else { return }
@@ -87,19 +89,21 @@ final class InboxModel {
         older = pushed + older.filter { !moved.contains($0.id) }
     }
 
-    var hasMore: Bool { older.isEmpty ? inbox?.hasMore == true : olderMore }
+    var hasMore: Bool { isPaged ? olderMore : inbox?.hasMore == true }
 
     func loadOlder(app: AppModel, quietly: Bool = false) async {
-        guard !isLoadingOlder, let from = older.isEmpty ? inbox?.next : olderNext else { return }
+        guard !isLoadingOlder, let from = isPaged ? olderNext : inbox?.next else { return }
         isLoadingOlder = true
         defer { isLoadingOlder = false }
         do {
             let page = try await app.account.conversations(before: from)
             let known = Set(shown.map { PlayerID.raw($0.with.playerID) ?? $0.with.playerID })
             let fresh = page.conversations.filter { !known.contains(PlayerID.raw($0.with.playerID) ?? $0.with.playerID) }
-            older += fresh
+            isPaged = true
             olderNext = page.next
-            olderMore = page.hasMore && !fresh.isEmpty
+            // Conversations already here can fill a page with more behind it.
+            olderMore = page.hasMore && page.next.map { $0 < from } == true
+            older += fresh
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if !quietly { actionError = error.localizedDescription }
@@ -193,7 +197,7 @@ final class InboxModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = error.localizedDescription
+            actionError = MessageRefusal.changeText(error)
         }
     }
 
@@ -248,19 +252,39 @@ final class InboxModel {
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
-            changes += 1
-            Haptics.play("light")
-            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
-                current.conversations[index].unread = 0
-                inbox = current
-            }
-            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].unread = 0 }
+            setUnread(conversation, 0)
             PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
             app.setUnreadMessages(unread)
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
+        }
+    }
+
+    func markUnread(_ conversation: Conversation, app: AppModel) async {
+        do {
+            let unread = try await app.account.markConversationUnread(conversation.with.playerID)
+            setUnread(conversation, 1, marked: true)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = MessageRefusal.changeText(error)
+        }
+    }
+
+    private func setUnread(_ conversation: Conversation, _ count: Int, marked: Bool = false) {
+        changes += 1
+        Haptics.play("light")
+        if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+            current.conversations[index].unread = count
+            current.conversations[index].markedUnread = marked
+            inbox = current
+        }
+        if let index = older.firstIndex(where: { $0.id == conversation.id }) {
+            older[index].unread = count
+            older[index].markedUnread = marked
         }
     }
 
@@ -834,9 +858,12 @@ final class ConversationModel {
             let asked = window
             let thread = try await app.account.thread(with: playerID)
             answered()
+            app.setUnreadMessages(thread.unread)
             // Jumped somewhere else meanwhile (showAround): that stays, and polls fill in from there.
             if window == asked {
                 let kept = merge(thread)
+                // This page doesn't say what changed in the ones above it.
+                cachedSince = cachedSince ?? since
                 apply(thread)
                 if let newest = thread.messages.last?.id, let reached, reached < newest { hasNewer = true }
                 // Kept until the site answers: a failed ask is made again by the next poll, from the same time.
@@ -975,6 +1002,7 @@ final class ConversationModel {
     /// Replaces what shows: the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when the site answered without it (or predates around=).
     func showAround(_ id: Int, app: AppModel) async throws -> Bool {
         let thread = try await app.account.thread(with: playerID, around: id)
+        app.setUnreadMessages(thread.unread)
         guard thread.messages.contains(where: { $0.id == id }) else { return false }
         // Loaded meanwhile.
         guard message(id) == nil else { return true }
@@ -1100,13 +1128,10 @@ final class ConversationModel {
         for message in changed {
             if message.deleted { forgetPhoto(message.id) }
             if let index = stored.firstIndex(where: { $0.id == message.id }) {
-                stored[index] = message
+                stored[index] = message.keepingMark(of: stored[index])
                 scheduleSave()
             } else if let index = copy.firstIndex(where: { $0.id == message.id }) {
-                var message = message
-                // As replace(): the same envelope keeps its mark.
-                if message.cipher != nil, message.cipher == copy[index].cipher { message.untraced = message.untraced || copy[index].untraced }
-                copy[index] = message
+                copy[index] = message.keepingMark(of: copy[index])
                 touched = true
                 if message.deleted, editing?.id == message.id { stopEditing() }
             }
@@ -1122,15 +1147,12 @@ final class ConversationModel {
     private func replace(_ message: DirectMessage) {
         if message.deleted { forgetPhoto(message.id) }
         if let index = stored.firstIndex(where: { $0.id == message.id }) {
-            stored[index] = message
+            stored[index] = message.keepingMark(of: stored[index])
             scheduleSave()
             return
         }
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
-        var message = message
-        // A reaction's answer isn't checked against the devices: the same envelope keeps its mark.
-        if message.cipher != nil, message.cipher == messages[index].cipher { message.untraced = message.untraced || messages[index].untraced }
-        messages[index] = message
+        messages[index] = message.keepingMark(of: messages[index])
         if message.deleted, editing?.id == message.id { stopEditing() }
     }
 
@@ -1304,6 +1326,7 @@ final class ConversationModel {
         }
         app.account.historyReceived()
         MessageCache.forget(playerID)
+        MessageSearchIndex.walkAgain(player: playerID)
         copyArrived += 1
     }
 
@@ -1482,18 +1505,29 @@ final class ConversationModel {
         replying = nil
     }
 
-    /// Put back if the site says no.
+    /// Reactions on their way, by message: which was asked last, and what the site had before.
+    @ObservationIgnored private var reacting: [Int: (ticket: Int, before: MessageReactions)] = [:]
+
+    /// Put back if the site says no. Of two in a row, only the last one's answer shows.
     func react(_ message: DirectMessage, emoji: String, app: AppModel) async {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
-        let before = messages[index].reactions
+        let ticket = (reacting[message.id]?.ticket ?? 0) + 1
+        reacting[message.id] = (ticket, reacting[message.id]?.before ?? messages[index].reactions)
         messages[index].reactions.mine = emoji.isEmpty ? nil : emoji
         Haptics.play("light")
         do {
             let updated = try await app.account.react(to: message.id, with: playerID, emoji: emoji)
+            guard reacting[message.id]?.ticket == ticket else {
+                reacting[message.id]?.before = updated.reactions
+                return
+            }
+            reacting[message.id] = nil
             replace(updated)
         } catch {
+            guard let asked = reacting[message.id], asked.ticket == ticket else { return }
+            reacting[message.id] = nil
             Haptics.play("error")
-            if let index = messages.firstIndex(where: { $0.id == message.id }) { messages[index].reactions = before }
+            if let index = messages.firstIndex(where: { $0.id == message.id }) { messages[index].reactions = asked.before }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                 ?? error.localizedDescription
@@ -1730,7 +1764,7 @@ final class ConversationModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = error.localizedDescription
+            actionError = MessageRefusal.changeText(error)
         }
     }
 

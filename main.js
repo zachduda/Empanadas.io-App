@@ -112,7 +112,7 @@ const LINK_KEEP = 15 * 60 * 1000;
 const MESSAGES_POLL = 20 * 1000;
 
 // SHELL_API is the contract between the site-served screens and this main process and preload: bump it whenever the screens need something new of either (an IPC channel or field), and publish the screens to the site's new folder.
-// 2: the Messages screen. muteConversation and hideConversation came later; screens say to update when an older main process doesn't know them.
+// 2: the Messages screen. muteConversation, hideConversation and unreadMessages came later; screens say to update when an older main process doesn't know them.
 const SHELL_API = 2;
 // How long the loading screen waits for the list and changed files before carrying on with disk (the check finishes in the background for the next launch).
 const RESOURCES_WAIT = 6000;
@@ -630,6 +630,7 @@ async function finishSignIn(link) {
 		answers.clear();
 		searchIndex.clear();
 		lastSiteSearch = null;
+		stopBackfill();
 		dmCache.clear();
 		playHistory.reset();
 		accountState.set({ signedIn: true, username: (reply.account && reply.account.username) || '' });
@@ -707,8 +708,7 @@ function markSignedOut(why) {
 	answers.clear();
 	searchIndex.clear();
 	lastSiteSearch = null;
-	backfill.queue = [];
-	backfill.after.clear();
+	stopBackfill();
 	dmCache.clear();
 	playHistory.reset();
 	api.forgetToken();
@@ -785,11 +785,13 @@ async function loadThread({ id, before, after, since, around }) {
 	}
 	const generation = dmCache.generation;
 	let recorded = null;
-	const keep = account ? (body) => { recorded = dmCache.record(account, id, body, { before, after }, generation); } : null;
+	const keep = account ? (body) => { recorded = dmCache.record(account, id, body, { before, after, since }, generation); } : null;
 	const body = await api.thread(id, { before, after, since, keep });
+	// Said when opening it cleared that it was marked unread.
+	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	if (!before && !after && recorded && recorded.joined && recorded.since) {
 		const newest = (Array.isArray(body.messages) ? body.messages : []).reduce((most, m) => Math.max(most, Number(m && m.id) || 0), 0);
-		api.thread(id, { after: newest || undefined, since: recorded.since, keep: (b) => dmCache.record(account, id, b, { after: newest }, generation) })
+		api.thread(id, { after: newest || undefined, since: recorded.since, keep: (b) => dmCache.record(account, id, b, { after: newest, since: recorded.since }, generation) })
 			.catch(() => { /* the kept copy is caught up next time */ });
 	}
 	return body;
@@ -811,10 +813,10 @@ async function searchMessages({ q, id, before, refresh }) {
 	} else {
 		try {
 			site = await api.searchMessages(q, { id, before });
-			lastSiteSearch = { asked, site };
+			if (!before) lastSiteSearch = { asked, site };
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'invalid') throw err;
-			failed = err;
+			failed = err instanceof ApiError && err.code === 'rate_limited' ? new ApiError('rate_limited', "You're searching too quickly. Wait a minute and try again.") : err;
 		}
 	}
 	const raw = id ? String(id).toLowerCase().replace(/-/g, '') : null;
@@ -844,7 +846,8 @@ async function searchMessages({ q, id, before, refresh }) {
 		has_more: !!(site && site.has_more),
 		next: site ? site.next : null,
 		too_short: !!(site && site.too_short),
-		offline: !!failed,
+		offline: !!failed && failed.code !== 'rate_limited',
+		slow_down: !!failed && failed.code === 'rate_limited',
 		indexing: backfill.queue.length > 0 || backfill.running,
 		unsearchable: local.unsearchable
 	};
@@ -852,40 +855,51 @@ async function searchMessages({ q, id, before, refresh }) {
 
 // Walked back a page at a time, newest first, so everything this computer can open is searchable; then kept up with newer ones. One page every BACKFILL_PAUSE.
 const BACKFILL_PAUSE = 1500;
-const backfill = { queue: [], running: false, after: new Map() };
+const backfill = { queue: [], running: false, turn: 0 };
+
+function stopBackfill() {
+	backfill.queue = [];
+	backfill.running = false;
+	backfill.turn++;
+}
+
+const idsOf = (body) => (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
 
 function startBackfill(account, players) {
 	for (const p of players) if (/^[0-9a-f]{32}$/.test(p) && !backfill.queue.includes(p)) backfill.queue.push(p);
 	if (backfill.running || !backfill.queue.length) return;
 	backfill.running = true;
-	const generation = searchIndex.generation;
+	const turn = ++backfill.turn;
 	const step = async () => {
+		if (turn !== backfill.turn) return;
 		const player = backfill.queue[0];
-		if (!player || searchIndex.generation !== generation || !accountState.get().signedIn) {
+		if (!player || !accountState.get().signedIn) {
 			backfill.running = false;
 			return;
 		}
+		const generation = searchIndex.generation;
+		const moved = () => turn !== backfill.turn || searchIndex.generation !== generation;
 		try {
-			const at = searchIndex.progress(account, player);
-			if (at.done) {
-				const from = backfill.after.get(player) || searchIndex.newest(account, player);
-				// peek: walked to search, not opened, so one taken out of the inbox stays out.
-				const body = await api.thread(player, { after: from || undefined, peek: true });
-				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
-				if (from && ids.length >= 100) backfill.after.set(player, Math.max(...ids));
-				else {
-					backfill.after.delete(player);
-					backfill.queue.shift();
-				}
+			const kept = searchIndex.progress(account, player);
+			// Walked before it was noted how far up that reached: once more, as there may be gaps.
+			const at = kept.reached ? kept : { before: null, done: false, reached: null };
+			// peek: walked to search, not opened, so one taken out of the inbox stays out.
+			const body = await api.thread(player, at.done ? { after: at.reached, peek: true } : { before: at.before || undefined, peek: true });
+			const ids = idsOf(body);
+			if (moved()) {
+				/* walked again from the newest */
+			} else if (at.done) {
+				const newest = Math.max(at.reached, ...ids);
+				searchIndex.setProgress(account, player, { before: at.before, done: true, reached: newest });
+				if (!body.has_newer || newest === at.reached) backfill.queue.shift();
 			} else {
-				const body = await api.thread(player, { before: at.before || undefined, peek: true });
-				const ids = (Array.isArray(body.messages) ? body.messages : []).map((m) => Number(m && m.id)).filter((n) => n > 0);
 				const oldest = ids.length ? Math.min(...ids) : null;
-				if (searchIndex.generation === generation) searchIndex.setProgress(account, player, { before: oldest, done: !body.has_more || !oldest });
-				if (!body.has_more || !oldest) backfill.queue.shift();
+				const done = !body.has_more || !oldest;
+				searchIndex.setProgress(account, player, { before: oldest, done, reached: at.reached || (ids.length ? Math.max(...ids) : null) });
+				if (done) backfill.queue.shift();
 			}
 		} catch (err) {
-			backfill.queue.shift();
+			if (turn === backfill.turn) backfill.queue.shift();
 		}
 		const t = setTimeout(step, BACKFILL_PAUSE);
 		if (t.unref) t.unref();
@@ -960,7 +974,6 @@ function readAgain() {
 	const account = keptAccountId();
 	if (!account) return;
 	dmCache.forgetAccount(account);
-	backfill.after.clear();
 	searchIndex.rewalk(account);
 }
 
@@ -1015,6 +1028,7 @@ const ACTIONS = {
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
+	unreadMessages: (p) => api.unreadMessages(p.id),
 	sealHistory: (p) => api.sealHistory(p.id, p.after),
 	recoveryState: () => api.recoveryState(),
 	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
@@ -1162,7 +1176,7 @@ function afterConversations(body) {
 	if (!list) return;
 	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	messageNotes.retire(list);
-	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0);
+	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0 && !c.marked_unread);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false && gameInFront()) {
 		const names = [...new Set(incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted).map((c) => String(c.with.username || 'a friend')))];
@@ -1238,6 +1252,8 @@ async function replyFromNotification(reply, text) {
 		}
 	}
 	if (failure) {
+		// Back in the conversation's box, to send from there.
+		if (!sendToShell('data', { key: 'replyUnsent', result: { id: reply.to, text: words } })) dmCache.keepDraft(reply.to, words);
 		notify("Your reply to " + (reply.name || 'them') + " wasn't sent", (failure.message || 'Try again.') + ' Click to open the conversation.',
 			{ screen: 'messages', id: reply.to });
 		return;

@@ -65,6 +65,24 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(inbox.conversations[0].unread, 1)
     }
 
+    func testAConversationMarkedAsUnread() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
+        {"conversations":[
+          {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"Marked"},"last":{"id":42},"unread":1,"marked_unread":true},
+          {"with":{"id":"cd34","username":"Both"},"last":{"id":9},"unread":2},
+          {"with":{"id":"cd34","username":"Both"},"last":{"id":9},"unread":1,"marked_unread":true},
+          {"with":{"id":"ef56","username":"Read"},"last":{"id":8},"unread":0,"marked_unread":true}
+        ],"unread":3}
+        """#))
+        XCTAssertEqual(inbox.conversations.map(\.markedUnread), [true, false, false], "real unread messages are counted, not a dot")
+        XCTAssertEqual(inbox.conversations.map(\.unread), [1, 2, 0])
+        let copy = MessageCache.InboxCopy(conversations: inbox.conversations, hasMore: false, next: nil)
+        let back = try JSONDecoder().decode(MessageCache.InboxCopy.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(back.conversations, inbox.conversations)
+        XCTAssertEqual(try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"unread":4}"#)).unread, 4)
+        XCTAssertNil(try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#)).unread)
+    }
+
     func testAKeptConversationReadsBackAsItWasShown() throws {
         var message = DirectMessage(id: 7, fromMe: true, text: "opened words", sent: Date(timeIntervalSince1970: 1_764_147_600), read: true)
         message.cipher = "env"
@@ -994,7 +1012,12 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageSearchIndex.person(player: player)?.username, "SpinQueen")
         MessageSearchIndex.setProgress(player: player, before: 3, done: true)
         XCTAssertTrue(MessageSearchIndex.progress(player: player) == (3, true))
-        XCTAssertEqual(MessageSearchIndex.newest(player: player), 5)
+        MessageSearchIndex.setReached(player: player, 3)
+        MessageSearchIndex.add(player: player, message: DirectMessage(id: 40, fromMe: false, text: "opened on its own", sent: nil))
+        XCTAssertEqual(MessageSearchIndex.reached(player: player), 3, "one opened later leaves a gap below it")
+        MessageSearchIndex.walkAgain(player: player)
+        XCTAssertTrue(MessageSearchIndex.progress(player: player) == (nil, false))
+        XCTAssertEqual(MessageSearchIndex.reached(player: player), 0)
         let file = MessageSearchIndex.file(for: MessagesSite.me)
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
         OfflineStore.clear()
@@ -1149,6 +1172,11 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/messages.php?with=" + player.uppercased())), .messages(player))
         XCTAssertEqual(NativeRoute.of(url("https://empanadas.io/v2/messages?with=nobody")), .messages(nil))
         XCTAssertNil(NativeRoute.of(url("https://example.com/v2/messages")))
+        let pairing = url("https://empanadas.io/v2/messages#pair=ABCDE12345")
+        XCTAssertEqual(NativeRoute.of(universalLink: pairing), .pairing("ABCDE12345"))
+        XCTAssertEqual(NativeRoute.of(pairing), .messages(nil), "not from a link in a message")
+        XCTAssertEqual(NativeRoute.of(universalLink: url("https://empanadas.io/v2/messages#pair=nope")), .messages(nil))
+        XCTAssertNil(NativeRoute.of(universalLink: url("https://example.com/v2/messages#pair=ABCDE12345")))
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://messages")), .messages(nil))
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://messages/" + player.uppercased())), .messages(player))
         XCTAssertNil(NativeRoute.of(deepLink: url("empanadas-io://messages/nobody")))

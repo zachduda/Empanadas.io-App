@@ -273,6 +273,7 @@ app.c7adcc07,,Couldn't Forget This {text},No se pudo olvidar este {text}
 app.1a493adc,,Couldn't Load Earlier Messages. Try Again,No se pudieron cargar los mensajes anteriores. Intentar de nuevo
 app.22cd4802,,Couldn't Load It,No se pudo cargar
 app.9974a99b,,Couldn't Load Messages,No se pudieron cargar los mensajes
+app.de68d826,,Couldn't load more results. Try again.,No se pudieron cargar más resultados. Inténtalo de nuevo.
 app.41c86c09,,Couldn't load that message. Check your connection and try again.,No se pudo cargar ese mensaje. Revisa tu conexión e inténtalo de nuevo.
 app.410a1971,,Couldn't Load the Form,No se pudo cargar el formulario
 app.1a84f3b0,,Couldn't load the latest messages.,No se pudieron cargar los últimos mensajes.
@@ -522,6 +523,8 @@ app.ddd1f0a0,,Make it yours.,Hazlo tuyo.
 app.dafeb66d,,Manage Game Data,Administrar datos de juego
 app.f3a9c6ed,,Manual spins,Giros manuales
 app.75c4ef28,,Mark as Read,Marcar como leído
+app.1a9220e4,,Mark as Unread,Marcar como no leído
+app.43523e7b,,Marked unread,Marcada como no leída
 app.9b6d3ab5,,Match Device,Igual que el dispositivo
 app.88431c5a,one,Member for {number} day,Miembro desde hace {number} día
 app.88431c5a,other,Member for {number} days,Miembro desde hace {number} días
@@ -541,6 +544,7 @@ app.04d7b483,,Messages,Mensajes
 app.8dbad29e,,Messages Are Locked,Los mensajes están bloqueados
 app.c42054a2,,Messages can only be edited for a minute after they're sent.,Los mensajes solo se pueden editar durante un minuto después de enviarlos.
 app.e5954de5,,Messages here are end-to-end encrypted.,Los mensajes de aquí están cifrados de extremo a extremo.
+app.a9f4c689,,Messages need a moment to update. Try again later.,Los mensajes necesitan un momento para actualizarse. Inténtalo más tarde.
 app.82af5c22,,Messages on Empanadas.io,Mensajes en Empanadas.io
 app.c87d41dd,,Messages show up here once you're back online.,Los mensajes aparecerán aquí cuando vuelvas a tener conexión.
 app.2d85965e,,"Messages with a photo can't be changed, only deleted.","Los mensajes con foto no se pueden cambiar, solo eliminar."
@@ -1078,6 +1082,7 @@ app.5f5119b8,,Turn Off Encryption,Desactivar cifrado
 app.74d76d0f,,Turn Off Encryption?,¿Desactivar el cifrado?
 app.860c2fd4,,Turn Off Message Backup,Desactivar respaldo de mensajes
 app.ff748343,,Turn Off Message Backup?,¿Desactivar el respaldo de mensajes?
+app.df69506e,,Turn off the lock on your messages,Desactivar el bloqueo de tus mensajes
 app.1b2b49e0,,Turn Off Your Backup PIN?,¿Desactivar tu PIN de respaldo?
 app.1154e7fb,,Turn On,Activar
 app.da473fa4,,Turn On Again,Volver a activar

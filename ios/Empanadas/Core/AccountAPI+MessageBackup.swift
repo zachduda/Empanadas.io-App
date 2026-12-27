@@ -154,6 +154,7 @@ extension AccountAPI {
 
     /// Carries on with a backup that stopped part way: historyStep() seals what it doesn't have yet.
     func finishBackup() async throws {
+        try notRestoring()
         let key = try await ownMessageKey()
         guard try await recoveryState().unfinished, let account = messageKey?.account, let target = UnfinishedBackup.target(account: account)
         else { throw HistoryFailure(String(localized: "Your backup changed on another device.")) }
@@ -185,7 +186,8 @@ extension AccountAPI {
     /// False when iCloud Keychain was asked for but couldn't be written, so only the PIN locks it.
     @discardableResult
     func setUpRecovery(pin: String, iCloud: Bool = false) async throws -> Bool {
-        guard let typed = MessageCrypto.pin(pin) else { throw MessageRefusal(reason: "invalid") }
+        guard let typed = MessageCrypto.pin(pin), typed.count >= MessageCrypto.newPinMin else { throw MessageRefusal(reason: "invalid") }
+        try notRestoring()
         let key = try await ownMessageKey()
         let account = try await accountID()
         let secret = iCloud ? MessageCloudKeychain.makeSecret(for: account) : nil
@@ -270,6 +272,7 @@ extension AccountAPI {
 
     /// The backup opened with the iCloud Keychain secret, no PIN try; then historyStep() unlocks this device's history with it.
     func openCloudRecovery() async throws {
+        try notRestoring()
         let key = try await ownMessageKey()
         let account = try await accountID()
         guard let secret = MessageCloudKeychain.secret(for: account) else { throw MessageRefusal(reason: "not_found") }
@@ -293,6 +296,7 @@ extension AccountAPI {
     /// Message Backup on with only a synced passkey: no PIN. Then historyStep() backs up what this device can read.
     @available(iOS 18.0, *)
     func setUpPasskeyRecovery() async throws {
+        try notRestoring()
         let own = try await ownMessageKey()
         let state = try await recoveryState()
         guard !state.accountPasskeys.isEmpty else { throw HistoryFailure(String(localized: "Your account has no passkeys yet. Add one in Settings under Passkeys first.")) }
@@ -348,6 +352,7 @@ extension AccountAPI {
     /// The backup opened with one of its passkeys, no PIN try; then historyStep() unlocks this device's history with it.
     @available(iOS 18.0, *)
     func openPasskeyRecovery() async throws {
+        try notRestoring()
         let key = try await ownMessageKey()
         let recovery = try await passkeyRecovery(try await recoveryState())
         try Task.checkCancellation()
@@ -374,6 +379,7 @@ extension AccountAPI {
     }
 
     func openRecovery(pin: String) async throws {
+        try notRestoring()
         let key = try await ownMessageKey()
         let recovery = try await unlockRecovery(pin: pin)
         try Task.checkCancellation()
@@ -463,8 +469,13 @@ extension AccountAPI {
     func pairStart(_ ask: PairAsk) async throws {
         let key = try await ownMessageKey()
         try Task.checkCancellation()
-        guard historyRestoring == nil else { throw HistoryFailure(Self.historyBusyText) }
+        try notRestoring()
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), pair: ask.device)
+    }
+
+    /// A copy on its way to a friend's device, sent from their conversation, isn't cut short by a backup or a pairing.
+    private func notRestoring() throws {
+        guard historyRestoring == nil else { throw HistoryFailure(Self.historyBusyText) }
     }
 
     static var historyBusyText: String { String(localized: "This \(deviceLabel) is already sending messages to a device. Try again once it's done.") }
@@ -495,7 +506,9 @@ extension AccountAPI {
         guard let ask = conversationAsks[raw], ask.device == device else { throw MessageRefusal(reason: "not_found") }
         guard MessageCrypto.deviceCodeMatches(code, device: ask.device) else { throw MessageRefusal(reason: "wrong_code") }
         let key = try await ownMessageKey()
+        guard !historyBusy else { throw HistoryFailure(Self.historyBusyText) }
         _ = try await messagesPost([("action", "restore_approve"), ("with", raw), ("device", device)])
+        guard !historyBusy else { throw HistoryFailure(Self.historyBusyText) }
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), restore: raw)
     }
 

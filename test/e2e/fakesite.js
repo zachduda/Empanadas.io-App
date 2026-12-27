@@ -65,6 +65,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		]]]),
 		messageId: 2,
 		blocked: new Set(),
+		marked: new Set(),
 		reports: [],
 		searches: [],
 		// rel => contents: shell files changed by a deploy since the app shipped.
@@ -187,6 +188,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 	const dashed = (raw) => String(raw || '').toLowerCase().replace(/-/g, '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 
 	const raw = (id) => id.replace(/-/g, '');
+	const waitingFrom = (id) => (state.messages.get(id) || []).filter((m) => !m.from_me && !m.read).length || (state.marked.has(id) ? 1 : 0);
+	const allWaiting = () => [...state.messages.keys()].reduce((n, id) => n + waitingFrom(id), 0);
 	const me = { me: raw(ME) };
 	const PHOTOS = { max_bytes: 1884188, webp: true };
 	function messages(req, url, form) {
@@ -208,7 +211,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 				const conversations = [...state.messages].map(([other, list]) => {
 					const last = list[list.length - 1];
 					return { with: person(other), last: { id: last.id, from_me: last.from_me, preview: last.text, sent: last.sent, read: last.read },
-						unread: list.filter((m) => !m.from_me && !m.read).length, can_message: !canMessage(other), reason: canMessage(other) };
+						unread: waitingFrom(other), marked_unread: state.marked.has(other) && list.every((m) => m.from_me || m.read), can_message: !canMessage(other), reason: canMessage(other) };
 				}).sort((a, b) => b.last.id - a.last.id);
 				return { ok: true, api: 1, conversations, unread: conversations.reduce((n, c) => n + c.unread, 0),
 					blocked: [...state.blocked].map((b) => person(b)), max_length: 1000, csrf };
@@ -216,8 +219,9 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const other = dashed(id);
 			const list = state.messages.get(other) || [];
 			const after = Number(url.searchParams.get('after')) || 0;
+			const opened = !after && !url.searchParams.get('peek') && state.marked.delete(other) ? { unread: allWaiting() } : {};
 			const keys = state.theirKey ? { keys: { mine: [], theirs: [{ device: state.theirKey.device, key: state.theirKey.publicKey }] } } : {};
-			return { ...me, ...keys, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
+			return { ...me, ...keys, ...opened, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
 				messages: list.filter((m) => m.id > after), has_more: false,
 				seen_up_to: list.filter((m) => m.from_me && m.read).reduce((n, m) => Math.max(n, m.id), 0), max_length: 1000, photos: PHOTOS, csrf };
 		}
@@ -247,8 +251,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		}
 		if (action === 'read') {
 			for (const m of state.messages.get(other) || []) if (!m.from_me) m.read = true;
-			const unread = [...state.messages.values()].flat().filter((m) => !m.from_me && !m.read).length;
-			return { ok: true, api: 1, marked: 1, unread };
+			state.marked.delete(other);
+			return { ok: true, api: 1, marked: 1, unread: allWaiting() };
+		}
+		if (action === 'unread') {
+			state.marked.add(other);
+			return { ok: true, api: 1, marked_unread: true, unread: allWaiting() };
 		}
 		if (action === 'block' || action === 'unblock') {
 			if (action === 'block') { state.blocked.add(other); state.friends.delete(other); } else state.blocked.delete(other);

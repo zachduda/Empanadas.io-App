@@ -3329,6 +3329,16 @@
         }
       }
     },
+    "Couldn't load more results. Try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar más resultados. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Couldn't load that message. Check your connection and try again." : {
       "localizations" : {
         "es" : {
@@ -5899,6 +5909,26 @@
         }
       }
     },
+    "Mark as Unread" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcar como no leído"
+          }
+        }
+      }
+    },
+    "Marked unread" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcada como no leída"
+          }
+        }
+      }
+    },
     "Match Device" : {
       "localizations" : {
         "es" : {
@@ -6105,6 +6135,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Los mensajes de aquí están cifrados de extremo a extremo."
+          }
+        }
+      }
+    },
+    "Messages need a moment to update. Try again later." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes necesitan un momento para actualizarse. Inténtalo más tarde."
           }
         }
       }
@@ -11608,6 +11648,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Desactivar el respaldo de mensajes?"
+          }
+        }
+      }
+    },
+    "Turn off the lock on your messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar el bloqueo de tus mensajes"
           }
         }
       }

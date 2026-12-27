@@ -11,6 +11,7 @@ enum AppTab: Hashable {
 enum MessagesAsk: Equatable {
     case compose
     case search
+    case approve(String)
 }
 
 enum SessionState: Equatable {
@@ -295,6 +296,7 @@ final class AppModel {
             UnsentMessages.clear()
             MessageDrafts.clear()
             PinnedConversations.clear()
+            BackupAsk.clear()
             Spotlight.clear(.friend)
             Spotlight.clear(.chat)
             MessageSettings.known = MessageSettings()
@@ -474,6 +476,9 @@ final class AppModel {
             // Back goes to the inbox whatever the tab showed before.
             messagesPath = NavigationPath()
             if let id { messagesPath.append(MessagesRoute.conversation(id: id, name: nil)) }
+        case .pairing(let code):
+            activeGame = nil
+            askMessages(.approve(code))
         }
     }
 
@@ -791,7 +796,7 @@ final class AppModel {
 
     /// A universal link (the site's apple-app-site-association).
     private func openSiteLink(_ url: URL) {
-        if let route = NativeRoute.of(url) {
+        if let route = NativeRoute.of(universalLink: url) {
             navigateFromOutside(to: route)
         } else if session == .signedIn, !SiteURLs.isPath(url, in: SiteURLs.loginPaths) {
             closeSheets()

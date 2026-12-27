@@ -281,6 +281,7 @@ extension Conversation: Encodable {
         try c.encode(with, forKey: .with)
         try c.encode(last, forKey: .last)
         try c.encode(unread, forKey: .unread)
+        try c.encode(markedUnread, forKey: .markedUnread)
         try c.encode(canMessage, forKey: .canMessage)
         try c.encodeIfPresent(reason, forKey: .reason)
         try c.encodeIfPresent(muted, forKey: .muted)
