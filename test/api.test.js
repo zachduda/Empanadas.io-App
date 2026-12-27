@@ -957,6 +957,7 @@ check('read, block, unblock and report post what the site takes', async () => {
 	const id = 'ab12cd34000011112222333344445555';
 	await client.readMessages(id, 12);
 	await client.readMessages(id);
+	await client.unreadMessages(id);
 	await client.blockPlayer(id, true);
 	await client.blockPlayer(id, false);
 	await client.muteConversation(id, 3600);
@@ -969,6 +970,7 @@ check('read, block, unblock and report post what the site takes', async () => {
 	assert.deepStrictEqual(posted, [
 		{ action: 'read', with: id, up_to: '12', csrf: 't' },
 		{ action: 'read', with: id, csrf: 't' },
+		{ action: 'unread', with: id, csrf: 't' },
 		{ action: 'block', with: id, csrf: 't' },
 		{ action: 'unblock', with: id, csrf: 't' },
 		{ action: 'mute', with: id, for: '3600', csrf: 't' },

@@ -112,7 +112,7 @@ const LINK_KEEP = 15 * 60 * 1000;
 const MESSAGES_POLL = 20 * 1000;
 
 // SHELL_API is the contract between the site-served screens and this main process and preload: bump it whenever the screens need something new of either (an IPC channel or field), and publish the screens to the site's new folder.
-// 2: the Messages screen. muteConversation and hideConversation came later; screens say to update when an older main process doesn't know them.
+// 2: the Messages screen. muteConversation, hideConversation and unreadMessages came later; screens say to update when an older main process doesn't know them.
 const SHELL_API = 2;
 // How long the loading screen waits for the list and changed files before carrying on with disk (the check finishes in the background for the next launch).
 const RESOURCES_WAIT = 6000;
@@ -787,6 +787,8 @@ async function loadThread({ id, before, after, since, around }) {
 	let recorded = null;
 	const keep = account ? (body) => { recorded = dmCache.record(account, id, body, { before, after, since }, generation); } : null;
 	const body = await api.thread(id, { before, after, since, keep });
+	// Said when opening it cleared that it was marked unread.
+	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	if (!before && !after && recorded && recorded.joined && recorded.since) {
 		const newest = (Array.isArray(body.messages) ? body.messages : []).reduce((most, m) => Math.max(most, Number(m && m.id) || 0), 0);
 		api.thread(id, { after: newest || undefined, since: recorded.since, keep: (b) => dmCache.record(account, id, b, { after: newest, since: recorded.since }, generation) })
@@ -1026,6 +1028,7 @@ const ACTIONS = {
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),
 	readMessages: (p) => api.readMessages(p.id, p.upTo),
+	unreadMessages: (p) => api.unreadMessages(p.id),
 	sealHistory: (p) => api.sealHistory(p.id, p.after),
 	recoveryState: () => api.recoveryState(),
 	setUpRecovery: (p) => api.setUpRecovery(String(p.pin || '')),
@@ -1173,7 +1176,7 @@ function afterConversations(body) {
 	if (!list) return;
 	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	messageNotes.retire(list);
-	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0);
+	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0 && !c.marked_unread);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false && gameInFront()) {
 		const names = [...new Set(incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted).map((c) => String(c.with.username || 'a friend')))];

@@ -197,7 +197,7 @@ final class InboxModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = error.localizedDescription
+            actionError = MessageRefusal.changeText(error)
         }
     }
 
@@ -252,19 +252,39 @@ final class InboxModel {
     func markRead(_ conversation: Conversation, app: AppModel) async {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
-            changes += 1
-            Haptics.play("light")
-            if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
-                current.conversations[index].unread = 0
-                inbox = current
-            }
-            if let index = older.firstIndex(where: { $0.id == conversation.id }) { older[index].unread = 0 }
+            setUnread(conversation, 0)
             PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
             app.setUnreadMessages(unread)
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
+        }
+    }
+
+    func markUnread(_ conversation: Conversation, app: AppModel) async {
+        do {
+            let unread = try await app.account.markConversationUnread(conversation.with.playerID)
+            setUnread(conversation, 1, marked: true)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = MessageRefusal.changeText(error)
+        }
+    }
+
+    private func setUnread(_ conversation: Conversation, _ count: Int, marked: Bool = false) {
+        changes += 1
+        Haptics.play("light")
+        if var current = inbox, let index = current.conversations.firstIndex(where: { $0.id == conversation.id }) {
+            current.conversations[index].unread = count
+            current.conversations[index].markedUnread = marked
+            inbox = current
+        }
+        if let index = older.firstIndex(where: { $0.id == conversation.id }) {
+            older[index].unread = count
+            older[index].markedUnread = marked
         }
     }
 
@@ -838,6 +858,7 @@ final class ConversationModel {
             let asked = window
             let thread = try await app.account.thread(with: playerID)
             answered()
+            app.setUnreadMessages(thread.unread)
             // Jumped somewhere else meanwhile (showAround): that stays, and polls fill in from there.
             if window == asked {
                 let kept = merge(thread)
@@ -981,6 +1002,7 @@ final class ConversationModel {
     /// Replaces what shows: the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when the site answered without it (or predates around=).
     func showAround(_ id: Int, app: AppModel) async throws -> Bool {
         let thread = try await app.account.thread(with: playerID, around: id)
+        app.setUnreadMessages(thread.unread)
         guard thread.messages.contains(where: { $0.id == id }) else { return false }
         // Loaded meanwhile.
         guard message(id) == nil else { return true }
@@ -1742,7 +1764,7 @@ final class ConversationModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = error.localizedDescription
+            actionError = MessageRefusal.changeText(error)
         }
     }
 

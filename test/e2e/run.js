@@ -384,6 +384,23 @@ async function main() {
 		await shot('06-messages');
 	});
 
+	await step('Messages: a conversation marked unread closes, counts, and is read again once opened', async () => {
+		const row = '.dm-conv-wrap:has-text("SpinQueen")';
+		await until('nothing to be waiting', () => win.$('.nav-item:has-text("Messages") .count').then((n) => !n));
+		await pickFromMenu('Mark as Unread');
+		await win.hover(row);
+		await win.click(row + ' .dm-conv-more');
+		await win.waitForSelector(row + ' .dm-conv.unread .count.dot');
+		await win.waitForSelector('.dm-empty h2:has-text("Your Messages")');
+		await until('the sidebar to count it', () => win.$eval('.nav-item:has-text("Messages") .count', (e) => e.textContent === '1'));
+		assert.strictEqual(site.state.marked.size, 1);
+		await shot('06-messages-unread');
+		await win.click(row + ' .dm-conv');
+		await win.waitForSelector('.dm-bubble:has-text("race starts now")');
+		await until('it to be read again', async () => !(await win.$(row + ' .count')) && !(await win.$('.nav-item:has-text("Messages") .count')));
+		assert.strictEqual(site.state.marked.size, 0);
+	});
+
 	await step('Messages: a notification reply that could not be sent waits in the box', async () => {
 		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).webContents
 			.send('native:data', { key: 'replyUnsent', result: { id: 'ab12cd34-1111-4111-8111-111111111111', text: 'not sent yet' } }));

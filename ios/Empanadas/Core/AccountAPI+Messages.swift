@@ -539,6 +539,12 @@ extension AccountAPI {
         return Self.unreadCount(reply)
     }
 
+    /// Until it is opened, read or sent in. Theirs to see alone: no message in it becomes unread. Returns the unread count, when the site says.
+    func markConversationUnread(_ playerID: String) async throws -> Int? {
+        let with = try Self.uuidField(playerID)
+        return Self.unreadCount(try await messagesPost([("action", "unread"), ("with", with)]))
+    }
+
     /// Blocking also ends the friendship; neither can message the other or send a friend request, and they aren't told. Returns the unread count, when the site says.
     @discardableResult
     func setBlocked(_ playerID: String, _ blocked: Bool) async throws -> Int? {

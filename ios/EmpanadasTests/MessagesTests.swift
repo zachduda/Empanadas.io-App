@@ -65,6 +65,24 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(inbox.conversations[0].unread, 1)
     }
 
+    func testAConversationMarkedAsUnread() throws {
+        let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"""
+        {"conversations":[
+          {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"Marked"},"last":{"id":42},"unread":1,"marked_unread":true},
+          {"with":{"id":"cd34","username":"Both"},"last":{"id":9},"unread":2},
+          {"with":{"id":"cd34","username":"Both"},"last":{"id":9},"unread":1,"marked_unread":true},
+          {"with":{"id":"ef56","username":"Read"},"last":{"id":8},"unread":0,"marked_unread":true}
+        ],"unread":3}
+        """#))
+        XCTAssertEqual(inbox.conversations.map(\.markedUnread), [true, false, false], "real unread messages are counted, not a dot")
+        XCTAssertEqual(inbox.conversations.map(\.unread), [1, 2, 0])
+        let copy = MessageCache.InboxCopy(conversations: inbox.conversations, hasMore: false, next: nil)
+        let back = try JSONDecoder().decode(MessageCache.InboxCopy.self, from: JSONEncoder().encode(copy))
+        XCTAssertEqual(back.conversations, inbox.conversations)
+        XCTAssertEqual(try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"},"unread":4}"#)).unread, 4)
+        XCTAssertNil(try JSONDecoder().decode(MessageThread.self, from: json(#"{"with":{"username":"x"}}"#)).unread)
+    }
+
     func testAKeptConversationReadsBackAsItWasShown() throws {
         var message = DirectMessage(id: 7, fromMe: true, text: "opened words", sent: Date(timeIntervalSince1970: 1_764_147_600), read: true)
         message.cipher = "env"

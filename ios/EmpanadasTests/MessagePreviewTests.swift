@@ -136,6 +136,25 @@ final class MessagesLockTests: XCTestCase {
     }
 
     @MainActor
+    func testTurnsOffOnlyForWhoCanOpenIt() async {
+        let lock = lock(answers: true)
+        await lock.setOn(true)
+        lock.authenticate = { _ in false }
+        await lock.setOn(false)
+        XCTAssertTrue(lock.isOn)
+        XCTAssertTrue(MessagesLock.isChosen)
+        lock.authenticate = { _ in true }
+        await lock.setOn(false)
+        XCTAssertFalse(lock.isOn)
+        XCTAssertFalse(MessagesLock.isChosen)
+        await lock.setOn(true)
+        lock.isAvailable = { false }
+        lock.authenticate = { _ in false }
+        await lock.setOn(false)
+        XCTAssertFalse(lock.isOn, "no passcode left: nothing to ask for")
+    }
+
+    @MainActor
     func testAsksByItselfOnceALock() async {
         let lock = lock(answers: true)
         await lock.setOn(true)

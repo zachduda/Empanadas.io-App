@@ -704,8 +704,9 @@ export function mount(container, { app, params, onClose }) {
 					: draft
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draft))
 					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
-			c.unread ? h('span', { class: 'count' + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' }, String(c.unread)) : null,
-			c.unread ? h('span', { class: 'sr-only' }, ', ' + c.unread + ' unread') : null);
+			c.unread ? h('span', { class: 'count' + (c.marked_unread ? ' dot' : '') + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' },
+				c.marked_unread ? '' : String(c.unread)) : null,
+			c.unread ? h('span', { class: 'sr-only' }, c.marked_unread ? ', marked unread' : ', ' + c.unread + ' unread') : null);
 			row.addEventListener('click', () => open(p.id, p));
 			// Backspace is easy to press by mistake.
 			row.addEventListener('keydown', (e) => {
@@ -742,7 +743,7 @@ export function mount(container, { app, params, onClose }) {
 		const p = c.with || {};
 		app.contextMenu([
 			{ id: 'open', label: 'Open' },
-			...(Number(c.unread) > 0 ? [{ id: 'read', label: 'Mark as Read' }] : []),
+			Number(c.unread) > 0 ? { id: 'read', label: 'Mark as Read' } : { id: 'unread', label: 'Mark as Unread' },
 			{ type: 'separator' },
 			...(c.muted ? [{ id: 'mute:0', label: 'Unmute' }]
 				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
@@ -751,6 +752,7 @@ export function mount(container, { app, params, onClose }) {
 		], (choice) => {
 			if (choice === 'open') open(p.id, p);
 			if (choice === 'read') markConversationRead(c);
+			if (choice === 'unread') markConversationUnread(c);
 			if (choice === 'delete') deleteConversation(p);
 			if (String(choice).startsWith('mute:')) muteConversation(p, String(choice).slice(5));
 		});
@@ -770,6 +772,34 @@ export function mount(container, { app, params, onClose }) {
 		if (result.data && Number.isInteger(result.data.unread)) {
 			if (inbox) inbox.unread = result.data.unread;
 			app.setUnreadMessages(result.data.unread);
+		}
+		if (!picking && !searching) drawInbox();
+	}
+
+	// Only for this player: the other's Seen stays. An open one closes, as opening it reads it.
+	async function markConversationUnread(c) {
+		const p = c.with || {};
+		const id = key(p.id);
+		const result = await act('unreadMessages', { id: p.id });
+		if (destroyed) return;
+		if (!result.ok) {
+			app.toast(result.error && result.error.message === 'Unknown action.' ? 'Update Empanadas.io to mark conversations unread.'
+				: (result.error && result.error.message) || "Couldn't mark that unread.", 'error');
+			return;
+		}
+		inboxChanged();
+		const row = shownConversations().find((x) => key(x.with && x.with.id) === id);
+		if (row) Object.assign(row, { unread: 1, marked_unread: true });
+		if (result.data && Number.isInteger(result.data.unread)) {
+			if (inbox) inbox.unread = result.data.unread;
+			app.setUnreadMessages(result.data.unread);
+		}
+		if (current && current.id === id) {
+			stopThreadPoll();
+			stopTyping(current);
+			current.photos.close();
+			current = null;
+			placeholder();
 		}
 		if (!picking && !searching) drawInbox();
 	}
@@ -1899,6 +1929,15 @@ export function mount(container, { app, params, onClose }) {
 		convo.cached = false;
 		setOffline(convo, false);
 		apply(result.data, false);
+		// It was only marked unread, and opening it cleared that.
+		if (Number.isInteger(result.data.unread)) {
+			inboxChanged();
+			const row = shownConversations().find((c) => key(c.with && c.with.id) === convo.id);
+			if (row && row.marked_unread) row.unread = 0;
+			if (inbox) inbox.unread = result.data.unread;
+			app.setUnreadMessages(result.data.unread);
+			if (!picking) drawInbox();
+		}
 		// Earlier ones read offline stay when the newest page meets them.
 		const fresh = convo.messages;
 		if (kept && kept.length && fresh.length && kept[0].id < fresh[0].id && fresh[0].id <= kept[kept.length - 1].id) {

@@ -18,11 +18,11 @@ final class MessagesLock {
     @ObservationIgnored var authenticate: @MainActor (String) async -> Bool = MessagesLock.systemAuthenticate
     @ObservationIgnored var isAvailable: @MainActor () -> Bool = { LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) }
 
-    /// Turning it on asks first, so it can't be turned on by someone who couldn't open it.
+    /// Asks first: on, so it can't be by someone who couldn't open it; off, so a phone handed over unlocked keeps its lock. With no passcode left there is nothing to ask for.
     func setOn(_ on: Bool) async {
         guard on != isOn, !isAsking else { return }
-        if on {
-            guard await ask(String(localized: "Lock your messages")) else { return }
+        if on || isAvailable() {
+            guard await ask(on ? String(localized: "Lock your messages") : String(localized: "Turn off the lock on your messages")) else { return }
         }
         isOn = on
         isLocked = false

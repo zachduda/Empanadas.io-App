@@ -1427,6 +1427,7 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-head-lock { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--muted); }
 .dm-head-lock svg { width: 12px; height: 12px; }
 .dm-conv .count.muted { background: var(--muted); }
+.dm-conv .count.dot { min-width: 12px; width: 12px; height: 12px; padding: 0; margin-right: 4px; border-radius: 50%; }
 .dm-conv-wrap { position: relative; }
 .dm-conv-more { position: absolute; right: 8px; bottom: 7px; width: 24px; height: 24px; border: 0; border-radius: 50%; display: grid; place-items: center;
 	background: var(--surface-2); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }

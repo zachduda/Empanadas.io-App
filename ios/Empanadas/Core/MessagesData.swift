@@ -342,6 +342,8 @@ struct Conversation: Decodable, Equatable, Identifiable {
     var with: MessagePerson
     var last = Last()
     var unread = 0
+    /// Marked as unread by the player: `unread` is then 1, with nothing new in it.
+    var markedUnread = false
     var canMessage = false
     var reason: String?
     /// No notifications, though it still counts as unread.
@@ -353,6 +355,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case with, last, unread, reason, muted
+        case markedUnread = "marked_unread"
         case canMessage = "can_message"
     }
 
@@ -361,6 +364,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
         with = try c.decode(MessagePerson.self, forKey: .with)
         last = c.lenient(.last, Last())
         unread = max(0, c.lenient(.unread, 0))
+        markedUnread = unread > 0 && c.lenient(.markedUnread, false)
         canMessage = c.lenient(.canMessage, false)
         reason = try? c.decodeIfPresent(String.self, forKey: .reason)
         muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
@@ -422,6 +426,9 @@ struct Inbox: Decodable, Equatable {
         for conversation in list {
             let key = PlayerID.raw(conversation.with.playerID) ?? conversation.id.lowercased()
             if let at = seen[key] {
+                if conversation.unread > 0 {
+                    out[at].markedUnread = conversation.markedUnread && (out[at].unread == 0 || out[at].markedUnread)
+                }
                 out[at].unread = max(out[at].unread, conversation.unread)
             } else {
                 seen[key] = out.count
@@ -576,6 +583,8 @@ struct MessageThread: Decodable, Equatable {
     var muted: ConversationMute?
     /// Nil from a site from before, or a poll.
     var restore: MessageRestore?
+    /// Every conversation's, once opening this one took off its mark as unread. Else nil.
+    var unread: Int?
     /// The most a sealed photo can be: 0 with photos turned off, nil from a site from before them.
     var photoBytes: Int?
     /// Photos can be WebP, else JPEG alone.
@@ -588,7 +597,7 @@ struct MessageThread: Decodable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore, photos
+        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore, photos, unread
         case plainLeft = "plain_left"
         case anyReaction = "any_reaction"
         case canMessage = "can_message"
@@ -631,6 +640,7 @@ struct MessageThread: Decodable, Equatable {
         let photos = (try? c.decodeIfPresent(Photos.self, forKey: .photos)) ?? nil
         photoBytes = c.contains(.photos) ? photos?.maxBytes ?? 0 : nil
         photosWebP = photos?.webp ?? false
+        unread = (try? c.decodeIfPresent(Int.self, forKey: .unread)) ?? nil
     }
 }
 
@@ -750,6 +760,15 @@ struct MessageRefusal: LocalizedError, Equatable {
     var errorDescription: String? {
         if reason == "locked" && kept { return String(localized: "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does.") }
         return Self.text(reason, name: name, maxLength: maxLength)
+    }
+
+    /// Muting or marking a conversation: the same reasons, but nothing was being sent.
+    static func changeText(_ error: Error) -> String {
+        switch (error as? MessageRefusal)?.reason {
+        case "rate_limited": String(localized: "That's a lot at once. Try again in a minute.")
+        case "unknown_action": String(localized: "Messages need a moment to update. Try again later.")
+        default: error.localizedDescription
+        }
     }
 
     static func text(_ reason: String?, name: String = "", maxLength: Int = MessageText.maxLength) -> String {
