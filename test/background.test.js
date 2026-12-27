@@ -94,7 +94,7 @@ check('a handoff is checked before it is used', () => {
 
 	const out = bg.cleanHandoff({ save: save({ Spins: '1234.9', Auto_Spinners: 5000, Prestige: -3, Time_Travel: 'x' }), carry: 7 });
 	assert.strictEqual(out.save.Spins, 1234);
-	assert.strictEqual(out.save.Auto_Spinners, 1000, 'the game caps them at 1,000');
+	assert.strictEqual(out.save.Auto_Spinners, 250, 'the game caps them at 250');
 	assert.strictEqual(out.save.Prestige, 1);
 	assert.strictEqual(out.save.Time_Travel, 0);
 	assert.strictEqual(out.carry, 0, 'a carry is less than one spin');
