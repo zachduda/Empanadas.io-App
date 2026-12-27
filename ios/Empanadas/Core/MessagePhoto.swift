@@ -45,20 +45,90 @@ enum MessagePhoto {
     }
 
     static func size(of picture: Data) -> Size? {
-        jpegSize(picture) ?? webpSize(picture)
+        jpegSize(picture) ?? film(picture)?.size
     }
 
-    /// One lossy frame and nothing else, as a photo is only ever sent. By its header too.
-    private static func webpSize(_ webp: Data) -> Size? {
-        webp.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Size? in
-            guard bytes.count >= 30, bytes[0..<4].elementsEqual("RIFF".utf8), bytes[8..<16].elementsEqual("WEBPVP8 ".utf8) else { return nil }
+    /// A WebP as a photo is only ever sent.
+    struct Film: Sendable {
+        let size: Size
+        /// How often it plays, 0 for ever.
+        var plays = 1
+        /// Of one that moves: the first is all of it, each other goes over those before.
+        var frames: [Frame] = []
+    }
+
+    struct Frame: Sendable {
+        let x: Int
+        let y: Int
+        let size: Size
+        /// In milliseconds.
+        var delay: Int
+        /// A whole file of its own.
+        let webp: Data
+    }
+
+    /// One lossy frame, or several of one that moves, and nothing else. By its headers too.
+    static func film(_ webp: Data) -> Film? {
+        webp.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Film? in
             func short(_ at: Int) -> Int { Int(bytes[at]) | Int(bytes[at + 1]) << 8 }
+            func three(_ at: Int) -> Int { short(at) | Int(bytes[at + 2]) << 16 }
             func long(_ at: Int) -> Int { short(at) | short(at + 2) << 16 }
-            let frame = long(16)
-            guard long(4) == bytes.count - 8, frame + (frame & 1) == bytes.count - 20,
-                  bytes[20] & 1 == 0, bytes[23] == 0x9D, bytes[24] == 0x01, bytes[25] == 0x2A else { return nil }
-            return Size(width: short(26) & 0x3FFF, height: short(28) & 0x3FFF)
+            func named(_ at: Int, _ name: String) -> Bool { bytes[at..<at + 4].elementsEqual(name.utf8) }
+            func frame(_ at: Int, _ end: Int) -> Size? {
+                guard end - at >= 18, named(at, "VP8 "), long(at + 4) + (long(at + 4) & 1) == end - at - 8,
+                      bytes[at + 8] & 1 == 0, bytes[at + 11] == 0x9D, bytes[at + 12] == 0x01, bytes[at + 13] == 0x2A else { return nil }
+                return Size(width: short(at + 14) & 0x3FFF, height: short(at + 16) & 0x3FFF)
+            }
+            guard bytes.count >= 30, named(0, "RIFF"), named(8, "WEBP"), long(4) == bytes.count - 8 else { return nil }
+            guard named(12, "VP8X") else { return frame(12, bytes.count).map { Film(size: $0) } }
+            guard bytes.count >= 86, long(16) == 10, long(20) == 2, named(30, "ANIM"), long(34) == 6 else { return nil }
+            var film = Film(size: Size(width: three(24) + 1, height: three(27) + 1), plays: short(42))
+            var at = 44
+            while at < bytes.count {
+                guard bytes.count - at >= 42, named(at, "ANMF"), bytes[at + 23] == 2 else { return nil }
+                let end = at + 8 + long(at + 4), x = three(at + 8) * 2, y = three(at + 11) * 2
+                guard end <= bytes.count, let size = frame(at + 24, end), size == Size(width: three(at + 14) + 1, height: three(at + 17) + 1),
+                      x + size.width <= film.size.width, y + size.height <= film.size.height, at > 44 || size == film.size else { return nil }
+                let alone = riff(Data("WEBP".utf8) + Data(bytes[(at + 24)..<end]))
+                film.frames.append(Frame(x: x, y: y, size: size, delay: three(at + 20), webp: alone))
+                at = end
+            }
+            return film
         }
+    }
+
+    /// The file film() reads.
+    static func joined(_ film: Film) -> Data {
+        var out = Data("WEBPVP8X".utf8)
+        func add(_ value: Int, _ bytes: Int) { out.append(little(value, bytes)) }
+        add(10, 4)
+        add(2, 4)
+        add(film.size.width - 1, 3)
+        add(film.size.height - 1, 3)
+        out.append(contentsOf: "ANIM".utf8)
+        add(6, 4)
+        add(0xFFFF_FFFF, 4)
+        add(film.plays, 2)
+        for frame in film.frames {
+            out.append(contentsOf: "ANMF".utf8)
+            add(frame.webp.count + 4, 4)
+            add(frame.x / 2, 3)
+            add(frame.y / 2, 3)
+            add(frame.size.width - 1, 3)
+            add(frame.size.height - 1, 3)
+            add(min(frame.delay, 0xFF_FFFF), 3)
+            add(2, 1)
+            out.append(frame.webp.dropFirst(12))
+        }
+        return riff(out)
+    }
+
+    private static func riff(_ inside: Data) -> Data {
+        Data("RIFF".utf8) + little(inside.count, 4) + inside
+    }
+
+    private static func little(_ value: Int, _ bytes: Int) -> Data {
+        Data((0..<bytes).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) })
     }
 
     /// By its first frame header, before anything decodes it.

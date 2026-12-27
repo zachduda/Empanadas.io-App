@@ -32,7 +32,7 @@ struct PhotoBubble: View {
     let source: Source
     let size: CGSize
     @Environment(AppModel.self) private var model
-    @State private var image: UIImage?
+    @State private var image: OpenedPhoto?
     @State private var showing = Showing.loading
     @State private var tries = 0
 
@@ -58,9 +58,7 @@ struct PhotoBubble: View {
     @ViewBuilder
     private var content: some View {
         if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
+            PhotoPicture(photo: image)
                 .frame(width: size.width, height: size.height)
                 .clipped()
         } else {
@@ -115,5 +113,28 @@ struct PhotoBubble: View {
         } catch {
             if !Task.isCancelled { showing = .trouble(error as? MessagePhotos.Trouble ?? .unreachable) }
         }
+    }
+}
+
+/// A photo filling its place, moving where it does unless the device is told to keep still or save power.
+struct PhotoPicture: View {
+    let photo: OpenedPhoto
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimatedImages
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var frame: UIImage?
+
+    private var moving: Data? {
+        playsAnimatedImages && !calm && !model.isLowPowerMode ? photo.moving : nil
+    }
+
+    var body: some View {
+        Image(uiImage: frame ?? photo.still)
+            .resizable()
+            .scaledToFill()
+            .task(id: moving == nil ? nil : ObjectIdentifier(photo)) {
+                frame = nil
+                if let moving { await FilmPlayer.play(moving) { frame = $0 } }
+            }
     }
 }

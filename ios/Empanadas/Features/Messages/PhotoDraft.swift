@@ -19,6 +19,8 @@ final class PhotoDraft {
 
     private(set) var items: [Item] = []
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// The one being made ready, called off if it is taken out.
+    @ObservationIgnored private var making: (item: Item.ID, job: Task<PhotoEncoder.Prepared, Error>)?
 
     private static var drafts: [String: PhotoDraft] = [:]
 
@@ -50,9 +52,13 @@ final class PhotoDraft {
             await previous?.value
             for (item, picture) in taken where items.contains(where: { $0.id == item.id }) {
                 do {
-                    let ready = try await Self.prepare(picture, maxBytes: maxBytes, webp: webp) { done in
-                        Task { @MainActor in self.advance(item.id, to: done) }
+                    let job = Task {
+                        try await Self.prepare(picture, maxBytes: maxBytes, webp: webp) { done in
+                            Task { @MainActor in self.advance(item.id, to: done) }
+                        }
                     }
+                    making = (item.id, job)
+                    let ready = try await job.value
                     if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].ready = ready }
                 } catch {
                     guard items.contains(where: { $0.id == item.id }) else { continue }
@@ -77,6 +83,7 @@ final class PhotoDraft {
 
     func remove(_ item: Item) {
         items.removeAll { $0.id == item.id }
+        if making?.item == item.id { making?.job.cancel() }
     }
 
     /// What is ready, in the order picked, and nothing left behind.
@@ -87,6 +94,7 @@ final class PhotoDraft {
 
     func clear() {
         items = []
+        making?.job.cancel()
     }
 }
 

@@ -26,26 +26,26 @@ final class MessagePhotos {
     private nonisolated static let diskLimit = 150 << 20
     private nonisolated static let io = DispatchQueue(label: "MessagePhotos.io", qos: .utility)
 
-    private let images: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
+    private let images: NSCache<NSString, OpenedPhoto> = {
+        let cache = NSCache<NSString, OpenedPhoto>()
         cache.totalCostLimit = 96 << 20
         return cache
     }()
-    private var loading: [String: Task<UIImage, Error>] = [:]
+    private var loading: [String: Task<OpenedPhoto, Error>] = [:]
 
-    func cached(_ photo: MessageCrypto.Photo) -> UIImage? {
+    func cached(_ photo: MessageCrypto.Photo) -> OpenedPhoto? {
         images.object(forKey: photo.sha256 as NSString)
     }
 
-    func remember(_ image: UIImage, for photo: MessageCrypto.Photo) {
-        images.setObject(image, forKey: photo.sha256 as NSString, cost: image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
+    func remember(_ image: OpenedPhoto, for photo: MessageCrypto.Photo) {
+        images.setObject(image, forKey: photo.sha256 as NSString, cost: image.cost)
     }
 
-    func image(_ photo: MessageCrypto.Photo, in messageID: Int, account: AccountAPI) async throws -> UIImage {
+    func image(_ photo: MessageCrypto.Photo, in messageID: Int, account: AccountAPI) async throws -> OpenedPhoto {
         try await image(photo) { try await self.jpeg(photo, in: messageID, account: account) }
     }
 
-    func image(unsent message: PendingMessage) async throws -> UIImage {
+    func image(unsent message: PendingMessage) async throws -> OpenedPhoto {
         guard let photo = message.photo else { throw Trouble.gone }
         return try await image(photo) {
             guard let sealed = await UnsentPhotos.data(message.nonce) else { throw Trouble.gone }
@@ -54,11 +54,11 @@ final class MessagePhotos {
     }
 
     /// Loads once however many ask, and goes on when the row that asked is scrolled away.
-    private func image(_ photo: MessageCrypto.Photo, jpeg: @escaping @MainActor () async throws -> Data) async throws -> UIImage {
+    private func image(_ photo: MessageCrypto.Photo, jpeg: @escaping @MainActor () async throws -> Data) async throws -> OpenedPhoto {
         if let known = cached(photo) { return known }
         if let load = loading[photo.sha256] { return try await load.value }
         let generation = OfflineStore.generation
-        let load = Task<UIImage, Error> {
+        let load = Task<OpenedPhoto, Error> {
             let image = try await Self.decoded(jpeg(), side: Self.bubblePixels)
             if generation == OfflineStore.generation { remember(image, for: photo) }
             return image
@@ -69,13 +69,13 @@ final class MessagePhotos {
     }
 
     /// For the whole screen, or to share.
-    func whole(_ message: DirectMessage, account: AccountAPI) async throws -> UIImage {
+    func whole(_ message: DirectMessage, account: AccountAPI) async throws -> OpenedPhoto {
         guard let photo = message.photo else { throw Trouble.broken }
         return try await Self.decoded(jpeg(photo, in: message.id, account: account), side: MessageCrypto.photoSide)
     }
 
-    private nonisolated static func decoded(_ jpeg: Data, side: Int) async throws -> UIImage {
-        guard let image = ImageStore.decode(jpeg, side: side) else { throw Trouble.broken }
+    private nonisolated static func decoded(_ jpeg: Data, side: Int) async throws -> OpenedPhoto {
+        guard let image = OpenedPhoto(jpeg, side: side) else { throw Trouble.broken }
         return image
     }
 

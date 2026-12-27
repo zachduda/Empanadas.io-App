@@ -49,9 +49,7 @@ extension ConversationView {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     ZStack {
                         if let ready = item.ready {
-                            Image(uiImage: ready.preview)
-                                .resizable()
-                                .scaledToFill()
+                            PhotoPicture(photo: ready.preview)
                                 .accessibilityLabel("Photo \(index + 1) of \(items.count)")
                         } else {
                             PhotoProgress(done: item.progress)
@@ -126,10 +124,10 @@ extension ConversationView {
         }
     }
 
-    /// As it was copied, else as the system draws it.
+    /// As it was copied, else as the system draws it. A GIF is often copied with a still picture beside it.
     private func pastePhoto() {
         let board = UIPasteboard.general
-        for type in [UTType.heic, .heif, .jpeg, .png, .webP, .gif, .tiff, .bmp] {
+        for type in [UTType.gif, .heic, .heif, .jpeg, .png, .webP, .tiff, .bmp] {
             guard let data = board.data(forPasteboardType: type.identifier) else { continue }
             conversation.attach([{ data }])
             return
@@ -140,7 +138,7 @@ extension ConversationView {
     func sharePhoto(_ message: DirectMessage) {
         Task {
             do {
-                ShareSheet.present([try await MessagePhotos.shared.whole(message, account: model.account)])
+                ShareSheet.present([try await MessagePhotos.shared.whole(message, account: model.account).shareable()])
             } catch {
                 conversation.actionError = (error as? MessagePhotos.Trouble)?.text ?? error.localizedDescription
             }

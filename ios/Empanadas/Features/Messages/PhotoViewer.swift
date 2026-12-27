@@ -8,7 +8,7 @@ struct PhotoViewer: View {
     @Environment(\.scenePhase) private var scenePhase
     let message: DirectMessage
     let sender: String
-    @State private var image: UIImage?
+    @State private var image: OpenedPhoto?
     @State private var trouble: MessagePhotos.Trouble?
     @State private var tries = 0
 
@@ -16,7 +16,7 @@ struct PhotoViewer: View {
         ZStack {
             Color.black
             if let image {
-                ZoomingImage(image: image, label: Bubble.photoLabel(fromMe: message.fromMe, sender: sender, caption: message.caption)) { dismiss() }
+                ZoomingImage(photo: image, label: Bubble.photoLabel(fromMe: message.fromMe, sender: sender, caption: message.caption)) { dismiss() }
             } else if let trouble {
                 ContentUnavailableView {
                     Label(trouble.text, systemImage: "photo")
@@ -72,7 +72,7 @@ struct PhotoViewer: View {
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
             button("square.and.arrow.up", String(localized: "Share Photo")) {
-                if let image { ShareSheet.present([image]) }
+                if let image { Task { ShareSheet.present([await image.shareable()]) } }
             }
             .disabled(image == nil)
         }
@@ -121,24 +121,27 @@ struct PhotoViewer: View {
 }
 
 private struct ZoomingImage: UIViewRepresentable {
-    let image: UIImage
+    let photo: OpenedPhoto
     let label: String
     let close: () -> Void
 
-    func makeUIView(context: Context) -> ZoomingScrollView { ZoomingScrollView(image: image, label: label, close: close) }
+    func makeUIView(context: Context) -> ZoomingScrollView { ZoomingScrollView(photo: photo, label: label, close: close) }
 
     func updateUIView(_ view: ZoomingScrollView, context: Context) {}
 }
 
 private final class ZoomingScrollView: UIScrollView, UIScrollViewDelegate {
     private let picture: UIImageView
+    private let moving: Data?
+    private var playing: Task<Void, Never>?
     private let close: () -> Void
     private var fitted = CGSize.zero
     /// Past here, letting go closes it.
     private static let pull: CGFloat = 80
 
-    init(image: UIImage, label: String, close: @escaping () -> Void) {
-        picture = UIImageView(image: image)
+    init(photo: OpenedPhoto, label: String, close: @escaping () -> Void) {
+        picture = UIImageView(image: photo.still)
+        moving = photo.moving
         self.close = close
         super.init(frame: .zero)
         delegate = self
@@ -157,6 +160,14 @@ private final class ZoomingScrollView: UIScrollView, UIScrollViewDelegate {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Opened to be seen, so it moves whatever the device is told.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        playing?.cancel()
+        guard window != nil, let moving else { return }
+        playing = Task { [picture] in await FilmPlayer.play(moving) { picture.image = $0 } }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
