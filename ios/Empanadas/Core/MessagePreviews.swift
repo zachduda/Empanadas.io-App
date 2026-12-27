@@ -12,6 +12,7 @@ enum MessagePreviews {
         set {
             UserDefaults.standard.set(newValue, forKey: key)
             sync()
+            if !newValue { forgetSenders() }
         }
     }
 
@@ -34,6 +35,11 @@ enum MessagePreviews {
         MessagePreviewStore.save(nil)
         MessagePreviewKeychain.set(nil)
         UserDefaults.standard.removeObject(forKey: key)
+        forgetSenders()
+    }
+
+    /// Who wrote, as the notification extension told Siri.
+    static func forgetSenders() {
         INInteraction.deleteAll(completion: nil)
     }
 }

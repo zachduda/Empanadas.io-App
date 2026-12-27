@@ -1,4 +1,3 @@
-import Intents
 import LocalAuthentication
 import SwiftUI
 
@@ -31,7 +30,7 @@ final class MessagesLock {
         MessagePreviews.sync()
         if on {
             Spotlight.clear(.chat)
-            INInteraction.deleteAll(completion: nil)
+            MessagePreviews.forgetSenders()
         }
     }
 
