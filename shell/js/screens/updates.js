@@ -2,7 +2,7 @@
 
 import { h, replace, button, avatar, icon } from '../dom.js';
 import { dayLabel } from '../format.js';
-import { get } from '../data.js';
+import { get, staleBanner } from '../data.js';
 import { sanitize } from '../sanitize.js';
 
 const SEEN_KEY = 'updates.seen';
@@ -21,6 +21,8 @@ export async function checkForNew(app) {
 	if (Date.now() - lastCheck < 10 * 60 * 1000) return;
 	lastCheck = Date.now();
 	const result = await get('announcement', { page: 0 });
+	// Asked again next time.
+	if (!result.ok) lastCheck = 0;
 	const post = result.data && result.data.found ? result.data : null;
 	if (!post || !post.id) return;
 	const before = seen();
@@ -38,8 +40,11 @@ export function mount(container, { app, params }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	const list = h('div', { class: 'stack' });
 	const more = h('div', { style: { padding: '16px 0', textAlign: 'center' } });
+	const linked = !!(params && params.id);
+	const seeAll = () => button('See All Updates', () => app.navigate({ screen: 'updates' }), { kind: 'small' });
 	replace(container, inner);
-	replace(inner, h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Updates'), h('div', { class: 'sub' }, "What's new on Empanadas.io."))), list, more);
+	replace(inner, h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Updates'), h('div', { class: 'sub' }, "What's new on Empanadas.io.")),
+		linked ? h('div', { class: 'actions' }, seeAll()) : null), list, more);
 
 	const before = seen();
 	let page = 0;
@@ -47,10 +52,9 @@ export function mount(container, { app, params }) {
 	let loading = false;
 	// A Refresh drops the answer still on its way.
 	let run = 0;
-	let newestMarked = false;
-	// Nothing older than the newest one seen is new. Opened at an older post, what is newer than it isn't known, so nothing is marked.
-	const linked = !!(params && params.id);
-	let reachedSeen = !before || linked;
+	// How many posts are newer than the last one seen. Opened at an older post, that isn't known, so nothing is marked.
+	let newCount = 0;
+	const shown = new Set();
 
 	function card(post) {
 		const author = post.author || {};
@@ -63,45 +67,84 @@ export function mount(container, { app, params }) {
 			sanitize(post.content));
 	}
 
+	const done = () => replace(more, h('div', { class: 'muted small' }, "That's everything."));
+
 	async function next() {
 		if (loading || (total !== null && page >= total)) return;
 		loading = true;
 		const mine = run;
+		const first = !shown.size;
 		replace(more, h('span', { class: 'spinner', style: { display: 'inline-block' } }));
-		const result = await get('announcement', linked && page === 0 ? { id: params.id } : { page });
+		const result = await get('announcement', linked && first ? { id: params.id } : { page });
 		if (mine !== run) return;
-		loading = false;
-		if (!result.ok || !result.data || !result.data.found) {
-			if (!result.ok) {
-				replace(more, h('div', { class: 'banner error' }, icon('alert'), result.error.message,
-					h('div', { class: 'actions' }, button('Try Again', next, { kind: 'small' }))));
-			} else {
-				replace(more, page === 0 ? h('div', { class: 'empty-state' }, 'No updates yet.') : h('div', { class: 'muted small' }, "That's everything."));
-				total = page;
+		const post = result.data;
+		const found = !!(post && post.found);
+		if (!result.ok) {
+			loading = false;
+			// Offline: the newest post was kept.
+			if (first && !linked && found) {
+				shown.add(String(post.id));
+				list.appendChild(card(post));
+				observer.unobserve(more);
+				replace(more, staleBanner(result, restart));
+				return;
 			}
+			replace(more, h('div', { class: 'banner error' }, icon('alert'), result.error.message,
+				h('div', { class: 'actions' }, button('Try Again', next, { kind: 'small' }))));
 			return;
 		}
-		const post = result.data;
+		if (!found) {
+			loading = false;
+			total = page;
+			if (!first) done();
+			else if (linked) replace(more, h('div', { class: 'empty-state' }, "That announcement isn't around anymore.", h('div', { class: 'actions' }, seeAll())));
+			else replace(more, h('div', { class: 'empty-state' }, 'No updates yet.'));
+			return;
+		}
+		if (first && !linked && before && String(post.id) !== before) {
+			const at = await get('announcement', { id: before });
+			if (mine !== run) return;
+			// Taken down since, or unknown: only the newest counts.
+			newCount = at.ok && at.data && at.data.found ? Number(at.data.page) || 0 : 1;
+		}
+		loading = false;
 		total = Number(post.total) || total;
 		page = (Number(post.page) || page) + 1;
-		if (!newestMarked) {
-			newestMarked = true;
-			if (Number(post.page) === 0) {
-				markSeen(post.id);
-				app.setHasNewUpdates(false);
-			}
+		if (first && Number(post.page) === 0) {
+			markSeen(post.id);
+			app.setHasNewUpdates(false);
 		}
-		if (String(post.id) === before) reachedSeen = true;
-		post.isNew = !reachedSeen;
-		list.appendChild(card(post));
+		// Something posted since moves every post down one: this one is already showing.
+		const repeat = shown.has(String(post.id));
+		if (!repeat) {
+			shown.add(String(post.id));
+			post.isNew = Number(post.page) < newCount;
+			list.appendChild(card(post));
+		}
 		if (total !== null && page >= total) {
-			replace(more, h('div', { class: 'muted small' }, "That's everything."));
+			done();
+			return;
+		}
+		if (repeat) {
+			await next();
 			return;
 		}
 		replace(more, button('Show Older', next, { kind: 'small' }));
 		// Observed afresh: it only reports a change, and after a short post the end is still in view.
 		observer.unobserve(more);
 		observer.observe(more);
+	}
+
+	function restart() {
+		run++;
+		loading = false;
+		replace(list);
+		shown.clear();
+		page = 0;
+		total = null;
+		newCount = 0;
+		observer.observe(more);
+		return next();
 	}
 
 	const observer = new IntersectionObserver((entries) => {
@@ -112,16 +155,10 @@ export function mount(container, { app, params }) {
 
 	return {
 		title: 'Updates',
-		refresh() {
+		refresh: restart,
+		destroy() {
 			run++;
-			loading = false;
-			replace(list);
-			page = 0;
-			total = null;
-			newestMarked = false;
-			reachedSeen = !before || linked;
-			return next();
-		},
-		destroy() { observer.disconnect(); }
+			observer.disconnect();
+		}
 	};
 }

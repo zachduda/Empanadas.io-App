@@ -154,7 +154,6 @@ const FILLED = {
 	userFill: 'M12 11.7a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4zM3.8 19.6c0-3.9 3.7-6.6 8.2-6.6s8.2 2.7 8.2 6.6c0 .8-.5 1.4-1.3 1.4H5.1c-.8 0-1.3-.6-1.3-1.4z',
 	messageFill: 'M5 3.5h7.5A3 3 0 0 1 15.4 6H12a4.5 4.5 0 0 0-4.5 4.5v3.4l-2.6 2.3a.6.6 0 0 1-1-.5v-2A3 3 0 0 1 2 10.9V6.5a3 3 0 0 1 3-3zM12 7.5h7a3 3 0 0 1 3 3V15a3 3 0 0 1-2.4 2.9v2.2a.6.6 0 0 1-1 .5L15.7 18H12a3 3 0 0 1-3-3v-4.5a3 3 0 0 1 3-3z',
 	giftFill: 'M4 8h7.2v4.2H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12.8 8H20a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1h-7.2zM4.3 13.7h6.9V21H6.3a2 2 0 0 1-2-2zM12.8 13.7h6.9V19a2 2 0 0 1-2 2h-4.9zM11.6 7.2H8a2.2 2.2 0 1 1 0-4.4c1.7 0 2.9 1.6 3.6 4.4zM9.6 5.8C9.1 4.7 8.6 4.2 8 4.2a.8.8 0 0 0 0 1.6zM12.4 7.2H16a2.2 2.2 0 1 0 0-4.4c-1.7 0-2.9 1.6-3.6 4.4zM14.4 5.8c.5-1.1 1-1.6 1.6-1.6a.8.8 0 0 1 0 1.6z',
-	pepper: 'M12.6 2.2c.4 3-1 4.6-2.7 6.5C8.9 7.9 8.6 7 8.6 6c-2.3 2-3.8 4.8-3.8 8a7.2 7.2 0 0 0 14.4 0c0-5-3.6-8.7-6.6-11.8zM12 19.2a2.8 2.8 0 0 1-2.8-2.8c0-1.8 1.3-2.7 2.5-4.4 1.6 1.3 3.1 2.7 3.1 4.4a2.8 2.8 0 0 1-2.8 2.8z',
 	starFill: 'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z',
 	crownFill: 'M3 7.5l4.5 3.6L12 4.5l4.5 6.6L21 7.5 19.3 17H4.7zM4.9 18.5h14.2V20a1 1 0 0 1-1 1H5.9a1 1 0 0 1-1-1z',
 	sparkFill: 'M10 4l2 5.5 5.5 2-5.5 2L10 19l-2-5.5-5.5-2 5.5-2zM18 3l.9 2.3 2.3.9-2.3.9L18 9.4l-.9-2.3-2.3-.9 2.3-.9zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
@@ -165,6 +164,8 @@ const FILLED = {
 };
 
 export function icon(name, extraClass) {
+	// The games' pepper, in its own colours.
+	if (name === 'pepper') return h('img', { class: 'icon pepper-img' + (extraClass ? ' ' + extraClass : ''), src: 'pepper.png', alt: '', draggable: 'false', 'data-icon': name, 'aria-hidden': 'true' });
 	const svg = document.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('class', 'icon' + (FILLED[name] ? ' fill' : '') + (extraClass ? ' ' + extraClass : ''));
