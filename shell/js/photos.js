@@ -12,6 +12,11 @@ const NOTES = {
 	gone: ['image', "This photo isn't here any more"]
 };
 
+// One that moves is still under Reduce Motion, until it is opened.
+export function pictureAt(src) {
+	return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? src + '&still=1' : src;
+}
+
 // Room for a caption's words, whatever the photo's shape.
 export function photoWidth({ width = WIDEST, height = 240, caption = '' }) {
 	return Math.max(caption ? 220 : 140, Math.round(width * Math.min(1, WIDEST / width, TALLEST / height)));
@@ -43,7 +48,7 @@ export function createPhotos({ scroller, them, onOpen }) {
 		// Not disabled: it would take the right click with it.
 		v.node.setAttribute('aria-disabled', String(!v.src && v.state !== 'failed'));
 		if (v.src) {
-			const img = h('img', { src: v.src, alt: '', draggable: 'false' });
+			const img = h('img', { src: pictureAt(v.src), alt: '', draggable: 'false' });
 			img.addEventListener('error', () => { v.src = ''; v.state = 'failed'; paint(v); });
 			replace(v.node, img);
 		} else {

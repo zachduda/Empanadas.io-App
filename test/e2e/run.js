@@ -490,17 +490,25 @@ async function main() {
 		await until('all three to arrive', () => sent().length === 3);
 		await until('all three to show', () => win.$$eval('.dm-row.me .dm-photo img', (els) => els.length === 3 && els.every((e) => e.complete && e.naturalWidth)));
 		await until('none still going', async () => !(await win.$('.dm-row.pending')));
-		const size = (bytes) => execFileSync('identify', ['-format', '%m %w %h', '-'], { input: bytes }).toString();
+		const size = (bytes) => execFileSync('identify', ['-format', '%m %w %h ', '-'], { input: bytes }).toString().trim();
 		const got = [];
 		for (const m of sent()) {
 			const { text, picture: bytes } = await site.state.openSent(friend, m);
 			got.push([text, size(bytes)]);
 			assert.ok(bytes.length < 400000, bytes.length + ' bytes');
 		}
-		assert.deepStrictEqual(got.sort(), [['📷 four of them', 'WEBP 1440 1080'], ['📷 Photo', 'WEBP 300 200'], ['📷 Photo', 'WEBP 320 240']].sort());
+		assert.deepStrictEqual(got.sort(), [['📷 four of them', 'WEBP 1440 1080'], ['📷 Photo', 'WEBP 300 200 WEBP 300 200'], ['📷 Photo', 'WEBP 320 240']].sort());
 		assert.ok(!(await win.$('.dm-attached-one')), 'still by the box');
 		await until('the sent photos to be in view', atEnd);
 		await shot('06-messages-photos-sent');
+		const gif = win.locator('.dm-row[data-id="' + sent()[1].id + '"] .dm-photo img');
+		const seen = new Set();
+		await until('the GIF to move', async () => seen.add((await gif.screenshot()).toString('base64')).size > 1);
+		await gif.click();
+		const chunk = (more) => win.locator('.dm-viewer img').evaluate(async (e, q) => String.fromCharCode(...new Uint8Array(await (await fetch(e.src + q)).arrayBuffer()).subarray(12, 16)), more);
+		assert.deepStrictEqual([await chunk(''), await chunk('&still=1')], ['VP8X', 'VP8 '], 'no still one for Reduce Motion');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-viewer', { state: 'detached' });
 
 		const wide = '.dm-row[data-id="' + sent()[0].id + '"] .dm-photo';
 		await win.click(wide);

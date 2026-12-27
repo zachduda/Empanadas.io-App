@@ -138,7 +138,7 @@ final class PhotoTests: XCTestCase {
             XCTAssertEqual(type(sent), webp ? .webP : .jpeg)
             XCTAssertNil(properties(sent)[kCGImagePropertyGPSDictionary])
             XCTAssertEqual(properties(sent)[kCGImagePropertyOrientation] as? Int ?? 1, 1)
-            XCTAssertGreaterThan(ready.preview.size.height, ready.preview.size.width)
+            XCTAssertGreaterThan(ready.preview.still.size.height, ready.preview.still.size.width)
             XCTAssertEqual(heard.all, heard.all.sorted())
             XCTAssertEqual(heard.all.last, 1)
             if webp { XCTAssertGreaterThan(heard.all.count, 10, "as it goes") }
@@ -167,7 +167,7 @@ final class PhotoTests: XCTestCase {
             let sent = try MessagePhoto.open(ready.sealed, ready.photo)
             XCTAssertEqual(type(sent), .webP, kind.identifier)
             XCTAssertEqual([ready.photo.width, ready.photo.height], [1440, 1080], kind.identifier)
-            let colour = try pixel(ready.preview)
+            let colour = try pixel(ready.preview.still)
             for (got, wanted) in zip(colour, [204, 51, 26]) { XCTAssertEqual(Int(got), wanted, accuracy: 8, kind.identifier) }
         }
         let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
@@ -195,6 +195,119 @@ final class PhotoTests: XCTestCase {
         }
     }
 
+    /// A square going down a wall, `count` times over a second or so.
+    private func gif(_ width: Int, _ height: Int, count: Int, plays: Int? = 0, noisy: Bool = false) throws -> Data {
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, count, nil))
+        if let plays { CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: plays]] as CFDictionary) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        for index in 0..<count {
+            let frame = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { context in
+                UIColor(red: 0, green: 0, blue: 1, alpha: 1).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                for spot in 0..<(noisy ? 900 : 0) {
+                    UIColor(hue: CGFloat((spot * 37 + index * 11) % 100) / 100, saturation: 1, brightness: 1, alpha: 1).setFill()
+                    context.fill(CGRect(x: (spot * 71 + index * 13) % width, y: (spot * 113 + index * 29) % height, width: 9, height: 9))
+                }
+                UIColor(red: 1, green: 0, blue: 0, alpha: 1).setFill()
+                context.fill(CGRect(x: 40, y: 20 * index, width: 20, height: 20))
+            }
+            CGImageDestinationAddImage(destination, try XCTUnwrap(frame.cgImage), [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.08]] as CFDictionary)
+        }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+
+    func testAGIFThatMovesStaysOneThatDoes() async throws {
+        let heard = Heard()
+        let ready = try PhotoEncoder.prepare(try gif(120, 160, count: 6), maxBytes: nil, webp: true) { heard.add($0) }
+        XCTAssertEqual(heard.all, heard.all.sorted())
+        XCTAssertEqual(heard.all.last, 1)
+        let sent = try MessagePhoto.open(ready.sealed, ready.photo)
+        XCTAssertEqual(ready.preview.moving, sent)
+        let film = try XCTUnwrap(MessagePhoto.film(sent))
+        XCTAssertEqual(film.size, MessagePhoto.Size(width: 120, height: 160))
+        XCTAssertEqual(film.plays, 0)
+        XCTAssertEqual(film.frames.map(\.delay), Array(repeating: 80, count: 6))
+        XCTAssertEqual(MessagePhoto.joined(film), sent)
+        for frame in film.frames.dropFirst() { XCTAssertLessThan(frame.size.height, 60, "only what changed") }
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(sent as CFData, nil))
+        XCTAssertEqual(type(sent), .webP)
+        XCTAssertEqual(CGImageSourceGetCount(source), 6, "for the system too")
+
+        let player = try XCTUnwrap(FilmPlayer(sent))
+        for index in 0..<6 {
+            let found = await player.frame(index)
+            let frame = try XCTUnwrap(found?.cgImage)
+            for at in 0..<8 {
+                let spot = try XCTUnwrap(frame.cropping(to: CGRect(x: 45, y: at * 20 + 5, width: 10, height: 10)))
+                let colour = try pixel(UIImage(cgImage: spot))
+                XCTAssertEqual(colour[0] > 128, at == index, "frame \(index) at \(at): \(colour)")
+            }
+        }
+
+        // Shared as it came: a GIF of the same length.
+        let made = await OpenedPhoto.gif(sent)
+        let back = try XCTUnwrap(made)
+        XCTAssertEqual(type(back), .gif)
+        XCTAssertEqual(CGImageSourceGetCount(try XCTUnwrap(CGImageSourceCreateWithData(back as CFData, nil))), 6)
+        let again = try opened(PhotoEncoder.prepare(back, maxBytes: nil, webp: true))
+        XCTAssertEqual(MessagePhoto.film(again)?.frames.map(\.delay), film.frames.map(\.delay))
+        XCTAssertEqual(MessagePhoto.film(again)?.plays, 0)
+    }
+
+    func testAGIFPlaysAsOftenAsItDid() throws {
+        for (again, plays) in [(nil, 1), (0, 0), (3, 4)] as [(Int?, Int)] {
+            let sent = try opened(PhotoEncoder.prepare(try gif(64, 80, count: 3, plays: again), maxBytes: nil, webp: true))
+            XCTAssertEqual(MessagePhoto.film(sent)?.plays, plays, "\(String(describing: again))")
+        }
+        let still = try PhotoEncoder.prepare(try gif(64, 80, count: 1), maxBytes: nil, webp: true)
+        XCTAssertNil(still.preview.moving)
+        let jpeg = try PhotoEncoder.prepare(try gif(64, 80, count: 3), maxBytes: nil, webp: false)
+        XCTAssertNil(jpeg.preview.moving, "a site that takes no WebP gets its first frame")
+    }
+
+    func testALargeGIFIsMadeToFit() throws {
+        let ready = try PhotoEncoder.prepare(try gif(600, 400, count: 20, noisy: true), maxBytes: 200_000, webp: true)
+        XCTAssertLessThanOrEqual(ready.sealed.count, 200_000)
+        let film = try XCTUnwrap(MessagePhoto.film(try MessagePhoto.open(ready.sealed, ready.photo)))
+        XCTAssertGreaterThan(film.frames.count, 4)
+        XCTAssertGreaterThanOrEqual(film.size.width, 200)
+        XCTAssertEqual(film.frames.reduce(0) { $0 + $1.delay }, 1600, "as long as it was")
+    }
+
+    /// The website's tests have the same (dm_photos_test.mjs).
+    func testOnlyAPlainFilmIsAPhoto() throws {
+        let sent = try opened(PhotoEncoder.prepare(try gif(120, 160, count: 2), maxBytes: nil, webp: true))
+        let film = try XCTUnwrap(MessagePhoto.film(sent))
+        let second = 44 + 12 + film.frames[0].webp.count
+        func changed(_ at: Int, _ byte: UInt8) -> Data {
+            var data = sent
+            data[at] = byte
+            return data
+        }
+        let refused = [sent + Data([0, 0]), sent.dropLast(2), sent.prefix(44), changed(12, 0x57), changed(20, 0x12), changed(20, 0x0A), changed(24, 0), changed(33, 0x42),
+                       changed(second, 0x42), changed(second + 5, 0xFF), changed(second + 8, 0x7F), changed(second + 11, 0x7F), changed(second + 14, 0), changed(second + 23, 0),
+                       changed(second + 23, 3), changed(second + 24, 0x41), changed(second + 27, 0x4C)]
+        for (index, data) in refused.enumerated() { XCTAssertNil(MessagePhoto.size(of: Data(data)), "\(index)") }
+    }
+
+    func testAPhotoTakenOutIsNoLongerCompressed() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        let large = try gif(800, 600, count: 40, noisy: true), small = picture()
+        conversation.attach([{ large }, { small }])
+        try await wait { (conversation.photos.items.first?.progress ?? 0) > 0 }
+        conversation.photos.remove(try XCTUnwrap(conversation.photos.items.first))
+        let start = ContinuousClock.now
+        try await wait { conversation.photos.isReady }
+        XCTAssertEqual(conversation.photos.items.count, 1)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5), "the next one waited for it")
+        XCTAssertNil(conversation.actionError)
+    }
+
     func testAPictureFitsWhatTheSiteTakes() throws {
         // Noise, which hardly compresses.
         var pixels = [UInt8](repeating: 0, count: 2400 * 2400 * 4)
@@ -219,7 +332,7 @@ final class PhotoTests: XCTestCase {
         format.opaque = false
         let png = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format).pngData { _ in }
         let ready = try PhotoEncoder.prepare(png, maxBytes: nil, webp: true)
-        XCTAssertGreaterThan(try pixel(ready.preview)[0], 250)
+        XCTAssertGreaterThan(try pixel(ready.preview.still)[0], 250)
     }
 
     /// 8 by 6, from Pillow.
@@ -232,6 +345,10 @@ final class PhotoTests: XCTestCase {
                                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(try XCTUnwrap(image.cgImage), in: CGRect(x: 0, y: 0, width: 1, height: 1))
         return Array(pixel.prefix(3))
+    }
+
+    private func opened(_ ready: PhotoEncoder.Prepared) throws -> Data {
+        try MessagePhoto.open(ready.sealed, ready.photo)
     }
 
     private func type(_ data: Data) -> UTType? {
