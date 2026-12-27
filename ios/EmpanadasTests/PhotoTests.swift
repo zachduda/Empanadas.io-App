@@ -218,7 +218,12 @@ final class PhotoTests: XCTestCase {
             CGImageDestinationAddImage(destination, try XCTUnwrap(frame.cgImage), [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.08]] as CFDictionary)
         }
         XCTAssertTrue(CGImageDestinationFinalize(destination))
-        return data as Data
+        var made = data as Data
+        // Says nothing of how often, even if ImageIO did.
+        if plays == nil, let loop = made.range(of: Data([0x21, 0xFF, 0x0B]) + Data("NETSCAPE2.0".utf8)) {
+            made.removeSubrange(loop.lowerBound..<(loop.upperBound + 5))
+        }
+        return made
     }
 
     func testAGIFThatMovesStaysOneThatDoes() async throws {
@@ -268,6 +273,23 @@ final class PhotoTests: XCTestCase {
         XCTAssertNil(still.preview.moving)
         let jpeg = try PhotoEncoder.prepare(try gif(64, 80, count: 3), maxBytes: nil, webp: false)
         XCTAssertNil(jpeg.preview.moving, "a site that takes no WebP gets its first frame")
+    }
+
+    func testHowOftenAGIFPlaysIsReadFromTheFile() {
+        let head = Data("GIF89a".utf8) + Data([1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255])
+        let frame = Data([0x21, 0xF9, 4, 0, 8, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0])
+        func loop(_ again: UInt16, _ name: String = "NETSCAPE2.0") -> Data {
+            Data([0x21, 0xFF, 11]) + Data(name.utf8) + Data([3, 1, UInt8(again & 0xFF), UInt8(again >> 8), 0])
+        }
+        let end = Data([0x3B])
+        XCTAssertEqual(PhotoEncoder.plays(head + frame + frame + end), 1)
+        XCTAssertEqual(PhotoEncoder.plays(head + loop(0) + frame + frame + end), 0)
+        XCTAssertEqual(PhotoEncoder.plays(head + loop(1) + frame + frame + end), 2)
+        XCTAssertEqual(PhotoEncoder.plays(head + frame + loop(300, "ANIMEXTS1.0") + frame + end), 301)
+        XCTAssertEqual(PhotoEncoder.plays(head + loop(0xFFFF) + frame + end), 0xFFFF)
+        XCTAssertEqual(PhotoEncoder.plays(head + loop(3, "XMP DataXMP") + frame + end), 1)
+        let whole = head + loop(3) + frame + end
+        for length in 0...whole.count { XCTAssertTrue([1, 4].contains(PhotoEncoder.plays(whole.prefix(length))), "cut at \(length)") }
     }
 
     func testALargeGIFIsMadeToFit() throws {

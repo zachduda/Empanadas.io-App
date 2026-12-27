@@ -16,7 +16,7 @@ extension PhotoEncoder {
     }
 
     /// Nil for one that doesn't move. What doesn't fit is tried at a lower quality, then smaller, then with fewer frames.
-    static func animated(_ source: CGImageSource, room: Int, progress: Progress) throws -> Data? {
+    static func animated(_ source: CGImageSource, plays: @autoclosure () -> Int, room: Int, progress: Progress) throws -> Data? {
         let count = CGImageSourceGetCount(source)
         guard count > 1, (CGImageSourceGetType(source) as String?) == UTType.gif.identifier, let first = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let full = fit(first.width, first.height), longest = Double(max(full.width, full.height))
@@ -31,7 +31,7 @@ extension PhotoEncoder {
             }
             switch filmed {
             case .made(let frames):
-                return frames.count > 1 ? MessagePhoto.joined(MessagePhoto.Film(size: size, plays: plays(source), frames: frames)) : nil
+                return frames.count > 1 ? MessagePhoto.joined(MessagePhoto.Film(size: size, plays: plays(), frames: frames)) : nil
             case .over(var over):
                 if quality > steps[1].quality {
                     quality = steps[1].quality
@@ -102,10 +102,39 @@ extension PhotoEncoder {
         return seconds > 0.0101 ? Int((seconds * 1000).rounded()) : 100
     }
 
-    /// 0 for ever. It says how many times again.
-    private static func plays(_ source: CGImageSource) -> Int {
-        let about = (CGImageSourceCopyProperties(source, nil) as? [CFString: Any])?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
-        guard let again = about?[kCGImagePropertyGIFLoopCount] as? Int else { return 1 }
-        return again == 0 ? 0 : min(0xFFFF, again + 1)
+    /// 0 for ever. It says how many times again. From the file itself: ImageIO says 1 where a GIF says nothing.
+    static func plays(_ gif: Data) -> Int {
+        gif.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int in
+            guard bytes.count >= 13, bytes[0..<4].elementsEqual("GIF8".utf8) else { return 1 }
+            func colours(_ flags: UInt8) -> Int { flags & 0x80 == 0 ? 0 : 3 * (2 << Int(flags & 7)) }
+            var at = 13 + colours(bytes[10]), plays = 1
+            func blocks() -> [Range<Int>] {
+                var found: [Range<Int>] = []
+                while at < bytes.count, bytes[at] != 0 {
+                    let block = (at + 1)..<(at + 1 + Int(bytes[at]))
+                    at = block.upperBound
+                    if at <= bytes.count { found.append(block) }
+                }
+                at += 1
+                return found
+            }
+            while at + 1 < bytes.count {
+                if bytes[at] == 0x21 {
+                    let label = bytes[at + 1]
+                    at += 2
+                    let said = blocks()
+                    guard label == 0xFF, said.count > 1, said[0].count >= 4, said[1].count >= 3, bytes[said[1].lowerBound] == 1,
+                          ["NETS", "ANIM"].contains(where: { bytes[said[0].prefix(4)].elementsEqual($0.utf8) }) else { continue }
+                    let again = Int(bytes[said[1].lowerBound + 1]) | Int(bytes[said[1].lowerBound + 2]) << 8
+                    plays = again == 0 ? 0 : min(0xFFFF, again + 1)
+                } else if bytes[at] == 0x2C, at + 10 < bytes.count {
+                    at += 11 + colours(bytes[at + 9])
+                    _ = blocks()
+                } else {
+                    break
+                }
+            }
+            return plays
+        }
     }
 }
