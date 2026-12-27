@@ -502,24 +502,39 @@ extension ConversationView {
     }
 
     func devicesHeadline(_ fresh: NewDevices) -> String {
-        fresh.theirs > 0 && !fresh.theirsRecovery
+        let mine = fresh.mine > 0 || fresh.mineRecovery
+        if mine && (fresh.theirs > 0 || fresh.theirsRecovery) { return String(localized: "Your devices and \(name)'s changed.") }
+        if mine {
+            if fresh.mineRecovery { return String(localized: "Your devices changed.") }
+            return fresh.mine == 1 ? String(localized: "You have a new device.") : String(localized: "You have new devices.")
+        }
+        return fresh.theirs > 0 && !fresh.theirsRecovery
             ? (fresh.theirs == 1 ? String(localized: "\(name) has a new device.") : String(localized: "\(name) has new devices."))
             : String(localized: "\(name)'s devices changed.")
     }
 
     var devicesTitle: String {
         guard let fresh = conversation.newDevices else { return String(localized: "New Device") }
-        return fresh.theirsRecovery && fresh.theirs == 0 ? String(localized: "Backup Turned On") : String(localized: "New Device")
+        return fresh.theirs == 0 && fresh.mine == 0 ? String(localized: "Backup Turned On") : String(localized: "New Device")
     }
 
-    /// The site hands out the keys, so a new device of theirs is said, not taken without a word.
+    /// The site hands out the keys, so a new device is said, not taken without a word.
     func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
         if fresh.theirs > 0 {
             parts.append(String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
         }
         if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
-        parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+        if fresh.theirs > 0 || fresh.theirsRecovery {
+            parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+        }
+        if fresh.mine > 0 { parts.append(String(localized: "Your account has \(fresh.mine) new devices that can read new messages.")) }
+        if fresh.mineRecovery {
+            parts.append(String(localized: "Message Backup was turned on for your account, so new messages are also encrypted for that backup."))
+        }
+        if fresh.mine > 0 || fresh.mineRecovery {
+            parts.append(String(localized: "If you didn't do this, change your password and check your devices in Encrypted Messages."))
+        }
         return parts.joined(separator: " ")
     }
 

@@ -5264,6 +5264,16 @@
         }
       }
     },
+    "If you didn't do this, change your password and check your devices in Encrypted Messages." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si no fuiste tú, cambia tu contraseña y revisa tus dispositivos en Mensajes cifrados."
+          }
+        }
+      }
+    },
     "Important" : {
       "localizations" : {
         "es" : {
@@ -6045,6 +6055,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El respaldo de mensajes no está disponible en este momento."
+          }
+        }
+      }
+    },
+    "Message Backup was turned on for your account, so new messages are also encrypted for that backup." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se activó el respaldo de mensajes en tu cuenta, así que los mensajes nuevos también se cifran para ese respaldo."
           }
         }
       }
@@ -12867,6 +12887,26 @@
         }
       }
     },
+    "You have a new device." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes un dispositivo nuevo."
+          }
+        }
+      }
+    },
+    "You have new devices." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes dispositivos nuevos."
+          }
+        }
+      }
+    },
     "You haven't played any games, yet!" : {
       "localizations" : {
         "es" : {
@@ -13324,6 +13364,46 @@
         }
       }
     },
+    "Your account has %lld new devices that can read new messages." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your account has a new device that can read new messages."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your account has %lld new devices that can read new messages."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu cuenta tiene un dispositivo nuevo que puede leer los mensajes nuevos."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tu cuenta tiene %lld dispositivos nuevos que pueden leer los mensajes nuevos."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Your account has no passkeys yet. Add one in Settings under Passkeys first." : {
       "localizations" : {
         "es" : {
@@ -13520,6 +13600,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tus dispositivos"
+          }
+        }
+      }
+    },
+    "Your devices and %@'s changed." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiaron tus dispositivos y los de %@."
+          }
+        }
+      }
+    },
+    "Your devices changed." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiaron tus dispositivos."
           }
         }
       }
