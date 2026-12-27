@@ -127,7 +127,8 @@ extension ConversationView {
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id,
                        joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext,
-                       photo: message.hasPhoto ? .message(message) : nil)
+                       photo: message.hasPhoto ? .message(message) : nil,
+                       report: { reporting = (message, $0) })
                     .onTapGesture(count: 2) { heart(message) }
                     .onTapGesture { tapped(message) }
                     .contextMenu { messageActions(message) }
@@ -255,10 +256,16 @@ extension ConversationView {
         return min(72, toward)
     }
 
-    /// A photo opens; anything else says when it was sent.
+    func isVeiled(_ message: DirectMessage) -> Bool { PhotoBubble.Source.message(message).isVeiled }
+
+    /// A photo opens, once its blur is off; anything else says when it was sent.
     func tapped(_ message: DirectMessage) {
-        if message.photo != nil, message.hasPhoto {
-            viewingPhoto = message
+        if let photo = message.photo, message.hasPhoto {
+            if isVeiled(message) {
+                withAnimation(.snappy) { MessagePhotos.shared.reveal(photo) }
+            } else {
+                viewingPhoto = message
+            }
         } else {
             withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }
         }
@@ -307,7 +314,7 @@ extension ConversationView {
                 }
             }
         }
-        if message.photo != nil, message.hasPhoto {
+        if message.photo != nil, message.hasPhoto, !isVeiled(message) {
             Button { sharePhoto(message) } label: {
                 Label("Share Photo", systemImage: "square.and.arrow.up")
             }
@@ -391,7 +398,7 @@ extension ConversationView {
     @ViewBuilder
     func voiceOverActions(_ message: DirectMessage) -> some View {
         if message.photo != nil, message.hasPhoto {
-            Button("Share Photo") { sharePhoto(message) }
+            if !isVeiled(message) { Button("Share Photo") { sharePhoto(message) } }
         } else if message.sent != nil {
             Button(revealed == message.id ? String(localized: "Hide Time") : String(localized: "Show Time")) {
                 withAnimation(.snappy) { revealed = revealed == message.id ? nil : message.id }

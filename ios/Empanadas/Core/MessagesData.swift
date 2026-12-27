@@ -795,6 +795,7 @@ enum ReportReason: String, CaseIterable, Identifiable {
     case spam
     case harassment
     case inappropriate
+    case harmful
     case other
 
     var id: String { rawValue }
@@ -804,6 +805,7 @@ enum ReportReason: String, CaseIterable, Identifiable {
         case .spam: String(localized: "Spam")
         case .harassment: String(localized: "Harassment or Bullying")
         case .inappropriate: String(localized: "Inappropriate Content")
+        case .harmful: String(localized: "Harmful or Abusive Content")
         case .other: String(localized: "Something Else")
         }
     }

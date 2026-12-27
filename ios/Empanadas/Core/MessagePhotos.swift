@@ -1,7 +1,9 @@
+import Observation
 import UIKit
 
 /// The photos in messages as this device opened them: those drawn lately in memory, and their files, still sealed, beside the conversations' copies (MessageCache).
 @MainActor
+@Observable
 final class MessagePhotos {
     static let shared = MessagePhotos()
 
@@ -31,7 +33,21 @@ final class MessagePhotos {
         cache.totalCostLimit = 96 << 20
         return cache
     }()
-    private var loading: [String: Task<OpenedPhoto, Error>] = [:]
+    @ObservationIgnored private var loading: [String: Task<OpenedPhoto, Error>] = [:]
+
+    /// The other player's that may be nudity, until this player asks to see them. By sha256.
+    private(set) var veiled: Set<String> = []
+    @ObservationIgnored private var checked: Set<String> = []
+    /// The tests put their own here.
+    @ObservationIgnored var check: @Sendable (Data) async -> Bool = { await PhotoCheck.shared.isSensitive($0) }
+
+    func reveal(_ photo: MessageCrypto.Photo) { veiled.remove(photo.sha256) }
+
+    private func look(at picture: Data, _ photo: MessageCrypto.Photo) async {
+        guard !checked.contains(photo.sha256) else { return }
+        let found = await check(picture)
+        if checked.insert(photo.sha256).inserted, found { veiled.insert(photo.sha256) }
+    }
 
     func cached(_ photo: MessageCrypto.Photo) -> OpenedPhoto? {
         images.object(forKey: photo.sha256 as NSString)
@@ -41,8 +57,13 @@ final class MessagePhotos {
         images.setObject(image, forKey: photo.sha256 as NSString, cost: image.cost)
     }
 
-    func image(_ photo: MessageCrypto.Photo, in messageID: Int, account: AccountAPI) async throws -> OpenedPhoto {
-        try await image(photo) { try await self.jpeg(photo, in: messageID, account: account) }
+    /// `theirs`: the other player sent it, so it is checked first.
+    func image(_ photo: MessageCrypto.Photo, in messageID: Int, theirs: Bool, account: AccountAPI) async throws -> OpenedPhoto {
+        try await image(photo) {
+            let picture = try await self.jpeg(photo, in: messageID, account: account)
+            if theirs { await self.look(at: picture, photo) }
+            return picture
+        }
     }
 
     func image(unsent message: PendingMessage) async throws -> OpenedPhoto {
@@ -71,7 +92,9 @@ final class MessagePhotos {
     /// For the whole screen, or to share.
     func whole(_ message: DirectMessage, account: AccountAPI) async throws -> OpenedPhoto {
         guard let photo = message.photo else { throw Trouble.broken }
-        return try await Self.decoded(jpeg(photo, in: message.id, account: account), side: MessageCrypto.photoSide)
+        let picture = try await jpeg(photo, in: message.id, account: account)
+        if !message.fromMe { await look(at: picture, photo) }
+        return try await Self.decoded(picture, side: MessageCrypto.photoSide)
     }
 
     private nonisolated static func decoded(_ jpeg: Data, side: Int) async throws -> OpenedPhoto {
@@ -145,6 +168,8 @@ final class MessagePhotos {
     /// The files go with the account's folder (MessageCache.clear), once none is still being written.
     func clear() {
         images.removeAllObjects()
+        veiled = []
+        checked = []
         Self.io.sync {}
     }
 }

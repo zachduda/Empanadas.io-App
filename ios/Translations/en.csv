@@ -438,6 +438,7 @@ app.049566b6,,Halloween
 app.fd4705a3,,Haptics
 app.2868436e,,Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.
 app.17c78f18,,Harassment or Bullying
+app.149e7683,,Harmful or Abusive Content
 app.ff2fc31d,,Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you.
 app.a95cfa42,,Hey {text} 👋
 app.d6921834,,"Hey there, what can we do for ya? 👋"
@@ -692,6 +693,7 @@ app.45d9b68a,,Perfect drops
 app.442aded8,,Performance
 app.54c446c3,,Photo {number1} of {number2}
 app.361085d8,,Photo from {text}
+app.801a92c6,,"Photo from {text}, which might be sensitive"
 app.9e3c8f91,,Photo you sent
 app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app."
 app.f3e9f903,,Photos can't be sent right now.
@@ -934,6 +936,7 @@ app.d4ddb975,,Tallest Tower
 app.af4d5814,,Tallest Towers
 app.84d143ac,,Tap to load
 app.665fd5ba,,Tap to try again.
+app.ce4ddda1,,Tap to view
 app.9ccc525b,,Taurus
 app.9243d65c,,"Taurus have a bold reputation, but enjoy having quality down time. Like a home-made empanada, they are soothing to have around!"
 app.ede54899,,Terms
@@ -1019,6 +1022,7 @@ app.07bf9213,,This device can already read everything here.
 app.22384674,,"This is a demo account for App Review, so rewards aren't saved."
 app.8bb2b6f2,,"This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup."
 app.d4359069,,This makes a new backup from the messages this {text} can read. Anything only your other devices could read isn't in it.
+app.79cf3b04,,This might be sensitive
 app.5510b12a,,this month
 app.64367736,,This Month
 app.f1b2dd39,,This Page Stopped
@@ -1135,6 +1139,7 @@ app.58179c4c,,Verify your email to set a status.
 app.efd814c4,,Versus
 app.a4834a14,,View Breakdown
 app.9b7a38c6,,View on {text}
+app.49a6e844,,View Photo
 app.41a634be,,View Profile
 app.a2ab176a,,View Status Page
 app.316b7463,,View the full status page

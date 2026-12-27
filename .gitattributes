@@ -4,6 +4,8 @@
 *.ttf binary
 *.woff2 binary
 *.wasm binary
+*.bin binary
+*.mlmodel binary
 *.sig binary
 *.exe binary
 *.blockmap binary
