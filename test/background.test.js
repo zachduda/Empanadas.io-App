@@ -117,6 +117,15 @@ check('Time Travel makes the part of a tick it covers four times as quick', () =
 	assert.strictEqual(bg.autoSpins({ Auto_Spinners: 1, Prestige: 1, Time_Travel: now - 200000 }, 60000, now), 60);
 });
 
+check('a Time Travel from ahead of the clock lasts its minute, not until the clock gets there', () => {
+	const now = 1_700_000_000_000;
+	const state = { save: save({ Spins: 0, Auto_Spinners: 1, Time_Travel: now + 3600000 }), carry: 0 };
+	let spins = 0;
+	for (let i = 1; i <= 5; i++) spins += bg.advance(state, 60000, now + i * 60000);
+	assert.strictEqual(spins, 300 + 3 * 61);
+	assert.strictEqual(state.save.Time_Travel, 0);
+});
+
 check('advance() keeps the part of a spin that is not whole yet', () => {
 	const state = { save: { Spins: 0, Auto_Spinners: 1, Prestige: 1, Time_Travel: 0 }, carry: 0 };
 	bg.advance(state, 1500, 0);
