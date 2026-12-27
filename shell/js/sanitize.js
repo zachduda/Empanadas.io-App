@@ -6,10 +6,10 @@ const KEEP = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'SMA
 const HEADINGS = { H1: 'h3', H2: 'h3', H3: 'h4', H4: 'h4', H5: 'h4', H6: 'h4' };
 const DROP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'SVG', 'MATH', 'LINK', 'META']);
 
-function safeUrl(value, base = 'https://empanadas.io/') {
+function safeUrl(value, protocols = ['https:']) {
 	try {
-		const url = new URL(String(value || ''), base);
-		return url.protocol === 'https:' ? url.href : null;
+		const url = new URL(String(value || ''), 'https://empanadas.io/');
+		return protocols.includes(url.protocol) ? url.href : null;
 	} catch (err) {
 		return null;
 	}
@@ -33,7 +33,8 @@ function convert(node) {
 	const kids = () => Array.from(node.childNodes).map(convert).filter(Boolean);
 
 	if (tag === 'A') {
-		const href = safeUrl(node.getAttribute('href'));
+		// The browser opens http links too, as on the website.
+		const href = safeUrl(node.getAttribute('href'), ['https:', 'http:']);
 		if (!href) return h('span', null, kids());
 		return h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, kids());
 	}

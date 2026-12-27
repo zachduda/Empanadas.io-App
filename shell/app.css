@@ -373,7 +373,7 @@ html.platform-darwin .nav-daily { background: color-mix(in srgb, var(--surface) 
 .nav-account .sub { display: flex; align-items: center; gap: 8px; }
 .nav-chip { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .nav-chip svg { width: 12px; height: 12px; }
-.nav-chip.pepper svg { color: var(--danger); }
+.nav-chip .pepper-img { width: 14px; height: 14px; }
 .nav-chip.xp svg { color: var(--gold); }
 
 .nav-account {
@@ -409,6 +409,7 @@ html.platform-darwin .nav-account { background: color-mix(in srgb, var(--surface
 
 svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 svg.icon.fill { fill: currentColor; fill-rule: evenodd; stroke: none; }
+img.icon { width: 16px; height: 16px; flex: 0 0 auto; object-fit: contain; }
 
 .btn {
 	display: inline-flex;
@@ -496,6 +497,8 @@ button:disabled, [aria-disabled="true"], :disabled { cursor: default; }
 .t-xp { --tint: #2dd67f; }
 .t-chart { --tint: #4fb9ff; }
 .t-pumpkin { --tint: #f08000; }
+/* A red pepper is lost on a solid red tile. */
+:is(.symbol-tile, .sp-glyph).t-peppers { background: color-mix(in srgb, var(--tint) 16%, transparent); }
 @media (prefers-color-scheme: dark) {
 	.t-spin { --tint-ink: #4f9bff; }
 	.t-flappy { --tint-ink: #2fbd88; }
@@ -1018,8 +1021,9 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 /* --- Updates ------------------------------------------------------------- */
 
 .post { line-height: 1.6; }
-.post h2 { font-size: 18px; margin-bottom: 4px; }
+.post h2 { font-size: 18px; margin-bottom: 4px; min-width: 0; overflow-wrap: anywhere; }
 .post .byline { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; margin-bottom: 12px; }
+.post-body { overflow-wrap: anywhere; }
 .post-body p, .post-body ul, .post-body ol, .post-body blockquote, .post-body pre { margin: 0 0 10px; }
 .post-body img { max-width: 100%; border-radius: 8px; }
 .post-body blockquote { border-left: 3px solid var(--border-strong); padding-left: 12px; color: var(--text-2); }
@@ -1265,6 +1269,8 @@ html:not(.platform-darwin) ::-webkit-scrollbar-track { background: transparent; 
 .daily-streak svg.icon { width: 15px; height: 15px; color: #ff7a2f; }
 .daily-streak.is-out { color: var(--muted); background: var(--fill); }
 .daily-streak.is-out svg.icon { color: inherit; }
+.daily-streak img.icon { width: 15px; height: 15px; }
+.daily-streak.is-out img.icon { filter: grayscale(1); opacity: .5; }
 
 .daily-week { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .daily-day {
