@@ -622,7 +622,7 @@ final class PhotoTests: XCTestCase {
         async let one = MessagePhotos.shared.image(photo, in: message.id, account: app.account)
         async let two = MessagePhotos.shared.image(photo, in: message.id, account: app.account)
         let images = try await [one, two]
-        XCTAssertEqual(images.map(\.size), [CGSize(width: 640, height: 480), CGSize(width: 640, height: 480)])
+        XCTAssertEqual(images.map(\.still.size), [CGSize(width: 640, height: 480), CGSize(width: 640, height: 480)])
         XCTAssertEqual(PhotoSite.fetches, 1)
         try await wait { self.isOnDisk(1) }
         PhotoSite.isOffline = true
