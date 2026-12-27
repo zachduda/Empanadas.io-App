@@ -156,6 +156,9 @@ struct PhotoVeil: View {
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(.white)
+        // Larger, the words don't fit a small photo.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(12)
         .frame(width: size.width)
         .frame(minHeight: size.height)
