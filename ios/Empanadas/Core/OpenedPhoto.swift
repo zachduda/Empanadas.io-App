@@ -32,14 +32,11 @@ final class OpenedPhoto: Sendable {
         guard let player = FilmPlayer(picture) else { return nil }
         let out = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(out, UTType.gif.identifier as CFString, player.delays.count, nil) else { return nil }
-        if player.plays != 1 {
-            CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: max(0, player.plays - 1)]] as CFDictionary)
-        }
         for index in player.delays.indices {
             guard let frame = await player.frame(index)?.cgImage else { return nil }
             CGImageDestinationAddImage(destination, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: Double(player.delays[index]) / 1000]] as CFDictionary)
         }
-        return CGImageDestinationFinalize(destination) ? out as Data : nil
+        return CGImageDestinationFinalize(destination) ? PhotoEncoder.playing(out as Data, player.plays) : nil
     }
 }
 

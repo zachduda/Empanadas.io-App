@@ -197,10 +197,9 @@ final class PhotoTests: XCTestCase {
     }
 
     /// A square going down a wall, `count` times over a second or so.
-    private func gif(_ width: Int, _ height: Int, count: Int, plays: Int? = 0, noisy: Bool = false) throws -> Data {
+    private func gif(_ width: Int, _ height: Int, count: Int, plays: Int = 0, noisy: Bool = false) throws -> Data {
         let data = NSMutableData()
         let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, count, nil))
-        if let plays { CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: plays]] as CFDictionary) }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -218,12 +217,7 @@ final class PhotoTests: XCTestCase {
             CGImageDestinationAddImage(destination, try XCTUnwrap(frame.cgImage), [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.08]] as CFDictionary)
         }
         XCTAssertTrue(CGImageDestinationFinalize(destination))
-        var made = data as Data
-        // Says nothing of how often, even if ImageIO did.
-        if plays == nil, let loop = made.range(of: Data([0x21, 0xFF, 0x0B]) + Data("NETSCAPE2.0".utf8)) {
-            made.removeSubrange(loop.lowerBound..<(loop.upperBound + 5))
-        }
-        return made
+        return PhotoEncoder.playing(data as Data, plays)
     }
 
     func testAGIFThatMovesStaysOneThatDoes() async throws {
@@ -264,10 +258,14 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(MessagePhoto.film(again)?.plays, 0)
     }
 
-    func testAGIFPlaysAsOftenAsItDid() throws {
-        for (again, plays) in [(nil, 1), (0, 0), (3, 4)] as [(Int?, Int)] {
-            let sent = try opened(PhotoEncoder.prepare(try gif(64, 80, count: 3, plays: again), maxBytes: nil, webp: true))
-            XCTAssertEqual(MessagePhoto.film(sent)?.plays, plays, "\(String(describing: again))")
+    func testAGIFPlaysAsOftenAsItDid() async throws {
+        for plays in [1, 0, 2, 4] {
+            let sent = try opened(PhotoEncoder.prepare(try gif(64, 80, count: 3, plays: plays), maxBytes: nil, webp: true))
+            XCTAssertEqual(MessagePhoto.film(sent)?.plays, plays)
+            let made = await OpenedPhoto.gif(sent)
+            let shared = try XCTUnwrap(made)
+            XCTAssertEqual(PhotoEncoder.plays(shared), plays, "shared")
+            XCTAssertEqual(CGImageSourceGetCount(try XCTUnwrap(CGImageSourceCreateWithData(shared as CFData, nil))), 3)
         }
         let still = try PhotoEncoder.prepare(try gif(64, 80, count: 1), maxBytes: nil, webp: true)
         XCTAssertNil(still.preview.moving)
@@ -287,6 +285,8 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(PhotoEncoder.plays(head + loop(1) + frame + frame + end), 2)
         XCTAssertEqual(PhotoEncoder.plays(head + frame + loop(300, "ANIMEXTS1.0") + frame + end), 301)
         XCTAssertEqual(PhotoEncoder.plays(head + loop(0xFFFF) + frame + end), 0xFFFF)
+        XCTAssertEqual(PhotoEncoder.playing(head + loop(7) + frame + end, 1), head + frame + end)
+        XCTAssertEqual(PhotoEncoder.playing(head + frame + end, 4), head + loop(3) + frame + end)
         XCTAssertEqual(PhotoEncoder.plays(head + loop(3, "XMP DataXMP") + frame + end), 1)
         let whole = head + loop(3) + frame + end
         for length in 0...whole.count { XCTAssertTrue([1, 4].contains(PhotoEncoder.plays(whole.prefix(length))), "cut at \(length)") }

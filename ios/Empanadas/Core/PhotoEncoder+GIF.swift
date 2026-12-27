@@ -102,7 +102,21 @@ extension PhotoEncoder {
         return seconds > 0.0101 ? Int((seconds * 1000).rounded()) : 100
     }
 
-    /// 0 for ever. It says how many times again. From the file itself: ImageIO says 1 where a GIF says nothing.
+    /// The GIF, playing that often: 0 for ever. In the file itself, as whether ImageIO's count has the first time in it depends on the system.
+    static func playing(_ gif: Data, _ plays: Int) -> Data {
+        guard gif.count >= 13 else { return gif }
+        var out = Data(gif)
+        let loop = Data([0x21, 0xFF, 11]) + Data("NETSCAPE2.0".utf8)
+        if let old = out.range(of: loop), old.upperBound + 5 <= out.count { out.removeSubrange(old.lowerBound..<(old.upperBound + 5)) }
+        guard plays != 1 else { return out }
+        let again = UInt16(clamping: max(0, plays - 1)), flags = out[10]
+        let at = 13 + (flags & 0x80 == 0 ? 0 : 3 * (2 << Int(flags & 7)))
+        guard at <= out.count else { return gif }
+        out.insert(contentsOf: loop + Data([3, 1, UInt8(again & 0xFF), UInt8(again >> 8), 0]), at: at)
+        return out
+    }
+
+    /// 0 for ever. The file says how many times again.
     static func plays(_ gif: Data) -> Int {
         gif.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int in
             guard bytes.count >= 13, bytes[0..<4].elementsEqual("GIF8".utf8) else { return 1 }
