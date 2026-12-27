@@ -1054,6 +1054,17 @@ check('conversations are kept under the site\'s numeric account id', () => {
 	assert.deepStrictEqual(cache.record('../7', p, { messages: [] }), { joined: false, since: null });
 });
 
+check('a reply that didn\'t send goes after what was typed in its conversation', () => {
+	const cache = dmcache.createMessageCache(fs.mkdtempSync(path.join(tmp, 'draft-')));
+	const p = 'ab12cd34000011112222333344445555', mine = 'dm-drafts:' + 'c'.repeat(32);
+	cache.keepDraft(p, 'on my way');
+	assert.deepStrictEqual(JSON.parse(cache.kept()['dm-drafts']), { [p]: 'on my way' });
+	cache.keep({ [mine]: JSON.stringify({ [p]: 'half typed' }) });
+	cache.keepDraft(p.toUpperCase(), 'on my way');
+	assert.deepStrictEqual(JSON.parse(cache.kept()[mine]), { [p]: 'half typed\non my way' });
+	assert.strictEqual(cache.keepDraft('nobody', 'x'), false);
+});
+
 check('the site\'s reasons for a message become sentences the screen can switch on', () => {
 	const refused = (reason, extra = {}, status = 403) => {
 		try {
@@ -1254,6 +1265,7 @@ check('a backup that stopped part way says so and is finished later', async () =
 	const store = new Map();
 	const start = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
 	const first = start();
+	await assert.rejects(first.setUpRecovery('4829'), (e) => e.code === 'invalid');
 	await first.setUpRecovery('482913');
 	assert.strictEqual((await first.historyStep()).done, false);
 	const next = start();
@@ -1345,7 +1357,18 @@ check('the newest page that meets what was kept keeps the older ones', () => {
 	assert.ok(joined);
 	assert.deepStrictEqual(thread.messages.map((m) => m.id), [1, 2, 3, 4]);
 	assert.strictEqual(thread.messages[2].text, 'edited');
-	assert.strictEqual(thread.since, 20);
+	assert.strictEqual(thread.since, 10, 'what changed in the older ones is still to be asked for');
+	const poll = dmcache.mergeThread(thread, { messages: [], changed: [], now: 30 }, { after: 4, since: 20 }).thread;
+	assert.strictEqual(poll.since, 10, 'a poll from later leaves it');
+	const caught = dmcache.mergeThread(poll, { messages: [], changed: [msg(1, { deleted: true })], now: 40 }, { after: 4, since: 10 }).thread;
+	assert.deepStrictEqual([caught.since, caught.messages[0].deleted], [40, true]);
+	assert.strictEqual(dmcache.newestPage(caught).since, 40);
+});
+
+check('a poll from far below what is kept, after a jump back, leaves no gap in it', () => {
+	const kept = dmcache.mergeThread(null, { messages: [msg(100), msg(101)], has_more: true, now: 10 }).thread;
+	const t = dmcache.mergeThread(kept, { messages: [msg(21), msg(22)], has_newer: true, now: 20 }, { after: 20, since: 10 }).thread;
+	assert.deepStrictEqual(t.messages.map((m) => m.id), [100, 101]);
 });
 
 check('a newest page past a gap replaces what was kept', () => {

@@ -632,6 +632,7 @@ async function start() {
 			if (result.data.messages) app.setUnreadMessages(result.data.messages.unread);
 		}
 		if (key === 'conversations' && result && result.ok && result.data) app.setUnreadMessages(result.data.unread);
+		if (key === 'replyUnsent' && result) messages.keepReply(result.id, result.text);
 		app.emit(key, result);
 	});
 	native.on('games', (status) => {

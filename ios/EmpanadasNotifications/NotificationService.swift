@@ -12,7 +12,10 @@ final class NotificationService: UNNotificationServiceExtension {
             contentHandler(request.content)
             return
         }
-        if let body = MessagePreview.body(content.userInfo, store: MessagePreviewStore.load(), key: MessagePreviewKeychain.key()) {
+        let store = MessagePreviewStore.load()
+        // Words kept out of notifications, or messages behind Face ID: who writes stays out of Siri's suggestions too.
+        delivery.donates = store?.hidesText == false
+        if let body = MessagePreview.body(content.userInfo, store: store, key: MessagePreviewKeychain.key()) {
             content.body = body
         }
         delivery.begin(content, handler: contentHandler)
@@ -37,6 +40,8 @@ final class NotificationService: UNNotificationServiceExtension {
 private final class Delivery: @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)?
+    /// Set before begin(), read after it.
+    var donates = false
 
     func begin(_ content: UNMutableNotificationContent, handler: @escaping (UNNotificationContent) -> Void) {
         lock.withLock { waiting = (content, handler) }
@@ -49,7 +54,7 @@ private final class Delivery: @unchecked Sendable {
 
     func finish(from id: String, name: String, picture: Data?) {
         guard let (content, handler) = take() else { return }
-        handler(Self.fromPerson(content, id: id, name: name.isEmpty ? content.title : name, picture: picture))
+        handler(Self.fromPerson(content, id: id, name: name.isEmpty ? content.title : name, picture: picture, donates: donates))
     }
 
     private func take() -> (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)? {
@@ -60,14 +65,16 @@ private final class Delivery: @unchecked Sendable {
     }
 
     /// The system is told who wrote, never what.
-    private static func fromPerson(_ content: UNMutableNotificationContent, id: String, name: String, picture: Data?) -> UNNotificationContent {
+    private static func fromPerson(_ content: UNMutableNotificationContent, id: String, name: String, picture: Data?, donates: Bool) -> UNNotificationContent {
         let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name,
                               image: picture.map { INImage(imageData: $0) }, contactIdentifier: nil, customIdentifier: id)
         let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil, speakableGroupName: nil,
                                          conversationIdentifier: content.threadIdentifier, serviceName: nil, sender: person, attachments: nil)
-        let interaction = INInteraction(intent: intent, response: nil)
-        interaction.direction = .incoming
-        interaction.donate(completion: nil)
+        if donates {
+            let interaction = INInteraction(intent: intent, response: nil)
+            interaction.direction = .incoming
+            interaction.donate(completion: nil)
+        }
         return (try? content.updating(from: intent)) ?? content
     }
 }

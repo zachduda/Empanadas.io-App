@@ -105,6 +105,13 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var photo: MessageCrypto.Photo?
     var photoBroken = false
 
+    /// The same envelope keeps its untraced mark: a reaction's answer isn't checked against the devices.
+    func keepingMark(of shown: DirectMessage) -> DirectMessage {
+        var out = self
+        if cipher != nil, cipher == shown.cipher { out.untraced = untraced || shown.untraced }
+        return out
+    }
+
     var encrypted: Bool { cipher != nil }
     var hasPhoto: Bool { (photo != nil || photoBroken) && !deleted && !sealed }
 

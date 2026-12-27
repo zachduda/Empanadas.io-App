@@ -93,6 +93,7 @@ enum MessageSearchIndex {
             CREATE TABLE IF NOT EXISTS unreadable (id INTEGER PRIMARY KEY, player TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS people (player TEXT PRIMARY KEY, username TEXT NOT NULL, pfp TEXT);
             CREATE TABLE IF NOT EXISTS walked (player TEXT PRIMARY KEY, before INTEGER, done INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS reached (player TEXT PRIMARY KEY, id INTEGER NOT NULL);
             """
         var opened: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | completeProtection
@@ -252,12 +253,30 @@ enum MessageSearchIndex {
         })
     }
 
-    static func newest(player: String) -> Int {
+    /// Everything up to it has been through here. Not the newest found: opening a conversation adds its newest page alone, which can leave a gap below.
+    static func reached(player: String) -> Int {
         var out = 0
-        run("SELECT MAX(id) FROM found WHERE player = ?", bind: { bind($0, 1, PlayerID.raw(player)) }) { s in
+        run("SELECT id FROM reached WHERE player = ?", bind: { bind($0, 1, PlayerID.raw(player)) }) { s in
             out = Int(sqlite3_column_int64(s, 0))
         }
         return out
+    }
+
+    static func setReached(player: String, _ id: Int) {
+        guard let player = PlayerID.raw(player), id > 0 else { return }
+        beginBatch()
+        run("INSERT OR REPLACE INTO reached (player, id) VALUES (?, ?)", bind: { s in
+            bind(s, 1, player)
+            sqlite3_bind_int64(s, 2, Int64(id))
+        })
+    }
+
+    /// Walked again from its newest: this device can read more of it now.
+    static func walkAgain(player: String) {
+        guard let player = PlayerID.raw(player), MessageStore.owner != nil else { return }
+        beginBatch()
+        run("DELETE FROM walked WHERE player = ?", bind: { bind($0, 1, player) })
+        run("DELETE FROM reached WHERE player = ?", bind: { bind($0, 1, player) })
     }
 
     static func search(_ query: String, player: String? = nil, before: Int = 0, after: Int = 0, limit: Int = 200) -> Found {

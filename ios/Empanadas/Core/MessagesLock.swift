@@ -1,3 +1,4 @@
+import Intents
 import LocalAuthentication
 import SwiftUI
 
@@ -28,7 +29,10 @@ final class MessagesLock {
         isLocked = false
         UserDefaults.standard.set(on, forKey: Self.key)
         MessagePreviews.sync()
-        if on { Spotlight.clear(.chat) }
+        if on {
+            Spotlight.clear(.chat)
+            INInteraction.deleteAll(completion: nil)
+        }
     }
 
     func lock() {

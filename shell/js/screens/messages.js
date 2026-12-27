@@ -226,6 +226,17 @@ function setDraft(id, text) {
 	writeKept(DRAFTS_KEY, all);
 }
 
+// One written on a notification that didn't send: after anything already typed.
+let showDraft = null;
+export async function keepReply(playerId, text) {
+	const id = key(playerId);
+	if (!id || !String(text || '').trim()) return;
+	await keptReady();
+	const was = draftFor(id);
+	setDraft(id, was.trim() ? was + '\n' + text : text);
+	if (showDraft) showDraft(id);
+}
+
 const oneLine = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 
 function seenWhen(seconds) {
@@ -427,7 +438,7 @@ export function mount(container, { app, params, onClose }) {
 		searchField.addEventListener('input', () => {
 			const q = searchField.value.trim();
 			if (!q) return stopSearching();
-			if (!searching) searching = { q: '', terms: [], results: [], seq: 0, timer: null, retry: null, rounds: 0, wrap };
+			if (!searching) searching = { q: '', terms: [], results: [], seq: 0, timer: null, retry: null, rounds: 0, paged: false, wrap };
 			clearTimeout(searching.timer);
 			searching.timer = setTimeout(() => runSearch(q), 300);
 		});
@@ -443,9 +454,10 @@ export function mount(container, { app, params, onClose }) {
 		if (!s || destroyed) return;
 		clearTimeout(s.retry);
 		const seq = ++s.seq;
-		if (!more) { s.q = q; s.terms = q.split(/\s+/).map(fold).filter(Boolean); s.busy = true; }
+		if (!more) { s.q = q; s.terms = q.split(/\s+/).map(fold).filter(Boolean); s.busy = !refresh; }
+		if (!more && !refresh) Object.assign(s, { next: null, hasMore: false, tooShort: false, paged: false, rounds: 0 });
 		s.loadingMore = more;
-		s.wrap.classList.add('busy');
+		if (!refresh) s.wrap.classList.add('busy');
 		if (!more && !s.results.length) drawSearch();
 		const result = await get('messageSearch', more ? { q: s.q, before: s.next } : refresh ? { q, refresh: true } : { q });
 		if (searching !== s || seq !== s.seq || destroyed) return;
@@ -454,19 +466,23 @@ export function mount(container, { app, params, onClose }) {
 		s.loadingMore = false;
 		if (!result.ok && !result.data) {
 			s.error = result.error && result.error.message === 'Unknown screen.' ? 'update' : (result.error && result.error.message) || "Couldn't search your messages.";
-			if (!more) s.results = [];
+			if (!more && !refresh) s.results = [];
 			drawSearch();
 			return;
 		}
 		const d = result.data || {};
 		s.error = null;
 		const fresh = Array.isArray(d.results) ? d.results : [];
-		const seen = new Set(more ? s.results.map((r) => r.message.id) : []);
-		s.results = (more ? s.results : []).concat(fresh.filter((r) => r && r.message && !seen.has(r.message.id)));
-		Object.assign(s, { next: d.next, hasMore: !!d.has_more, tooShort: !!d.too_short, offline: !!d.offline, indexing: !!d.indexing, unsearchable: Number(d.unsearchable) || 0 });
+		const kept = more || refresh ? s.results : [];
+		const seen = new Set(kept.map((r) => r.message.id));
+		s.results = kept.concat(fresh.filter((r) => r && r.message && !seen.has(r.message.id))).sort((a, b) => b.message.id - a.message.id);
+		if (more) s.paged = true;
+		// Asked again, it is only the first page: how far the later ones got stays.
+		if (!refresh || !s.paged) Object.assign(s, { next: d.next, hasMore: !!d.has_more });
+		Object.assign(s, { tooShort: !!d.too_short, offline: !!d.offline, slowDown: !!d.slow_down, indexing: !!d.indexing, unsearchable: Number(d.unsearchable) || 0 });
 		drawSearch();
 		// Still walking encrypted conversations back: asked again for what turned up.
-		if (s.indexing && !more && s.rounds++ < 30) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q, false, true); }, 4000);
+		if (s.indexing) s.retry = setTimeout(() => { if (searching === s) runSearch(s.q, false, true); }, s.rounds++ < 30 ? 4000 : 15000);
 	}
 
 	function personOf(r) {
@@ -499,6 +515,7 @@ export function mount(container, { app, params, onClose }) {
 		const notes = [];
 		if (s.error === 'update') notes.push('Update Empanadas.io to search your messages.');
 		else if (s.error) notes.push(s.error);
+		if (s.slowDown) notes.push("You're searching too quickly. Wait a minute and try again.");
 		if (s.offline) notes.push("Couldn't reach Empanadas.io. Showing encrypted messages found on this computer.");
 		if (s.tooShort) notes.push('Type a longer word to search every conversation.');
 		if (s.indexing) notes.push('Still looking through encrypted conversations on this computer\u2026');
@@ -535,8 +552,12 @@ export function mount(container, { app, params, onClose }) {
 
 	let inbox = null;
 	let inboxSig = '';
+	// Each check's turn, and the last one shown or overtaken by a change made here: an answer from before that isn't shown.
+	let inboxTurn = 0;
+	let inboxFloor = 0;
+	const inboxChanged = () => { inboxFloor = inboxTurn; };
 	// Pages after the first (Show Older Conversations), kept across refreshes of the first.
-	const older = { list: [], next: null, more: false, busy: false };
+	const older = { list: [], next: null, more: false, busy: false, paged: false };
 	function shownConversations() {
 		const first = Array.isArray(inbox && inbox.conversations) ? inbox.conversations : [];
 		const ids = new Set();
@@ -549,7 +570,7 @@ export function mount(container, { app, params, onClose }) {
 		});
 	}
 	async function loadOlderInbox() {
-		const from = older.list.length ? older.next : inbox && inbox.next;
+		const from = older.paged ? older.next : inbox && inbox.next;
 		if (older.busy || !from) return;
 		older.busy = true;
 		drawInbox();
@@ -560,9 +581,10 @@ export function mount(container, { app, params, onClose }) {
 			const known = new Set(shownConversations().map((c) => key(c.with && c.with.id)));
 			const fresh = (Array.isArray(result.data.conversations) ? result.data.conversations : []).filter((c) => !known.has(key(c.with && c.with.id)));
 			older.list = older.list.concat(fresh);
+			// A page can be all ones already shown (they moved up since). An app from before pages answers the first page again, which goes no further back.
+			older.more = !!result.data.has_more && !!result.data.next && Number(result.data.next) < Number(from);
 			older.next = result.data.next || null;
-			// An app from before pages answers the first page again.
-			older.more = !!result.data.has_more && fresh.length > 0;
+			older.paged = true;
 		} else {
 			app.toast((result.error && result.error.message) || "Couldn't load older conversations.", 'error');
 		}
@@ -608,12 +630,25 @@ export function mount(container, { app, params, onClose }) {
 	const serverNow = () => Date.now() / 1000 + skew;
 	const canEdit = (m) => !!(m && m.from_me && m.id && !m.deleted && !m.sealed && !m.photo && m.editable_until && serverNow() < m.editable_until);
 
+	// Off the first page because of newer ones: they join the older pages, or they'd be in neither.
+	function keepPushedOff(data) {
+		const idOf = (c) => key(c.with && c.with.id);
+		const fresh = Array.isArray(data.conversations) ? data.conversations : [];
+		if (!inbox || !Array.isArray(inbox.conversations) || !(older.paged || older.busy) || !data.has_more || !fresh.length) return;
+		const still = new Set(fresh.map(idOf));
+		const edge = Number(fresh[fresh.length - 1].last && fresh[fresh.length - 1].last.id) || 0;
+		const pushed = inbox.conversations.filter((c) => !still.has(idOf(c)) && c.last && Number(c.last.id) < edge);
+		const moved = new Set(pushed.map(idOf));
+		older.list = pushed.concat(older.list.filter((c) => !moved.has(idOf(c))));
+	}
+
 	function renderInbox(result) {
 		if (destroyed || !result) return;
 		const was = inboxSig;
 		const hadError = !!inboxError;
 		if (result.data) {
 			noteOwner(result.data);
+			keepPushedOff(result.data);
 			inbox = result.data;
 			inboxError = result.ok ? null : result;
 			inboxSig = JSON.stringify([inbox.conversations, inbox.blocked, inbox.restore_asks]);
@@ -627,7 +662,12 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	function loadInbox(cached = false) {
-		return load('conversations', {}, renderInbox, { cached });
+		const turn = ++inboxTurn;
+		return load('conversations', {}, (result) => {
+			if (turn <= inboxFloor) return;
+			if (result && result.fresh !== false) inboxFloor = turn;
+			renderInbox(result);
+		}, { cached });
 	}
 
 	function drawInbox() {
@@ -688,7 +728,7 @@ export function mount(container, { app, params, onClose }) {
 			rows.length ? rows : h('div', { class: 'list-empty' },
 				h('p', null, 'No messages yet.'),
 				button('Message a Friend', () => startPicking(), { kind: 'primary small', icon: 'pencil' })),
-			(older.list.length ? older.more : inbox.has_more) ? withKey(button(older.busy ? 'Loading…' : 'Show Older Conversations', () => loadOlderInbox(),
+			(older.paged ? older.more : inbox.has_more) ? withKey(button(older.busy ? 'Loading…' : 'Show Older Conversations', () => loadOlderInbox(),
 				{ kind: 'quiet small dm-older-inbox', disabled: older.busy }), 'older-inbox') : null,
 			blocked.length ? h('div', { class: 'dm-section' }, 'Blocked') : null,
 			blocked.map((p) => h('div', { class: 'dm-conv blocked' },
@@ -724,6 +764,7 @@ export function mount(container, { app, params, onClose }) {
 			app.toast((result.error && result.error.message) || "Couldn't mark that read.", 'error');
 			return;
 		}
+		inboxChanged();
 		c.unread = 0;
 		if (current && current.id === key(p.id)) for (const m of current.messages) if (!m.from_me) m.read = true;
 		if (result.data && Number.isInteger(result.data.unread)) {
@@ -1597,16 +1638,17 @@ export function mount(container, { app, params, onClose }) {
 
 	// A device of the player's asking for their messages (the inbox's pairing_waiting) is offered here. The code is still typed, so the site can't slip in a key of its own; Not Me forgets that device.
 	const approvalsLater = new Set();
+	const dialogUp = () => !!document.getElementById('modal-root').firstChild;
 	let checkingApprovals = false;
 	async function checkApprovals(waiting) {
-		if (!waiting || checkingApprovals || historyBusy || destroyed || document.querySelector('#modal-root .modal')) return;
+		if (!waiting || checkingApprovals || historyBusy || destroyed || dialogUp()) return;
 		checkingApprovals = true;
 		try {
 			const asks = await act('pairAsks', {});
 			// An app from before pairAsks: one prompt a launch, without the device's name.
 			const list = asks.ok && asks.data && Array.isArray(asks.data.asks) ? asks.data.asks : unknownAction(asks) ? [{ device: '', label: '' }] : [];
 			const ask = list.find((a) => !approvalsLater.has(a.device));
-			if (!ask || destroyed || historyBusy || document.querySelector('#modal-root .modal')) return;
+			if (!ask || destroyed || historyBusy || dialogUp()) return;
 			const name = ask.label || 'A new device';
 			const scan = await canScan();
 			let code = await app.confirm({ title: 'New device wants your messages', confirm: 'Approve', cancel: 'Later', other: ask.device ? 'Not Me' : null, otherDanger: true,
@@ -1645,7 +1687,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 	async function offerBackup(linked) {
 		linked = linked === true;
-		if (historyBusy || destroyed || document.querySelector('#modal-root .modal')) return;
+		if (historyBusy || destroyed || dialogUp()) return;
 		if (!linked && (backupAsked || !current || !current.e2ee.on)) return;
 		const declined = backupDeclines();
 		if (declined.times >= BACKUP_ASK_TIMES) return;
@@ -1655,7 +1697,7 @@ export function mount(container, { app, params, onClose }) {
 			const state = await act('recoveryState', {});
 			backupState = state.ok ? state.data : null;
 		}
-		if (!backupState || !backupState.available || backupState.set || destroyed || document.querySelector('#modal-root .modal')) return;
+		if (!backupState || !backupState.available || backupState.set || destroyed || dialogUp()) return;
 		const yes = await app.confirm({ title: linked ? 'Skip this step next time?' : 'Keep these messages if you get a new device?', confirm: 'Turn On', cancel: 'Not Now',
 			message: linked ? 'Turn on Message Backup, and your next phone or computer can restore your encrypted messages on its own, without another device.'
 				: 'Turn on Message Backup, and a new phone or computer can restore your encrypted messages.' });
@@ -1790,7 +1832,7 @@ export function mount(container, { app, params, onClose }) {
 			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
 			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), sending: Promise.resolve(), newDevices: null,
-			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map()
+			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map(), reacting: new Map()
 		};
 		current = convo;
 		popover = null;
@@ -1802,10 +1844,13 @@ export function mount(container, { app, params, onClose }) {
 		const hidePill = () => { pill.hidden = true; convo.pillCount = 0; };
 		pill.addEventListener('click', () => { hidePill(); scroller.scrollTo({ top: scroller.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }); });
 		scroller.addEventListener('scroll', () => {
-			if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60 && !pill.hidden) hidePill();
+			const left = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+			if (left < 60 && !pill.hidden) hidePill();
+			if (left < 2) convo.gliding = false;
 			closePopover();
 		}, { passive: true });
-		for (const over of ['scrollend', 'wheel']) scroller.addEventListener(over, () => { convo.gliding = false; }, { passive: true });
+		// On its way to the end, which a redraw doesn't stop but the player does.
+		for (const kind of ['wheel', 'touchmove', 'pointerdown', 'keydown']) scroller.addEventListener(kind, () => { convo.gliding = false; }, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
 		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src), onReport: reportMenu });
@@ -1823,6 +1868,7 @@ export function mount(container, { app, params, onClose }) {
 		if (kept && kept.ok && kept.data) {
 			convo.loaded = true;
 			convo.cached = true;
+			convo.keptSince = Number(kept.data.since) || 0;
 			apply(kept.data, false);
 			for (const m of convo.messages) convo.drawn.set(mkey(m), version(m));
 			drawThread(true);
@@ -1858,6 +1904,8 @@ export function mount(container, { app, params, onClose }) {
 		if (kept && kept.length && fresh.length && kept[0].id < fresh[0].id && fresh[0].id <= kept[kept.length - 1].id) {
 			convo.messages = kept.filter((m) => m.id < fresh[0].id).concat(fresh);
 			convo.hasMore = keptMore;
+			// What changed in those since they were kept comes with the next poll.
+			if (convo.keptSince) convo.since = Math.min(convo.since || convo.keptSince, convo.keptSince);
 		}
 		const stale = Date.now() / 1000 - STALE_UNSENT;
 		const waiting = unsentFor(convo.id).filter((m) => !convo.pending.some((p) => p.nonce === m.nonce))
@@ -1885,6 +1933,9 @@ export function mount(container, { app, params, onClose }) {
 
 	function revealUnread(convo) {
 		const box = convo.scroller;
+		// At the end already, even when what came since the kept copy set off a glide there.
+		convo.gliding = false;
+		box.scrollTop = box.scrollHeight;
 		const line = box.querySelector('.dm-unread-line');
 		if (!line) return;
 		const top = line.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
@@ -2152,7 +2203,7 @@ export function mount(container, { app, params, onClose }) {
 		// Filling in below a jump back: the reader stays put.
 		const follow = !current.holdScroll && (toEnd || nearEnd || arrivedMine);
 		current.holdScroll = false;
-		if (follow && !first && (arrivedMine || arrivedTheirs) && !calm()) {
+		if (follow && !first && (arrivedMine || arrivedTheirs || current.gliding) && !calm()) {
 			box.scrollTop = kept;
 			// On its way to the end, which a photo's height can put far off.
 			current.gliding = box.scrollHeight - box.clientHeight - kept > 1;
@@ -2204,6 +2255,7 @@ export function mount(container, { app, params, onClose }) {
 			app.toast("That message isn't here any more.", 'info');
 			return;
 		}
+		convo.gliding = false;
 		row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 		row.classList.remove('flash');
 		void row.offsetWidth;
@@ -2275,22 +2327,35 @@ export function mount(container, { app, params, onClose }) {
 		pop.querySelector('button').focus();
 	}
 
-	const onPointer = (e) => { if (popover && !popover.contains(e.target) && !e.target.closest('.dm-more')) closePopover(); };
+	const onPointer = (e) => {
+		if (!popover || popover.contains(e.target)) return;
+		// Its own button closes it itself.
+		const at = e.target.closest('.dm-more');
+		if (!at || at.getAttribute('data-fk') !== popover.dataset.anchor) closePopover();
+	};
 	const onKey = (e) => { if (e.key === 'Escape' && popover) { e.preventDefault(); e.stopPropagation(); closePopover(true); } };
 	document.addEventListener('mousedown', onPointer);
 	document.addEventListener('keydown', onKey, true);
 
+	// The last of several quick ones is what shows; one that fails goes back to what the site has.
 	async function react(m, emoji) {
 		const convo = current;
-		const before = m.reactions || { mine: null, theirs: null };
-		m.reactions = Object.assign({}, before, { mine: emoji || null });
+		const shown = () => convo.messages.find((x) => x.id === m.id) || m;
+		const held = convo.reacting.get(m.id) || { turn: 0, was: shown().reactions || { mine: null, theirs: null } };
+		const turn = ++held.turn;
+		convo.reacting.set(m.id, held);
+		shown().reactions = Object.assign({}, shown().reactions, { mine: emoji || null });
 		drawMessages(false);
 		const result = await act('reactMessage', { id: convo.raw, message: m.id, emoji });
+		const done = result.ok && result.data && result.data.message;
+		if (done) held.was = done.reactions || { mine: null, theirs: null };
+		if (turn !== held.turn) return;
+		convo.reacting.delete(m.id);
 		if (destroyed || current !== convo) return;
-		if (result.ok && result.data && result.data.message) {
-			replaceMessage(result.data.message);
+		if (done) {
+			replaceMessage(done);
 		} else {
-			m.reactions = before;
+			shown().reactions = held.was;
 			app.toast((result.error && result.error.message) || "Couldn't react to that.", 'error');
 		}
 		drawMessages(false);
@@ -2435,7 +2500,11 @@ export function mount(container, { app, params, onClose }) {
 		m.text = text;
 		drawMessages(false);
 		const result = await plainAsked(convo, (plainOk) => act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
-		if (destroyed || current !== convo) return;
+		if (destroyed || current !== convo) {
+			if (!result.ok) app.toast("Your edit wasn't saved. " + ((result.error && result.error.message) || ''), 'error');
+			if (!destroyed) loadInbox();
+			return;
+		}
 		if (result.ok && result.data && result.data.message) {
 			replaceMessage(result.data.message);
 		} else {
@@ -2454,6 +2523,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function deleteMessage(m) {
+		const convo = current;
 		const ok = await app.confirm({
 			title: 'Delete this message?',
 			message: 'It will be deleted for you and ' + ((current.with && current.with.username) || 'them') + '.',
@@ -2461,13 +2531,13 @@ export function mount(container, { app, params, onClose }) {
 			danger: true
 		});
 		if (!ok) return;
-		const convo = current;
 		const result = await act('deleteMessage', { message: m.id, id: convo.raw });
-		if (destroyed || current !== convo) return;
 		if (!result.ok) {
 			app.toast(result.error.message, 'error');
 			return;
 		}
+		if (destroyed) return;
+		if (current !== convo) { loadInbox(); return; }
 		replaceMessage(result.data.message);
 		drawMessages(false);
 		loadInbox();
@@ -2669,6 +2739,7 @@ export function mount(container, { app, params, onClose }) {
 		if (mountedIn !== epoch) return;
 		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
 		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
+		else if (pending.state === 'dropped') return;
 		else {
 			const error = (result && result.error) || {};
 			const final = error.status === 400 || (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code));
@@ -2730,6 +2801,7 @@ export function mount(container, { app, params, onClose }) {
 		}
 		const list = Array.isArray(result.data.messages) ? result.data.messages : [];
 		if (!list.some((m) => m.id === id)) {
+			if (list.length && list[0].id < id) return true;
 			// An older app hands back the newest page: earlier ones until it's there.
 			for (let pages = 0; current === convo && !destroyed && pages < 40 && convo.hasMore && !convo.messages.some((m) => m.id === id); pages++) {
 				if (!(await olderPage(convo))) break;
@@ -2794,6 +2866,7 @@ export function mount(container, { app, params, onClose }) {
 		const convo = current;
 		const result = await act('readMessages', { id: convo.raw, upTo: theirs[theirs.length - 1].id });
 		if (destroyed || !result.ok) return;
+		inboxChanged();
 		for (const m of theirs) m.read = true;
 		const row = inbox && Array.isArray(inbox.conversations) && inbox.conversations.find((c) => key(c.with && c.with.id) === convo.id);
 		if (row) row.unread = 0;
@@ -2847,8 +2920,8 @@ export function mount(container, { app, params, onClose }) {
 			// Words being selected stay put: the redraw waits until they're let go of.
 			if (selectingIn(convo.scroller)) convo.redrawLater = true;
 			else drawThread(false);
-			markRead();
 		}
+		markRead();
 	}
 
 	function sendWaiting(convo) {
@@ -2972,7 +3045,8 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function report(m, reason) {
-		const name = (current && current.with && current.with.username) || 'They';
+		const convo = current;
+		const name = (convo && convo.with && convo.with.username) || 'They';
 		const note = await app.confirm({
 			title: 'Report this message?',
 			message: "We'll take a look" + (m.photo && !m.photo.broken ? ', at the photo too' : '') + '. ' + name + " won't know who reported it.",
@@ -2988,9 +3062,9 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		app.toast("Thanks for telling us. We'll take a look.", 'success');
-		if (current && current.with && !current.blocked) {
-			const block = await app.confirm({ title: 'Block ' + current.with.username + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
-			if (block) setBlocked(current.with, true, null, true);
+		if (!destroyed && convo && convo.with && !convo.blocked) {
+			const block = await app.confirm({ title: 'Block ' + convo.with.username + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
+			if (block) setBlocked(convo.with, true, null, true);
 		}
 	}
 
@@ -3005,6 +3079,7 @@ export function mount(container, { app, params, onClose }) {
 				: (result.error && result.error.message) || "Couldn't change that.", 'error');
 			return;
 		}
+		inboxChanged();
 		const muted = (result.data && result.data.muted) || null;
 		const row = shownConversations().find((c) => key(c.with && c.with.id) === id);
 		if (row) row.muted = muted;
@@ -3035,7 +3110,13 @@ export function mount(container, { app, params, onClose }) {
 				: (result.error && result.error.message) || "Couldn't delete that.", 'error');
 			return;
 		}
+		inboxChanged();
 		const id = key(person.id);
+		for (const p of attachedTo(id)) detach(id, p);
+		for (const m of unsentFor(id)) if (m.photo) act('dropPhoto', { nonce: m.nonce });
+		if (current && current.id === id) for (const m of current.pending) m.state = 'dropped';
+		setUnsent(id, []);
+		setDraft(id, '');
 		const gone = (c) => key(c.with && c.with.id) !== id;
 		if (inbox && Array.isArray(inbox.conversations)) inbox.conversations = inbox.conversations.filter(gone);
 		older.list = older.list.filter(gone);
@@ -3095,6 +3176,13 @@ export function mount(container, { app, params, onClose }) {
 	}, 30000);
 	const offConversations = app.on('conversations', (result) => { if (result && result.ok && !picking) renderInbox(result); });
 
+	showDraft = (id) => {
+		if (current && current.id === id && current.field && !current.editing) {
+			current.field.value = draftFor(id);
+			current.sync();
+		} else if (!picking && !searching && inbox) drawInbox();
+	};
+
 	drawInbox();
 	loadInbox(true);
 	// Drafts show in the inbox once what's kept has been read.
@@ -3121,6 +3209,7 @@ export function mount(container, { app, params, onClose }) {
 		},
 		destroy() {
 			destroyed = true;
+			showDraft = null;
 			onAttached(null);
 			if (current) current.photos.close();
 			if (searching) { clearTimeout(searching.timer); clearTimeout(searching.retry); }

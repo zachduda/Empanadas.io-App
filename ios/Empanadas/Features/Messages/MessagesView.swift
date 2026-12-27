@@ -100,6 +100,9 @@ struct MessagesView: View {
                 switch ask {
                 case .compose: composing = true
                 case .search: searchShown = true
+                case .approve(let code):
+                    inboxHistoryStart = .approve(code)
+                    showingHistory = true
                 }
             }
         }
@@ -649,6 +652,7 @@ private struct SearchResults: View {
             out.append(model.isOnline ? String(localized: "Couldn't search on Empanadas.io. Showing encrypted messages found on this \(AccountAPI.deviceLabel).")
                                       : String(localized: "You're offline. Showing encrypted messages found on this \(AccountAPI.deviceLabel)."))
         }
+        if search.moreFailed { out.append(String(localized: "Couldn't load more results. Try again.")) }
         if search.tooShort { out.append(String(localized: "Type a longer word to search every conversation.")) }
         if search.indexing { out.append(String(localized: "Still looking through encrypted conversations on this \(AccountAPI.deviceLabel)\u{2026}")) }
         if search.unsearchable > 0 { out.append(String(localized: "\(search.unsearchable) encrypted messages from before this \(AccountAPI.deviceLabel) had a key can't be searched here.")) }

@@ -3329,6 +3329,16 @@
         }
       }
     },
+    "Couldn't load more results. Try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar más resultados. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Couldn't load that message. Check your connection and try again." : {
       "localizations" : {
         "es" : {

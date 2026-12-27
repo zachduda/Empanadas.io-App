@@ -102,7 +102,8 @@ async function main() {
 
 	const consoleErrors = [];
 	const win = await electronApp.firstWindow();
-	win.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+	// The photo step asks for one with a made-up key, to be refused.
+	win.on('console', (msg) => { if (msg.type() === 'error' && !msg.location().url.endsWith('/__photo?m=1&k=x')) consoleErrors.push(msg.text()); });
 	win.on('pageerror', (err) => consoleErrors.push(String(err)));
 
 	const shot = async (name) => {
@@ -383,6 +384,13 @@ async function main() {
 		await shot('06-messages');
 	});
 
+	await step('Messages: a notification reply that could not be sent waits in the box', async () => {
+		await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).webContents
+			.send('native:data', { key: 'replyUnsent', result: { id: 'ab12cd34-1111-4111-8111-111111111111', text: 'not sent yet' } }));
+		await until('the reply to be in the box', () => win.$eval('.dm-field', (e) => e.value === 'not sent yet'));
+		await win.fill('.dm-field', '');
+	});
+
 	await step('Messages: a search finds a message and opens it', async () => {
 		await win.fill('.dm-search .field', 'RACE');
 		await win.waitForSelector('.dm-hit:has-text("want to race to 25?") mark');
@@ -615,6 +623,19 @@ async function main() {
 		await until('its file to go', () => fs.readdirSync(path.join(userData, 'Messages', 'unsent-photos')).length === 0);
 		await wait(1000);
 		assert.strictEqual(sent().length, before + 1, 'sent more than once');
+	});
+
+	await step('Messages: several sent in a row end at the newest', async () => {
+		const box = '.dm-scroll';
+		for (const gap of [20, 20, 45, 145]) {
+			for (let i = 0; i < 4; i++) {
+				await win.fill('.dm-field', 'one of several ' + 'words '.repeat(60));
+				await win.keyboard.press('Enter');
+				await wait(gap);
+			}
+			await wait(1500);
+			assert.ok(await win.$eval(box, (b) => b.scrollHeight - b.scrollTop - b.clientHeight < 2), 'stopped short of the end');
+		}
 	});
 
 	await step('My Profile', async () => {

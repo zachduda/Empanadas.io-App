@@ -19,6 +19,7 @@ final class MessageSearchModel {
     private(set) var hits: [Hit] = []
     private(set) var isSearching = false
     private(set) var isLoadingMore = false
+    private(set) var moreFailed = false
     private(set) var hasMore = false
     private(set) var tooShort = false
     private(set) var offline = false
@@ -48,11 +49,13 @@ final class MessageSearchModel {
             next = nil
             hasMore = false
             tooShort = false
+            isSearching = false
             searched = q
             return
         }
         isSearching = true
-        defer { isSearching = false }
+        // Not an earlier one's end, while this one still looks.
+        defer { if q == asked { isSearching = false } }
         var encrypted: [String] = []
         do {
             let answer = try await app.account.searchMessages(q)
@@ -73,6 +76,7 @@ final class MessageSearchModel {
             offline = true
         }
         searched = q
+        moreFailed = false
         await merge()
         if !encrypted.isEmpty { walk(encrypted, app: app) }
     }
@@ -82,7 +86,16 @@ final class MessageSearchModel {
         isLoadingMore = true
         defer { isLoadingMore = false }
         let q = searched
-        guard let answer = try? await app.account.searchMessages(q, before: before), q == searched else { return }
+        moreFailed = false
+        let answer: MessageSearch
+        do {
+            answer = try await app.account.searchMessages(q, before: before)
+        } catch {
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            if q == searched, !(error is CancellationError) { moreFailed = true }
+            return
+        }
+        guard q == searched else { return }
         let known = Set(site.map(\.id))
         site += answer.results.filter { !known.contains($0.message.id) }.map { Hit(person: $0.with, message: $0.message, onDevice: false) }
         next = answer.next
@@ -124,19 +137,31 @@ final class MessageSearchModel {
         walking = Task { [weak self] in
             while !Task.isCancelled, Self.mayWalk(app), let player = self?.nextToWalk() {
                 var at = MessageSearchIndex.progress(player: player)
+                // Walked before it was noted how far up that reached: once more, as there may be gaps.
+                if MessageSearchIndex.reached(player: player) == 0 { at = (nil, false) }
                 var finished = false
                 while !Task.isCancelled, generation == MessageSearchIndex.generation, Self.mayWalk(app) {
                     if self?.indexing == false { self?.indexing = true }
                     if at.done {
-                        let newest = MessageSearchIndex.newest(player: player)
-                        if newest > 0 { _ = try? await app.account.thread(with: player, after: newest, peek: true) }
-                        finished = true
-                        break
+                        let reached = MessageSearchIndex.reached(player: player)
+                        guard reached > 0, let thread = try? await app.account.thread(with: player, after: reached, peek: true),
+                              generation == MessageSearchIndex.generation, let newest = thread.messages.map(\.id).max(), newest > reached else {
+                            finished = true
+                            break
+                        }
+                        MessageSearchIndex.setReached(player: player, newest)
+                        await self?.merge()
+                        guard thread.hasNewer else {
+                            finished = true
+                            break
+                        }
+                        try? await Task.sleep(for: Self.walkPause)
+                        continue
                     }
-
                     guard let thread = try? await app.account.thread(with: player, before: at.before, peek: true) else { break }
                     guard generation == MessageSearchIndex.generation else { break }
                     let oldest = thread.messages.map(\.id).filter { $0 > 0 }.min()
+                    if at.before == nil, let newest = thread.messages.map(\.id).max() { MessageSearchIndex.setReached(player: player, newest) }
                     at = (oldest, !thread.hasMore || oldest == nil)
                     MessageSearchIndex.setProgress(player: player, before: at.before, done: at.done)
                     await self?.merge()

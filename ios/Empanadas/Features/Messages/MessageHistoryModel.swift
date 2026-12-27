@@ -32,6 +32,11 @@ enum BackupAsk {
         UserDefaults.standard.set(was.times + 1, forKey: declinesKey)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: declinedAtKey)
     }
+
+    /// At sign-out: the next account hasn't been asked.
+    static func clear() {
+        for key in [declinesKey, declinedAtKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
 }
 
 @MainActor
@@ -189,7 +194,8 @@ final class MessageHistoryModel {
             job = nil
         }
         if case .showCode = step, receiving == nil { Task { await app.account.pairCancel() } }
-        app.account.cancelHistory()
+        // Not a friend's copy, which their conversation is sending.
+        if app.account.historyRestoring == nil { app.account.cancelHistory() }
         reset()
         Task { await refresh(app: app) }
     }
@@ -405,7 +411,7 @@ final class MessageHistoryModel {
         return state.set && state.pin && state.passkeys.isEmpty && !state.accountPasskeys.isEmpty
     }
 
-    private static func passkeyError(_ error: Error) -> String? {
+    private static func passkeyError(_ error: Error, usedPin: Bool = false) -> String? {
         if #available(iOS 18.0, *), let failure = error as? PasskeyPRF.Failure {
             switch failure {
             case .cancelled: return nil
@@ -416,6 +422,7 @@ final class MessageHistoryModel {
         if let refusal = error as? MessageRefusal {
             switch refusal.reason {
             case "not_passkey": return String(localized: "That passkey isn't on your account. Add it in Settings under Passkeys first.")
+            case "not_found" where usedPin: return String(localized: "Your backup changed on another device. Open Encrypted Messages again and try again.")
             case "wrong_key", "not_found": return String(localized: "That passkey doesn't match. Try another, or use your Backup PIN.")
             default: break
             }
@@ -476,7 +483,7 @@ final class MessageHistoryModel {
         } catch {
             pin = ""
             guard !Task.isCancelled else { return }
-            self.error = Self.passkeyError(error)
+            self.error = Self.passkeyError(error, usedPin: withPin)
             step = .menu
             return
         }
@@ -537,7 +544,7 @@ final class MessageHistoryModel {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            self.error = Self.passkeyError(error)
+            self.error = Self.passkeyError(error, usedPin: typed != nil)
             step = typed == nil ? .menu : .cloudPin
             return
         }
@@ -623,7 +630,7 @@ final class MessageHistoryModel {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            self.error = Self.passkeyError(error)
+            self.error = Self.passkeyError(error, usedPin: !keepWithPasskey)
             step = .menu
             return
         }

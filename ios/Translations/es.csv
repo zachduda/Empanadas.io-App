@@ -273,6 +273,7 @@ app.c7adcc07,,Couldn't Forget This {text},No se pudo olvidar este {text}
 app.1a493adc,,Couldn't Load Earlier Messages. Try Again,No se pudieron cargar los mensajes anteriores. Intentar de nuevo
 app.22cd4802,,Couldn't Load It,No se pudo cargar
 app.9974a99b,,Couldn't Load Messages,No se pudieron cargar los mensajes
+app.de68d826,,Couldn't load more results. Try again.,No se pudieron cargar más resultados. Inténtalo de nuevo.
 app.41c86c09,,Couldn't load that message. Check your connection and try again.,No se pudo cargar ese mensaje. Revisa tu conexión e inténtalo de nuevo.
 app.410a1971,,Couldn't Load the Form,No se pudo cargar el formulario
 app.1a84f3b0,,Couldn't load the latest messages.,No se pudieron cargar los últimos mensajes.
