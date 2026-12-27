@@ -8,7 +8,7 @@ const LEAD = {
 	deleted: 'Your account was deleted. Thanks for playing!'
 };
 
-export function mount(container, { session, signin }) {
+export function mount(container, { session, signin, onStart }) {
 	const panel = h('div', { class: 'panel' });
 	const root = h('div', { class: 'welcome' }, h('div', { class: 'glow' }), panel);
 	replace(container, root);
@@ -30,9 +30,10 @@ export function mount(container, { session, signin }) {
 		}
 		if (waiting) {
 			replace(panel, top,
-				h('p', { class: 'lead' }, "Finish in your browser. You'll come straight back here."),
+				error ? h('div', { class: 'error', role: 'alert' }, error)
+					: h('p', { class: 'lead' }, "Finish in your browser. You'll come straight back here."),
 				h('div', { class: 'waiting' },
-					h('div', { class: 'spinner' }),
+					error ? null : h('div', { class: 'spinner' }),
 					h('div', { class: 'choices', style: { width: '100%' } },
 						button('Open the Browser Again', () => start(session.mode || 'login'), { kind: 'ghost large' }),
 						window.native.session.copyLink ? button('Copy Link', async (e) => {
@@ -44,6 +45,8 @@ export function mount(container, { session, signin }) {
 						button('Cancel', (e) => busy(e.currentTarget, async () => {
 							await window.native.session.cancel().catch(() => {});
 							waiting = false;
+							error = null;
+							if (onStart) onStart();
 							draw();
 						}), { kind: 'quiet' }))));
 			return;
@@ -63,6 +66,7 @@ export function mount(container, { session, signin }) {
 		if (starting) return;
 		starting = true;
 		error = null;
+		if (onStart) onStart();
 		try {
 			session = Object.assign({}, session, await window.native.session.signIn(mode));
 			waiting = true;

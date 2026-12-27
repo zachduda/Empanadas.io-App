@@ -580,7 +580,7 @@ function applySession(session) {
 		state.unreadMessages = 0;
 		closeMessages(true);
 		if (state.current && state.current.destroy) state.current.destroy();
-		state.current = welcome.mount($('content'), { app, session: state.session, signin: state.signin });
+		state.current = welcome.mount($('content'), { app, session: state.session, signin: state.signin, onStart: () => { state.signin = null; } });
 		drawTitlebar();
 		return;
 	}

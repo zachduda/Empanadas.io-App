@@ -193,12 +193,30 @@ async function main() {
 		assert.ok(!site.state.sessions.size, 'a session was made');
 	});
 
-	await step('the browser\'s empanadas-io://signin link signs the app in', async () => {
+	const openedBeyond = (count) => until('the browser to open again', async () => {
+		const list = await electronApp.evaluate(() => global.__e2eOpened);
+		return list.length > count ? list : null;
+	});
+
+	await step('a sign-in that can\'t reach the site says so, and the browser can be opened again', async () => {
 		await win.click('text=Yup! Sign In');
-		const all = await until('the browser to open again', async () => {
-			const list = await electronApp.evaluate(() => global.__e2eOpened);
-			return list.length >= 2 ? list : null;
-		});
+		const first = await openedBeyond(1);
+		site.state.down = true;
+		await signInFrom(first[first.length - 1]);
+		await win.waitForSelector('.welcome .error', { timeout: 15000 });
+		site.state.down = false;
+		await win.click('text=Open the Browser Again');
+		await openedBeyond(first.length);
+		await win.waitForSelector('text=Finish in your browser');
+		assert.strictEqual(await win.locator('.welcome .error').count(), 0, 'the old error still shows');
+		await win.click('.welcome >> text=Cancel');
+		await win.waitForSelector('text=Yup! Sign In');
+	});
+
+	await step('the browser\'s empanadas-io://signin link signs the app in', async () => {
+		const before = (await electronApp.evaluate(() => global.__e2eOpened)).length;
+		await win.click('text=Yup! Sign In');
+		const all = await openedBeyond(before);
 		await signInFrom(all[all.length - 1]);
 		await win.waitForSelector('.greeting', { timeout: 20000 });
 		if (await win.locator('.about-messages').count()) {
