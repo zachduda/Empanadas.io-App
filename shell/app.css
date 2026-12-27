@@ -1618,6 +1618,13 @@ button.dm-conv:hover .avatar { transform: scale(1.06); }
 .dm-photo-note svg { width: 24px; height: 24px; opacity: .7; }
 .dm-photo-note.loading svg { animation: dm-photo-wait 1.4s ease-in-out infinite; }
 @keyframes dm-photo-wait { 50% { opacity: .25; } }
+.dm-photo-box { position: relative; overflow: hidden; }
+.dm-photo-report { display: none; }
+.veiled .dm-photo { position: relative; min-height: 170px; cursor: pointer; }
+.veiled .dm-photo img { position: absolute; inset: 0; filter: blur(28px); transform: scale(1.25); }
+.dm-photo-veil { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 10px 10px 50px; background: rgba(12, 14, 24, .62); color: #fff; font-size: 12.5px; text-align: center; }
+.dm-photo-veil svg { width: 22px; height: 22px; margin-bottom: 4px; }
+.veiled .dm-photo-report { display: inline-flex; position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: rgba(12, 14, 24, .55); border: 1px solid rgba(255, 255, 255, .45); color: #fff; }
 .dm-caption { padding: 8px 13px; white-space: pre-wrap; }
 .dm-viewer { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: #0a0c12; color: #fff; animation: fade .15s ease-out; }
 /* Clear of the close button. */

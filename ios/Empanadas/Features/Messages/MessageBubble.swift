@@ -56,6 +56,8 @@ struct Bubble: View {
     var photo: PhotoBubble.Source?
     /// The photo is on its way up.
     var sending = false
+    /// From a blurred photo.
+    var report: ((ReportReason) -> Void)?
 
     private var bigEmoji: Bool { !muted && photo == nil && MessageText.isEmojiOnly(text) }
 
@@ -101,12 +103,12 @@ struct Bubble: View {
     }
 
     private var label: String {
-        if photo != nil { return Self.photoLabel(fromMe: fromMe, sender: sender, caption: text) }
+        if photo != nil { return Self.photoLabel(fromMe: fromMe, sender: sender, caption: text, veiled: photo?.isVeiled == true) }
         return (fromMe ? String(localized: "You") : sender) + ": " + text
     }
 
-    static func photoLabel(fromMe: Bool, sender: String, caption: String) -> String {
-        let what = fromMe ? String(localized: "Photo you sent") : String(localized: "Photo from \(sender)")
+    static func photoLabel(fromMe: Bool, sender: String, caption: String, veiled: Bool = false) -> String {
+        let what = fromMe ? String(localized: "Photo you sent") : veiled ? String(localized: "Photo from \(sender), which might be sensitive") : String(localized: "Photo from \(sender)")
         return caption.isEmpty ? what : what + ": " + caption
     }
 
@@ -122,9 +124,9 @@ struct Bubble: View {
     @ViewBuilder
     private var filled: some View {
         if let photo {
-            let size = PhotoBubble.size(of: photo.photo, captioned: !text.isEmpty, wide: width == .regular)
+            let size = PhotoBubble.size(of: photo.photo, captioned: !text.isEmpty, wide: width == .regular, veiled: photo.isVeiled)
             VStack(alignment: .leading, spacing: 0) {
-                PhotoBubble(source: photo, size: size)
+                PhotoBubble(source: photo, size: size, report: report)
                     .overlay {
                         if sending { ProgressView().padding(12).background(.regularMaterial, in: Circle()) }
                     }

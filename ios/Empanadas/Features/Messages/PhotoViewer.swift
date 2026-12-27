@@ -12,10 +12,21 @@ struct PhotoViewer: View {
     @State private var trouble: MessagePhotos.Trouble?
     @State private var tries = 0
 
+    private var isVeiled: Bool { PhotoBubble.Source.message(message).isVeiled }
+
     var body: some View {
         ZStack {
             Color.black
-            if let image {
+            if image != nil, isVeiled {
+                ContentUnavailableView {
+                    Label("This might be sensitive", systemImage: "eye.slash")
+                } actions: {
+                    Button("View Photo") {
+                        if let photo = message.photo { MessagePhotos.shared.reveal(photo) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            } else if let image {
                 ZoomingImage(photo: image, label: Bubble.photoLabel(fromMe: message.fromMe, sender: sender, caption: message.caption)) { dismiss() }
             } else if let trouble {
                 ContentUnavailableView {
@@ -74,7 +85,7 @@ struct PhotoViewer: View {
             button("square.and.arrow.up", String(localized: "Share Photo")) {
                 if let image { Task { ShareSheet.present([await image.shareable()]) } }
             }
-            .disabled(image == nil)
+            .disabled(image == nil || isVeiled)
         }
         // As far as the system's own bars grow. Holding a button shows it large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)

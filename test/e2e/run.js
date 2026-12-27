@@ -452,6 +452,44 @@ async function main() {
 		assert.ok(!(await win.evaluate(() => fetch('/__photo?m=1&k=x').then((r) => r.ok))), 'an address of its own making opened a photo');
 	});
 
+	await step('Messages: a photo is blurred only when the check finds something, until it is clicked', async () => {
+		const jpeg = (look) => execFileSync('convert', ['-size', '900x700', look, '-quality', '85', 'jpg:-'], { maxBuffer: 8 << 20 });
+		const friend = 'ab12cd34-1111-4111-8111-111111111111';
+		// The real check, in its worker under the app's own rules.
+		const answer = await win.evaluate(async () => {
+			const canvas = new OffscreenCanvas(300, 300);
+			canvas.getContext('2d').fillRect(0, 0, 300, 300);
+			const bytes = await (await canvas.convertToBlob({ type: 'image/jpeg' })).arrayBuffer();
+			const worker = new Worker('/safety/check_worker.js');
+			return new Promise((done) => { worker.onmessage = (e) => done(e.data); worker.onerror = () => done('error'); worker.postMessage({ id: 1, bytes, type: 'image/jpeg' }); });
+		});
+		assert.deepStrictEqual(answer, { id: 1, found: false });
+		assert.strictEqual(await win.locator('.dm-photo-box.veiled').count(), 0, 'a harmless photo was blurred');
+
+		await win.evaluate(() => {
+			const post = Worker.prototype.postMessage;
+			window.unveil = () => { Worker.prototype.postMessage = post; };
+			Worker.prototype.postMessage = function (m) { this.dispatchEvent(new MessageEvent('message', { data: { id: m.id, found: true } })); };
+		});
+		const id = await site.state.sendPhoto(friend, jpeg('plasma:red-blue'), '');
+		const box = '.dm-row[data-id="' + id + '"] .dm-photo-box';
+		await win.waitForSelector(box + '.veiled img', { timeout: 15000 });
+		await shot('06-messages-photo-veiled');
+		await pickFromMenu('Report as Harmful or Abusive Content');
+		await win.click(box + ' .dm-photo-report');
+		await win.click('.modal button:has-text("Report")');
+		await until('the report', () => site.state.reports.length);
+		assert.deepStrictEqual([site.state.reports[0].message, site.state.reports[0].reason], [id, 'harmful']);
+		await win.click('.modal button:has-text("Not Now")');
+		site.state.reports.length = 0;
+		await win.click(box + ' .dm-photo');
+		assert.deepStrictEqual([await win.locator('.dm-photo-box.veiled').count(), await win.locator('.dm-viewer').count()], [0, 0]);
+		await win.click(box + ' .dm-photo');
+		await win.waitForSelector('.dm-viewer img');
+		await win.keyboard.press('Escape');
+		await win.evaluate(() => window.unveil());
+	});
+
 	await step('Messages: photos are compressed here to a 1080p WebP, shown while they go, and arrive as they left', async () => {
 		const friend = 'ab12cd34-1111-4111-8111-111111111111';
 		const picture = (name, ...args) => {

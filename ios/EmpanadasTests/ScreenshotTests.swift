@@ -49,6 +49,7 @@ final class ScreenshotTests: XCTestCase {
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
         Screen(name: "photos", view: { AnyView(photos) }),
         Screen(name: "photo", view: { AnyView(photo) }),
+        Screen(name: "photo-veiled", view: { AnyView(veil) }),
         Screen(name: "find-friends", route: ProfileRoute.findFriends),
         Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
         Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
@@ -111,6 +112,18 @@ final class ScreenshotTests: XCTestCase {
         draft.add([{ plate }, { plate }, { try await Task.sleep(for: .seconds(60)); return nil }], maxBytes: nil, webp: true) { _ in }
         draft.advance(draft.items[2].id, to: 0.62)
         return NavigationStack { ConversationView(id: DemoData.palID, name: "pal") }
+    }
+
+    private static var veil: some View {
+        let still = UIImage(data: DemoData.plate) ?? UIImage()
+        return VStack(spacing: 20) {
+            ForEach([CGSize(width: 260, height: 195), CGSize(width: 200, height: 170)], id: \.width) { size in
+                PhotoVeil(photo: OpenedPhoto(still: still), size: size) { _ in }
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground))
     }
 
     private static var photo: some View {

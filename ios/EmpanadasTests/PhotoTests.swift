@@ -13,6 +13,7 @@ final class PhotoTests: XCTestCase {
         MessageKeychain.inMemory = [:]
         OfflineStore.clear()
         MessageStore.forget()
+        MessagePhotos.shared.check = { await PhotoCheck.shared.isSensitive($0) }
         PhotoSite.reset()
         UserDefaults.standard.removeObject(forKey: MessageDeviceBook.encryptedKey)
         UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
@@ -619,8 +620,8 @@ final class PhotoTests: XCTestCase {
         let photo = try XCTUnwrap(message.photo)
         XCTAssertFalse(message.untraced)
         XCTAssertFalse(MessagePhotos.shared.isKept(photo, in: message.id))
-        async let one = MessagePhotos.shared.image(photo, in: message.id, account: app.account)
-        async let two = MessagePhotos.shared.image(photo, in: message.id, account: app.account)
+        async let one = MessagePhotos.shared.image(photo, in: message.id, theirs: true, account: app.account)
+        async let two = MessagePhotos.shared.image(photo, in: message.id, theirs: true, account: app.account)
         let images = try await [one, two]
         XCTAssertEqual(images.map(\.still.size), [CGSize(width: 640, height: 480), CGSize(width: 640, height: 480)])
         XCTAssertEqual(PhotoSite.fetches, 1)
@@ -628,6 +629,65 @@ final class PhotoTests: XCTestCase {
         PhotoSite.isOffline = true
         _ = try await MessagePhotos.shared.whole(message, account: app.account)
         XCTAssertEqual(PhotoSite.fetches, 1, "from this device")
+    }
+
+    /// The website's engine gave these for the same pixels.
+    func testTheCheckScoresAsTheWebsiteDoes() async throws {
+        func look(_ color: (Int, Int) -> (Int, Int, Int)) throws -> CGImage {
+            let side = PhotoCheck.side
+            var bytes: [UInt8] = []
+            for y in 0..<side {
+                for x in 0..<side {
+                    let (red, green, blue) = color(x, y)
+                    bytes += [UInt8(red), UInt8(green), UInt8(blue), 255]
+                }
+            }
+            let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
+            return try XCTUnwrap(CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: side * 4,
+                                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        }
+        let ramp = try look { x, y in (x, y, (x + y) >> 1) }
+        let tiles = try look { x, y in
+            let light = ((x >> 4) + (y >> 4)) & 1 == 1
+            return light ? (230, 170, 140) : (60, 30, 20)
+        }
+        let weave = try look { x, y in ((x ^ y) & 255, (x * 3) & 255, (y * 5) & 255) }
+        let right: [[Float]] = [[0.8874, 0.0202, 0.0874, 0.004, 0.0009], [0.0113, 0.0013, 0.9865, 0.0008, 0.0001], [0.0451, 0.0001, 0.9548, 0, 0]]
+        for (look, expected) in zip([ramp, tiles, weave], right) {
+            nonisolated(unsafe) let image = look
+            let scores = try await PhotoCheck.shared.scores(image)
+            XCTAssertEqual(scores.count, expected.count)
+            for (score, right) in zip(scores, expected) { XCTAssertEqual(score, right, accuracy: 0.05, "\(scores)") }
+        }
+        XCTAssertTrue(PhotoCheck.isSensitive([0, 0.3, 0.4, 0.3, 0]))
+        XCTAssertTrue(PhotoCheck.isSensitive([0, 0, 0.1, 0.1, 0.8]))
+        XCTAssertFalse(PhotoCheck.isSensitive([0, 0, 0.2, 0, 0.8]))
+    }
+
+    func testOnlyWhatTheCheckFindsIsBlurredUntilAskedFor() async throws {
+        let app = makeApp()
+        try PhotoSite.receive(picture(300, 200, .systemRed), "")
+        try PhotoSite.receive(picture(200, 300), "")
+        MessagePhotos.shared.check = { MessagePhoto.size(of: $0)?.width == 300 }
+        let messages = await opened(app).messages
+        for message in messages { _ = try await MessagePhotos.shared.image(try XCTUnwrap(message.photo), in: message.id, theirs: true, account: app.account) }
+        XCTAssertEqual(messages.map { PhotoBubble.Source.message($0).isVeiled }, [true, false])
+        MessagePhotos.shared.reveal(try XCTUnwrap(messages[0].photo))
+        _ = try await MessagePhotos.shared.whole(messages[0], account: app.account)
+        XCTAssertFalse(PhotoBubble.Source.message(messages[0]).isVeiled, "asked for once")
+    }
+
+    func testOnesOwnPhotoIsNeverChecked() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        MessagePhotos.shared.check = { _ in true }
+        try await attach([picture()], to: conversation)
+        conversation.send(app: app)
+        try await wait { conversation.pending.isEmpty }
+        let message = try XCTUnwrap(conversation.messages.last)
+        _ = try await MessagePhotos.shared.whole(message, account: app.account)
+        XCTAssertTrue(MessagePhotos.shared.veiled.isEmpty)
     }
 
     func testAPhotoThatIsGoneOrNotTheSendersSaysSo() async throws {
@@ -684,7 +744,7 @@ final class PhotoTests: XCTestCase {
         try PhotoSite.receive(picture(), "")
         let conversation = await opened(app)
         let message = try XCTUnwrap(conversation.messages.first), photo = try XCTUnwrap(message.photo)
-        _ = try await MessagePhotos.shared.image(photo, in: 1, account: app.account)
+        _ = try await MessagePhotos.shared.image(photo, in: 1, theirs: true, account: app.account)
         try await wait { self.isOnDisk(1) }
         PhotoSite.delete(1)
         await conversation.poll(app: app)

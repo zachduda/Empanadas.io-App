@@ -5058,6 +5058,16 @@
         }
       }
     },
+    "Harmful or Abusive Content" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenido dañino o abusivo"
+          }
+        }
+      }
+    },
     "Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you." : {
       "localizations" : {
         "es" : {
@@ -7691,6 +7701,16 @@
         }
       }
     },
+    "Photo from %@, which might be sensitive" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto de %@, que puede ser delicada"
+          }
+        }
+      }
+    },
     "Photo you sent" : {
       "localizations" : {
         "es" : {
@@ -10178,6 +10198,16 @@
         }
       }
     },
+    "Tap to view" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca para ver"
+          }
+        }
+      }
+    },
     "Taurus" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11040,6 +11070,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esto crea un respaldo nuevo con los mensajes que este %@ puede leer. No incluye lo que solo podían leer tus otros dispositivos."
+          }
+        }
+      }
+    },
+    "This might be sensitive" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto puede ser delicado"
           }
         }
       }
@@ -12218,6 +12258,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ver en %@"
+          }
+        }
+      }
+    },
+    "View Photo" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver foto"
           }
         }
       }

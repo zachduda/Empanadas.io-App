@@ -39,6 +39,7 @@ const REPORT_REASONS = [
 	{ id: 'spam', label: 'Spam' },
 	{ id: 'harassment', label: 'Harassment or Bullying' },
 	{ id: 'inappropriate', label: 'Inappropriate Content' },
+	{ id: 'harmful', label: 'Harmful or Abusive Content' },
 	{ id: 'other', label: 'Something Else' }
 ];
 
@@ -1807,7 +1808,7 @@ export function mount(container, { app, params, onClose }) {
 		for (const over of ['scrollend', 'wheel']) scroller.addEventListener(over, () => { convo.gliding = false; }, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
-		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src) });
+		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src), onReport: reportMenu });
 		Object.assign(convo, { head, scroller, footer, pill, pillText, offline, photos, footerMode: null, field: null });
 		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, h('div', { class: 'dm-dock' }, pill, footer));
 		replace(main, thread);
@@ -2954,6 +2955,10 @@ export function mount(container, { app, params, onClose }) {
 			else if (choice === 'copy') copyMessage(m);
 			else if (String(choice).startsWith('report:')) report(m, String(choice).slice(7));
 		});
+	}
+
+	function reportMenu(m) {
+		app.contextMenu(REPORT_REASONS.map((r) => ({ id: r.id, label: 'Report as ' + r.label + '…' })), (reason) => { if (reason) report(m, reason); });
 	}
 
 	function unsentMenu(m) {

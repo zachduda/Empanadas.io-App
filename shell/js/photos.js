@@ -17,17 +17,42 @@ export function pictureAt(src) {
 	return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? src + '&still=1' : src;
 }
 
+// Whether a photo may be nudity, as this computer alone works out (Content/Safety): true, false, or null when it can't. The answer goes nowhere.
+const CHECK_WAIT = 10000;
+let checker = null, asked = 0;
+const checks = new Map();
+async function sensitive(src) {
+	if (checker === false) return null;
+	try {
+		const picture = await (await fetch(src)).blob();
+		const bytes = await picture.arrayBuffer();
+		if (!checker) {
+			checker = new Worker('/safety/check_worker.js');
+			const answer = (id, found) => { const done = checks.get(id); checks.delete(id); if (done) done(found); };
+			checker.onmessage = (e) => answer(e.data.id, e.data.failed ? null : e.data.found);
+			checker.onerror = () => { checker = false; for (const id of [...checks.keys()]) answer(id, null); };
+		}
+		return await new Promise((done) => {
+			const id = ++asked;
+			checks.set(id, done);
+			checker.postMessage({ id, bytes, type: picture.type }, [bytes]);
+		});
+	} catch (err) {
+		return null;
+	}
+}
+
 // Room for a caption's words, whatever the photo's shape.
 export function photoWidth({ width = WIDEST, height = 240, caption = '' }) {
 	return Math.max(caption ? 220 : 140, Math.round(width * Math.min(1, WIDEST / width, TALLEST / height)));
 }
 
-export function photoName(m, them) {
-	return (m.from_me ? 'Photo you sent' : 'Photo from ' + (them || 'them')) + (m.photo.caption ? ': ' + m.photo.caption : '');
+export function photoName(m, them, veiled) {
+	return (m.from_me ? 'Photo you sent' : 'Photo from ' + (them || 'them')) + (veiled ? ', which might be sensitive' : '') + (m.photo.caption ? ': ' + m.photo.caption : '');
 }
 
-// One conversation's. them(): the other player's name. onOpen(m, src): a photo was clicked. One not sent yet goes by its message's nonce.
-export function createPhotos({ scroller, them, onOpen }) {
+// One conversation's. them(): the other player's name. onOpen(m, src): a photo was clicked. onReport(m): Report was, on one that is blurred. One not sent yet goes by its message's nonce.
+export function createPhotos({ scroller, them, onOpen, onReport }) {
 	// A view outlives redraws, so a picture never flashes.
 	const views = new Map();
 	const near = new IntersectionObserver((seen) => {
@@ -40,17 +65,18 @@ export function createPhotos({ scroller, them, onOpen }) {
 
 	function paint(v) {
 		const name = photoName(v.m, them());
-		const painted = v.state + '|' + v.src + '|' + name;
+		const painted = v.state + '|' + v.src + '|' + name + '|' + !!v.veiled;
 		if (v.painted === painted) return;
 		v.painted = painted;
 		const note = NOTES[v.state];
-		v.node.setAttribute('aria-label', v.src ? name + '. Open' : note ? name + '. ' + note[1] : name);
+		v.box.classList.toggle('veiled', !!v.veiled);
+		v.node.setAttribute('aria-label', v.veiled ? photoName(v.m, them(), true) + '. Show it' : v.src ? name + '. Open' : note ? name + '. ' + note[1] : name);
 		// Not disabled: it would take the right click with it.
 		v.node.setAttribute('aria-disabled', String(!v.src && v.state !== 'failed'));
 		if (v.src) {
 			const img = h('img', { src: pictureAt(v.src), alt: '', draggable: 'false' });
 			img.addEventListener('error', () => { v.src = ''; v.state = 'failed'; paint(v); });
-			replace(v.node, img);
+			replace(v.node, img, v.veiled ? h('span', { class: 'dm-photo-veil' }, icon('eye-off'), h('strong', null, 'This might be sensitive'), h('span', null, 'Click to view')) : null);
 		} else {
 			replace(v.node, h('span', { class: 'dm-photo-note' + (note ? '' : ' loading') }, icon(note ? note[0] : 'image'), note ? note[1] : null));
 		}
@@ -64,7 +90,14 @@ export function createPhotos({ scroller, them, onOpen }) {
 		paint(v);
 		const result = await (v.m.id ? act('openPhoto', { message: v.m.id }) : act('unsentPhoto', { nonce: v.m.nonce }));
 		if (result.ok && result.data && result.data.src) {
-			v.src = v.full = result.data.src;
+			const { src } = result.data;
+			if (!v.m.from_me) {
+				const verdict = sensitive(src);
+				v.veiled = await Promise.race([verdict, new Promise((done) => setTimeout(() => done(null), CHECK_WAIT))]) === true;
+				// One slower than that is shown meanwhile.
+				if (!v.veiled) verdict.then((found) => { if (found) { v.veiled = true; paint(v); } });
+			}
+			v.src = v.full = src;
 			v.state = '';
 		} else {
 			const code = result.error && result.error.code;
@@ -80,9 +113,11 @@ export function createPhotos({ scroller, them, onOpen }) {
 				const src = m.photo.src || '';
 				v = { node: h('button', { type: 'button', class: 'dm-photo' }), state: m.photo.broken ? 'broken' : '', src, full: src, painted: null };
 				v.node.addEventListener('click', () => {
-					if (v.src) onOpen(v.m, v.full);
+					if (v.veiled) { v.veiled = false; paint(v); }
+					else if (v.src) onOpen(v.m, v.full);
 					else if (v.state === 'failed') load(v);
 				});
+				v.box = h('div', { class: 'dm-photo-box' }, v.node, button('Report', () => onReport(v.m), { icon: 'flag', kind: 'dm-photo-report' }));
 				views.set(keyOf(m), v);
 				if (!v.state && !v.src) near.observe(v.node);
 			}
@@ -92,7 +127,7 @@ export function createPhotos({ scroller, them, onOpen }) {
 			v.node.style.aspectRatio = Math.max(140, width) + ' / ' + Math.max(80, height);
 			v.node.classList.toggle('small', width < 140 && height < TALLEST);
 			paint(v);
-			return v.node;
+			return v.box;
 		},
 		// The same picture, now the site's: src, where it is from now on.
 		sent(pending, m, src) {

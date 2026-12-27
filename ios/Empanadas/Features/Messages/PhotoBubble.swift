@@ -14,6 +14,12 @@ struct PhotoBubble: View {
             case .unsent(let message): message.photo
             }
         }
+
+        /// Blurred until this player asks to see it.
+        @MainActor var isVeiled: Bool {
+            guard case .message(let message) = self, !message.fromMe, let photo = message.photo else { return false }
+            return MessagePhotos.shared.veiled.contains(photo.sha256)
+        }
     }
 
     private enum Showing: Equatable {
@@ -31,15 +37,16 @@ struct PhotoBubble: View {
 
     let source: Source
     let size: CGSize
+    var report: ((ReportReason) -> Void)?
     @Environment(AppModel.self) private var model
     @State private var image: OpenedPhoto?
     @State private var showing = Showing.loading
     @State private var tries = 0
 
     /// `wide`: on an iPad's or a Mac's width.
-    static func size(of photo: MessageCrypto.Photo?, captioned: Bool, wide: Bool) -> CGSize {
+    static func size(of photo: MessageCrypto.Photo?, captioned: Bool, wide: Bool, veiled: Bool = false) -> CGSize {
         let most = wide ? CGSize(width: 320, height: 380) : CGSize(width: 260, height: 340)
-        let least = CGSize(width: captioned ? 200 : 120, height: 80)
+        let least = veiled ? CGSize(width: 200, height: 170) : CGSize(width: captioned ? 200 : 120, height: 80)
         guard let photo else { return CGSize(width: 220, height: 110) }
         let width = CGFloat(photo.width), height = CGFloat(photo.height)
         let scale = min(1, most.width / width, most.height / height)
@@ -57,7 +64,9 @@ struct PhotoBubble: View {
 
     @ViewBuilder
     private var content: some View {
-        if let image {
+        if let image, source.isVeiled {
+            PhotoVeil(photo: image, size: size, report: report)
+        } else if let image {
             PhotoPicture(photo: image)
                 .frame(width: size.width, height: size.height)
                 .clipped()
@@ -106,13 +115,62 @@ struct PhotoBubble: View {
         showing = .loading
         do {
             let loaded = switch source {
-            case .message(let message): try await MessagePhotos.shared.image(photo, in: message.id, account: model.account)
+            case .message(let message): try await MessagePhotos.shared.image(photo, in: message.id, theirs: !message.fromMe, account: model.account)
             case .unsent(let message): try await MessagePhotos.shared.image(unsent: message)
             }
             if !Task.isCancelled { image = loaded }
         } catch {
             if !Task.isCancelled { showing = .trouble(error as? MessagePhotos.Trouble ?? .unreachable) }
         }
+    }
+}
+
+/// Over a photo that may be nudity (PhotoCheck). A tap on the bubble takes it off.
+struct PhotoVeil: View {
+    let photo: OpenedPhoto
+    let size: CGSize
+    var report: ((ReportReason) -> Void)?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "eye.slash.fill").font(.title3)
+            Text("This might be sensitive").font(.footnote.weight(.semibold))
+            Text("Tap to view").font(.caption)
+            if let report {
+                Menu {
+                    ForEach(ReportReason.allCases) { reason in
+                        Button(reason.title) { report(reason) }
+                    }
+                } label: {
+                    Label("Report", systemImage: "flag.fill")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.4), in: Capsule())
+                        .overlay { Capsule().stroke(.white.opacity(0.45)) }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.top, 6)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.white)
+        // Larger, the words don't fit a small photo.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .frame(width: size.width)
+        .frame(minHeight: size.height)
+        .background {
+            Image(uiImage: photo.still)
+                .resizable()
+                .scaledToFill()
+                .blur(radius: 28, opaque: true)
+                .overlay(.black.opacity(0.55))
+        }
+        .clipped()
+        .contentShape(Rectangle())
     }
 }
 

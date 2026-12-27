@@ -442,6 +442,7 @@ app.049566b6,,Halloween,Halloween
 app.fd4705a3,,Haptics,Vibración
 app.2868436e,,Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.,La vibración acompaña lo que juegas y tocas. El modo de bajo consumo reduce los efectos de los juegos para ahorrar batería.
 app.17c78f18,,Harassment or Bullying,Acoso o intimidación
+app.149e7683,,Harmful or Abusive Content,Contenido dañino o abusivo
 app.ff2fc31d,,Have a question? A concern? Just want to say hi? We're always looking forward to hearing from you.,¿Tienes una pregunta o alguna inquietud? ¿O solo quieres saludar? Siempre nos alegra saber de ti.
 app.a95cfa42,,Hey {text} 👋,"¡Hola, {text}! 👋"
 app.d6921834,,"Hey there, what can we do for ya? 👋",¡Hola! ¿En qué te ayudamos? 👋
@@ -696,6 +697,7 @@ app.45d9b68a,,Perfect drops,Caídas perfectas
 app.442aded8,,Performance,Rendimiento
 app.54c446c3,,Photo {number1} of {number2},Foto {number1} de {number2}
 app.361085d8,,Photo from {text},Foto de {text}
+app.801a92c6,,"Photo from {text}, which might be sensitive","Foto de {text}, que puede ser delicada"
 app.9e3c8f91,,Photo you sent,Foto que enviaste
 app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app.","Las fotos se cifran siempre, y {text} aún no tiene un dispositivo configurado para eso. Tiene que abrir Mensajes en el sitio web o en una app actualizada."
 app.f3e9f903,,Photos can't be sent right now.,Ahora mismo no se pueden enviar fotos.
@@ -938,6 +940,7 @@ app.d4ddb975,,Tallest Tower,Torre más alta
 app.af4d5814,,Tallest Towers,Torres más altas
 app.84d143ac,,Tap to load,Toca para cargar
 app.665fd5ba,,Tap to try again.,Toca para intentarlo de nuevo.
+app.ce4ddda1,,Tap to view,Toca para ver
 app.9ccc525b,,Taurus,Tauro
 app.9243d65c,,"Taurus have a bold reputation, but enjoy having quality down time. Like a home-made empanada, they are soothing to have around!","Los Tauro tienen fama de atrevidos, pero disfrutan de un buen descanso. Como una empanada casera, ¡da gusto tenerlos cerca!"
 app.ede54899,,Terms,Términos
@@ -1023,6 +1026,7 @@ app.07bf9213,,This device can already read everything here.,Este dispositivo ya 
 app.22384674,,"This is a demo account for App Review, so rewards aren't saved.","Esta es una cuenta de demostración para la revisión de la app, así que las recompensas no se guardan."
 app.8bb2b6f2,,"This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup.",Es la única forma que queda de restaurar tus mensajes. Primero activa tu PIN de respaldo o desactiva el respaldo de mensajes.
 app.d4359069,,This makes a new backup from the messages this {text} can read. Anything only your other devices could read isn't in it.,Esto crea un respaldo nuevo con los mensajes que este {text} puede leer. No incluye lo que solo podían leer tus otros dispositivos.
+app.79cf3b04,,This might be sensitive,Esto puede ser delicado
 app.5510b12a,,this month,este mes
 app.64367736,,This Month,Este mes
 app.f1b2dd39,,This Page Stopped,Esta página se detuvo
@@ -1139,6 +1143,7 @@ app.58179c4c,,Verify your email to set a status.,Verifica tu correo para escribi
 app.efd814c4,,Versus,Versus
 app.a4834a14,,View Breakdown,Ver desglose
 app.9b7a38c6,,View on {text},Ver en {text}
+app.49a6e844,,View Photo,Ver foto
 app.41a634be,,View Profile,Ver perfil
 app.a2ab176a,,View Status Page,Ver página de estado
 app.316b7463,,View the full status page,Ver la página de estado completa

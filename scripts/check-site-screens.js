@@ -48,7 +48,8 @@ function siteCheckout() {
 
 // Files the website and this app both carry: app path, then the site's under Content/Code/JS.
 const SHARED = [['lib/dme2ee.js', 'dm_e2ee.js'], ['shell/js/dm_photo.js', 'dm_photo.js'],
-	...['heif_worker.js', 'libheif.js', 'libheif.wasm'].map((f) => ['Content/Photo/' + f, 'photo/' + f])];
+	...['heif_worker.js', 'libheif.js', 'libheif.wasm'].map((f) => ['Content/Photo/' + f, 'photo/' + f]),
+	...fs.readdirSync(path.join(root, 'Content', 'Safety')).map((f) => ['Content/Safety/' + f, 'safety/' + f])];
 
 function noteShared(html) {
 	const theirs = (name) => path.join(html, 'Content', 'Code', 'JS', name);
