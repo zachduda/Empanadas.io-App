@@ -50,7 +50,8 @@ function createDeviceBook(file) {
 }
 const { createAnswers } = require('./lib/answers');
 const { createMessageCache } = require('./lib/dmcache');
-const { photoType } = require('./lib/dme2ee');
+const { photoType, photoMoves } = require('./lib/dme2ee');
+const { plainWebp } = require('./shell/js/dm_photo');
 const { createSearchIndex, searchTerms } = require('./lib/dmsearch');
 const { createSealer } = require('./lib/sealedfile');
 const gamebundle = require('./lib/gamebundle');
@@ -435,7 +436,8 @@ async function shellProtocol(request) {
 		const picture = url.searchParams.get('k') !== photoPass(id || nonce) ? null
 			: await (id ? photoPicture(id) : api.outgoingPhoto(nonce, dmCache.unsent).then((p) => p.picture)).catch(() => null);
 		if (!picture) return new Response('', { status: 404 });
-		return new Response(picture, { headers: { 'content-type': photoType(picture), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
+		const shown = url.searchParams.has('still') && photoMoves(picture) ? plainWebp(picture) : picture;
+		return new Response(shown, { headers: { 'content-type': photoType(shown), 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 	}
 
 	const file = url.host === 'shell' ? shellFile(url.pathname) : loadingFile(url.pathname);

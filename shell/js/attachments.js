@@ -2,6 +2,7 @@
 
 import { h, replace, icon } from './dom.js';
 import { act } from './data.js';
+import { pictureAt } from './photos.js';
 import './dm_photo.js';
 
 const PHOTO = window.dmPhoto;
@@ -50,7 +51,7 @@ export async function attach(id, files, rules, { nonce, say }) {
 	}
 	const room = AT_ONCE - attachedTo(id).length;
 	if (pictures.length > room) say('Up to ' + AT_ONCE + ' photos at a time.', 'info');
-	const taken = pictures.slice(0, Math.max(0, room)).map((file) => ({ file, photo: { nonce: nonce(), busy: true, ring: progressRing() } }));
+	const taken = pictures.slice(0, Math.max(0, room)).map((file) => ({ file, photo: { nonce: nonce(), busy: true, off: new AbortController(), ring: progressRing() } }));
 	picked.set(id, attachedTo(id).concat(taken.map((t) => t.photo)));
 	changed(id);
 	const maxBytes = Math.floor(Number(rules.max_bytes) / PAD) * PAD;
@@ -59,11 +60,12 @@ export async function attach(id, files, rules, { nonce, say }) {
 		if (!attachedTo(id).includes(photo)) continue;
 		let trouble = null;
 		try {
-			const { bytes } = await PHOTO.prepare(file, { maxBytes, webp: !!rules.webp, onProgress: photo.ring.show, base: CODECS });
+			const { bytes } = await PHOTO.prepare(file, { maxBytes, webp: !!rules.webp, onProgress: photo.ring.show, base: CODECS, signal: photo.off.signal });
 			const held = await act('holdPhoto', { nonce: photo.nonce, bytes });
 			if (held.ok) Object.assign(photo, held.data, { busy: false });
 			else trouble = held.error.message;
 		} catch (err) {
+			if (err.message === 'called_off') continue;
 			trouble = err.message === 'too_large' ? 'That photo is too large to send.' : "That picture couldn't be opened. Try a JPEG, PNG, HEIC, WebP or GIF.";
 		}
 		if (trouble) {
@@ -77,7 +79,8 @@ export async function attach(id, files, rules, { nonce, say }) {
 }
 
 export function detach(id, photo) {
-	if (!photo.busy) act('dropPhoto', { nonce: photo.nonce });
+	if (photo.busy) photo.off.abort();
+	else act('dropPhoto', { nonce: photo.nonce });
 	const left = attachedTo(id).filter((p) => p !== photo);
 	if (left.length) picked.set(id, left);
 	else picked.delete(id);
@@ -100,7 +103,7 @@ export function drawAttached(bar, id, removed) {
 	replace(bar, list.map((p, i) => {
 		const off = h('button', { type: 'button', title: 'Take it off', 'aria-label': list.length === 1 ? "Don't send this photo" : "Don't send photo " + (i + 1) }, icon('close'));
 		off.addEventListener('click', () => { detach(id, p); removed(); });
-		return h('div', { class: 'dm-attached-one' }, p.busy ? p.ring.node : h('img', { src: p.src, alt: 'Photo ' + (i + 1) + ' to send', draggable: 'false' }), off);
+		return h('div', { class: 'dm-attached-one' }, p.busy ? p.ring.node : h('img', { src: pictureAt(p.src), alt: 'Photo ' + (i + 1) + ' to send', draggable: 'false' }), off);
 	}));
 	bar.hidden = !list.length;
 }
