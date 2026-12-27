@@ -3,6 +3,7 @@
 *.ico binary
 *.ttf binary
 *.woff2 binary
+*.wasm binary
 *.sig binary
 *.exe binary
 *.blockmap binary

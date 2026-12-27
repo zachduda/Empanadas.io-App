@@ -452,6 +452,125 @@ async function main() {
 		assert.ok(!(await win.evaluate(() => fetch('/__photo?m=1&k=x').then((r) => r.ok))), 'an address of its own making opened a photo');
 	});
 
+	await step('Messages: photos are compressed here to a 1080p WebP, shown while they go, and arrive as they left', async () => {
+		const friend = 'ab12cd34-1111-4111-8111-111111111111';
+		const picture = (name, ...args) => {
+			const file = path.join(tmp, name);
+			execFileSync('convert', [...args, file]);
+			return file;
+		};
+		const big = picture('big.png', '-size', '4032x3024', 'gradient:#f5b301-#361cc1', '-swirl', '120');
+		const tall = picture('tall.jpg', '-size', '3000x4000', 'gradient:#2dd67f-#361cc1', '-quality', '95');
+		const small = picture('small.gif', '-delay', '20', '-size', '300x200', 'xc:#f5b301', 'xc:#361cc1');
+		const heic = path.join(root, 'test', 'fixtures', 'photo.heic');
+		const sent = () => site.state.messages.get(friend).filter((m) => m.from_me && m.cipher);
+		const picker = win.locator('.dm-compose input[type=file]');
+		const ready = (n) => until(n + ' photos to be ready', () => win.$$eval('.dm-attached-one img', (els, count) => els.length === count && els.every((e) => e.complete && e.naturalWidth), n));
+
+		const atEnd = () => win.$eval('.dm-scroll', (e) => e.scrollHeight - e.scrollTop - e.clientHeight < 2);
+		await win.waitForSelector('.dm-add-photo');
+		await win.$eval('.dm-scroll', (e) => { e.scrollTop = e.scrollHeight; });
+		await win.evaluate(() => {
+			window.e2eRing = [];
+			new MutationObserver((all) => { for (const m of all) window.e2eRing.push(Number(m.target.getAttribute('aria-valuenow'))); })
+				.observe(document.querySelector('.dm-attached'), { subtree: true, attributes: true, attributeFilter: ['aria-valuenow'] });
+		});
+		await picker.setInputFiles([big, tall, small, heic]);
+		await win.waitForSelector('.dm-attached-wait[role=progressbar]');
+		assert.ok(await win.$eval('.dm-send', (e) => e.disabled), 'could be sent half ready');
+		await shot('06-messages-photos-compressing');
+		assert.ok(await atEnd(), 'the newest message went under the photos');
+		await ready(4);
+		assert.ok(await win.evaluate(() => window.e2eRing.some((n) => n > 0 && n < 100)), 'the ring never moved');
+		await win.fill('.dm-field', 'four of them');
+		await shot('06-messages-photos-ready');
+		await win.click('.dm-attached-one:nth-child(2) button');
+		await ready(3);
+		await win.keyboard.press('Enter');
+		await until('all three to arrive', () => sent().length === 3);
+		await until('all three to show', () => win.$$eval('.dm-row.me .dm-photo img', (els) => els.length === 3 && els.every((e) => e.complete && e.naturalWidth)));
+		await until('none still going', async () => !(await win.$('.dm-row.pending')));
+		const size = (bytes) => execFileSync('identify', ['-format', '%m %w %h', '-'], { input: bytes }).toString();
+		const got = [];
+		for (const m of sent()) {
+			const { text, picture: bytes } = await site.state.openSent(friend, m);
+			got.push([text, size(bytes)]);
+			assert.ok(bytes.length < 400000, bytes.length + ' bytes');
+		}
+		assert.deepStrictEqual(got.sort(), [['📷 four of them', 'WEBP 1440 1080'], ['📷 Photo', 'WEBP 300 200'], ['📷 Photo', 'WEBP 320 240']].sort());
+		assert.ok(!(await win.$('.dm-attached-one')), 'still by the box');
+		await until('the sent photos to be in view', atEnd);
+		await shot('06-messages-photos-sent');
+
+		const wide = '.dm-row[data-id="' + sent()[0].id + '"] .dm-photo';
+		await win.click(wide);
+		await win.waitForSelector('.dm-viewer img');
+		await electronApp.evaluate(({ clipboard }) => clipboard.clear());
+		await win.click('.dm-viewer button:has-text("Copy")');
+		assert.ok(await until('the WebP on the clipboard as a picture', () => electronApp.evaluate(async ({ clipboard }) => (await clipboard.read()).some((i) => i.types.includes('image/png')))));
+		const saved = path.join(tmp, 'saved.webp');
+		await electronApp.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async (w, options) => { global.e2eSave = options.defaultPath; return { canceled: false, filePath }; }; }, saved);
+		await win.click('.dm-viewer button:has-text("Save")');
+		await until('the WebP to be saved', () => fs.existsSync(saved) && /^WEBP /.test(size(fs.readFileSync(saved))));
+		assert.match(await electronApp.evaluate(() => global.e2eSave), /\.webp$/);
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-viewer', { state: 'detached' });
+	});
+
+	await step('Messages: a photo pasted or dropped, one that is no picture, and one that waits for a connection', async () => {
+		const friend = 'ab12cd34-1111-4111-8111-111111111111';
+		const sent = () => site.state.messages.get(friend).filter((m) => m.from_me && m.cipher);
+		const give = (kind, name, type, text) => win.evaluate(async ([how, file, mime, words]) => {
+			const canvas = new OffscreenCanvas(800, 600);
+			canvas.getContext('2d').fillRect(0, 0, 400, 600);
+			const bytes = words ? new Blob([words]) : await canvas.convertToBlob({ type: 'image/png' });
+			const data = new DataTransfer();
+			data.items.add(new File([bytes], file, { type: mime }));
+			const on = document.querySelector(how === 'paste' ? '.dm-field' : '.dm-main');
+			for (const event of how === 'paste' ? ['paste'] : ['dragenter', 'dragover', 'drop']) {
+				on.dispatchEvent(how === 'paste' ? new ClipboardEvent(event, { clipboardData: data, bubbles: true, cancelable: true }) : new DragEvent(event, { dataTransfer: data, bubbles: true, cancelable: true }));
+			}
+		}, [kind, name, type, text || '']);
+		await give('paste', 'shot.png', 'image/png');
+		await win.waitForSelector('.dm-attached-one:nth-child(1) img');
+		await give('drop', 'drawn.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><circle cx="200" cy="150" r="120" fill="#f5b301"/></svg>');
+		await win.waitForSelector('.dm-attached-one:nth-child(2) img');
+		await give('drop', 'broken.jpg', 'image/jpeg', 'not a picture');
+		await win.waitForSelector('.toast.error:has-text("couldn\'t be opened")');
+		await give('drop', 'notes.txt', 'text/plain', 'words');
+		await win.waitForSelector('.toast:has-text("Only pictures can be sent.")');
+		assert.strictEqual(await win.locator('.dm-attached-one').count(), 2);
+		await win.focus('.dm-field');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-attached-one', { state: 'detached' });
+		assert.strictEqual(await win.locator('.dm-sheet').count(), 1, 'Messages closed with the photos');
+
+		const before = sent().length;
+		site.state.down = true;
+		await give('paste', 'later.png', 'image/png');
+		await win.waitForSelector('.dm-attached-one img');
+		await win.fill('.dm-field', 'sent later');
+		await win.keyboard.press('Enter');
+		await until('it to be kept', () => { const dir = path.join(userData, 'Messages', 'unsent-photos'); return fs.existsSync(dir) && fs.readdirSync(dir).length === 1; });
+		// The screens start over, and the site is back but takes no photos: it is there from this computer, saying why.
+		await win.reload();
+		site.state.photoLimit = true;
+		site.state.down = false;
+		await nav('Messages');
+		await win.click('.dm-conv:has-text("SpinQueen")');
+		const row = '.dm-row.me:has-text("sent later")';
+		await win.waitForSelector('text=You\'ve sent a lot of photos today');
+		await until('it to draw', () => win.$eval(row + ' .dm-photo img', (e) => e.complete && e.naturalWidth === 800));
+		await shot('06-messages-photo-waiting');
+		site.state.photoLimit = false;
+		await win.click('.dm-status .link:has-text("Try Again")');
+		await until('it to go', () => sent().length > before);
+		assert.strictEqual((await site.state.openSent(friend, sent().pop())).text, '📷 sent later');
+		await until('its file to go', () => fs.readdirSync(path.join(userData, 'Messages', 'unsent-photos')).length === 0);
+		await wait(1000);
+		assert.strictEqual(sent().length, before + 1, 'sent more than once');
+	});
+
 	await step('My Profile', async () => {
 		await nav('My Profile');
 		await win.waitForSelector('.profile-head');

@@ -46,6 +46,17 @@ function siteCheckout() {
 	return null;
 }
 
+// Files the website and this app both carry: app path, then the site's under Content/Code/JS.
+const SHARED = [['lib/dme2ee.js', 'dm_e2ee.js'], ['shell/js/dm_photo.js', 'dm_photo.js'],
+	...['heif_worker.js', 'libheif.js', 'libheif.wasm'].map((f) => ['Content/Photo/' + f, 'photo/' + f])];
+
+function noteShared(html) {
+	const theirs = (name) => path.join(html, 'Content', 'Code', 'JS', name);
+	const apart = SHARED.filter(([mine, name]) => !fs.existsSync(theirs(name)) || sha256(path.join(root, mine)) !== sha256(theirs(name)));
+	if (!apart.length) return console.log("  ok    the files shared with the website are the site checkout's");
+	for (const [mine, name] of apart) console.log('  note  ' + mine + " is not the site checkout's " + name + ': copy the newer one over');
+}
+
 async function liveCopy() {
 	const res = await fetch(SITE + '/v2/app/resources.php?shell=' + api, { signal: AbortSignal.timeout(8000), headers: { Accept: 'application/json' } });
 	const body = await res.json();
@@ -78,6 +89,7 @@ function verdict(where, app, theirs) {
 async function main() {
 	const html = siteCheckout();
 	if (html) {
+		noteShared(html);
 		const dir = path.join(html, 'Content', 'Desktop', 'v' + api);
 		let app = '';
 		try { app = String(JSON.parse(fs.readFileSync(path.join(dir, '_release.json'), 'utf8')).app || ''); } catch (err) { /* none */ }

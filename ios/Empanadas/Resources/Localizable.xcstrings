@@ -3099,6 +3099,16 @@
         }
       }
     },
+    "Compressing the photo" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprimiendo la foto"
+          }
+        }
+      }
+    },
     "Confirm %@ from your inbox" : {
       "localizations" : {
         "es" : {
@@ -4857,16 +4867,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Obteniendo un código…"
-          }
-        }
-      }
-    },
-    "Getting the photo ready" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparando la foto"
           }
         }
       }

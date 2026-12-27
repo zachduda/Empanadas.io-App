@@ -680,6 +680,7 @@ final class ConversationModel {
     private(set) var maxLength = MessageText.maxLength
     /// The most the site takes: nil until it says, 0 while photos are off.
     private(set) var photoBytes: Int?
+    private(set) var photosWebP = false
     /// Theirs that can open a photo, as far as the site has said.
     private(set) var hasTheirKeys = true
     let photos: PhotoDraft
@@ -778,6 +779,7 @@ final class ConversationModel {
             e2ee = copy.e2ee ?? ConversationEncryption()
             muted = copy.muted
             photoBytes = copy.photoBytes
+            photosWebP = copy.photosWebP ?? false
             let all = copy.restored()
             messages = Array(all.suffix(Self.pageSize))
             stored = Array(all.dropLast(Self.pageSize))
@@ -1016,7 +1018,10 @@ final class ConversationModel {
         update(\.reactionChoices, thread.reactions)
         update(\.anyReaction, thread.anyReaction)
         update(\.maxLength, thread.maxLength)
-        if let bytes = thread.photoBytes { update(\.photoBytes, bytes) }
+        if let bytes = thread.photoBytes {
+            update(\.photoBytes, bytes)
+            update(\.photosWebP, thread.photosWebP)
+        }
         update(\.hasTheirKeys, thread.keys.theirs.contains { $0.recovery != true })
         let wasOn = e2ee.on
         update(\.e2ee, thread.e2ee)
@@ -1083,7 +1088,7 @@ final class ConversationModel {
                                            sealed: all.filter(\.sealed).map(\.id),
                                            untraced: all.filter(\.untraced).map(\.id), since: cachedSince ?? since,
                                            photos: Dictionary(all.compactMap { message in message.photo.map { (message.id, $0) } }, uniquingKeysWith: { $1 }),
-                                           brokenPhotos: all.filter(\.photoBroken).map(\.id), photoBytes: photoBytes)
+                                           brokenPhotos: all.filter(\.photoBroken).map(\.id), photoBytes: photoBytes, photosWebP: photosWebP)
         MessageCache.save(copy, for: playerID, generation: generation)
     }
 
@@ -1216,7 +1221,7 @@ final class ConversationModel {
             actionError = MessageRefusal.text("no_photo_keys", name: with?.username ?? "")
             return
         }
-        photos.add(pictures, maxBytes: photoBytes) { [weak self] in self?.actionError = $0 }
+        photos.add(pictures, maxBytes: photoBytes, webp: photosWebP) { [weak self] in self?.actionError = $0 }
     }
 
     func retry(_ message: PendingMessage, app: AppModel) {

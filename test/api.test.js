@@ -701,6 +701,131 @@ check('a photo that is gone, swapped, broken or out of reach says which, and onl
 	assert.strictEqual(broken.state.fetches, 0);
 });
 
+// What a multipart post carries: { fields, files }.
+function multipartOf(init) {
+	const boundary = /^multipart\/form-data; boundary=(.+)$/.exec(init.headers['Content-Type'])[1];
+	const body = Buffer.from(init.body).toString('latin1');
+	const fields = {}, files = {};
+	for (const part of body.split('--' + boundary).slice(1, -1)) {
+		const at = part.indexOf('\r\n\r\n');
+		const [, name, file] = /name="([^"]+)"(; filename=)?/.exec(part.slice(0, at));
+		const value = Buffer.from(part.slice(at + 4, -2), 'latin1');
+		if (file) files[name] = value;
+		else fields[name] = value.toString('utf8');
+	}
+	return { fields, files };
+}
+
+// The site taking photos from ME. `state.refuse`: [action, reason, status] for the next ones; `state.down`: actions that can't be reached.
+async function photoTaker() {
+	const theirs = await dme2ee.newDeviceKey(true);
+	const state = { uploads: [], sends: [], refuse: [], down: [], mine: null, theirs };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 'token1' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) {
+				return json({ ok: true, api: 1, messages: [], keys: { mine: state.mine ? [state.mine] : [], theirs: [listedKey(theirs)] },
+					e2ee: { on: false, by: null }, photos: { max_bytes: 1884188, webp: true }, now: 1000, me: ME, csrf: 'token1' });
+			}
+			const { fields: form, files } = typeof init.body === 'string' ? { fields: Object.fromEntries(new URLSearchParams(init.body)) } : multipartOf(init);
+			if (state.down.includes(form.action)) throw new TypeError('fetch failed');
+			const at = state.refuse.findIndex((r) => r[0] === form.action);
+			if (at >= 0) {
+				const [, reason, status] = state.refuse.splice(at, 1)[0];
+				return json({ ok: false, api: 1, reason }, status);
+			}
+			if (form.action === 'register_key') state.mine = { device: await dme2ee.deviceId(form.public_key), key: form.public_key };
+			if (form.action === 'photo') {
+				state.uploads.push({ to: form.to, csrf: form.csrf, sealed: files.photo });
+				return json({ ok: true, api: 1, photo: String(state.uploads.length).padStart(32, '0') });
+			}
+			if (form.action === 'send') {
+				state.sends.push(form);
+				return json({ ok: true, api: 1, message: { id: 70 + state.sends.length, from_me: true, cipher: form.cipher, nonce: form.nonce, sent: 5 }, duplicate: false });
+			}
+			return json({ ok: true, api: 1 });
+		}]
+	]);
+	const store = new Map();
+	const client = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
+	const reader = client();
+	await reader.prepareMessages();
+	return { state, reader, client };
+}
+
+const webpOf = (width, height) => {
+	const frame = Buffer.concat([Buffer.from([0x10, 0, 0, 0x9D, 1, 0x2A, width & 255, width >> 8, height & 255, height >> 8]), Buffer.alloc(4000, 7)]);
+	const head = Buffer.alloc(20);
+	head.write('RIFF', 0, 'latin1');
+	head.writeUInt32LE(12 + frame.length, 4);
+	head.write('WEBPVP8 ', 8, 'latin1');
+	head.writeUInt32LE(frame.length, 16);
+	return Buffer.concat([head, frame]);
+};
+
+check('a photo from here is uploaded sealed, then sent with what opens it, encrypted whatever the conversation is', async () => {
+	const { state, reader } = await photoTaker();
+	const cache = dmcache.createMessageCache(fs.mkdtempSync(path.join(tmp, 'sent-')));
+	assert.deepStrictEqual((await reader.thread(THEM)).photos, { max_bytes: 1884188, webp: true, here: true, opens: true });
+	const webp = webpOf(1440, 1080);
+	assert.deepStrictEqual(await reader.holdPhoto('nonce-out-1', new Uint8Array(webp)), { width: 1440, height: 1080 });
+	assert.ok(webp.equals((await reader.outgoingPhoto('nonce-out-1')).picture), 'to show meanwhile');
+	const [reply, again] = await Promise.all([1, 2].map(() => reader.sendPhoto(THEM, ' lunch ', 'nonce-out-1', 12, cache.unsent, cache.photos('42'))));
+	assert.strictEqual(reply, again);
+	assert.deepStrictEqual([state.uploads.length, state.sends.length], [1, 1], 'asked for twice, sent once');
+	assert.deepStrictEqual([state.uploads[0].to, state.uploads[0].csrf], [THEM.replace(/-/g, ''), 'token1']);
+	const sent = state.sends[0];
+	assert.deepStrictEqual([sent.photo, sent.reply_to, sent.nonce, sent.text], ['1'.padStart(32, '0'), '12', 'nonce-out-1', undefined], 'never in plain text');
+	assert.deepStrictEqual([reply.message.text, reply.message.photo], ['\u{1F4F7} lunch', { caption: 'lunch', width: 1440, height: 1080 }]);
+
+	const got = await dme2ee.opening(sent.cipher, state.theirs, { sender: ME, recipient: THEM, nonce: 'nonce-out-1' });
+	assert.strictEqual(got.text, '\u{1F4F7} lunch');
+	const theirs = Buffer.from(await dme2ee.openPhoto(state.uploads[0].sealed, got.photo));
+	assert.ok(webp.equals(theirs));
+	assert.strictEqual(dme2ee.photoType(theirs), 'image/webp');
+	assert.ok(webp.equals(await reader.photo(reply.message.id, cache.photos('42'))), 'kept here, not fetched back');
+	await assert.rejects(reader.outgoingPhoto('nonce-out-1', cache.unsent), (e) => e.code === 'photo_lost', 'and no longer waiting');
+
+	await assert.rejects(reader.holdPhoto('nonce-out-2', new Uint8Array(Buffer.from('GIF89a'))), (e) => e.code === 'bad_photo');
+	await assert.rejects(reader.holdPhoto('nonce-out-2', new Uint8Array(Buffer.concat([jpegOf(9, 9, 'x'), Buffer.alloc(2e6)]))), (e) => e.code === 'too_large');
+});
+
+check('a photo that did not go waits on this computer, and goes again without another upload unless the site let it go', async () => {
+	const { state, reader, client } = await photoTaker();
+	const dir = fs.mkdtempSync(path.join(tmp, 'unsent-'));
+	const cache = dmcache.createMessageCache(dir);
+	const file = path.join(dir, 'unsent-photos', 'nonce-wait-1.json');
+	await reader.holdPhoto('nonce-wait-1', new Uint8Array(jpegOf(640, 480, 'w')));
+	assert.ok(await reader.keepPhoto('nonce-wait-1', cache.unsent));
+	state.down = ['send'];
+	const send = (from) => from.sendPhoto(THEM, '', 'nonce-wait-1', null, cache.unsent, null);
+	await assert.rejects(send(reader), (e) => e.code === 'network');
+	state.down = [];
+	state.refuse = [['send', 'photo_gone', 409]];
+	await send(reader);
+	assert.deepStrictEqual(state.uploads.length, 2, 'only once the site let it go');
+	assert.ok(state.uploads[0].sealed.equals(state.uploads[1].sealed));
+	assert.ok(!fs.existsSync(file), 'gone from here once sent');
+
+	await reader.holdPhoto('nonce-wait-1', new Uint8Array(jpegOf(640, 480, 'w')));
+	await reader.keepPhoto('nonce-wait-1', cache.unsent);
+	const later = client();
+	await later.prepareMessages();
+	state.refuse = [['photo', 'no_keys', 409]];
+	await assert.rejects(send(later), (e) => e.code === 'no_keys' && /always encrypted/.test(e.message));
+	assert.strictEqual((await send(later)).message.photo.width, 640, 'from the file, after the app was closed');
+
+	await reader.holdPhoto('nonce-wait-2', new Uint8Array(jpegOf(10, 10, 'w')));
+	await reader.keepPhoto('nonce-wait-2', cache.unsent);
+	cache.keep({ 'dm-unsent': JSON.stringify({ x: [{ nonce: 'nonce-wait-2' }] }) });
+	cache.kept();
+	assert.ok(cache.unsent.read('nonce-wait-2'), 'its message is still waiting');
+	cache.keep({});
+	cache.kept();
+	assert.strictEqual(cache.unsent.read('nonce-wait-2'), null, 'left behind, so swept');
+	await assert.rejects(later.sendPhoto(THEM, '', 'nonce-none', null, cache.unsent), (e) => e.code === 'photo_lost' && e.status === 400);
+});
+
 check('photos are kept on this computer sealed, for offline, until their message is deleted or there are too many', async () => {
 	const dir = fs.mkdtempSync(path.join(tmp, 'photos-'));
 	const { state, jpeg, photo, client } = await photoSite();

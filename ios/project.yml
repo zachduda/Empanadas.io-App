@@ -18,6 +18,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_EMIT_LOC_STRINGS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    # Every target that reads the app's module needs to find it.
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/WebP/include
 
 targets:
   Empanadas:
@@ -31,9 +33,13 @@ targets:
       - path: Empanadas/Resources/bridge.js
         buildPhase: resources
       - path: Shared
+      # Its licence asks to be in the app.
+      - path: WebP/libwebp/COPYING
+        buildPhase: resources
     dependencies:
       - target: EmpanadasWidget
       - target: EmpanadasNotifications
+      - target: WebP
     settings:
       base:
         PRODUCT_NAME: Empanadas
@@ -49,6 +55,22 @@ targets:
       testTargets:
         - EmpanadasTests
         - EmpanadasUITests
+
+  # libwebp's encoder: iOS opens WebP but can't make it (WebP/README.md).
+  WebP:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: WebP
+        includes: ["**/*.c"]
+    settings:
+      base:
+        PRODUCT_NAME: EmpanadasWebP
+        HEADER_SEARCH_PATHS: $(SRCROOT)/WebP/include $(SRCROOT)/WebP/libwebp
+        # Also in a debug build, where a photo would take seconds.
+        GCC_OPTIMIZATION_LEVEL: 3
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        SKIP_INSTALL: YES
 
   EmpanadasWidget:
     type: app-extension

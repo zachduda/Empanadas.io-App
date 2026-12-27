@@ -21,7 +21,7 @@ export function photoName(m, them) {
 	return (m.from_me ? 'Photo you sent' : 'Photo from ' + (them || 'them')) + (m.photo.caption ? ': ' + m.photo.caption : '');
 }
 
-// One conversation's. them(): the other player's name. onOpen(m, src): a photo was clicked.
+// One conversation's. them(): the other player's name. onOpen(m, src): a photo was clicked. One not sent yet goes by its message's nonce.
 export function createPhotos({ scroller, them, onOpen }) {
 	// A view outlives redraws, so a picture never flashes.
 	const views = new Map();
@@ -51,50 +51,72 @@ export function createPhotos({ scroller, them, onOpen }) {
 		}
 	}
 
+	const keyOf = (m) => (m.id ? m.id : 'n' + m.nonce);
+
 	async function load(v) {
 		if (v.src || v.state === 'loading' || v.state === 'broken' || v.state === 'gone') return;
 		v.state = 'loading';
 		paint(v);
-		const result = await act('openPhoto', { message: v.m.id });
+		const result = await (v.m.id ? act('openPhoto', { message: v.m.id }) : act('unsentPhoto', { nonce: v.m.nonce }));
 		if (result.ok && result.data && result.data.src) {
-			v.src = result.data.src;
+			v.src = v.full = result.data.src;
 			v.state = '';
 		} else {
 			const code = result.error && result.error.code;
-			v.state = code === 'not_found' ? 'gone' : code === 'bad_photo' ? 'broken' : 'failed';
+			v.state = code === 'not_found' || code === 'photo_lost' ? 'gone' : code === 'bad_photo' ? 'broken' : 'failed';
 		}
 		paint(v);
 	}
 
 	return {
 		view(m) {
-			let v = views.get(m.id);
+			let v = views.get(keyOf(m));
 			if (!v) {
-				v = { node: h('button', { type: 'button', class: 'dm-photo', 'data-fk': 'photo-' + m.id }), state: m.photo.broken ? 'broken' : '', src: '', painted: null };
+				const src = m.photo.src || '';
+				v = { node: h('button', { type: 'button', class: 'dm-photo' }), state: m.photo.broken ? 'broken' : '', src, full: src, painted: null };
 				v.node.addEventListener('click', () => {
-					if (v.src) onOpen(v.m, v.src);
+					if (v.src) onOpen(v.m, v.full);
 					else if (v.state === 'failed') load(v);
 				});
-				views.set(m.id, v);
-				if (!v.state) near.observe(v.node);
+				views.set(keyOf(m), v);
+				if (!v.state && !v.src) near.observe(v.node);
 			}
 			v.m = m;
+			v.node.dataset.fk = 'photo-' + keyOf(m);
 			const { width = 4, height = 3 } = m.photo;
 			v.node.style.aspectRatio = Math.max(140, width) + ' / ' + Math.max(80, height);
 			v.node.classList.toggle('small', width < 140 && height < TALLEST);
 			paint(v);
 			return v.node;
 		},
+		// The same picture, now the site's: src, where it is from now on.
+		sent(pending, m, src) {
+			const v = views.get(keyOf(pending));
+			views.delete(keyOf(pending));
+			if (!v || !m.photo || m.photo.broken) return;
+			if (src) v.full = src;
+			views.set(keyOf(m), v);
+		},
 		// Whether Save and Copy can do anything with it.
 		usable(m) {
-			const v = views.get(m.id);
+			const v = views.get(keyOf(m));
 			return !m.photo.broken && !(v && (v.state === 'broken' || v.state === 'gone'));
 		},
 		close() { near.disconnect(); }
 	};
 }
 
-// caption: nodes. onMenu(close): more to do with it; close() first for what needs the conversation.
+// The picture as a PNG, for the clipboard.
+export async function pngOf(src) {
+	const picture = await createImageBitmap(await (await fetch(src)).blob());
+	const canvas = h('canvas', { width: picture.width, height: picture.height });
+	canvas.getContext('2d').drawImage(picture, 0, 0);
+	picture.close();
+	const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+	return new Uint8Array(await blob.arrayBuffer());
+}
+
+// caption: nodes. onSave, onCopy, onMenu: left out for one not sent yet. onMenu(close): more to do with it; close() first for what needs the conversation.
 export function viewPhoto({ src, name, caption, onSave, onCopy, onMenu, onClose }) {
 	const root = document.getElementById('modal-root');
 	if (root.firstChild) return;
@@ -114,14 +136,14 @@ export function viewPhoto({ src, name, caption, onSave, onCopy, onMenu, onClose 
 	const viewer = h('div', { class: 'dm-viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Photo' },
 		h('div', { class: 'dm-viewer-drag' }),
 		h('div', { class: 'dm-viewer-bar' },
-			button('Save…', onSave, { icon: 'download' }),
-			button('Copy', onCopy, { icon: 'copy' }),
-			iconButton('more', 'More', () => onMenu(close)),
+			onSave ? button('Save…', onSave, { icon: 'download' }) : null,
+			onCopy ? button('Copy', onCopy, { icon: 'copy' }) : null,
+			onMenu ? iconButton('more', 'More', () => onMenu(close)) : null,
 			done),
 		stage,
 		caption ? h('p', { class: 'dm-viewer-caption selectable' }, caption) : null);
 	stage.addEventListener('click', (e) => { if (e.target === stage) close(); });
-	viewer.addEventListener('contextmenu', (e) => { e.preventDefault(); onMenu(close); });
+	viewer.addEventListener('contextmenu', (e) => { e.preventDefault(); if (onMenu) onMenu(close); });
 	document.addEventListener('keydown', onKey, true);
 	replace(root, viewer);
 	done.focus();
