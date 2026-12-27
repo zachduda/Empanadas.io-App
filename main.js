@@ -370,7 +370,7 @@ const CONTENT_TYPES = {
 	'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
 	'.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
 	'.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
-	'.wasm': 'application/wasm'
+	'.wasm': 'application/wasm', '.bin': 'application/octet-stream'
 };
 
 const SHELL_CSP = [
@@ -378,8 +378,8 @@ const SHELL_CSP = [
 	"font-src 'self'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
 ].join('; ');
 
-// What opens a HEIC (Content/Photo): a worker of its own, which may run WebAssembly and only read its own files.
-const CODEC_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
+// What opens a HEIC (Content/Photo) and what checks photos for nudity (Content/Safety): workers of their own, which may run WebAssembly and only read their own files.
+const WORKER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
 
 // app://loading/...: the loading screen, only ever the app's own. Pictures come from the cache at /__img?u=.
 function decodePath(pathname) {
@@ -399,6 +399,7 @@ function bundledFile(decoded, ownRoot) {
 		['/fonts/', path.join(__dirname, 'Content', 'Fonts')],
 		['/images/', path.join(__dirname, 'Content', 'Images')],
 		['/photo/', path.join(__dirname, 'Content', 'Photo')],
+		['/safety/', path.join(__dirname, 'Content', 'Safety')],
 		['/', ownRoot]
 	];
 	if (decoded === '/icon.png') return path.join(__dirname, 'icon.png');
@@ -449,7 +450,7 @@ async function shellProtocol(request) {
 		const body = await fs.promises.readFile(file);
 		const headers = { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' };
 		if (type.startsWith('text/html')) headers['content-security-policy'] = SHELL_CSP;
-		else if (decoded.startsWith('/photo/')) headers['content-security-policy'] = CODEC_CSP;
+		else if (/^\/(photo|safety)\//.test(decoded)) headers['content-security-policy'] = WORKER_CSP;
 		return new Response(body, { headers });
 	} catch (err) {
 		return new Response('Not found', { status: 404 });
