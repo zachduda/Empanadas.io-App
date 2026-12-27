@@ -29,7 +29,7 @@ enum PhotoEncoder {
     static func prepare(_ data: Data, maxBytes: Int?, webp: Bool, progress: @escaping Progress = { _ in }) throws -> Prepared {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { throw Trouble.unreadable }
         let room = MessagePhoto.room(maxBytes: maxBytes)
-        if webp, let picture = try animated(source, room: room, progress: progress) { return try sealed(picture, progress) }
+        if webp, let picture = try animated(source, plays: plays(data), room: room, progress: progress) { return try sealed(picture, progress) }
         var drawn: (share: Double, canvas: CGContext)?
         for step in steps {
             if drawn?.share != step.share { drawn = draw(source, share: step.share).map { (step.share, $0) } }
