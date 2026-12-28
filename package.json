@@ -46,6 +46,9 @@
       "native/macpasskey/build/Release/macpasskey.node",
       "!build/embedded.provisionprofile"
     ],
+	"asarUnpack": [
+      "native/**/*.node"
+    ],
     "publish": [
       {
         "provider": "github",
