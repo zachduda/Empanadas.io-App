@@ -130,6 +130,7 @@ enum DemoData {
         case "/v2/app/leaderboard.php": json(leaderboard)
         case "/v2/app/account.php": json(account)
         case "/v2/app/profile.php": json(SiteURLs.queryValue("id", in: url) == nil ? profile : palProfile)
+        case "/v2/app/friends.php": json(["ok": true, "api": 1, "total": 6, "online": 1, "has_more": false, "friends": friends])
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
         case "/v2/app/messages.php":

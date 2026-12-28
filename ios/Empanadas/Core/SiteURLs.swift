@@ -75,6 +75,7 @@ enum SiteURLs {
     static let appDashboard = page(nativeAPIPath + "dashboard.php")
     static let appLeaderboard = page(nativeAPIPath + "leaderboard.php")
     static let appSearch = page(nativeAPIPath + "search.php")
+    static let appFriends = page(nativeAPIPath + "friends.php")
     static let appFeedback = page(nativeAPIPath + "feedback.php")
     static let appDaily = page(nativeAPIPath + "daily.php")
     static let appMessages = page(nativeAPIPath + "messages.php")
@@ -184,6 +185,18 @@ enum SiteURLs {
         components.queryItems = [URLQueryItem(name: "q", value: query)]
         if number > 0 { components.queryItems?.append(URLQueryItem(name: "p", value: String(number))) }
         // As appMessages(search:): URLComponents leaves "+" alone, which PHP reads as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url!
+    }
+
+    static func appFriends(matching query: String = "", onlineFirst: Bool = true, page number: Int = 0, at: Int = 0) -> URL {
+        var components = URLComponents(url: appFriends, resolvingAgainstBaseURL: false)!
+        var items: [URLQueryItem] = []
+        if !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
+        if !onlineFirst { items.append(URLQueryItem(name: "sort", value: "name")) }
+        if number > 0 { items.append(URLQueryItem(name: "p", value: String(number))) }
+        if at > 0 { items.append(URLQueryItem(name: "at", value: String(at))) }
+        components.queryItems = items.isEmpty ? nil : items
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url!
     }

@@ -3,6 +3,7 @@ import SwiftUI
 struct FindFriendsView: View {
     @Environment(AppModel.self) private var model
     @State private var finder = FindFriendsModel()
+    @State private var list = FriendsListModel()
 
     var body: some View {
         ScrollView {
@@ -34,6 +35,7 @@ struct FindFriendsView: View {
         .onChange(of: model.isOnline) { _, online in
             guard online else { return }
             finder.retryMore()
+            list.reconnected()
             Task { await finder.search(app: model) }
         }
         .navigationDestination(isPresented: $finder.needsCaptcha) {
@@ -52,7 +54,7 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var content: some View {
         if finder.term == nil, let friends = model.dashboard.data?.friends, !friends.list.isEmpty {
-            TopFriends(friends: friends)
+            YourFriends(top: friends, list: list)
         } else if finder.term == nil {
             ContentUnavailableView {
                 Label("Find Your Friends", systemImage: "person.2.fill")
@@ -95,21 +97,10 @@ struct FindFriendsView: View {
                     Divider().padding(.leading, 66)
                 }
             }
-            if finder.moreError != nil {
-                VStack(spacing: 8) {
-                    Text("Couldn't load the rest.")
-                        .font(.subheadline)
-                        .foregroundStyle(Palette.secondaryText)
-                    Button("Try Again") { finder.retryMore() }
-                        .buttonStyle(.readableBordered)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            } else if finder.hasMore {
-                ProgressView()
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .task(id: finder.loads) { await finder.loadMore(app: model) }
+            ListEnd(failed: finder.moreError != nil, hasMore: finder.hasMore, loads: finder.loads) {
+                finder.retryMore()
+            } load: {
+                await finder.loadMore(app: model)
             }
         }
         .padding(.horizontal, 16)
@@ -120,8 +111,38 @@ struct FindFriendsView: View {
     }
 }
 
-private struct TopFriends: View {
-    let friends: Dashboard.Friends
+/// Asks for the next page while it is on screen.
+private struct ListEnd: View {
+    let failed: Bool
+    let hasMore: Bool
+    let loads: Int
+    let retry: @MainActor () -> Void
+    let load: @MainActor () async -> Void
+
+    var body: some View {
+        if failed {
+            VStack(spacing: 8) {
+                Text("Couldn't load the rest.")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.secondaryText)
+                Button("Try Again", action: retry)
+                    .buttonStyle(.readableBordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        } else if hasMore {
+            ProgressView()
+                .padding()
+                .frame(maxWidth: .infinity)
+                .task(id: loads) { await load() }
+        }
+    }
+}
+
+private struct YourFriends: View {
+    @Environment(AppModel.self) private var model
+    let top: Dashboard.Friends
+    @Bindable var list: FriendsListModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -132,7 +153,7 @@ private struct TopFriends: View {
                     .textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
             } trailing: {
-                Text("\(friends.online.formatted()) online")
+                Text("\(list.online.formatted()) online")
                     .font(.footnote)
                     .foregroundStyle(Palette.secondaryText)
             }
@@ -140,39 +161,50 @@ private struct TopFriends: View {
             .padding(.top, 8)
 
             LazyVStack(spacing: 0) {
-                ForEach(friends.list) { friend in
-                    TopFriendRow(friend: friend)
-                    if friend.id != friends.list.last?.id {
+                if list.total >= FriendFinder.searchableFrom {
+                    FriendFinder(query: $list.query, onlineFirst: $list.onlineFirst)
+                }
+                ForEach(list.friends) { friend in
+                    FriendListRow(friend: friend)
+                        .onAppear {
+                            guard list.isNearEnd(friend) else { return }
+                            Task { await list.loadMore(app: model) }
+                        }
+                    if friend.id != list.friends.last?.id {
                         Divider().padding(.leading, 66)
                     }
+                }
+                if list.friends.isEmpty && !list.hasMore {
+                    Text("No friends match that name.")
+                        .font(.subheadline)
+                        .foregroundStyle(Palette.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                ListEnd(failed: list.failed, hasMore: list.hasMore, loads: list.loads) {
+                    list.retryMore()
+                } load: {
+                    await list.loadMore(app: model)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
             .background(Color(uiColor: .secondarySystemGroupedBackground),
                         in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-            if friends.total > friends.list.count {
-                NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) {
-                    Text("See All \(friends.total.formatted()) Friends")
-                        .foregroundStyle(Palette.accentText)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .padding(.top, 4)
-            }
         }
+        .onChange(of: top, initial: true) { _, top in list.show(top) }
+        .task(id: list.ask) { await list.load(app: model) }
     }
 }
 
-private struct TopFriendRow: View {
-    let friend: Dashboard.Friend
+private struct FriendListRow: View {
+    let friend: PlayerProfile.Friend
 
     var body: some View {
         RowOrStack(spacing: 12, stacked: 4) {
-            NavigationLink(value: ProfileRoute.player(id: friend.uuid, name: friend.username)) {
+            NavigationLink(value: ProfileRoute.player(id: friend.playerID, name: friend.username)) {
                 HStack(spacing: 12) {
-                    Avatar(url: SiteURLs.resolve(friend.pfp), size: 42)
+                    Avatar(url: friend.pictureURL, size: 42)
                         .presence(friend.state)
                     VStack(alignment: .leading, spacing: 2) {
                         WholeWords(friend.username)
@@ -190,10 +222,10 @@ private struct TopFriendRow: View {
                 .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
-            FriendButtons(playerID: friend.uuid, name: friend.username)
+            FriendButtons(playerID: friend.playerID, name: friend.username)
         }
         .padding(.vertical, 8)
-        .disabled(friend.uuid.isEmpty)
+        .disabled(friend.playerID.isEmpty)
     }
 }
 
