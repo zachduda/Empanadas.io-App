@@ -67,6 +67,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		blocked: new Set(),
 		marked: new Set(),
 		reports: [],
+		photoDays: 0,
+		clearing: 0,
 		searches: [],
 		// rel => contents: shell files changed by a deploy since the app shipped.
 		resourceOverrides: new Map(),
@@ -192,10 +194,14 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 	const allWaiting = () => [...state.messages.keys()].reduce((n, id) => n + waitingFrom(id), 0);
 	const me = { me: raw(ME) };
 	const PHOTOS = { max_bytes: 1884188, webp: true };
+	const sentPhotos = () => [...state.messages.values()].flat().filter((m) => m.from_me && state.photos.has(m.id)).map((m) => m.id);
+	const storage = () => ({ used: 460e6, limit: 500e6, photos: sentPhotos().length, clearing: state.clearing });
+	const erase = (gone) => { for (const [id, list] of state.messages) state.messages.set(id, list.filter((m) => !gone(m))); };
 	function messages(req, url, form) {
 		if (req.method !== 'POST') {
 			const photo = url.searchParams.get('photo');
 			if (photo) return state.photos.has(Number(photo)) ? { bytes: state.photos.get(Number(photo)) } : { status: 404, body: { ok: false, api: 1, reason: 'not_found' } };
+			if (url.searchParams.get('storage')) return { ok: true, api: 1, storage: storage(), settings: { photo_days: state.photoDays }, csrf };
 			const id = url.searchParams.get('with');
 			const q = url.searchParams.get('search');
 			if (q) {
@@ -265,6 +271,18 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		if (action === 'report') {
 			state.reports.push({ message: Number(form.get('message')), reason: form.get('reason'), note: form.get('note'), text: form.get('text'), photo: form.get('photo_info') });
 			return { ok: true, api: 1, reported: true };
+		}
+		if (action === 'clear_photos' || (action === 'settings' && form.has('photo_days'))) {
+			const ids = action === 'clear_photos' ? sentPhotos() : [];
+			if (action === 'settings') state.photoDays = Number(form.get('photo_days'));
+			erase((m) => ids.includes(m.id));
+			if (ids.length) state.clearing = 460e6;
+			return { ok: true, api: 1, settings: { photo_days: state.photoDays }, messages: ids, deleted: ids.length, storage: storage(), unread: allWaiting() };
+		}
+		if (action === 'erase_all') {
+			const deleted = [...state.messages.values()].flat().filter((m) => m.from_me).length;
+			state.messages.clear();
+			return { ok: true, api: 1, deleted, storage: storage(), unread: 0 };
 		}
 		if (action === 'register_key') {
 			state.deviceKey = form.get('public_key');

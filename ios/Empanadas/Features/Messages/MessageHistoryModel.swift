@@ -82,6 +82,10 @@ final class MessageHistoryModel {
     /// The backup is in iCloud Keychain and this device has the secret.
     var cloudReady = false
     var devices: [AccountAPI.MessageDevice]?
+    /// nil until the site says, or from one from before it.
+    var storage: MessageStorage?
+    var photoDays = 0
+    private(set) var isClearing = false
     var error: String?
     var pin = ""
     var pinAgain = ""
@@ -122,6 +126,59 @@ final class MessageHistoryModel {
         }
         cloudReady = state?.cloud == true ? await app.account.cloudRestoreReady() : false
         if let listed = try? await app.account.messageDevices() { devices = listed.devices }
+        if let kept = try? await app.account.messageStorage() { show(kept) }
+    }
+
+    private func show(_ kept: StorageChange) {
+        if let storage = kept.storage { self.storage = storage }
+        if let settings = kept.settings {
+            MessageSettings.known = settings
+            photoDays = settings.photoDays
+        }
+    }
+
+    func setPhotoDays(_ days: Int, app: AppModel) async {
+        await clear(app: app) { try await app.account.setPhotoDays(days) }
+    }
+
+    func clearPhotos(app: AppModel) async {
+        await clear(app: app) { try await app.account.clearPhotos() }
+    }
+
+    /// True once done: the screens behind are out of date and close.
+    func eraseAll(app: AppModel) async -> Bool {
+        let players = MessageCache.inbox()?.conversations.map(\.with.playerID) ?? []
+        guard await clear(app: app, { try await app.account.eraseAllMessages() }) else { return false }
+        UnsentMessages.forgetAll()
+        MessageDrafts.forgetAll()
+        PhotoDraft.clear()
+        PinnedConversations.clear()
+        Spotlight.clear(.chat)
+        for player in players { PushNotifications.shared.conversationOpened(with: player) }
+        needsReload = false
+        return true
+    }
+
+    /// What this device kept goes too, search included, and is fetched again.
+    @discardableResult
+    private func clear(app: AppModel, _ work: @MainActor () async throws -> StorageChange) async -> Bool {
+        guard !isClearing else { return false }
+        isClearing = true
+        defer { isClearing = false }
+        do {
+            let answer = try await work()
+            show(answer)
+            MessageCache.forgetAccount()
+            needsReload = true
+            app.setUnreadMessages(answer.unread)
+            Haptics.play("success")
+            return true
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            self.error = MessageRefusal.changeText(error)
+            return false
+        }
     }
 
     func begin(_ start: Start, app: AppModel) async {

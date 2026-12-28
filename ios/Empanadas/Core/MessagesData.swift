@@ -196,19 +196,23 @@ struct MessageSettings: Decodable, Equatable, Sendable {
     var typing = true
     /// nil from a site from before it.
     var encrypt: Bool? = true
+    /// Photos the viewer sent are deleted after this many days; 0 keeps them.
+    var photoDays = 0
 
     enum CodingKeys: String, CodingKey {
         case typing, encrypt
         case readReceipts = "read_receipts"
+        case photoDays = "photo_days"
     }
 
     /// The viewer's, as the inbox last said: a conversation doesn't tell them about typing when they don't share it.
     @MainActor static var known = MessageSettings()
 
-    init(readReceipts: Bool = true, typing: Bool = true, encrypt: Bool? = true) {
+    init(readReceipts: Bool = true, typing: Bool = true, encrypt: Bool? = true, photoDays: Int = 0) {
         self.readReceipts = readReceipts
         self.typing = typing
         self.encrypt = encrypt
+        self.photoDays = photoDays
     }
 
     init(from decoder: Decoder) throws {
@@ -216,7 +220,25 @@ struct MessageSettings: Decodable, Equatable, Sendable {
         readReceipts = c.lenient(.readReceipts, true)
         typing = c.lenient(.typing, true)
         encrypt = (try? c.decodeIfPresent(Bool.self, forKey: .encrypt)) ?? nil
+        photoDays = c.lenient(.photoDays, 0)
     }
+}
+
+/// What the photos the viewer sent take up on the site, in bytes. `clearing`: the part of `used` that is deleted and frees up within 30 days.
+struct MessageStorage: Decodable, Equatable, Sendable {
+    let used: Int
+    let limit: Int
+    let photos: Int
+    let clearing: Int
+
+    var fraction: Double { limit > 0 ? min(1, max(0, Double(used) / Double(limit))) : 0 }
+}
+
+/// The site's answer to a look at the storage, and to clearing photos or everything. `storage` is nil from a site from before it.
+struct StorageChange: Decodable, Sendable {
+    let storage: MessageStorage?
+    let settings: MessageSettings?
+    let unread: Int?
 }
 
 struct SettingsChange: Decodable {

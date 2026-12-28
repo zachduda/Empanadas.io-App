@@ -314,6 +314,21 @@ extension AccountAPI {
         return try Self.decode(SettingsChange.self, try await messagesPost(fields)).settings
     }
 
+    /// Deletes those already older too. 0 keeps them.
+    func setPhotoDays(_ days: Int) async throws -> StorageChange {
+        try Self.decode(StorageChange.self, try await messagesPost([("action", "settings"), ("photo_days", String(days))]))
+    }
+
+    /// Every photo the viewer sent, for both players.
+    func clearPhotos() async throws -> StorageChange {
+        try Self.decode(StorageChange.self, try await messagesPost([("action", "clear_photos")]))
+    }
+
+    /// Everything the viewer sent, to anyone, for both players, and their inbox emptied.
+    func eraseAllMessages() async throws -> StorageChange {
+        try Self.decode(StorageChange.self, try await messagesPost([("action", "erase_all")]))
+    }
+
     func forgetMessageKey() async throws {
         var account = messageKey?.account ?? MessageKeychain.sessionAccount
         if account == nil { account = try? await accountID() }

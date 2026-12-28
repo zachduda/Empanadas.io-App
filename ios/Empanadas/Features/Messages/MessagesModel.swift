@@ -229,6 +229,23 @@ final class InboxModel {
         }
     }
 
+    /// Everything was erased (MessageHistoryModel.eraseAll).
+    func erased() {
+        changes += 1
+        if var current = inbox {
+            current.conversations = []
+            current.hasMore = false
+            current.next = nil
+            inbox = current
+        }
+        older = []
+        olderNext = nil
+        olderMore = false
+        isPaged = false
+        pinned = []
+        refreshKept()
+    }
+
     /// Deleted from inside the conversation.
     func removed(_ playerID: String) {
         changes += 1
@@ -604,6 +621,10 @@ enum UnsentMessages {
         save([], for: playerID)
     }
 
+    static func forgetAll() {
+        for player in all().keys { forget(player) }
+    }
+
     private static func save(_ list: [PendingMessage], for playerID: String) {
         var everything = all()
         everything[conversation(playerID)] = list.isEmpty ? nil : list
@@ -650,6 +671,11 @@ enum MessageDrafts {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         everything[conversation(playerID)] = trimmed.isEmpty ? nil : String(text.prefix(MessageText.maxLength + 200))
         MessageKeptFile.set(everything.isEmpty ? nil : (try? JSONEncoder().encode(everything)), for: MessageStore.key(Self.key))
+    }
+
+    /// While signed in, unlike clear().
+    static func forgetAll() {
+        MessageKeptFile.set(nil, for: MessageStore.key(Self.key))
     }
 
     static func clear() {
@@ -1720,6 +1746,17 @@ final class ConversationModel {
 
     /// See InboxModel.delete. Nothing more is saved for it after.
     private(set) var removed = false
+
+    /// Everything was erased (MessageHistoryModel.eraseAll): nothing here is kept or sent any more.
+    func erased() {
+        removed = true
+        saving?.cancel()
+        savingDraft?.cancel()
+        savingDraft = nil
+        pending = []
+        photos.clear()
+        draft = ""
+    }
 
     func deleteConversation(deleteMine: Bool, app: AppModel) async -> Bool {
         guard !working else { return false }

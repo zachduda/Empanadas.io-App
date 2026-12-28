@@ -899,6 +899,9 @@ final class AppModel {
     /// Deleted from inside the conversation: the inbox under or beside it drops the row.
     var removedConversation: String?
 
+    /// Bumped once every message is erased: an open conversation closes and the inbox empties.
+    var messagesErased = 0
+
     /// Asked for from the keyboard; the inbox takes it once it is showing.
     var messagesAsk: MessagesAsk?
 

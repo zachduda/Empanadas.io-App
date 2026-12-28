@@ -1028,14 +1028,32 @@ check('message settings, and forgetting this computer\'s key, post what the site
 	await client.messageSettings({ readReceipts: false });
 	await client.messageSettings({ typing: true });
 	await client.messageSettings({ encrypt: false });
+	await client.messageSettings({ photoDays: 30 });
+	await client.messageSettings({ photoDays: 0 });
+	await client.clearPhotos();
+	await client.eraseMessages();
 	await client.forgetMessageKey();
 	assert.deepStrictEqual(posted, [
 		{ action: 'settings', read_receipts: '0', csrf: 't' },
 		{ action: 'settings', typing: '1', csrf: 't' },
 		{ action: 'settings', encrypt: '0', csrf: 't' },
+		{ action: 'settings', photo_days: '30', csrf: 't' },
+		{ action: 'settings', photo_days: '0', csrf: 't' },
+		{ action: 'clear_photos', csrf: 't' },
+		{ action: 'erase_all', csrf: 't' },
 		{ action: 'forget_key', device: 'd'.repeat(32), csrf: 't' }
 	]);
 	assert.strictEqual(store.has('42'), false, 'the key is gone from this computer');
+});
+
+check('photo storage, and nothing from a site from before it', async () => {
+	let answer = { storage: { used: 250, limit: 1000, photos: 3, clearing: 50 }, settings: { photo_days: 30 } };
+	const site = fakeFetch([[/v2\/app\/messages\.php/, () => json(Object.assign({ ok: true, api: 1, csrf: 't' }, answer))]]);
+	const client = api.createApi({ fetch: site.fetch });
+	assert.deepStrictEqual(await client.messageStorage(), { used: 250, limit: 1000, photos: 3, clearing: 50, days: 30 });
+	assert.ok(site.calls[0].url.includes('storage=1'));
+	answer = { conversations: [] };
+	assert.strictEqual(await client.messageStorage(), null);
 });
 
 check('a message of nothing to see is refused before anything is sent', async () => {
