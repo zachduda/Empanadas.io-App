@@ -385,7 +385,7 @@ private struct BannerFriendActions: View {
                     challengeButton
                     friendsMenu(compact: false)
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     messageButton
                     challengeButton
                     friendsMenu(compact: true)
@@ -477,7 +477,7 @@ private struct BannerFriendActions: View {
                 Label("Unfriend", systemImage: "person.badge.minus")
             }
         } label: {
-            outlined(String(localized: "Friends"), systemImage: "person.2.fill", more: true, iconOnly: compact, spinning: working)
+            outlined(String(localized: "Friends"), systemImage: "person.2.fill", more: !compact, iconOnly: compact, spinning: working)
         }
         .disabled(!model.isOnline)
         .accessibilityLabel("Friends with \(player.username)")
@@ -489,7 +489,7 @@ private struct BannerFriendActions: View {
               spinner: Palette.bannerTop)
             .font(.subheadline.weight(.bold))
             .foregroundStyle(Palette.bannerTop)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(.white, in: Capsule())
             .contentShape(Capsule())
