@@ -76,7 +76,7 @@ export function dailyCard({ claim, toast, stale }) {
 	function footer(now) {
 		if (now === 'wait') {
 			const next = secs(daily.next_in);
-			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'),
+			return h('div', { class: 'daily-wait', tabindex: '-1' }, icon('clock'),
 				h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000)));
 		}
 		const amount = now === 'lapsed' ? "Today's" : num(now === 'due' ? daily.tomorrow : daily.reward);

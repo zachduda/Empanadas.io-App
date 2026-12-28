@@ -1,5 +1,5 @@
 
-import { h, icon, iconButton, avatar, replace, patch, clear, button } from './dom.js';
+import { h, icon, iconButton, avatar, replace, patch, clear, button, addToast } from './dom.js';
 import { GAMES, openGames, num, short, ago, plural, pumpkinSeason } from './format.js';
 import { gameArt, presenceOf } from './components.js';
 import * as welcome from './screens/welcome.js';
@@ -142,15 +142,8 @@ export const app = {
 		});
 	},
 
-	// Long ones stay long enough to read; one said again replaces the first.
-	toast(message, kind = 'info', { timeout = Math.max(4500, String(message).length * 75) } = {}) {
-		const list = $('toasts');
-		const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : 'status' },
-			icon(kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info'), h('div', null, message));
-		for (const before of [...list.children]) if (before.textContent === t.textContent) before.remove();
-		t.addEventListener('click', () => t.remove());
-		list.appendChild(t);
-		setTimeout(() => t.remove(), timeout);
+	toast(message, kind, { timeout } = {}) {
+		addToast($('toasts'), message, kind, timeout);
 	},
 
 	// Resolves true/false, or the typed text when `input` is given. `other` adds a second choice resolving 'other' (red with `otherDanger`).
@@ -173,7 +166,7 @@ export const app = {
 			closeConfirm = () => close(dismissed);
 			const ok = button(confirm, () => close(input ? field.value : true), { kind: danger ? 'danger solid' : 'primary' });
 			if (input) {
-				field = h('input', { class: 'field', type: input.type === 'password' ? 'password' : 'text', inputmode: input.inputmode || null, placeholder: input.placeholder || '', autocomplete: 'off', spellcheck: 'false' });
+				field = h('input', { class: 'field', type: input.type === 'password' ? 'password' : 'text', inputmode: input.inputmode || null, placeholder: input.placeholder || '', 'aria-label': input.label || input.placeholder || title, autocomplete: 'off', spellcheck: 'false' });
 				if (input.match) {
 					ok.disabled = true;
 					field.addEventListener('input', () => { ok.disabled = field.value !== input.match; });
@@ -188,9 +181,9 @@ export const app = {
 			document.addEventListener('keydown', onKey, true);
 			const no = cancel ? button(cancel, () => close(dismissed)) : null;
 			const backdrop = h('div', { class: 'modal-backdrop' },
-				h('div', { class: 'modal' + (body ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+				h('div', { class: 'modal' + (body ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, 'aria-describedby': message ? 'modal-message' : null },
 					h('h2', null, title),
-					message ? h('p', null, message) : null,
+					message ? h('p', { id: 'modal-message' }, message) : null,
 					body,
 					field,
 					h('div', { class: 'actions' }, no,
@@ -297,14 +290,17 @@ function openMessages(route) {
 		if (route.id) state.panel.screen.openConversation(route.id);
 		return;
 	}
-	const body = h('div', { class: 'dm-sheet', role: 'dialog', 'aria-label': 'Messages' });
+	const body = h('div', { class: 'dm-sheet', role: 'dialog', 'aria-label': 'Messages', tabindex: '-1' });
 	const layer = h('div', { class: 'dm-layer' }, body);
 	layer.addEventListener('mousedown', (e) => { if (e.target === layer) closeMessages(); });
 	const panel = { layer, body, screen: null, closing: false, returnFocus: document.activeElement };
 	state.panel = panel;
 	document.getElementById('app').appendChild(layer);
 	$('content').classList.add('behind-panel');
+	// The sidebar and title bar stay in reach.
+	$('content').inert = true;
 	panel.screen = messages.mount(body, { params: route, app, onClose: () => closeMessages() });
+	if (!body.contains(document.activeElement)) body.focus({ preventScroll: true });
 	drawSidebar();
 	drawTitlebar();
 }
@@ -317,6 +313,7 @@ function closeMessages(instant = false) {
 	}
 	panel.closing = true;
 	$('content').classList.remove('behind-panel');
+	$('content').inert = false;
 	try { panel.screen.destroy(); } catch (err) { console.error(err); }
 	drawSidebar();
 	drawTitlebar();
@@ -330,11 +327,13 @@ function closeMessages(instant = false) {
 }
 
 function finishClose(panel) {
+	const at = document.activeElement;
+	const held = !at || at === document.body || panel.layer.contains(at);
 	if (panel.layer.parentNode) panel.layer.remove();
-	if (state.panel === panel) {
-		state.panel = null;
-		if (panel.returnFocus && panel.returnFocus.isConnected) panel.returnFocus.focus({ preventScroll: true });
-	}
+	if (state.panel !== panel) return;
+	state.panel = null;
+	// Not from what the player has moved on to since.
+	if (held) (panel.returnFocus && panel.returnFocus.isConnected ? panel.returnFocus : $('content')).focus({ preventScroll: true });
 }
 
 function ownId() {
@@ -355,6 +354,9 @@ function sectionOf(route) {
 	const below = state.stack.length ? state.stack[0] : null;
 	return below ? sectionOf(below) : null;
 }
+
+// The sidebar is symbols only then (app.css).
+const narrow = window.matchMedia('(max-width: 760px)');
 
 // Kept between redraws so it slides rather than jumps.
 const navIndicator = h('span', { class: 'nav-indicator', 'aria-hidden': 'true' });
@@ -432,6 +434,7 @@ function drawSidebar() {
 	const friendList = sidebarFriends(d && d.friends);
 	const friendSelected = viewing && friendList.some((f) => String(f.uuid).toLowerCase() === viewing);
 	const current = open ? 'messages' : friendSelected ? 'friend:' + viewing : sectionOf(route);
+	const symbols = narrow.matches;
 	const item = (section) => {
 		const waiting = section.screen === 'friends' ? state.pendingFriends : section.screen === 'messages' ? state.unreadMessages : 0;
 		const b = h('button', {
@@ -439,7 +442,8 @@ function drawSidebar() {
 			class: 'nav-item',
 			'data-screen': section.screen,
 			'data-key': section.screen,
-			'data-same': [section.screen, current === section.screen, waiting].join(' '),
+			'data-same': [section.screen, current === section.screen, waiting, symbols].join(' '),
+			title: symbols ? section.label : null,
 			'aria-current': current === section.screen ? 'page' : null
 		}, h('span', { class: 'nav-ic' }, icon(section.icon)), h('span', null, section.label),
 		waiting && section.screen === 'friends' ? h('span', { class: 'count', title: plural(waiting, 'friend request') }, String(waiting)) : null,
@@ -539,6 +543,7 @@ function drawTitlebar() {
 	}
 
 	root.classList.remove('playing');
+	$('content').setAttribute('aria-label', state.title || 'Empanadas.io');
 	const inMessages = state.panel && !state.panel.closing;
 	patch(lead, state.stack.length && !inMessages ? iconButton('back', 'Back', () => app.back(), { title: 'Back (' + shortcut('[') + ')' }) : null);
 	patch(title, inMessages ? 'Messages' : state.title || '');
@@ -604,6 +609,11 @@ async function start() {
 	content.addEventListener('scroll', syncHeading, { passive: true });
 	new MutationObserver(holdBehindModal).observe($('modal-root'), { childList: true });
 	new MutationObserver(syncHeading).observe(content, { childList: true, subtree: true });
+	narrow.addEventListener('change', () => { if (state.session.signedIn) drawSidebar(); });
+	const rest = () => document.documentElement.classList.toggle('resting', !document.hasFocus());
+	window.addEventListener('focus', rest);
+	window.addEventListener('blur', rest);
+	rest();
 
 	native.on('session', (session) => applySession(session));
 	native.on('signin', (signin) => {
@@ -654,12 +664,12 @@ async function start() {
 	window.addEventListener('offline', () => { drawSidebar(); drawTitlebar(); app.toast("You're offline. Games you've downloaded still work.", 'info'); });
 
 	document.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape' && state.panel && !state.panel.closing && !$('modal-root').firstChild) {
+		// Never out of a game: Home and the menu are for that.
+		if (e.key !== 'Escape' || e.defaultPrevented || $('modal-root').firstChild || (state.game && !state.game.hidden)) return;
+		if (state.panel && !state.panel.closing) {
 			e.preventDefault();
 			closeMessages();
-			return;
-		}
-		if (e.key === 'Escape' && state.stack.length && !$('modal-root').firstChild && !/INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) {
+		} else if (state.stack.length && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) {
 			app.back();
 		}
 	});

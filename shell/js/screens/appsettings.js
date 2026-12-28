@@ -65,7 +65,7 @@ export function mountAppPart(inner, { app }) {
 			const pct = Math.round((Number(update.progress) || 0) * 100);
 			rows.push(h('div', { class: 'setting' },
 				h('div', { class: 'main' },
-					h('div', { class: 'meter', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+					h('div', { class: 'meter', role: 'progressbar', 'aria-label': 'Update download', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
 						h('span', { style: { width: pct + '%' } })),
 					h('div', { class: 'desc' }, pct + '%'))));
 		}
@@ -194,8 +194,7 @@ export function mountAppPart(inner, { app }) {
 		const online = navigator.onLine;
 		const text = online ? levelOf(serverLevel).title : "You're Offline";
 		const row = h('button', {
-			type: 'button', class: 'setting status-row',
-			'aria-label': 'Server status: ' + text + '. Opens the full status page.'
+			type: 'button', class: 'setting status-row'
 		},
 		h('span', { class: 'status-light' }, online ? statusDot(serverLevel) : icon('offline')),
 		h('div', { class: 'main' },

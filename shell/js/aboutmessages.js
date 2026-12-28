@@ -57,21 +57,22 @@ export function openAboutMessages({ mandatory = false } = {}) {
 				if (!mandatory) close();
 			} else if (e.key === 'Tab') {
 				e.preventDefault();
-				done.focus();
+				(document.activeElement === done ? text : done).focus();
 			}
 		};
 		const done = button('Got It', close, { kind: 'about-done' });
+		const text = h('div', { class: 'about-messages-scroll', role: 'region', tabindex: '0', 'aria-labelledby': 'about-messages-title' },
+			h('div', { class: 'about-messages-body' },
+				h('div', { class: 'about-messages-hero', 'aria-hidden': 'true' }, icon('messageFill'), h('span', { class: 'about-messages-lock' }, icon('lockFill'))),
+				h('h2', { id: 'about-messages-title' }, 'About Messages'),
+				h('p', { class: 'about-messages-sub' }, "Chat with friends, privately. Here's how it works."),
+				h('ul', { class: 'about-messages-list' }, POINTS.map(([name, color, title, words]) =>
+					h('li', null,
+						h('span', { class: 'about-messages-icon', style: { backgroundColor: color } }, icon(name)),
+						h('div', null, h('h3', null, title), h('p', null, words)))))));
 		const sheet = h('div', { class: 'about-messages', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'about-messages-title' },
 			h('div', { class: 'about-messages-drag' }),
-			h('div', { class: 'about-messages-scroll' },
-				h('div', { class: 'about-messages-body' },
-					h('div', { class: 'about-messages-hero', 'aria-hidden': 'true' }, icon('messageFill'), h('span', { class: 'about-messages-lock' }, icon('lockFill'))),
-					h('h2', { id: 'about-messages-title' }, 'About Messages'),
-					h('p', { class: 'about-messages-sub' }, "Chat with friends, privately. Here's how it works."),
-					h('ul', { class: 'about-messages-list' }, POINTS.map(([name, color, title, text]) =>
-						h('li', null,
-							h('span', { class: 'about-messages-icon', style: { backgroundColor: color } }, icon(name)),
-							h('div', null, h('h3', null, title), h('p', null, text))))))),
+			text,
 			h('div', { class: 'about-messages-foot' }, done));
 		document.addEventListener('keydown', onKey, true);
 		document.body.appendChild(sheet);

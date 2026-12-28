@@ -67,7 +67,7 @@ export function mount(container, { app }) {
 			h('div', { class: 'game-top' },
 				gameArt(name),
 				h('div', { class: 'game-heading' },
-					h('h3', { class: 'game-title' }, full),
+					h('h2', { class: 'game-title' }, full),
 					h('div', { class: 'game-blurb' }, GAMES[name].blurb)),
 				h('button', { type: 'button', class: 'icon-btn more', title: 'More', 'aria-label': 'More for ' + full, 'aria-haspopup': 'menu', onclick: () => menu(name) }, icon('more'))),
 			h('div', { class: 'game-pills' },

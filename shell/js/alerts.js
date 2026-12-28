@@ -109,8 +109,10 @@ export function alertBanners(app, screen) {
 		const sig = JSON.stringify(list);
 		if (sig !== drawn) {
 			drawn = sig;
+			const held = el.contains(document.activeElement);
 			replace(el, list.map((a) => banner(a, dismiss)));
 			el.hidden = !list.length;
+			if (held) (el.querySelector('.app-alert-close, .app-alert-link') || document.getElementById('content')).focus({ preventScroll: true });
 		}
 		const ends = list.map((a) => a.ends * 1000 - now).filter((ms) => Number.isFinite(ms) && ms > 0);
 		if (ends.length) timer = setTimeout(draw, Math.min(Math.min(...ends) + 500, 2 ** 31 - 1));

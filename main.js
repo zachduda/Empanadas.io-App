@@ -34,17 +34,20 @@ const { createKeyStore } = require('./lib/dmkeys');
 
 function createDeviceBook(file) {
 	const keyOf = (account, player) => String(account) + ':' + String(player);
+	// Asked for and set with every answer of an open conversation.
+	let all = null;
+	const book = () => all || (all = jsonfile.read(file, {}) || {});
 	return {
-		get: (account, player) => (jsonfile.read(file, {}) || {})[keyOf(account, player)] || null,
+		get: (account, player) => book()[keyOf(account, player)] || null,
 		set(account, player, value) {
-			const all = jsonfile.read(file, {}) || {};
-			all[keyOf(account, player)] = value;
+			const key = keyOf(account, player);
+			if (key in book() && JSON.stringify(all[key]) === JSON.stringify(value)) return;
+			all[key] = value;
 			jsonfile.write(file, all);
 		},
 		forgetAccount(account) {
-			const all = jsonfile.read(file, {}) || {};
-			const kept = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(String(account) + ':')));
-			jsonfile.write(file, kept);
+			all = Object.fromEntries(Object.entries(book()).filter(([key]) => !key.startsWith(String(account) + ':')));
+			jsonfile.write(file, all);
 		}
 	};
 }
@@ -1213,6 +1216,10 @@ function setBadge(count) {
 	}
 }
 
+// Held while up: one collected as garbage no longer answers a click.
+const notes = new Set();
+const NOTES_HELD = 50;
+
 // reply: { to, name, message } for one message's notification, which a Mac answers in place.
 function notify(title, body, route, reply = null) {
 	try {
@@ -1228,6 +1235,9 @@ function notify(title, body, route, reply = null) {
 			showWindow();
 			if (route) goTo(route);
 		});
+		for (const over of ['click', 'close', 'failed']) note.on(over, () => notes.delete(note));
+		notes.add(note);
+		if (notes.size > NOTES_HELD) notes.delete(notes.values().next().value);
 		note.show();
 		return note;
 	} catch (err) {
@@ -2801,6 +2811,8 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.webContents.on('did-finish-load', () => {
 		// A status page from before has no sheet around it any more.
 		closeStatusPage();
+		// The screens' zoom is only known once they are up.
+		if (isWindows && self.webContents.getURL().startsWith(SHELL_ORIGIN + '/')) self.setTitleBarOverlay(titleBarOverlay());
 	});
 	win.webContents.on('render-process-gone', (_event, details) => {
 		if (!details || details.reason === 'clean-exit' || self.isDestroyed()) return;
@@ -3439,6 +3451,11 @@ function zoomFront(delta) {
 	contents.setZoomLevel(delta === 0 ? 0 : Math.max(-3, Math.min(3, contents.getZoomLevel() + delta)));
 }
 
+async function checkForUpdatesNow() {
+	const state = await updater.checkFromRenderer();
+	if (!state || state.status === 'idle') toast('Updates are turned off in this copy of the app.', 'info');
+}
+
 function buildAppMenu() {
 	const signedIn = isSignedIn();
 	const go = (screen) => () => goTo({ screen });
@@ -3447,7 +3464,7 @@ function buildAppMenu() {
 
 	const appItems = [
 		{ label: 'Settings…', accelerator: mod + '+,', enabled: signedIn, click: go('settings') },
-		{ label: 'Check for Updates…', click: () => updater.checkFromRenderer() },
+		{ label: 'Check for Updates…', click: checkForUpdatesNow },
 		sep,
 		{
 			label: 'Keep Spinning When Closed',

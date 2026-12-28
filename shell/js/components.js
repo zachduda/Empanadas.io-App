@@ -106,12 +106,15 @@ export { picture };
 
 // Shared by settings.js and appsettings.js. Several of its buttons say "Manage" or "Open", so each is named after its row too.
 export function setting(title, desc, control, leadIcon) {
+	const about = desc ? 'about-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-') : null;
 	for (const el of [control].flat()) {
-		if (el && el.localName === 'button' && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.textContent + ', ' + title);
+		if (!el) continue;
+		if (el.localName === 'button' && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.textContent + ', ' + title);
+		if (about && el.localName !== 'span') el.setAttribute('aria-describedby', about);
 	}
 	return h('div', { class: 'setting' },
 		leadIcon ? icon(leadIcon, 'lead') : null,
-		h('div', { class: 'main' }, h('div', { class: 'title' }, title), desc ? h('div', { class: 'desc' }, desc) : null),
+		h('div', { class: 'main' }, h('div', { class: 'title' }, title), desc ? h('div', { class: 'desc', id: about }, desc) : null),
 		control ? h('div', { class: 'control' }, control) : null);
 }
 

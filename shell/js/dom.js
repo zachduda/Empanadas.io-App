@@ -84,6 +84,20 @@ export function patch(parent, ...children) {
 	return parent;
 }
 
+// Long ones stay long enough to read, and any while the pointer is on it; one said again replaces the first. list: the page's .toasts, a live region.
+export function addToast(list, message, kind = 'info', timeout = Math.max(4500, String(message).length * 75)) {
+	const t = h('div', { class: 'toast ' + kind, role: kind === 'error' ? 'alert' : null },
+		icon(kind === 'error' ? 'alert' : kind === 'success' ? 'check' : 'info'), h('div', null, message));
+	for (const before of [...list.children]) if (before.textContent === t.textContent) before.remove();
+	let timer = 0;
+	const leave = () => { timer = setTimeout(() => t.remove(), timeout); };
+	t.addEventListener('click', () => t.remove());
+	t.addEventListener('pointerenter', () => clearTimeout(timer));
+	t.addEventListener('pointerleave', () => { clearTimeout(timer); leave(); });
+	list.appendChild(t);
+	leave();
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICONS = {

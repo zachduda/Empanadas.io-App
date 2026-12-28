@@ -217,6 +217,35 @@ check('a kept file that went missing from disk is fetched whole at the next sync
 	assert.strictEqual(fs.readFileSync(bundle.lookup(url).path, 'utf8'), 'core(2)');
 });
 
+check('an old version of a file goes once unused for a long while, but not in a sync that could not reach everything', async () => {
+	let clock = Date.now();
+	const old = SITE + '/Content/Code/CSS/spin.css?v=8';
+	const pages = { css: 8, down: false };
+	const own = bundleLib.createBundle({
+		dir: path.join(tmp, 'old-versions'), now: () => clock,
+		fetch: async (url, init) => {
+			if (pages.down && String(url).endsWith('/flappy')) throw new Error('offline');
+			if (String(url) === SITE + '/spin') return new Response(page('spin').replace(/spin\.css\?v=\d+/, 'spin.css?v=' + pages.css), { status: 200, headers: { 'content-type': 'text/html' } });
+			if (/spin\.css\?v=\d+$/.test(String(url))) return new Response('body{}', { status: 200, headers: { 'content-type': 'text/css' } });
+			return site.fetch(url, init);
+		}
+	});
+	await own.sync();
+	assert.ok(own.lookup(old));
+	pages.css = 9;
+	await own.sync();
+	assert.ok(own.lookup(old), 'dropped while it was still in use');
+	clock += 31 * 24 * 60 * 60 * 1000;
+	pages.down = true;
+	await own.sync();
+	const held = own.status().files;
+	pages.down = false;
+	await own.sync();
+	assert.strictEqual(own.status().files, held - 1);
+	assert.strictEqual(own.lookup(old), null);
+	assert.ok(own.lookup(SITE + '/Content/Code/CSS/spin.css?v=9'), 'one still named went too');
+});
+
 check('a file learnt while a sync tidies up stays on disk', async () => {
 	const url = SITE + '/Content/Images/SpinGame/during.png';
 	const readdir = fs.promises.readdir;

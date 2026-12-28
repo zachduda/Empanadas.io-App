@@ -94,6 +94,26 @@ check('it pings to stay on, and stops when not wanted', async () => {
 	assert.strictEqual(t.timers.filter((x) => x.on).length, 0, 'a socket it closed is not retried');
 });
 
+check('a socket the hub stopped answering is dropped and opened again', async () => {
+	const t = harness();
+	t.hub.want(true);
+	await flush();
+	const s = t.sockets[0];
+	s.up();
+	const ping = t.ticks.find((x) => x.on);
+	ping.fn();
+	s.emit('message', { data: '{"t":"pong"}' });
+	ping.fn();
+	assert.ok(t.hub.connected(), 'dropped though the hub answered');
+	ping.fn();
+	assert.ok(s.closed && !ping.on && !t.hub.connected());
+	s.down();
+	assert.strictEqual(t.fire(), RETRY_MS[0]);
+	await flush();
+	assert.strictEqual(t.sockets.length, 2);
+	assert.strictEqual(t.timers.filter((x) => x.on).length, 0, 'its close is retried too');
+});
+
 check('a dropped socket comes back, slower each time, and from the start once up', async () => {
 	const t = harness();
 	t.hub.want(true);

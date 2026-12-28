@@ -3,6 +3,7 @@
 import { h, icon, button } from './dom.js';
 import { ago } from './format.js';
 
+const WIDTHS = [90, 78, 66, 84, 72, 60];
 const FAILED = { ok: false, error: { code: 'unknown', message: 'Something went wrong. Try again.' } };
 
 // As native.data's, but always answers: a call that breaks is { ok: false } too, so nothing is left waiting.
@@ -43,7 +44,7 @@ export function errorState(result, retry) {
 
 export function skeleton(lines = 3, height = 18) {
 	return h('div', { class: 'stack', 'aria-hidden': 'true' },
-		Array.from({ length: lines }, (_, i) => h('div', { class: 'skeleton', style: { height: height + 'px', width: (90 - i * 12) + '%' } })));
+		Array.from({ length: lines }, (_, i) => h('div', { class: 'skeleton', style: { height: height + 'px', width: WIDTHS[i % WIDTHS.length] + '%' } })));
 }
 
 export function skeletonCards(count = 3, height = 120) {

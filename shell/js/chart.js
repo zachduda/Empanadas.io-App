@@ -145,31 +145,53 @@ export function spinChart() {
 
 		const cursor = svg('line', { class: 'cursor', y1: pad.t, y2: bottom, visibility: 'hidden' });
 		const dot = svg('circle', { class: 'dot', r: 4, visibility: 'hidden' });
-		const chart = svg('svg', { class: 'chart', viewBox: '0 0 ' + width + ' ' + height, width, height, role: 'img',
-			'aria-label': (daily ? 'Spins earned each day' : 'Lifetime spins over time') + ', ' + during.toLowerCase() + ': ' + num(gained(all, days)) + ' new spins' },
+		const chart = svg('svg', { class: 'chart', viewBox: '0 0 ' + width + ' ' + height, width, height,
+			role: 'slider', tabindex: 0, 'aria-valuemin': 1, 'aria-valuemax': data.length,
+			'aria-label': (daily ? 'Spins earned each day' : 'Lifetime spins over time') + ', ' + during.toLowerCase() + ': ' + num(gained(all, days)) + ' new spins. Day' },
 			svg('defs', null, svg('linearGradient', { id: 'chartFill', x1: 0, x2: 0, y1: 0, y2: 1 },
 				svg('stop', { offset: '0%', 'stop-color': 'var(--chart)', 'stop-opacity': '0.35' }),
 				svg('stop', { offset: '100%', 'stop-color': 'var(--chart)', 'stop-opacity': '0.02' }))),
 			grid, dates, marks, cursor, dot);
 
-		chart.addEventListener('pointermove', (e) => {
-			const box = chart.getBoundingClientRect();
-			const px = ((e.clientX - box.left) / box.width) * width;
-			const p = data.reduce((best, one) => (Math.abs(at(one.n) - px) < Math.abs(at(best.n) - px) ? one : best));
+		const dayOf = (p) => dayLabel(p.day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+		let on = data.length - 1;
+		const name = () => {
+			chart.setAttribute('aria-valuenow', on + 1);
+			chart.setAttribute('aria-valuetext', dayOf(data[on]) + ': ' + num(data[on].total) + ' lifetime spins, ' + num(data[on].gained) + ' that day');
+		};
+		const mark = (p) => {
 			cursor.setAttribute('x1', at(p.n));
 			cursor.setAttribute('x2', at(p.n));
 			cursor.setAttribute('visibility', 'visible');
 			dot.setAttribute('cx', at(p.n));
 			dot.setAttribute('cy', y(valueOf(p)));
 			dot.setAttribute('visibility', 'visible');
-			say(num(p.total), p.gained, dayLabel(p.day, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }));
-		});
-		chart.addEventListener('pointerleave', () => {
+			say(num(p.total), p.gained, dayOf(p));
+		};
+		const unmark = () => {
 			cursor.setAttribute('visibility', 'hidden');
 			dot.setAttribute('visibility', 'hidden');
 			latest();
+		};
+		chart.addEventListener('pointermove', (e) => {
+			const box = chart.getBoundingClientRect();
+			const px = ((e.clientX - box.left) / box.width) * width;
+			mark(data.reduce((best, one) => (Math.abs(at(one.n) - px) < Math.abs(at(best.n) - px) ? one : best)));
 		});
+		chart.addEventListener('pointerleave', unmark);
+		chart.addEventListener('blur', unmark);
+		chart.addEventListener('keydown', (e) => {
+			const to = { ArrowLeft: on - 1, ArrowDown: on - 1, ArrowRight: on + 1, ArrowUp: on + 1, PageDown: on - 7, PageUp: on + 7, Home: 0, End: data.length - 1 }[e.key];
+			if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+			e.preventDefault();
+			on = Math.max(0, Math.min(data.length - 1, to));
+			name();
+			mark(data[on]);
+		});
+		name();
+		const held = holder.contains(document.activeElement);
 		replace(holder, chart);
+		if (held) chart.focus({ preventScroll: true });
 	}
 
 	let lastWidth = 0;

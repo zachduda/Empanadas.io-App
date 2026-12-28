@@ -3,6 +3,7 @@
 
 import { h, replace, icon, iconButton, avatar, button, copyText } from '../dom.js';
 import { act, get, load, errorState, skeleton } from '../data.js';
+import { plural } from '../format.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
@@ -2193,7 +2194,8 @@ export function mount(container, { app, params, onClose }) {
 			const live = m.id && !m.deleted && current.canMessage;
 			// Theirs can be reported even once deleted: the site kept it a while for that. A double-click selects a word as elsewhere.
 			const reportable = !!(!m.from_me && m.id && m.deleted);
-			const row = h('div', { class: classes, 'data-id': m.id || null },
+			const from = m.from_me ? 'You' : (current.with && current.with.username) || 'Them';
+			const row = h('div', { class: classes, 'data-id': m.id || null, role: 'group', 'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
@@ -2607,7 +2609,8 @@ export function mount(container, { app, params, onClose }) {
 		}
 		const limit = Number(inbox && inbox.max_length) || 1000;
 		const field = h('textarea', { class: 'field dm-field', rows: '1', placeholder: 'Message ' + current.with.username, 'aria-label': 'Message ' + current.with.username, spellcheck: 'true' });
-		const count = h('span', { class: 'dm-count', 'aria-live': 'polite' });
+		const count = h('span', { class: 'dm-count' });
+		let told = 100;
 		const send = iconButton('send', 'Send', () => sendNow(), { class: 'dm-send' });
 		const editBar = h('div', { class: 'dm-editing', hidden: true });
 		const replyBar = h('div', { class: 'dm-replying', hidden: true });
@@ -2627,6 +2630,10 @@ export function mount(container, { app, params, onClose }) {
 			const left = limit - (attached.length ? 2 : 0) - typedLength(field.value);
 			count.textContent = left < 100 ? String(left) : '';
 			count.classList.toggle('over', left < 0);
+			// Not at every key.
+			const mark = left < 0 ? -1 : left <= 10 ? 10 : left <= 50 ? 50 : 100;
+			if (mark < told) say(mark < 0 ? 'Too long to send.' : plural(left, 'character') + ' left.');
+			told = mark;
 			send.disabled = !(visible(tidy(field.value)) || (attached.length && !current.editing)) || left < 0 || attached.some((p) => p.busy);
 		};
 		field.addEventListener('input', sync);
@@ -3172,6 +3179,7 @@ export function mount(container, { app, params, onClose }) {
 		if (current && current.id === id) {
 			stopThreadPoll();
 			stopTyping(current);
+			current.photos.close();
 			current = null;
 			placeholder();
 		}

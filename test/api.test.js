@@ -380,6 +380,24 @@ check('answers are kept on disk without their token, and go at sign-out', () => 
 	clock++;
 });
 
+check('the same answer again is not written each time', () => {
+	const dir = path.join(tmp, 'answers3');
+	const file = path.join(dir, 'conversations.json');
+	let clock = 1000;
+	const answers = createAnswers(dir, { now: () => clock });
+	const saved = () => JSON.parse(fs.readFileSync(file, 'utf8')).savedAt;
+	answers.save('conversations', { list: [1] });
+	clock = 21000;
+	answers.save('conversations', { list: [1] });
+	assert.strictEqual(saved(), 1000);
+	assert.strictEqual(answers.load('conversations').savedAt, 21000);
+	answers.save('conversations', { list: [2] });
+	assert.strictEqual(saved(), 21000);
+	clock += 6 * 60 * 1000;
+	answers.save('conversations', { list: [2] });
+	assert.strictEqual(saved(), clock);
+});
+
 check('an answer from before a sign-out is not written back', () => {
 	const answers = createAnswers(path.join(tmp, 'answers2'));
 	const started = answers.generation;
@@ -1044,6 +1062,24 @@ check('a deleted conversation\'s words go from this computer\'s copy and search'
 	assert.ok(keys.load(7));
 	keys.forget(7);
 	assert.strictEqual(keys.read(7).status, 'missing');
+});
+
+check('a poll that brings nothing new does not write the conversation again', () => {
+	const writes = [];
+	const files = new Map();
+	const sealer = { read: (f) => files.get(f) || null, write: (f, v) => { writes.push(v.since); files.set(f, JSON.parse(JSON.stringify(v))); return true; } };
+	const cache = dmcache.createMessageCache(fs.mkdtempSync(path.join(tmp, 'polls-')), sealer);
+	const p = 'ab12cd34000011112222333344445555';
+	const page = (now, extra) => Object.assign({ with: { id: p }, can_message: true, messages: [{ id: 1, from_me: true, text: 'mine' }], has_more: false, now }, extra);
+	cache.record('7', p, page(1000));
+	cache.record('7', p, page(1004), { since: 1000 });
+	cache.record('7', p, page(1008), { since: 1004 });
+	assert.deepStrictEqual(writes, [1000]);
+	assert.strictEqual(cache.thread('7', p).since, 1008);
+	cache.record('7', p, page(1012, { changed: [{ id: 1, from_me: true, text: 'edited' }], messages: [] }), { since: 1008, after: 1 });
+	assert.strictEqual(writes.length, 2, 'an edit was not written');
+	cache.record('7', p, { with: { id: p }, can_message: true, messages: [], now: 1400 }, { since: 1012, after: 1 });
+	assert.strictEqual(writes.length, 3, 'since fell too far behind');
 });
 
 check('conversations are kept under the site\'s numeric account id', () => {
