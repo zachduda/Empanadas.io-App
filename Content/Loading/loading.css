@@ -168,7 +168,6 @@ body {
 	margin: 0;
 	font-size: 12px;
 	color: var(--muted);
-	opacity: .55;
 	animation: fade-in .6s ease .8s both;
 }
 

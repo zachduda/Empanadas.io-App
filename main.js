@@ -34,17 +34,20 @@ const { createKeyStore } = require('./lib/dmkeys');
 
 function createDeviceBook(file) {
 	const keyOf = (account, player) => String(account) + ':' + String(player);
+	// Asked for and set with every answer of an open conversation.
+	let all = null;
+	const book = () => all || (all = jsonfile.read(file, {}) || {});
 	return {
-		get: (account, player) => (jsonfile.read(file, {}) || {})[keyOf(account, player)] || null,
+		get: (account, player) => book()[keyOf(account, player)] || null,
 		set(account, player, value) {
-			const all = jsonfile.read(file, {}) || {};
-			all[keyOf(account, player)] = value;
+			const key = keyOf(account, player);
+			if (key in book() && JSON.stringify(all[key]) === JSON.stringify(value)) return;
+			all[key] = value;
 			jsonfile.write(file, all);
 		},
 		forgetAccount(account) {
-			const all = jsonfile.read(file, {}) || {};
-			const kept = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(String(account) + ':')));
-			jsonfile.write(file, kept);
+			all = Object.fromEntries(Object.entries(book()).filter(([key]) => !key.startsWith(String(account) + ':')));
+			jsonfile.write(file, all);
 		}
 	};
 }
@@ -81,9 +84,9 @@ const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
 const OVERLAY_PRELOAD = path.join(__dirname, 'Content/JS/overlay-preload.js');
 const BAR_URL = SHELL_ORIGIN + '/bar.html';
 const TOASTS_URL = SHELL_ORIGIN + '/toasts.html';
-// shell/app.css .toast max-width and .toasts right, and room for the shadow.
+// shell/app.css .toast max-width, with room for its shadow, and its distance from the bottom.
 const TOASTS_WIDTH = 380 + 18 + 24;
-const TOASTS_SHADOW = 52;
+const TOASTS_MARGIN = 18;
 
 // shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
@@ -1213,6 +1216,10 @@ function setBadge(count) {
 	}
 }
 
+// Held while up: one collected as garbage no longer answers a click.
+const notes = new Set();
+const NOTES_HELD = 50;
+
 // reply: { to, name, message } for one message's notification, which a Mac answers in place.
 function notify(title, body, route, reply = null) {
 	try {
@@ -1228,6 +1235,9 @@ function notify(title, body, route, reply = null) {
 			showWindow();
 			if (route) goTo(route);
 		});
+		for (const over of ['click', 'close', 'failed']) note.on(over, () => notes.delete(note));
+		notes.add(note);
+		if (notes.size > NOTES_HELD) notes.delete(notes.values().next().value);
 		note.show();
 		return note;
 	} catch (err) {
@@ -1449,8 +1459,8 @@ function layoutGame() {
 	if (toastView) {
 		const top = full && !barRevealed ? 0 : bar;
 		const toastsWidth = Math.min(width, Math.round(TOASTS_WIDTH * shellZoom()));
-		const toastsTall = toastsHeight ? Math.min(Math.max(0, height - top), Math.round(toastsHeight * shellZoom()) + TOASTS_SHADOW) : 0;
-		toastView.setBounds({ x: width - toastsWidth, y: top, width: toastsWidth, height: toastsTall });
+		const toastsTall = toastsHeight ? Math.min(Math.max(0, height - top), Math.round((toastsHeight + TOASTS_MARGIN) * shellZoom())) : 0;
+		toastView.setBounds({ x: Math.round((width - toastsWidth) / 2), y: height - toastsTall, width: toastsWidth, height: toastsTall });
 		toastView.setVisible(toastsTall > 0 && !game.hidden && !game.closing);
 	}
 	if (full) {
@@ -2556,11 +2566,15 @@ function titleBarOverlay() {
 }
 
 function windowBackground() {
-	return nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7';
+	return MICA ? CLEAR : nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7';
 }
 
 // Content/Loading/loading.css --bg, also under the Windows caption buttons.
 const LOADING_BACKGROUND = '#1e1e91';
+
+// Windows 11 from 22H2 on puts Mica behind the window, seen through the sidebar as vibrancy is on a Mac (shell/app.css .material).
+const MICA = isWindows && Number(os.release().split('.')[2]) >= 22621;
+const CLEAR = '#00000000';
 
 function loadingTitleBarOverlay() {
 	return { color: LOADING_BACKGROUND, symbolColor: '#ffffff', height: TITLEBAR_HEIGHT };
@@ -2702,7 +2716,7 @@ function createShellWindow({ playOnLoad } = {}) {
 		minHeight: placed.minHeight,
 		title: 'Empanadas.io',
 		show: false,
-		backgroundColor: firstLoad ? LOADING_BACKGROUND : windowBackground(),
+		backgroundColor: firstLoad && !MICA ? LOADING_BACKGROUND : windowBackground(),
 		icon: path.join(__dirname, 'icon.png'),
 		webPreferences: {
 			preload: SHELL_PRELOAD,
@@ -2729,7 +2743,8 @@ function createShellWindow({ playOnLoad } = {}) {
 		});
 	} else if (isWindows) {
 		// System minimize, maximize and close (with Snap Layouts) drawn over the app's title bar.
-		Object.assign(options, { titleBarStyle: 'hidden', titleBarOverlay: firstLoad ? loadingTitleBarOverlay() : titleBarOverlay() });
+		Object.assign(options, { titleBarStyle: 'hidden', titleBarOverlay: firstLoad ? loadingTitleBarOverlay() : titleBarOverlay() },
+			MICA ? { backgroundMaterial: 'mica' } : {});
 	} else {
 		options.autoHideMenuBar = true;
 	}
@@ -2801,6 +2816,8 @@ function createShellWindow({ playOnLoad } = {}) {
 	win.webContents.on('did-finish-load', () => {
 		// A status page from before has no sheet around it any more.
 		closeStatusPage();
+		// The screens' zoom is only known once they are up.
+		if (isWindows && self.webContents.getURL().startsWith(SHELL_ORIGIN + '/')) self.setTitleBarOverlay(titleBarOverlay());
 	});
 	win.webContents.on('render-process-gone', (_event, details) => {
 		if (!details || details.reason === 'clean-exit' || self.isDestroyed()) return;
@@ -3206,7 +3223,7 @@ function registerIpcHandlers() {
 
 	handle('app:info', () => ({
 		version: app.getVersion(), platform: process.platform, isMac, isWindows,
-		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT, menuChecks: true,
+		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT, menuChecks: true, material: isMac || MICA,
 		versions: {
 			electron: process.versions.electron, chrome: process.versions.chrome,
 			node: process.versions.node, v8: process.versions.v8
@@ -3289,7 +3306,7 @@ function registerIpcHandlers() {
 	});
 	handle('theme:get', () => ({ theme: prefs.get().theme, dark: nativeTheme.shouldUseDarkColors }));
 
-	handle('menu:popup', (items) => new Promise((resolve) => {
+	handle('menu:popup', (items, at) => new Promise((resolve) => {
 		if (!Array.isArray(items) || !win) {
 			resolve(null);
 			return;
@@ -3299,7 +3316,8 @@ function registerIpcHandlers() {
 			? { type: 'separator' }
 			: Object.assign({ label: String((item && item.label) || '').slice(0, 80), enabled: !(item && item.enabled === false), click: () => { chosen = item.id; } },
 				item && typeof item.checked === 'boolean' ? { type: 'checkbox', checked: item.checked } : {}));
-		Menu.buildFromTemplate(template).popup({ window: win, callback: () => setImmediate(() => resolve(chosen)) });
+		const spot = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x * shellZoom()), y: Math.round(at.y * shellZoom()) } : {};
+		Menu.buildFromTemplate(template).popup(Object.assign({ window: win, callback: () => setImmediate(() => resolve(chosen)) }, spot));
 	}));
 
 	handle('window:toggleFullscreen', () => {
@@ -3439,6 +3457,11 @@ function zoomFront(delta) {
 	contents.setZoomLevel(delta === 0 ? 0 : Math.max(-3, Math.min(3, contents.getZoomLevel() + delta)));
 }
 
+async function checkForUpdatesNow() {
+	const state = await updater.checkFromRenderer();
+	if (!state || state.status === 'idle') toast('Updates are turned off in this copy of the app.', 'info');
+}
+
 function buildAppMenu() {
 	const signedIn = isSignedIn();
 	const go = (screen) => () => goTo({ screen });
@@ -3447,7 +3470,7 @@ function buildAppMenu() {
 
 	const appItems = [
 		{ label: 'Settings…', accelerator: mod + '+,', enabled: signedIn, click: go('settings') },
-		{ label: 'Check for Updates…', click: () => updater.checkFromRenderer() },
+		{ label: 'Check for Updates…', click: checkForUpdatesNow },
 		sep,
 		{
 			label: 'Keep Spinning When Closed',

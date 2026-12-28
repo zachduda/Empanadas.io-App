@@ -134,9 +134,12 @@ export function mount(container, { app }) {
 		});
 		if (!sure) return;
 		restoring = true;
+		list.inert = true;
+		app.toast('Restoring your saves…', 'info');
 		const result = await act('restoreSavePoint', { id: point.id });
 		restoring = false;
 		if (!result.ok) {
+			list.inert = false;
 			app.toast(result.error.message, 'error');
 			return;
 		}

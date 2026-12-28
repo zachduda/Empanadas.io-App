@@ -28,7 +28,7 @@ export function mount(container, { app, params }) {
 		drawn = true;
 		const subjects = Array.isArray(form.subjects) ? form.subjects : [];
 		const byId = (id) => subjects.find((s) => s.id === id);
-		let subject = byId(Number(params && params.reason)) || byId(draft.subject) || byId(form.default_subject) || subjects[0];
+		let subject = (params && params.reason ? byId(Number(params.reason)) : null) || byId(draft.subject) || byId(form.default_subject) || subjects[0];
 		const min = Number(form.min_length) || 6;
 		const max = Number(form.max_length) || 2000;
 

@@ -10,15 +10,32 @@ const LEAD = {
 
 export function mount(container, { session, signin, onStart }) {
 	const panel = h('div', { class: 'panel' });
-	const root = h('div', { class: 'welcome' }, h('div', { class: 'glow' }), panel);
+	// Mounted again when a sign-in starts or stops.
+	let held = container.contains(document.activeElement) && document.activeElement !== container;
+	const told = h('div', { class: 'sr-only', role: 'status' });
+	const root = h('div', { class: 'welcome' }, h('div', { class: 'glow' }), panel, told);
 	replace(container, root);
 
 	let error = null;
 	let waiting = !!(session && session.signingIn);
 	let finishing = false;
 	let starting = false;
+	let telling = 0;
 
+	// The button that was pressed has gone: its place is taken by the first one now.
 	const draw = () => {
+		held = held || panel.contains(document.activeElement);
+		drawPanel();
+		clearTimeout(telling);
+		telling = setTimeout(() => { told.textContent = finishing ? 'Signing you in…' : waiting && !error ? "Finish in your browser. You'll come straight back here." : ''; }, 100);
+		const next = held && panel.querySelector('button');
+		if (next) {
+			next.focus({ preventScroll: true });
+			held = false;
+		}
+	};
+
+	const drawPanel = () => {
 		const top = [
 			h('img', { class: 'logo', src: 'images/logo.png', alt: '' }),
 			h('h1', null, 'Empanadas.io')

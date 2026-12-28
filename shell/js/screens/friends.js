@@ -1,7 +1,7 @@
 // Friends: search as you type (/v2/app/search.php), requests to answer, requests sent and friends, online first, all from the player's own profile.
 
 import { h, replace, patch, icon, iconButton, button } from '../dom.js';
-import { num } from '../format.js';
+import { num, plural } from '../format.js';
 import { get, load, staleBanner, errorState, skeleton } from '../data.js';
 import { playerRow, badges } from '../components.js';
 import { relationButtons, canChallenge, challenge, friendAction } from '../friendship.js';
@@ -25,9 +25,11 @@ export function mount(container, { app, params }) {
 	const field = h('input', { class: 'field', type: 'search', placeholder: 'Find Friends by Username', 'aria-label': 'Find friends', spellcheck: 'false', autocomplete: 'off', maxlength: '16' });
 	const results = h('div');
 	const mine = h('div');
+	const told = h('div', { class: 'sr-only', role: 'status' });
 	replace(inner,
 		h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Friends'), h('div', { class: 'sub' }, "Add friends to see when they're online and how they're doing."))),
 		h('div', { class: 'search-field', style: { marginBottom: '16px' } }, icon('search'), field),
+		told,
 		results,
 		mine);
 
@@ -87,6 +89,7 @@ export function mount(container, { app, params }) {
 	}
 
 	function drawResults() {
+		told.textContent = !query ? '' : found.length ? plural(found.length, 'player') + ' found' + (hasMore ? ', with more to show' : '') + '.' : 'Nobody by that name.';
 		if (!query) {
 			replace(results);
 			return;

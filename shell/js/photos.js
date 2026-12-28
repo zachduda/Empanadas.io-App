@@ -19,7 +19,9 @@ export function pictureAt(src) {
 
 // Whether a photo may be nudity, as this computer alone works out (Content/Safety): true, false, or null when it can't. The answer goes nowhere.
 const CHECK_WAIT = 10000;
-let checker = null, asked = 0;
+// Its model is a good deal of memory, given back once no photo has needed it for a while.
+const CHECK_REST = 2 * 60 * 1000;
+let checker = null, asked = 0, resting = 0;
 const checks = new Map();
 async function sensitive(src) {
 	if (checker === false) return null;
@@ -28,7 +30,8 @@ async function sensitive(src) {
 		const bytes = await picture.arrayBuffer();
 		if (!checker) {
 			checker = new Worker('/safety/check_worker.js');
-			const answer = (id, found) => { const done = checks.get(id); checks.delete(id); if (done) done(found); };
+			const answer = (id, found) => { const done = checks.get(id); checks.delete(id); if (done) done(found); if (!checks.size) rest(); };
+			const rest = () => { clearTimeout(resting); resting = setTimeout(() => { if (checker && !checks.size) { checker.terminate(); checker = null; } }, CHECK_REST); };
 			checker.onmessage = (e) => answer(e.data.id, e.data.failed ? null : e.data.found);
 			checker.onerror = () => { checker = false; for (const id of [...checks.keys()]) answer(id, null); };
 		}

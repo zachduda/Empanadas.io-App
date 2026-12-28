@@ -133,11 +133,13 @@ trust step not yet completed (no thumbprint, no Team ID). CI runs it.
 
 `npm run e2e` drives the whole app against a stand-in for the site. CI doesn't run
 it (it needs the site's files), so run it before a release. See *Testing* in
-[NATIVE-APP.md](NATIVE-APP.md).
+[NATIVE-APP.md](NATIVE-APP.md). `npm run e2e:platform`, which CI does run, covers what
+only a real Windows PC or Mac can show.
 
 ## CI
 
-`.github/workflows/node.js.yml` validates every push and PR, then builds an
+`.github/workflows/node.js.yml` validates every push and PR, then on a PR (or run by
+hand) tests the app on Windows and macOS and builds an
 unsigned Windows installer and ad-hoc signed macOS apps and attaches them to the
 run (the macOS disk images only). Download them from the run's **Artifacts**
 section; they are kept for 2 days, since each run's are a few hundred MB and

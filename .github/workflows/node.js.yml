@@ -43,6 +43,51 @@ jobs:
 
     - run: npm test
 
+  # What only the real systems can show: title bar buttons, the sidebar's material, Dock and taskbar, links, closing.
+  platform:
+    name: Test on ${{ matrix.name }}
+    if: github.event_name != 'push'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
+
+    steps:
+    - uses: actions/checkout@v5
+    - name: Use Node.js 22.x
+      uses: actions/setup-node@v5
+      with:
+        node-version: 22.x
+        cache: 'npm'
+
+    - run: npm ci
+    - run: node node_modules/electron/install.js
+
+    # For its Electron driver alone, so without its browsers.
+    - run: npm install --no-save playwright@1.63.0
+      env:
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+
+    - name: Test
+      shell: bash
+      run: npm run e2e:platform
+
+    - name: Upload pictures
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v6
+      with:
+        name: platform-${{ matrix.name }}
+        path: test/e2e/out/
+        retention-days: 5
+
   build:
     name: Build ${{ matrix.name }}
     needs: validate

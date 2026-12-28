@@ -160,12 +160,15 @@ export function mount(container, { app, params = {} }) {
 
 	draw();
 	load('account', {}, render);
+	// Coming back draws the screen again already (main.js).
+	window.addEventListener('offline', draw);
 	const appSettings = mountAppPart(appPart, { app });
 
 	return {
 		title: 'Settings',
 		refresh: () => Promise.all([refresh(), appSettings.refresh()]),
 		destroy: () => {
+			window.removeEventListener('offline', draw);
 			appSettings.destroy();
 			alerts.destroy();
 		}
