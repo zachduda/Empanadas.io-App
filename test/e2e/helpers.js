@@ -28,20 +28,22 @@ function certificate(dir) {
 		'-addext', 'subjectAltName=DNS:empanadas.io,DNS:api.empanadas.io'], { stdio: 'ignore' });
 }
 
-// One failing step doesn't stop the rest.
-function createSteps() {
+// One failing step doesn't stop the rest, nor, given a limit, does one that never ends.
+function createSteps({ limit = 0, onFail = () => {} } = {}) {
 	const results = [];
 	return {
 		results,
 		step: async (name, fn) => {
 			const started = Date.now();
 			try {
-				await fn();
+				const work = fn();
+				await (limit ? Promise.race([work, wait(limit).then(() => { throw new Error('still going after ' + limit / 1000 + 's'); })]) : work);
 				results.push(['ok', name]);
 				console.log('  ok    ' + name + ' (' + (Date.now() - started) + 'ms)');
 			} catch (err) {
 				results.push(['FAIL', name, err]);
 				console.log('  FAIL  ' + name + ' - ' + (err && err.stack || err));
+				try { onFail(results.length); } catch { /* no picture then */ }
 			}
 		}
 	};

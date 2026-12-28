@@ -21,7 +21,7 @@ const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
 const material = isMac || (isWindows && Number(os.release().split('.')[2]) >= 22621);
 const electron = require(path.join(root, 'node_modules', 'electron'));
-const { step, results } = createSteps();
+const { step, results } = createSteps({ limit: 60000, onFail: (n) => screenShot('failed-' + n) });
 
 function standIns(dir) {
 	for (const name of ['spin', 'flappy', 'tower', 'goop']) {
@@ -61,7 +61,7 @@ async function main() {
 	const flags = asRoot ? ['--no-sandbox'] : [];
 	const entry = path.join(__dirname, 'app');
 	const start = async () => {
-		const app = await _electron.launch({ executablePath: electron, args: [...flags, entry, '--no-update'], env });
+		const app = await _electron.launch({ executablePath: electron, args: [...flags, entry, '--no-update'], env, colorScheme: null });
 		const win = await app.firstWindow();
 		await win.waitForURL(/^app:\/\/shell\//, { timeout: 40000 });
 		return { app, win };
@@ -75,8 +75,13 @@ async function main() {
 	// As the system does it: another copy of the app is started with the link, and hands it over.
 	const secondCopy = (args, options = {}) => new Promise((resolve, reject) => {
 		const child = spawn(electron, args, Object.assign({ env, stdio: 'ignore' }, options));
+		const late = setTimeout(() => {
+			screenShot('second-copy');
+			child.kill();
+			reject(new Error('the second copy did not hand over and end: ' + args.join(' ')));
+		}, 20000);
 		child.once('error', reject);
-		child.once('exit', resolve);
+		child.once('exit', (code) => { clearTimeout(late); resolve(code); });
 	});
 	const openLink = (link) => (isMac ? app.evaluate(({ app: a }, url) => a.emit('open-url', { preventDefault() {} }, url), link) : secondCopy([...flags, entry, link]));
 	const game = () => win.evaluate(() => window.native.games.state());
@@ -96,6 +101,14 @@ async function main() {
 		assert.ok(b.buttons <= b.free.right, 'the app\'s buttons are under the system\'s: ' + JSON.stringify(b));
 	};
 
+	// Drawn, with nothing over it and what plays once done.
+	const settled = async () => {
+		await until('the page to settle', () => win.evaluate(() => !document.querySelector('.about-messages') && !document.querySelector('.toast')
+			&& !document.getAnimations().some((a) => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity)));
+		await win.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+		await wait(500);
+	};
+
 	console.log(os.type() + ' ' + os.release() + ', material: ' + material);
 
 	await step('a sign-in link from another process signs the app in', async () => {
@@ -104,7 +117,7 @@ async function main() {
 		const [address] = await until('the browser to open', async () => { const all = await app.evaluate(() => global.__e2eOpened); return all.length && all; });
 		await openLink('empanadas-io://signin?code=' + site.mint(new URL(address).searchParams.get('challenge')));
 		await win.waitForSelector('.greeting', { timeout: 20000 });
-		if (await win.locator('.about-messages').count()) await win.click('.about-messages .about-done');
+		await win.click('.about-messages .about-done');
 	});
 
 	await step('links open the app\'s screens', async () => {
@@ -134,21 +147,25 @@ async function main() {
 		});
 	}
 
-	await step(material ? 'the system\'s material shows through the sidebar, light and dark' : 'the sidebar has its own colour without a system material', async () => {
+	await step(material ? 'the system\'s material shows through the sidebar of a maximized window, light and dark' : 'the sidebar has its own colour without a system material', async () => {
+		await window('w.maximize();');
 		const sidebar = await win.evaluate(() => ({ material: document.documentElement.classList.contains('material'), colour: getComputedStyle(document.getElementById('sidebar')).backgroundColor }));
 		assert.strictEqual(sidebar.material, material);
 		assert.strictEqual(sidebar.colour === 'rgba(0, 0, 0, 0)', material, 'the sidebar is ' + sidebar.colour);
 		for (const theme of ['light', 'dark']) {
 			await app.evaluate(({ nativeTheme }, t) => { nativeTheme.themeSource = t; }, theme);
 			await window('w.show(); w.focus(); w.moveTop();');
-			await wait(1500);
+			assert.strictEqual(await win.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')), theme);
+			await settled();
 			const file = screenShot('platform-' + theme);
 			if (!file) continue;
 			// The strip under the sidebar's last section, where nothing is drawn.
 			const spot = await win.evaluate(() => {
 				const box = document.querySelector('.nav-spacer').getBoundingClientRect();
-				return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+				const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+				return document.elementFromPoint(at.x, at.y).closest('.sidebar') && at;
 			});
+			assert.ok(spot, 'something is over the sidebar');
 			const colour = await app.evaluate(({ nativeImage, screen, BrowserWindow }, [picture, at]) => {
 				const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell'));
 				const image = nativeImage.createFromPath(picture);
@@ -164,6 +181,8 @@ async function main() {
 			assert.ok(theme === 'light' ? light > 170 : light > 8 && light < 100, theme + ' sidebar is rgb(' + colour.join(', ') + ')');
 		}
 		await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system'; });
+		if (isWindows) await barFits();
+		await window('w.unmaximize();');
 	});
 
 	if (isMac) {
