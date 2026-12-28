@@ -308,10 +308,11 @@ private struct DayTile: View {
             if day.done {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2.weight(.bold))
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    // Larger, it covers the day.
+                    .dynamicTypeSize(...DynamicTypeSize.large)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, DailyColors.ink)
-                    .offset(x: 4, y: -4)
+                    .offset(x: 4, y: -5)
             }
         }
         .accessibilityElement(children: .ignore)

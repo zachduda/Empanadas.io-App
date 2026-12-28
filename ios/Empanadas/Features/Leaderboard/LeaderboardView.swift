@@ -338,7 +338,7 @@ private struct LeaderboardBanner: View {
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 8)
-            .padding(.horizontal, wide ? 12 : 4)
+            .padding(.horizontal, wide ? 12 : textSize >= .xxLarge ? 8 : 4)
             .background(selected ? Color.white : Color.black.opacity(0.18), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(selected ? 0 : 0.3), lineWidth: 1))
             .contentShape(shape)

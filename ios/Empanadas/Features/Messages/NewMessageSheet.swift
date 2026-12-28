@@ -40,7 +40,7 @@ struct NewMessageSheet: View {
                                 Avatar(url: friend.pictureURL, size: 40)
                                 VStack(alignment: .leading, spacing: 2) {
                                     WholeWords(friend.username)
-                                        .font(.brand(.body, .bold))
+                                        .font(.body.weight(.semibold))
                                         .foregroundStyle(Color.primary)
                                     if let seen = PresenceWords.seen(friend.label, state: friend.state) {
                                         HStack(spacing: 5) {
@@ -68,7 +68,7 @@ struct NewMessageSheet: View {
                                     Avatar(url: player.pictureURL, size: 40)
                                     VStack(alignment: .leading, spacing: 2) {
                                         WholeWords(player.username)
-                                            .font(.brand(.body, .bold))
+                                            .font(.body.weight(.semibold))
                                             .foregroundStyle(Color.primary)
                                         Text(Self.note(for: player.relation))
                                             .font(.caption)
