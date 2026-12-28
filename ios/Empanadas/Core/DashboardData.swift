@@ -596,7 +596,7 @@ struct Leaderboard: Decodable, Equatable {
 
         /// As the site's leaderboard.js writes it.
         func details(for board: Board) -> [String] {
-            if isPrivate { return [String(localized: "Private profile")] }
+            if isPrivate { return [String(localized: "Private Profile")] }
             switch board {
             case .spin:
                 var bits: [String] = []

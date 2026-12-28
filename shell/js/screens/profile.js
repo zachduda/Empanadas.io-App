@@ -121,7 +121,7 @@ export function mount(container, { app, params }) {
 					h('div', { class: 'xp-icon' }, xp.icon || '⭐'),
 					h('div', { style: { flex: '1' } },
 						h('div', { class: 'xp-name' }, xp.rank),
-						h('div', { class: 'muted small' }, xp.next_rank && xp.next ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top rank'),
+						h('div', { class: 'muted small' }, xp.next_rank && xp.next ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top Rank'),
 						h('div', { class: 'meter t-xp', style: { marginTop: '8px' } }, h('span', { style: { width: Math.min(100, Number(xp.progress) || 0) + '%' } })))),
 				Array.isArray(xp.breakdown) && xp.breakdown.length ? xpBreakdown(xp.breakdown) : null));
 		}
@@ -157,7 +157,7 @@ export function mount(container, { app, params }) {
 		replace(inner, staleBanner(result, refresh), head,
 			blocks.length ? h('div', { class: 'grid two profile-grid' },
 				h('div', { class: 'stack' }, blocks.filter((b) => side.get(b) !== 'right')),
-				h('div', { class: 'stack' }, blocks.filter((b) => side.get(b) === 'right'))) : (p.private ? h('div', { class: 'empty-state' }, icon('shield'), h('h2', null, 'Private profile'), h('p', null, 'Only their friends can see more.')) : null));
+				h('div', { class: 'stack' }, blocks.filter((b) => side.get(b) === 'right'))) : (p.private ? h('div', { class: 'empty-state' }, icon('shield'), h('h2', null, 'Private Profile'), h('p', null, 'Only their friends can see more.')) : null));
 	}
 
 	function render(result) {

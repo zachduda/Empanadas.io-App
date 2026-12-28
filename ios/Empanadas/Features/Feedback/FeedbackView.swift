@@ -201,7 +201,7 @@ struct FeedbackView: View {
                  : String(localized: "Thanks for reaching out! Your feedback is on its way to us."))
         } actions: {
             Button("Done") { dismiss() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.readableProminent)
         }
         .background(Color(uiColor: .systemGroupedBackground))
     }

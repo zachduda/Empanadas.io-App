@@ -59,11 +59,11 @@ enum SaveStat: CaseIterable, Identifiable {
         switch self {
         case .prestige: String(localized: "Prestige")
         case .ascensions: String(localized: "Ascensions")
-        case .manualSpins: String(localized: "Manual spins")
+        case .manualSpins: String(localized: "Manual Spins")
         case .peppers: String(localized: "Peppers")
-        case .flappyBest: String(localized: "Flappy best")
-        case .towerBest: String(localized: "Tower best")
-        case .goopBest: String(localized: "Goop's Galaxy best")
+        case .flappyBest: String(localized: "Flappy Best")
+        case .towerBest: String(localized: "Tower Best")
+        case .goopBest: String(localized: "Goop's Galaxy Best")
         }
     }
 

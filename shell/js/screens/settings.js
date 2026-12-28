@@ -87,7 +87,7 @@ export function mount(container, { app, params = {} }) {
 					h('h1', null, a.username || 'You'),
 					h('div', { class: 'facts' },
 						h('span', { class: 'selectable' }, a.email || ''),
-						a.email_verified ? h('span', { class: 'badge success' }, icon('check'), 'Verified') : h('span', { class: 'badge danger' }, 'Not verified'),
+						a.email_verified ? h('span', { class: 'badge success' }, icon('check'), 'Verified') : h('span', { class: 'badge danger' }, 'Not Verified'),
 						a.pending_email ? h('span', null, 'Changing to ' + a.pending_email) : null)),
 				h('div', { class: 'actions' },
 					button('View Profile', () => app.navigate({ screen: 'profile' }), { kind: 'small' }),

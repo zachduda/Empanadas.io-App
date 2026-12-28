@@ -428,7 +428,7 @@ function navDaily(daily) {
 	if (!daily || daily.claimed) return null;
 	const b = h('button', { type: 'button', class: 'nav-daily ready', 'data-key': 'daily', title: 'Claim it on Home' },
 		h('span', { class: 'nav-ic' }, icon('giftFill')),
-		h('span', { class: 'who' }, h('span', { class: 'name' }, 'Daily reward ready'),
+		h('span', { class: 'who' }, h('span', { class: 'name' }, 'Daily Reward Ready'),
 			h('span', { class: 'sub' }, 'Day ' + num(daily.day) + ' · +' + short(daily.reward) + ' peppers')));
 	b.addEventListener('click', () => app.navigate({ screen: 'home' }));
 	return b;

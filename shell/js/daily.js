@@ -76,8 +76,8 @@ export function dailyCard({ claim, toast, stale }) {
 	function footer(now) {
 		if (now === 'wait') {
 			const next = secs(daily.next_in);
-			return h('div', { class: 'daily-wait', tabindex: '-1' }, icon('clock'),
-				h('span', null, next === null ? 'Claimed today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000)));
+			return h('div', { class: 'daily-wait', role: 'status', tabindex: '-1' }, icon('clock'),
+				h('span', null, next === null ? 'Claimed Today' : 'Next reward in ' + until((asOf + next * 1000 - Date.now()) / 1000)));
 		}
 		const amount = now === 'lapsed' ? "Today's" : num(now === 'due' ? daily.tomorrow : daily.reward);
 		const b = button(claiming ? 'Claiming…' : 'Claim ' + amount + ' Peppers', onClaim,
@@ -102,7 +102,7 @@ export function dailyCard({ claim, toast, stale }) {
 					h('div', { class: 'daily-title' }, 'Daily Reward'),
 					h('div', { class: 'daily-sub' }, subtitle(d, now))),
 				h('span', { class: 'daily-streak' + (d.streak > 0 && now !== 'lapsed' ? '' : ' is-out') },
-					icon('pepper'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-day streak' : 'No streak yet')),
+					icon('pepper'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-Day Streak' : 'No Streak Yet')),
 			h('ol', { class: 'daily-week', 'aria-label': 'This week of your streak' }, week.map((day) => {
 				const big = day.reward >= d.streak_reward;
 				return h('li', {

@@ -95,7 +95,7 @@ export function mountAppPart(inner, { app }) {
 			const ready = s.games && s.games[name] && s.games[name].ready;
 			rows.push(setting(GAMES[name].full,
 				ready ? 'Downloaded. Plays without a connection.' : (syncing ? 'Downloading…' : 'Not fully downloaded yet.'),
-				ready ? h('span', { class: 'badge success' }, icon('check'), 'Ready') : h('span', { class: 'badge' }, syncing ? 'Downloading' : 'Online only')));
+				ready ? h('span', { class: 'badge success' }, icon('check'), 'Ready') : h('span', { class: 'badge' }, syncing ? 'Downloading' : 'Online Only')));
 		}
 		return rows;
 	}

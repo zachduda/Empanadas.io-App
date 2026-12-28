@@ -110,10 +110,10 @@ struct HomeView: View {
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await model.dashboard.load(app: model) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             } else {
                 Button("Play a Game") { model.selectedTab = .games }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             }
         }
         .padding(.top, 60)
@@ -134,7 +134,7 @@ private struct DashboardContent: View {
             dailyReward
 
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
-            BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 320 : 165, spacing: 12) {
+            BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 320 : 165, spacing: 12, fillsLastRow: true) {
                 StatTile(title: String(localized: "Peppers"), value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
                 boardTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
                 boardTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
@@ -344,21 +344,21 @@ private struct GameStatsCard: View {
     private var rows: [Row] {
         switch game {
         case .spin:
-            [Row(label: String(localized: "Manual spins"), value: data.spin.lifetime),
+            [Row(label: String(localized: "Manual Spins"), value: data.spin.lifetime),
              Row(label: String(localized: "Prestige"), value: data.spin.prestige),
              Row(label: String(localized: "Ascensions"), value: data.spin.ascends)]
         case .flappy:
-            [Row(label: String(localized: "Highest score"), value: data.flappy.high),
-             Row(label: String(localized: "Most recent"), value: data.flappy.recent),
-             Row(label: String(localized: "Rounds played"), value: data.flappy.played)]
+            [Row(label: String(localized: "Highest Score"), value: data.flappy.high),
+             Row(label: String(localized: "Most Recent"), value: data.flappy.recent),
+             Row(label: String(localized: "Rounds Played"), value: data.flappy.played)]
         case .tower:
-            [Row(label: String(localized: "Tallest tower"), value: data.tower.high),
-             Row(label: String(localized: "Most recent"), value: data.tower.recent),
-             Row(label: String(localized: "Runs played"), value: data.tower.played)]
+            [Row(label: String(localized: "Tallest Tower"), value: data.tower.high),
+             Row(label: String(localized: "Most Recent"), value: data.tower.recent),
+             Row(label: String(localized: "Runs Played"), value: data.tower.played)]
         case .goop:
-            [Row(label: String(localized: "Highest score"), value: data.goop.high),
-             Row(label: String(localized: "Furthest level"), value: data.goop.furthest),
-             Row(label: String(localized: "Runs played"), value: data.goop.played)]
+            [Row(label: String(localized: "Highest Score"), value: data.goop.high),
+             Row(label: String(localized: "Furthest Level"), value: data.goop.furthest),
+             Row(label: String(localized: "Runs Played"), value: data.goop.played)]
         }
     }
 
@@ -369,9 +369,9 @@ private struct GameStatsCard: View {
     private var meterLabel: String {
         switch game {
         case .spin: String(localized: "Prestige \(data.spin.prestige.formatted()) of 100")
-        case .flappy: String(localized: "Last round vs. your best")
-        case .tower: String(localized: "Last tower vs. your best")
-        case .goop: String(localized: "Last run vs. your best")
+        case .flappy: String(localized: "Last Round vs. Your Best")
+        case .tower: String(localized: "Last Tower vs. Your Best")
+        case .goop: String(localized: "Last Run vs. Your Best")
         }
     }
 
@@ -514,7 +514,7 @@ private struct FriendsCard: View {
 
             if friends.total > friends.list.count {
                 Button { show(.player(id: nil, name: nil)) } label: {
-                    Text("See all \(friends.total.formatted()) friends").frame(maxWidth: .infinity)
+                    Text("See All \(friends.total.formatted()) Friends").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.readableBordered)
             }
@@ -564,7 +564,7 @@ private struct ExperienceCard: View {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
                 } else {
-                    Text("Top rank reached")
+                    Text("Top Rank Reached")
                 }
             } trailing: {
                 Text(xp.next == nil || xp.nextRank == nil ? "100%" : "\(Int(xp.progress.rounded()))%")

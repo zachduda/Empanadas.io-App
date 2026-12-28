@@ -50,7 +50,7 @@ struct ProfileExperienceCard: View {
                 if let next = xp.next, let nextRank = xp.nextRank {
                     Text("\(max(0, next - xp.total).formatted()) XP to \(nextRank)")
                 } else {
-                    Text("Top rank reached")
+                    Text("Top Rank Reached")
                 }
             } trailing: {
                 if let days {
@@ -181,34 +181,34 @@ struct ProfileStatsCard: View {
             } else {
                 VStack(spacing: 10) {
                     game(.spin, stats.spin.map {
-                        [Row(label: String(localized: "Lifetime manual spins"), value: $0.lifetime),
-                         Row(label: String(localized: "Current spins"), value: $0.current),
+                        [Row(label: String(localized: "Lifetime Manual Spins"), value: $0.lifetime),
+                         Row(label: String(localized: "Current Spins"), value: $0.current),
                          Row(label: String(localized: "Ascensions"), value: $0.ascends),
                          Row(label: String(localized: "Prestige"), value: $0.prestige)]
                     })
                     game(.flappy, stats.flappy.map {
-                        [Row(label: String(localized: "Highest score"), value: $0.high),
-                         Row(label: String(localized: "Rounds played"), value: $0.played),
-                         Row(label: String(localized: "Most recent"), value: $0.recent)]
+                        [Row(label: String(localized: "Highest Score"), value: $0.high),
+                         Row(label: String(localized: "Rounds Played"), value: $0.played),
+                         Row(label: String(localized: "Most Recent"), value: $0.recent)]
                     })
                     game(.tower, stats.tower.map { tower in
-                        var rows = [Row(label: String(localized: "Tallest tower"), value: tower.high),
-                                    Row(label: String(localized: "Runs played"), value: tower.played),
-                                    Row(label: String(localized: "Most recent"), value: tower.recent)]
-                        if let streak = tower.bestStreak { rows.append(Row(label: String(localized: "Best perfect streak"), value: streak)) }
-                        if let perfects = tower.perfects { rows.append(Row(label: String(localized: "Perfect drops"), value: perfects)) }
+                        var rows = [Row(label: String(localized: "Tallest Tower"), value: tower.high),
+                                    Row(label: String(localized: "Runs Played"), value: tower.played),
+                                    Row(label: String(localized: "Most Recent"), value: tower.recent)]
+                        if let streak = tower.bestStreak { rows.append(Row(label: String(localized: "Best Perfect Streak"), value: streak)) }
+                        if let perfects = tower.perfects { rows.append(Row(label: String(localized: "Perfect Drops"), value: perfects)) }
                         return rows
                     })
                     if let cat = stats.goop {
                         game(.goop, goopRows(cat))
                     }
                     section(String(localized: "Peppers"), systemImage: "flame.fill", tint: Palette.peppers, rows: [
-                        Row(label: String(localized: "Current peppers"), value: stats.peppers.current),
-                        Row(label: String(localized: "Lifetime peppers"), value: stats.peppers.lifetime),
+                        Row(label: String(localized: "Current Peppers"), value: stats.peppers.current),
+                        Row(label: String(localized: "Lifetime Peppers"), value: stats.peppers.lifetime),
                     ])
                     if PumpkinSeason.isNow {
                         section(String(localized: "Halloween"), systemImage: "leaf.fill", tint: Palette.pumpkin, rows: [
-                            Row(label: String(localized: "Pumpkins collected"), value: stats.pumpkins),
+                            Row(label: String(localized: "Pumpkins Collected"), value: stats.pumpkins),
                         ])
                     }
                 }
@@ -217,11 +217,11 @@ struct ProfileStatsCard: View {
     }
 
     private func goopRows(_ cat: PlayerProfile.Stats.Score) -> [Row] {
-        var rows = [Row(label: String(localized: "Highest score"), value: cat.high),
-                    Row(label: String(localized: "Runs played"), value: cat.played),
-                    Row(label: String(localized: "Most recent"), value: cat.recent)]
-        if let furthest = cat.furthest { rows.append(Row(label: String(localized: "Furthest level"), value: furthest)) }
-        if let rats = cat.rats { rows.append(Row(label: String(localized: "Rats blasted"), value: rats)) }
+        var rows = [Row(label: String(localized: "Highest Score"), value: cat.high),
+                    Row(label: String(localized: "Runs Played"), value: cat.played),
+                    Row(label: String(localized: "Most Recent"), value: cat.recent)]
+        if let furthest = cat.furthest { rows.append(Row(label: String(localized: "Furthest Level"), value: furthest)) }
+        if let rats = cat.rats { rows.append(Row(label: String(localized: "Rats Blasted"), value: rats)) }
         return rows
     }
 

@@ -250,7 +250,7 @@ private struct GameCard: View {
             case .played(let text)?:
                 pill(text, systemImage: "clock.fill")
             case .new?:
-                pill(String(localized: "Not played yet"), systemImage: "sparkles")
+                pill(String(localized: "Not Played Yet"), systemImage: "sparkles")
             case nil:
                 EmptyView()
             }

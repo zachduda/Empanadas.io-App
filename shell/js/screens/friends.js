@@ -10,7 +10,7 @@ import { forgetProfiles } from './profile.js';
 const RELATION_LABEL = {
 	self: 'You',
 	friends: 'Friends',
-	outgoing: 'Request sent',
+	outgoing: 'Request Sent',
 	incoming: 'Wants to be your friend',
 	none: null
 };
@@ -22,7 +22,7 @@ export function mount(container, { app, params }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	replace(container, inner);
 
-	const field = h('input', { class: 'field', type: 'search', placeholder: 'Find friends by username', 'aria-label': 'Find friends', spellcheck: 'false', autocomplete: 'off', maxlength: '16' });
+	const field = h('input', { class: 'field', type: 'search', placeholder: 'Find Friends by Username', 'aria-label': 'Find friends', spellcheck: 'false', autocomplete: 'off', maxlength: '16' });
 	const results = h('div');
 	const mine = h('div');
 	const told = h('div', { class: 'sr-only', role: 'status' });
@@ -96,7 +96,7 @@ export function mount(container, { app, params }) {
 		}
 		patch(results,
 			list('results', 'Results for “' + query + '”', null, found.map((p) => playerRow(p, {
-				subtitle: p.private && p.relation !== 'friends' ? 'Private profile' : RELATION_LABEL[p.relation] || null,
+				subtitle: p.private && p.relation !== 'friends' ? 'Private Profile' : RELATION_LABEL[p.relation] || null,
 				trail: [badges(p), relationButtons(app, { id: p.id, username: p.username, relation: p.relation, acceptsRequests: p.accepts_requests !== false }, after)],
 				onOpen: p.relation === 'self' ? () => app.navigate({ screen: 'profile' }) : () => app.navigate({ screen: 'profile', id: p.id })
 			})), 'Nobody by that name.'),

@@ -49,8 +49,8 @@ final class SpanishTests: XCTestCase {
             String(format: spanish.localizedString(forKey: key, value: nil, table: nil), locale: Locale(identifier: "es"), arguments: given)
         }
         XCTAssertEqual(string("Leaderboards"), "Clasificación")
-        XCTAssertEqual(string("%lld-day streak", 1), "Racha de 1 día")
-        XCTAssertEqual(string("%lld-day streak", 4), "Racha de 4 días")
+        XCTAssertEqual(string("%lld-Day Streak", 1), "Racha de 1 día")
+        XCTAssertEqual(string("%lld-Day Streak", 4), "Racha de 4 días")
         XCTAssertEqual(string("Claim today's %@ peppers to keep your %lld\u{2011}day streak alive.", "20", 1), "Reclama los 20 chiles de hoy para mantener tu racha de 1 día.")
         XCTAssertEqual(string("%@ has %lld new devices. New messages are encrypted for them too.", "Ana", 2),
                        "Ana tiene 2 dispositivos nuevos. Los mensajes nuevos también se cifran para ellos.")

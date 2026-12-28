@@ -105,7 +105,7 @@ struct SessionsView: View {
                 confirmingEverywhere = true
             }
             .disabled(data.nothingToSignOut)
-            .confirmationDialog("Sign out everywhere?", isPresented: $confirmingEverywhere, titleVisibility: .visible) {
+            .confirmationDialog("Sign Out Everywhere?", isPresented: $confirmingEverywhere, titleVisibility: .visible) {
                 if data.hasOtherApps {
                     Button("Sign Out Everywhere", role: .destructive) {
                         Task { await sessions.signOutEverywhere(includingApps: true, app: model) }

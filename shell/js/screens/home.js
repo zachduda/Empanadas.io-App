@@ -109,7 +109,7 @@ export function mount(container, { app }) {
 				h('div', { class: 'actions' }, button('Review', () => app.navigate({ screen: 'friends' }), { kind: 'small primary pill' }))) : null,
 			friendRows,
 			list.length
-				? button(friends.total > list.length ? 'See all ' + num(friends.total) + ' friends' : 'See Your Friends', () => app.navigate({ screen: 'friends' }), { kind: 'wide' })
+				? button(friends.total > list.length ? 'See All ' + num(friends.total) + ' Friends' : 'See Your Friends', () => app.navigate({ screen: 'friends' }), { kind: 'wide' })
 				: button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { kind: 'wide', icon: 'search' }));
 	}
 
@@ -121,7 +121,7 @@ export function mount(container, { app }) {
 			h('div', { class: 'xp-name' }, h('span', { 'aria-hidden': 'true' }, xp.icon || '⭐'), xp.rank || 'Rookie'),
 			meter('t-xp', width),
 			h('div', { class: 'mini-foot' },
-				h('span', null, toNext ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top rank reached'),
+				h('span', null, toNext ? num(Math.max(0, xp.next - xp.total)) + ' XP to ' + xp.next_rank : 'Top Rank Reached'),
 				h('span', { class: 'num' }, toNext ? whole(xp.progress) : '100%')),
 			Array.isArray(xp.breakdown) && xp.breakdown.length ? h('div', { class: 'xp-parts' }, xpBreakdown(xp.breakdown)) : null);
 		fill(card, width);
@@ -184,14 +184,14 @@ export function mount(container, { app }) {
 		patch(tileRow, tiles);
 
 		const games = {
-			spin: { rows: [['Manual spins', spin.lifetime], ['Prestige', spin.prestige], ['Ascensions', spin.ascends]], progress: spin.progress,
+			spin: { rows: [['Manual Spins', spin.lifetime], ['Prestige', spin.prestige], ['Ascensions', spin.ascends]], progress: spin.progress,
 				label: 'Prestige ' + num(spin.prestige) + ' of 100', value: (Number(spin.progress) || 0).toFixed(1) + '% to Ascension' },
-			flappy: { rows: [['Highest score', flappy.high], ['Most recent', flappy.recent], ['Rounds played', flappy.played]], progress: flappy.progress,
-				label: 'Last round vs. your best', value: whole(flappy.progress) },
-			tower: { rows: [['Tallest tower', tower.high], ['Most recent', tower.recent], ['Runs played', tower.played]], progress: tower.progress,
-				label: 'Last tower vs. your best', value: whole(tower.progress) },
-			goop: { rows: [['Highest score', goop.high], ['Furthest level', goop.furthest], ['Runs played', goop.played]], progress: goop.progress,
-				label: 'Last run vs. your best', value: whole(goop.progress) }
+			flappy: { rows: [['Highest Score', flappy.high], ['Most Recent', flappy.recent], ['Rounds Played', flappy.played]], progress: flappy.progress,
+				label: 'Last Round vs. Your Best', value: whole(flappy.progress) },
+			tower: { rows: [['Tallest Tower', tower.high], ['Most Recent', tower.recent], ['Runs Played', tower.played]], progress: tower.progress,
+				label: 'Last Tower vs. Your Best', value: whole(tower.progress) },
+			goop: { rows: [['Highest Score', goop.high], ['Furthest Level', goop.furthest], ['Runs Played', goop.played]], progress: goop.progress,
+				label: 'Last Run vs. Your Best', value: whole(goop.progress) }
 		};
 		patch(gameRow, openGames(d).map((name) => gameCard(name, games[name])));
 

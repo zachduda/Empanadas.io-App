@@ -125,7 +125,7 @@ struct MessagesGate<Content: View>: View {
             Label("Messages Are Locked", systemImage: "lock.fill")
         } actions: {
             Button("Unlock") { Task { await lock.unlock() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.readableProminent)
                 .disabled(lock.isAsking)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
