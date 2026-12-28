@@ -124,7 +124,7 @@ struct NewMessageSheet: View {
                     }
                 }
             }
-            .searchable(text: $filter, prompt: "Search friends and players")
+            .searchable(text: $filter, prompt: "Search Friends and Players")
             .navigationTitle("New Message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -145,7 +145,7 @@ struct NewMessageSheet: View {
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await retry() } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             }
         }
     }
@@ -191,9 +191,9 @@ struct NewMessageSheet: View {
 
     private static func note(for relation: Relationship) -> String {
         switch relation {
-        case .outgoing: String(localized: "Friend request sent")
+        case .outgoing: String(localized: "Friend Request Sent")
         case .incoming: String(localized: "Wants to be friends")
-        default: String(localized: "Not a friend yet")
+        default: String(localized: "Not a Friend Yet")
         }
     }
 }

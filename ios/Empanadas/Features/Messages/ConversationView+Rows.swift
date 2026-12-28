@@ -193,7 +193,7 @@ extension ConversationView {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
                                 .buttonStyle(.readableBordered)
                             Button(message.stale == true ? String(localized: "Send") : String(localized: "Try Again")) { conversation.retry(message, app: model) }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.readableProminent)
                         }
                         .font(.caption.weight(.semibold))
                         .buttonBorderShape(.capsule)

@@ -28,7 +28,7 @@ struct AdvancedSettingsView: View {
                 .tint(Palette.secondaryText)
                 LabeledContent("Cache Size", value: cacheSize.map { $0.formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false)) } ?? "…")
                 LabeledContent("Offline Games", value: offlineGamesStatus)
-                LabeledContent("Average Ping", value: log.averagePing.map { String(localized: "\($0) ms") } ?? String(localized: "No data"))
+                LabeledContent("Average Ping", value: log.averagePing.map { String(localized: "\($0) ms") } ?? String(localized: "No Data"))
                 Button {
                     testingPing = true
                     Task {

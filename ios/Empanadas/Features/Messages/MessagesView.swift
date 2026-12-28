@@ -339,7 +339,7 @@ struct MessagesView: View {
             Text("Find friends, play games, and chat it up!")
         } actions: {
             Button("New Message") { composing = true }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.readableProminent)
                 .disabled(!model.isOnline)
         }
     }
@@ -532,7 +532,7 @@ struct MessagesView: View {
             } actions: {
                 if model.isOnline {
                     Button("Try Again") { Task { await inbox.load(app: model) } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.readableProminent)
                 }
             }
         } else {
@@ -805,7 +805,7 @@ private struct NotificationsCard: View {
                 Text("Turn On Notifications")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.readableProminent)
             .disabled(asking)
             .padding(.top, 4)
         }

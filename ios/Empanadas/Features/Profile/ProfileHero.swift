@@ -131,7 +131,7 @@ struct ProfileHero: View {
     @ViewBuilder
     private var meta: some View {
         if player.isPrivate {
-            Label("Private profile", systemImage: "lock.fill")
+            Label("Private Profile", systemImage: "lock.fill")
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -228,7 +228,7 @@ struct ProfileHero: View {
                             Text(text)
                                 .multilineTextAlignment(.leading)
                         } else {
-                            Text("Set your status…").opacity(0.9)
+                            Text("Set Your Status…").opacity(0.9)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "pencil")
@@ -378,19 +378,24 @@ private struct BannerFriendActions: View {
     private var buttons: some View {
         switch data.relationship {
         case .friends:
-            // One row; then Challenge drops to its own row with Friends as an icon; then a full stack.
+            // One row; then with Friends as an icon; then Friends on its own row; then a full stack.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     messageButton
                     challengeButton
                     friendsMenu(compact: false)
                 }
+                HStack(spacing: 10) {
+                    messageButton
+                    challengeButton
+                    friendsMenu(compact: true)
+                }
                 VStack(alignment: centred ? .center : .leading, spacing: 10) {
                     HStack(spacing: 10) {
                         messageButton
-                        friendsMenu(compact: true)
+                        challengeButton
                     }
-                    challengeButton
+                    friendsMenu(compact: false)
                 }
                 VStack(alignment: centred ? .center : .leading, spacing: 10) {
                     messageButton

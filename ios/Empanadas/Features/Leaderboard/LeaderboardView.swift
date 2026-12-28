@@ -62,7 +62,7 @@ struct LeaderboardView: View {
                         } actions: {
                             if model.isOnline {
                                 Button("Try Again") { Task { await leaderboard.load(app: model) } }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(.readableProminent)
                             }
                         }
                     }
@@ -120,7 +120,7 @@ struct LeaderboardView: View {
             Text("Friends").tag(true)
         }
         if game == .tower {
-            Picker("Tower board", selection: $model.leaderboardDaily) {
+            Picker("Tower Board", selection: $model.leaderboardDaily) {
                 Text("All Time").tag(false)
                 Text("Today").tag(true)
             }

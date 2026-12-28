@@ -159,7 +159,7 @@ struct DailyRewardCard: View {
                           time: still ? nil : context.date.timeIntervalSinceReferenceDate, sparks: false)
             }
             .frame(width: chipFlame * 0.8, height: chipFlame)
-            Text(lit ? String(localized: "\(daily.streak)-day streak") : String(localized: "No streak yet"))
+            Text(lit ? String(localized: "\(daily.streak)-Day Streak") : String(localized: "No Streak Yet"))
                 .monospacedDigit()
         }
         .font(.caption.weight(.bold))
@@ -169,7 +169,7 @@ struct DailyRewardCard: View {
         .padding(.vertical, 5)
         .background(lit ? DailyColors.ember.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(lit ? String(localized: "\(daily.streak) day streak") : String(localized: "No streak yet")))
+        .accessibilityLabel(Text(lit ? String(localized: "\(daily.streak) day streak") : String(localized: "No Streak Yet")))
     }
 
     private func subtitle(now: Date) -> String {
@@ -249,7 +249,7 @@ struct DailyRewardCard: View {
     }
 
     private func nextRewardText(now: Date) -> String {
-        guard let at = daily.nextRewardAt(asOf: asOf) else { return String(localized: "Claimed today") }
+        guard let at = daily.nextRewardAt(asOf: asOf) else { return String(localized: "Claimed Today") }
         let seconds = max(0, Int(at.timeIntervalSince(now)))
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60

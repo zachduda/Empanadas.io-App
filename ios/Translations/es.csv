@@ -1,7 +1,7 @@
 ﻿id,form,en,es
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them.","Faltó respaldar {text1}, porque este {text2} no tiene acceso. Para incluir todo, activa el respaldo desde un dispositivo que pueda leerlo."
-app.b1155fe5,one,{number}-day streak,Racha de {number} día
-app.b1155fe5,other,{number}-day streak,Racha de {number} días
+app.92aed100,one,{number}-Day Streak,Racha de {number} día
+app.92aed100,other,{number}-Day Streak,Racha de {number} días
 app.d963f3fa,,", private profile",", perfil privado"
 app.3ebd0e90,,", you",", tú"
 app.170efd91,,“{text}” is asking to read your encrypted messages. Enter the code it shows to approve.,“{text}” pide leer tus mensajes cifrados. Escribe el código que muestra para aprobarlo.
@@ -121,7 +121,7 @@ app.7ba93b6f,,Activity & Sessions,Actividad y sesiones
 app.9fd728c6,,Add,Agregar
 app.cf09307a,,Add {text} as a friend,Agregar a {text} a tus amigos
 app.df515e9a,,Add {text} as a friend to view their stats!,¡Agrega a {text} a tus amigos para ver sus estadísticas!
-app.d2f462a5,,Add a caption,Agrega un comentario
+app.6ff85716,,Add a Caption,Agrega un comentario
 app.01b0d6cf,,Add a Passkey,Agregar una llave de acceso
 app.35e2767f,,"Add a passkey first, so something still restores your messages.","Primero agrega una llave de acceso, para que aún haya una forma de restaurar tus mensajes."
 app.b28cc749,,Add a profile picture so your friends know it's you.,Agrega una foto de perfil para que tus amigos sepan que eres tú.
@@ -184,11 +184,11 @@ app.b61e27ab,,Backup Turned On,Respaldo activado
 app.7b47361a,,Base,Base
 app.97f2fb4b,,Become friends to see when {text} is online.,"Cuando sean amigos, verás si {text} está en línea."
 app.d8ba69fe,,becomes,pasa a ser
-app.e95865a7,,Before an anti-cheat reset,De antes de un reinicio antitrampas
+app.a27ff810,,Before an Anti-Cheat Reset,De antes de un reinicio antitrampas
 app.c47d21c6,,Best,Mejor
 app.01a84666,,Best Flappy,Mejor en Flappy
 app.fbd7cebf,,Best Flappy Scores,Mejores puntuaciones de Flappy
-app.41a19811,,Best perfect streak,Mejor racha perfecta
+app.1f10cec3,,Best Perfect Streak,Mejor racha perfecta
 app.ce5c4032,,Blast the rat fleet,Acaba con la flota de ratas
 app.211d0bb8,,Block,Bloquear
 app.4d77032b,,Block {text},Bloquear a {text}
@@ -240,7 +240,7 @@ app.306133c9,,Claim Today's Peppers,Reclamar los chiles de hoy
 app.d79d3458,,claimed,reclamados
 app.79c5a46e,one,Claimed {number} pepper.,Reclamaste {number} chile.
 app.79c5a46e,other,Claimed {number} peppers.,Reclamaste {number} chiles.
-app.fa14fe6e,,Claimed today,Ya reclamada hoy
+app.85bb6ac8,,Claimed Today,Ya reclamada hoy
 app.702f4ab2,,Claiming…,Reclamando…
 app.1ff7c684,,Claims today's peppers and keeps your streak going.,Reclama los chiles de hoy y mantiene tu racha.
 app.83b12c22,,Clear,Borrar
@@ -300,9 +300,9 @@ app.feaf2f45,,Couldn't search on Empanadas.io. Showing encrypted messages found 
 app.3c50a065,,Couldn't Send Feedback,No se pudieron enviar tus comentarios
 app.081944e9,,Couldn't Sign Out,No se pudo cerrar sesión
 app.8ae047f9,,Current Backup PIN,PIN de respaldo actual
-app.ae35e973,,Current peppers,Chiles actuales
+app.321cab5c,,Current Peppers,Chiles actuales
 app.aa0dee52,,Current Prestige,Prestigio actual
-app.35e3d33b,,Current spins,Giros actuales
+app.b5f561e2,,Current Spins,Giros actuales
 app.556d5a7d,,Daily Reward,Recompensa diaria
 app.ebbae793,,Daily Reward Reminder,Recordatorio de recompensa diaria
 app.bfa7d7b6,,Daily Tower,Tower del día
@@ -331,7 +331,6 @@ app.45989de4,,Details,Detalles
 app.6ba0bdec,,Device,Dispositivo
 app.48845bff,,Dismiss,Descartar
 app.e5b47d2e,,Do you want to block {text} too? You won't be able to message each other.,¿Quieres bloquear también a {text}? Ya no podrán enviarse mensajes.
-app.caeee299,,Don't be shy!,¡Anímate!
 app.174082b9,,Don't Be Shy!,¡Anímate!
 app.a6d714be,,Don't Get Scammed!,¡Que no te estafen!
 app.a191834c,,Don't Send,No enviar
@@ -392,7 +391,6 @@ app.ba38e2a6,,"Find friends, play games, and chat it up!","¡Encuentra amigos, j
 app.0b7aa832,,Find People,Buscar personas
 app.59a89e27,,Find Your Friends,Busca a tus amigos
 app.c0d9cf71,,Finish Backup,Terminar respaldo
-app.ad4cdff6,,Flappy best,Mejor en Flappy
 app.755ca921,,Flappy Best,Mejor en Flappy
 app.a0e1f4cf,,Flappy Highscore,Récord en Flappy
 app.1afc129c,,Flappy Rounds,Partidas de Flappy
@@ -406,14 +404,14 @@ app.8e75a93e,,Found a bug or got an idea? We'd love to hear it.,¿Encontraste un
 app.acd8f664,,Friend,Amigo
 app.36024dfd,,Friend on Empanadas.io,Amistad en Empanadas.io
 app.d67dac88,,Friend request,Solicitud de amistad
-app.60d42f7f,,Friend request sent,Solicitud de amistad enviada
+app.d944279d,,Friend Request Sent,Solicitud de amistad enviada
 app.460e6ede,,Friend Requests,Solicitudes de amistad
 app.bd104d1b,,Friends,Amigos
 app.03673306,,Friends Beating Your Best,Amigos que superan tu récord
 app.d6ebf1f9,,Friends Only,Solo amigos
 app.d1ca32ac,,Friends with {text},Amistad con {text}
 app.d448553a,,Furthest,Más lejos
-app.e0d86fb9,,Furthest level,Nivel más lejano
+app.c6fbec18,,Furthest Level,Nivel más lejano
 app.5c412a26,,Game,Juego
 app.6c31ae07,,Game Frame Rate,Fotogramas por segundo
 app.422165c8,,Game or Account Problem,Problema con un juego o la cuenta
@@ -430,7 +428,6 @@ app.6cc8519b,,Go,Ir
 app.227a0342,,Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta),Empanada contra empanada con tus amigos. ¡Gana la torre más alta! (Beta)
 app.942f668d,,Good news,Buenas noticias
 app.ac36c375,,Goop's Galaxy Aces,Ases de Goop's Galaxy
-app.71c19172,,Goop's Galaxy best,Mejor en Goop's Galaxy
 app.f07af340,,Goop's Galaxy Best,Mejor en Goop's Galaxy
 app.bee5b07a,,Goop's Galaxy Furthest,Más lejos en Goop's Galaxy
 app.81e9628f,,Goop's Galaxy Rats,Ratas de Goop's Galaxy
@@ -450,7 +447,7 @@ app.d6921834,,"Hey there, what can we do for ya? 👋",¡Hola! ¿En qué te ayud
 app.fb694889,,Hidden While Recording,Oculto durante la grabación
 app.1bc05b68,,Hide Time,Ocultar hora
 app.2d4b8eda,,higher than now,más que ahora
-app.acf5f8b1,,Highest score,Puntuación más alta
+app.5226f99e,,Highest Score,Puntuación más alta
 app.3a786953,,Home,Inicio
 app.b3371127,,I Forgot It,Lo olvidé
 app.a8e08f87,,I have {text1} {text2} in {text3} on Empanadas.io. Can you beat me? {text4},"Tengo {text1} {text2} en {text3}, en Empanadas.io. ¿Puedes superarme? {text4}"
@@ -478,7 +475,6 @@ app.0eb599a8,,"It's signed out and stops getting your encrypted messages. If you
 app.4b111244,,"It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it.","Se cerrará su sesión y no recibirá tus mensajes. Si no intentaste agregar un dispositivo, cambia tu contraseña: alguien podría tenerla."
 app.8463c0a3,,It's still saved to iCloud Keychain.,Sigue guardado en el llavero de iCloud.
 app.88368cdf,,Its passkey was removed from your account. Turn it on again to make a new backup.,Su llave de acceso se quitó de tu cuenta. Actívalo de nuevo para hacer otro respaldo.
-app.22c30b25,,Jump back in,Vuelve a jugar
 app.1c4925b5,,Jump Back In,Volver a jugar
 app.66f53417,,Just now,Justo ahora
 app.c583b7df,,Just You and Your Friends,Solo tú y tus amigos
@@ -490,12 +486,12 @@ app.432e30a8,,Keep your PIN somewhere safe: we can't reset it.,Guarda tu PIN en 
 app.74dc7fc5,,"Kept locally on your {text} while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent.","Se guarda solo en tu {text} mientras la app está abierta, y se elimina al desactivarlo o cerrar sesión. No se enviarán datos sensibles ni tokens."
 app.fdf4db3c,,Know when friends message you,Entérate cuando te escriban
 app.eb970eb0,,Last,Última
-app.09c2ff35,,Last round vs. your best,Última partida frente a tu récord
-app.38d72d06,,Last run vs. your best,Última partida frente a tu récord
+app.791ab015,,Last Round vs. Your Best,Última partida frente a tu récord
+app.e6c0ac2d,,Last Run vs. Your Best,Última partida frente a tu récord
 app.04ef6ed2,,Last run: {text},Última partida: {text}
 app.4979d97c,one,Last run: {number} floor,Última partida: {number} piso
 app.4979d97c,other,Last run: {number} floors,Última partida: {number} pisos
-app.f6ff6184,,Last tower vs. your best,Última torre frente a tu récord
+app.7dfc29bd,,Last Tower vs. Your Best,Última torre frente a tu récord
 app.d38a7b63,,Last used {text},Último uso: {text}
 app.73b6e48a,,Later,Más tarde
 app.a6168786,,Latest Messages,Últimos mensajes
@@ -505,9 +501,8 @@ app.8d8cd546,,Learn More,Más información
 app.5bc426e8,,Leo,Leo
 app.28fb1f3f,,Libra,Libra
 app.7574ad67,,"Libra is an air sign represented by the scales (interestingly, the only inanimate object of the zodiac), an association that reflects Libra's fixation on balance and harmony. Libra is obsessed with symmetry and strives to create equilibrium in all areas of life.","Libra es un signo de aire representado por la balanza (curiosamente, el único objeto inanimado del zodiaco), un vínculo que refleja su fijación por el equilibrio y la armonía. A Libra le obsesiona la simetría y busca crear equilibrio en todos los ámbitos de la vida."
-app.42956aae,,Lifetime manual spins,Giros manuales en total
-app.bb11ce27,,Lifetime peppers,Chiles en total
-app.af104bf4,,Lifetime spins,Giros en total
+app.bc2b7123,,Lifetime Manual Spins,Giros manuales en total
+app.1d6e8fd8,,Lifetime Peppers,Chiles en total
 app.d7ed4869,,Lifetime Spins,Giros en total
 app.79ca8292,,Lifetime spins over time,Giros totales a lo largo del tiempo
 app.dbcd5e7b,,Light,Claro
@@ -522,7 +517,7 @@ app.09f55adc,,lower than now,menos que ahora
 app.2ac17afc,,Made with {text1} by {text2},Hecho con {text1} por {text2}
 app.ddd1f0a0,,Make it yours.,Hazlo tuyo.
 app.dafeb66d,,Manage Game Data,Administrar datos de juego
-app.f3a9c6ed,,Manual spins,Giros manuales
+app.7bdcab82,,Manual Spins,Giros manuales
 app.75c4ef28,,Mark as Read,Marcar como leído
 app.1a9220e4,,Mark as Unread,Marcar como no leído
 app.43523e7b,,Marked unread,Marcada como no leída
@@ -557,7 +552,7 @@ app.e1511d71,,More Reactions,Más reacciones
 app.2ed0e24d,,More Reactions…,Más reacciones…
 app.5df5dae4,,More Results,Más resultados
 app.3100169a,,Most Manual Spins,Más giros manuales
-app.7459b869,,Most recent,Más reciente
+app.7ffd1b8a,,Most Recent,Más reciente
 app.8dd6857b,,Mute,Silenciar
 app.d079943c,,Mute {text}?,¿Silenciar a {text}?
 app.356fb13c,,Mute Notifications,Silenciar notificaciones
@@ -598,7 +593,7 @@ app.cc1f425a,,Next reward in less than a minute,Próxima recompensa en menos de 
 app.27a3d8d0,,No {text} progress yet,Aún no hay progreso en {text}
 app.2e3a281b,,No Connection,Sin conexión
 app.67c18250,,No Conversation Open,Ninguna conversación abierta
-app.3b41ba9c,,No data,Sin datos
+app.af75117d,,No Data,Sin datos
 app.c8be40c3,,"No device is waiting with that code. Check it, or start again on the new device.",Ningún dispositivo está esperando con ese código. Revísalo o empieza de nuevo en el dispositivo nuevo.
 app.69e26d91,,No Failures,Sin errores
 app.a85f9996,,No friends here yet! 😭,¡Aún no hay amigos aquí! 😭
@@ -609,9 +604,9 @@ app.a8be47d1,,No message needed. Add one if there's anything we should know.,No 
 app.94775700,,No messages found.,No se encontraron mensajes.
 app.5276b7cd,,No Other Device? Ask {text} for Their Copy,¿No tienes otro dispositivo? Pídele su copia a {text}
 app.82460d95,,No Requests Yet,Aún no hay solicitudes
-app.f2b8d857,,No save points yet,Aún no hay puntos de guardado
+app.79a2311c,,No Save Points Yet,Aún no hay puntos de guardado
 app.5ece0f38,,No spins saved {text}. Try a longer range.,No hay giros guardados {text}. Prueba con un periodo más largo.
-app.9a45d2b6,,No streak yet,Aún sin racha
+app.6fa6f9c1,,No Streak Yet,Aún sin racha
 app.4c2b7bd0,,No unread messages in your latest conversations.,No hay mensajes sin leer en tus últimas conversaciones.
 app.51952353,,No unread messages.,No hay mensajes sin leer.
 app.41cda2f9,,No Updates Yet,Aún no hay novedades
@@ -623,13 +618,13 @@ app.dc937b59,,None,Ninguno
 app.c5622633,,None of your friends are on this board yet. Be the first!,Ninguno de tus amigos está aún en esta clasificación. ¡Empieza tú!
 app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!,Ninguno de tus amigos ha jugado aún la Tower del día. ¡Empieza tú!
 app.764fde06,,Nope. Create One,No. Crear una
-app.1f66b344,,Not a friend yet,Aún no son amigos
+app.dd310e6d,,Not a Friend Yet,Aún no son amigos
 app.2b68ad5b,,Not Finished,Sin terminar
 app.0019dfc4,,Not Found,No se encontró
 app.2be6fa87,,"Not in this save point, so restoring it leaves this as it is","No está en este punto de guardado, así que al restaurarlo esto queda como está"
 app.1a77138d,,Not Me,No fui yo
 app.ccb4c324,,Not Now,Ahora no
-app.41b85492,,Not played yet,Aún sin jugar
+app.d6701637,,Not Played Yet,Aún sin jugar
 app.1455c41a,,Not Saved,No guardado
 app.719beac3,,Not Saved for Offline Yet,Aún no guardado para jugar sin conexión
 app.103c704d,,Not Sent,No enviado
@@ -699,7 +694,7 @@ app.684898b0,,Paste Photo,Pegar foto
 app.d9538cf9,,Pepper,Chile
 app.a0abb3a4,,Peppers,Chiles
 app.40331b31,,Per Day,Por día
-app.45d9b68a,,Perfect drops,Caídas perfectas
+app.419bd6eb,,Perfect Drops,Caídas perfectas
 app.442aded8,,Performance,Rendimiento
 app.54c446c3,,Photo {number1} of {number2},Foto {number1} de {number2}
 app.361085d8,,Photo from {text},Foto de {text}
@@ -736,7 +731,7 @@ app.54a57c31,,Privacy,Privacidad
 app.506ff394,,Privacy Policy,Política de privacidad
 app.c63eb672,,Private,Privado
 app.a7cf59b0,,Private by Default,Privado por defecto
-app.5a024309,,Private profile,Perfil privado
+app.0e2a9633,,Private Profile,Perfil privado
 app.6237ce68,,"Private profiles keep their place, but their scores are hidden.","Los perfiles privados mantienen su puesto, pero sus puntuaciones se ocultan."
 app.d696a35b,,Profile,Perfil
 app.53f0a0b8,,Profile Picture,Foto de perfil
@@ -745,7 +740,6 @@ app.4664827f,,Progress,Progreso
 app.cce34eeb,,Progress to {text},Progreso hacia {text}
 app.591935b1,,Public,Público
 app.88a46436,,Pumpkins,Calabazas
-app.41e91915,,Pumpkins collected,Calabazas recogidas
 app.5f74faf8,,Pumpkins Collected,Calabazas recogidas
 app.6e3588dd,,QR code for the code below,Código QR del código de abajo
 app.e37063ed,,Quick Check,Verificación rápida
@@ -756,7 +750,7 @@ app.781f8eb1,,Ranked by each player's best run on today's tower.,Según la mejor
 app.a408420e,,Ranked by each player's best run.,Según la mejor partida de cada jugador.
 app.51c23245,,Ranked by each player's tallest stack.,Según la torre más alta de cada jugador.
 app.86672f61,,Ranked by spins made by hand.,Según los giros hechos a mano.
-app.77a1d955,,Rats blasted,Ratas eliminadas
+app.50f6f161,,Rats Blasted,Ratas eliminadas
 app.db40147d,,Reach day {number1} for {text2} peppers every day. {number3} days to go.,Llega al día {number1} para recibir {text2} chiles cada día. Faltan {number3} días.
 app.600ea6ea,,Reached level {text},Llegó al nivel {text}
 app.01fad993,,React,Reaccionar
@@ -793,7 +787,6 @@ app.a89f2286,,Report…,Denunciar…
 app.f53a930e,,"Represented by the archer, Sagittarians are always on a quest for knowledge. The last fire sign of the zodiac, Sagittarius launches its many pursuits like blazing arrows, chasing after geographical, intellectual, and spiritual adventures.","Representados por el arquero, los Sagitario siempre van en busca del conocimiento. Sagitario, el último signo de fuego del zodiaco, lanza sus muchos proyectos como flechas en llamas, en pos de aventuras geográficas, intelectuales y espirituales."
 app.59f03d64,,Request,Solicitud
 app.a24284b7,,Request Account Data Download,Solicitar la descarga de datos de la cuenta
-app.a73f99f6,,Request sent,Solicitud enviada
 app.0cf3a3f7,,Request Sent,Solicitud enviada
 app.ada27592,,Requests,Solicitudes
 app.f1e4d023,,Require {text},Solicitar {text}
@@ -806,9 +799,9 @@ app.5be3342f,,Restore Your Messages From iCloud Keychain?,¿Restaurar tus mensaj
 app.942087cc,,Retry,Reintentar
 app.aff0766a,,Review,Revisar
 app.e9af9cde,,Rounds,Partidas
-app.23d2c968,,Rounds played,Partidas jugadas
+app.514b9500,,Rounds Played,Partidas jugadas
 app.848f54e8,,Runs,Partidas
-app.8d34e865,,Runs played,Partidas jugadas
+app.aadfc1be,,Runs Played,Partidas jugadas
 app.96c3ee48,,Sagittarius,Sagitario
 app.1509f561,,Save,Guardar
 app.3e66f99d,,Save Edit,Guardar edición
@@ -828,13 +821,13 @@ app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can 
 app.1dc262fe,,Scorpio,Escorpio
 app.a964a251,,"Scorpio is one of the most misunderstood signs of the zodiac. Because of its incredible passion and power, Scorpio is often mistaken for a fire sign. In fact, Scorpio is a water sign that derives its strength from the psychic, emotional realm.","Escorpio es uno de los signos más incomprendidos del zodiaco. Por su increíble pasión y poder, suele confundirse con un signo de fuego. En realidad, es un signo de agua que saca su fuerza del mundo psíquico y emocional."
 app.200e65bc,,"Search by username to send a friend request. Friends can see each other's stats, and when they're online.",Busca por nombre de usuario para enviar una solicitud de amistad. Los amigos pueden ver las estadísticas del otro y cuándo está en línea.
-app.9d92d9fa,,Search friends,Buscar amigos
-app.44ef3b73,,Search friends and players,Buscar amigos y jugadores
+app.c5f6679e,,Search Friends,Buscar amigos
+app.700cde80,,Search Friends and Players,Buscar amigos y jugadores
 app.15443d71,,Search Messages,Buscar mensajes
 app.15cdb7c8,,Seasoned Empanada,Empanada sazonada
 app.8f6fb4eb,,Security,Seguridad
 app.52ae534f,,Security Warning,Advertencia de seguridad
-app.bf174b51,,See all {text} friends,Ver los {text} amigos
+app.f9900be9,,See All {text} Friends,Ver los {text} amigos
 app.a2b7a8e9,,See All Updates,Ver todas las novedades
 app.8894cf30,,Seen,Visto
 app.ef2bcaa4,,Seen {text},Visto {text}
@@ -862,7 +855,7 @@ app.ec66fc1d,,Set a Backup PIN,Crea un PIN de respaldo
 app.798c98e3,,Set a New PIN,Crear un PIN nuevo
 app.2646dca6,,Set a passcode for this {text} in the Settings app first.,Primero configura un código para este {text} en la app Configuración.
 app.0a1663af,,Set your status,Escribe tu estado
-app.a49df354,,Set your status…,Escribe tu estado…
+app.483db7fb,,Set Your Status…,Escribe tu estado…
 app.74a883a0,,Settings,Configuración
 app.7a04083b,,Settings…,Configuración…
 app.29887a5f,,Share,Compartir
@@ -893,7 +886,7 @@ app.0b184bc5,,Sign Out,Cerrar sesión
 app.5ac33b16,,Sign out {text}?,¿Cerrar la sesión en {text}?
 app.20c666d7,,Sign Out and Forget This {text},Cerrar sesión y olvidar este {text}
 app.f73c968e,,Sign Out Everywhere,Cerrar sesión en todas partes
-app.bb01934e,,Sign out everywhere?,¿Cerrar sesión en todas partes?
+app.223ad1df,,Sign Out Everywhere?,¿Cerrar sesión en todas partes?
 app.af3171f0,,Sign out of Empanadas.io?,¿Cerrar sesión en Empanadas.io?
 app.0b61a34e,,Sign Out Web Only,Cerrar solo las sesiones web
 app.0858dd52,,Signed Out Everywhere,Sesión cerrada en todas partes
@@ -941,12 +934,11 @@ app.9a9eff53,,Take Off {text},Quitar {text}
 app.1ca36a90,,Take Photo,Tomar foto
 app.9bf51e8c,,Takes your reaction off,Quita tu reacción
 app.585630e2,,Tallest,Más alta
-app.dbe801e6,,Tallest tower,Torre más alta
 app.d4ddb975,,Tallest Tower,Torre más alta
 app.af4d5814,,Tallest Towers,Torres más altas
-app.84d143ac,,Tap to load,Toca para cargar
+app.6fa3146a,,Tap to Load,Toca para cargar
 app.665fd5ba,,Tap to try again.,Toca para intentarlo de nuevo.
-app.ce4ddda1,,Tap to view,Toca para ver
+app.89002194,,Tap to View,Toca para ver
 app.9ccc525b,,Taurus,Tauro
 app.9243d65c,,"Taurus have a bold reputation, but enjoy having quality down time. Like a home-made empanada, they are soothing to have around!","Los Tauro tienen fama de atrevidos, pero disfrutan de un buen descanso. Como una empanada casera, ¡da gusto tenerlos cerca!"
 app.ede54899,,Terms,Términos
@@ -1063,13 +1055,12 @@ app.1cd7537d,,Today's reward is already yours. Come back tomorrow!,La recompensa
 app.f6bd90fd,,"Tomorrow is day {number1}: {text2} peppers, and every day after it!","Mañana es el día {number1}: ¡{text2} chiles, y cada día después!"
 app.ab219aa1,,"Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does.","Demasiados PIN incorrectos, así que tu PIN ya no abre el respaldo. Una llave de acceso o el llavero de iCloud aún pueden abrirlo."
 app.14a7ec84,,Too many wrong tries locked your PIN.,Tu PIN se bloqueó por demasiados intentos incorrectos.
-app.df9a7701,,Top rank reached,Rango máximo alcanzado
+app.9b6dd8d8,,Top Rank Reached,Rango máximo alcanzado
 app.c9b3c382,,Total,Total
 app.7cece444,,total spins,giros en total
 app.3704e350,,Total XP,XP total
-app.8817c1aa,,Tower best,Mejor en Tower
 app.02201dc7,,Tower Best,Mejor en Tower
-app.10c4692e,,Tower board,Clasificación de Tower
+app.531e3520,,Tower Board,Clasificación de Tower
 app.90c147a5,,"Tower board, today","Clasificación de Tower, hoy"
 app.a74b151c,,Tower challenge,Desafío de Tower
 app.14b7e5a9,,Tower Highscore,Récord en Tower
@@ -1103,7 +1094,7 @@ app.e66d5b59,,Type {text} to confirm,Escribe {text} para confirmar
 app.c1f2a900,,Type a cool status…,Escribe un estado genial…
 app.ba0fbf8d,,Type a longer word to search every conversation.,Escribe una palabra más larga para buscar en todas las conversaciones.
 app.1f164283,,Type a message first.,Primero escribe un mensaje.
-app.ad661252,,Type any emoji,Escribe cualquier emoji
+app.d27841d0,,Type Any Emoji,Escribe cualquier emoji
 app.fe6b5735,,Typing Status,Indicador de escritura
 app.30f5934e,,typing…,escribiendo…
 app.c23fb92b,,"Unable to fetch new messages, here's what's available on this {text}.","No se pudieron obtener mensajes nuevos; esto es lo disponible en este {text}."
@@ -1223,7 +1214,7 @@ app.b9fa11e4,,You'll be able to see {text}'s stats once your friend request gets
 app.b023d7b7,,You'll need it to restore your messages on a new device. We can't see it or reset it.,Lo necesitarás para restaurar tus mensajes en un dispositivo nuevo. No podemos verlo ni restablecerlo.
 app.c7549c16,,"You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request.","Ya no podrás ver partes de su perfil. No se le avisará. Para volver a ser amigos, tendrás que enviar otra solicitud."
 app.5e44675e,,You'll use your backup's passkey next.,Ahora usarás la llave de acceso de tu respaldo.
-app.2f485b99,,You're all caught up,Estás al día
+app.90bf25c5,,You're All Caught Up,Estás al día
 app.030a0708,,You're in Control,Tú tienes el control
 app.960d702b,,You're not on it yet,Aún no apareces
 app.043a3a71,,You're number {text},Estás en el puesto {text}
@@ -1322,11 +1313,11 @@ widget.c47d21c6,,Best,Mejor
 widget.4816cbfd,,Board,Clasificación
 widget.4ca41db0,,Claim,Reclamar
 widget.aa242051,,Claim {number},Reclamar {number}
-widget.217286ed,one,Claim {number} peppers,Reclamar {number} chile
-widget.217286ed,other,Claim {number} peppers,Reclamar {number} chiles
+widget.1a5ba3de,one,Claim {number} Peppers,Reclamar {number} chile
+widget.1a5ba3de,other,Claim {number} Peppers,Reclamar {number} chiles
 widget.6d23ba77,,Claim Daily Reward,Reclamar recompensa diaria
-widget.34995db1,,Claim today's reward,Reclama tu recompensa
-widget.fa14fe6e,,Claimed today,Ya reclamada hoy
+widget.44c02c39,,Claim Today's Reward,Reclama tu recompensa
+widget.85bb6ac8,,Claimed Today,Ya reclamada hoy
 widget.1ff7c684,,Claims today's peppers and keeps your streak going.,Reclama los chiles de hoy y mantiene tu racha.
 widget.96d86a59,,Daily Streak,Racha diaria
 widget.6973f857,,"Daily streak, {text1}. {text2}","Racha diaria, {text1}. {text2}"
@@ -1344,14 +1335,14 @@ widget.3a2c16de,,"Jump back into the game you played last, with your best scores
 widget.31b47121,,Leaderboard,Clasificación
 widget.eead0a29,,Nobody here yet. Tap to find your friends.,Aún no hay nadie aquí. Toca para buscar a tus amigos.
 widget.88f7f430,,Nobody's on this board yet.,Aún no hay nadie en esta clasificación.
-widget.42eed76e,,Not played here yet,Aún sin jugar aquí
-widget.f3d550c0,,Not ranked yet,Aún sin puesto
+widget.cd20d4f4,,Not Played Here Yet,Aún sin jugar aquí
+widget.108867a5,,Not Ranked Yet,Aún sin puesto
 widget.18502dc8,,"Number {number1}, {text2}","Puesto {number1}, {text2}"
 widget.b39c299d,,"Number {number}, you","Puesto {number}, tú"
 widget.a1794783,,Offline,Sin conexión
 widget.0d21bd52,,Online,En línea
 widget.18595724,,Open Empanadas.io to claim your reward.,Abre Empanadas.io para reclamar tu recompensa.
-widget.688daef4,,Open the app,Abre la app
+widget.ca4c641d,,Open the App,Abre la app
 widget.a42056e5,,Open the app to see where you rank.,Abre la app para ver tu puesto.
 widget.66d86ef9,,Open the app to see which friends are online.,Abre la app para ver qué amigos están en línea.
 widget.8f66f2c8,,Opens the game you played last.,Abre el último juego que jugaste.

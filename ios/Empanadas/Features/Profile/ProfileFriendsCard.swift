@@ -97,7 +97,7 @@ struct ProfileFriendsCard: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Palette.secondaryText)
                     .accessibilityHidden(true)
-                TextField("Search friends", text: $query)
+                TextField("Search Friends", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -229,7 +229,7 @@ private struct FriendIdentity: View {
     private var detail: String? {
         switch friend.relation {
         case .incoming: return String(localized: "Wants to be friends")
-        case .outgoing: return String(localized: "Request sent")
+        case .outgoing: return String(localized: "Request Sent")
         default: return PresenceWords.seen(friend.label, state: friend.state)
         }
     }

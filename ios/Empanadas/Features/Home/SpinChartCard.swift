@@ -134,7 +134,7 @@ struct SpinChartCard: View {
                 Text(all.last?.total ?? 0, format: .number)
                     .font(.brand(.title2, .extraBold))
                     .contentTransition(.numericText())
-                Text("Lifetime spins")
+                Text("Lifetime Spins")
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
             }

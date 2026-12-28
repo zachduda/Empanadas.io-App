@@ -14,7 +14,7 @@ extension ConversationView {
                 } actions: {
                     if model.isOnline {
                         Button("Try Again") { Task { await conversation.load(app: model) } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                     }
                 }
             } else {
@@ -23,7 +23,7 @@ extension ConversationView {
             }
         } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
             ContentUnavailableView {
-                Label(conversation.canMessage ? String(localized: "Say Hi to \(name)") : String(localized: "Don't be shy!"), systemImage: "hand.wave")
+                Label(conversation.canMessage ? String(localized: "Say Hi to \(name)") : String(localized: "Don't Be Shy!"), systemImage: "hand.wave")
             }
         }
     }
@@ -66,7 +66,7 @@ extension ConversationView {
                 if conversation.isSendingPhotos { photoStrip }
                 HStack(alignment: .bottom, spacing: 10) {
                     if conversation.takesPhotos { photoButton }
-                    TextField(conversation.isSendingPhotos ? String(localized: "Add a caption") : String(localized: "Message \(name)"),
+                    TextField(conversation.isSendingPhotos ? String(localized: "Add a Caption") : String(localized: "Message \(name)"),
                               text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)

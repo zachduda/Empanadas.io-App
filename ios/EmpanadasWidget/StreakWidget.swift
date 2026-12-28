@@ -45,10 +45,10 @@ struct StreakWidgetView: View {
 
     private var status: String {
         switch state {
-        case .claimed: String(localized: "Claimed today")
-        case .due: String(localized: "Claim \(entry.snapshot?.reward ?? 0) peppers")
-        case .lapsed: String(localized: "Claim today's reward")
-        case nil: String(localized: "Open the app")
+        case .claimed: String(localized: "Claimed Today")
+        case .due: String(localized: "Claim \(entry.snapshot?.reward ?? 0) Peppers")
+        case .lapsed: String(localized: "Claim Today's Reward")
+        case nil: String(localized: "Open the App")
         }
     }
 

@@ -41,6 +41,8 @@ enum Palette {
     static let accent = adaptive(light: 0x3756E9, dark: Color(hex: 0x5B7CFA))
     /// The accent colour, on a tint of itself or a button's grey.
     static let accentText = adaptive(light: 0x3350E0, dark: Color(hex: 0x8A9BFF))
+    /// Deep enough in dark mode for white words (the dark accent is 3.7:1 under white).
+    static let accentFill = adaptive(light: 0x3756E9, dark: Color(hex: 0x3A57D8))
     static let chartText = adaptive(light: 0x0A6AB0, dark: Color(hex: 0x4FB9FF))
     /// For large text only.
     static let pumpkinText = adaptive(light: 0xC75F00, dark: Color(hex: 0xF08000))
@@ -943,6 +945,19 @@ struct ReadableBorderedStyle: PrimitiveButtonStyle {
 
 extension PrimitiveButtonStyle where Self == ReadableBorderedStyle {
     static var readableBordered: ReadableBorderedStyle { ReadableBorderedStyle() }
+}
+
+/// The system's prominent button, on the accent colour white words read on.
+struct ReadableProminentStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(.borderedProminent)
+            .tint(Palette.accentFill)
+    }
+}
+
+extension PrimitiveButtonStyle where Self == ReadableProminentStyle {
+    static var readableProminent: ReadableProminentStyle { ReadableProminentStyle() }
 }
 
 private struct MenuUntilLargeText: ViewModifier {

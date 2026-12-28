@@ -126,7 +126,7 @@ extension ConversationView {
                         .accessibilityLabel("Latest Messages")
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.readableProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             .padding(.bottom, 12)

@@ -69,7 +69,7 @@ struct AboutMessagesView: View {
                     .frame(maxWidth: 520)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.readableProminent)
             .controlSize(.large)
             .padding(.horizontal, 24)
             .padding(.vertical, 12)

@@ -74,7 +74,7 @@ struct FindFriendsView: View {
                 } actions: {
                     if model.isOnline {
                         Button("Try Again") { Task { await finder.search(app: model) } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                     }
                 }
                 .padding(.top, 40)
@@ -154,7 +154,7 @@ private struct TopFriends: View {
 
             if friends.total > friends.list.count {
                 NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) {
-                    Text("See all \(friends.total.formatted()) friends")
+                    Text("See All \(friends.total.formatted()) Friends")
                         .foregroundStyle(Palette.accentText)
                         .frame(maxWidth: .infinity)
                 }
@@ -241,11 +241,11 @@ private struct ResultRow: View {
         switch result.relation {
         case .me: return String(localized: "You")
         case .friends: return String(localized: "Friends")
-        case .outgoing: return String(localized: "Request sent")
+        case .outgoing: return String(localized: "Request Sent")
         case .incoming: return String(localized: "Wants to be your friend")
         case .stranger:
             if !result.acceptsRequests { return String(localized: "Not taking friend requests") }
-            return result.isPrivate ? String(localized: "Private profile") : nil
+            return result.isPrivate ? String(localized: "Private Profile") : nil
         }
     }
 

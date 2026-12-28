@@ -1,6 +1,6 @@
 ﻿id,form,en
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them."
-app.b1155fe5,,{number}-day streak
+app.92aed100,,{number}-Day Streak
 app.d963f3fa,,", private profile"
 app.3ebd0e90,,", you"
 app.170efd91,,“{text}” is asking to read your encrypted messages. Enter the code it shows to approve.
@@ -119,7 +119,7 @@ app.7ba93b6f,,Activity & Sessions
 app.9fd728c6,,Add
 app.cf09307a,,Add {text} as a friend
 app.df515e9a,,Add {text} as a friend to view their stats!
-app.d2f462a5,,Add a caption
+app.6ff85716,,Add a Caption
 app.01b0d6cf,,Add a Passkey
 app.35e2767f,,"Add a passkey first, so something still restores your messages."
 app.b28cc749,,Add a profile picture so your friends know it's you.
@@ -182,11 +182,11 @@ app.b61e27ab,,Backup Turned On
 app.7b47361a,,Base
 app.97f2fb4b,,Become friends to see when {text} is online.
 app.d8ba69fe,,becomes
-app.e95865a7,,Before an anti-cheat reset
+app.a27ff810,,Before an Anti-Cheat Reset
 app.c47d21c6,,Best
 app.01a84666,,Best Flappy
 app.fbd7cebf,,Best Flappy Scores
-app.41a19811,,Best perfect streak
+app.1f10cec3,,Best Perfect Streak
 app.ce5c4032,,Blast the rat fleet
 app.211d0bb8,,Block
 app.4d77032b,,Block {text}
@@ -236,7 +236,7 @@ app.306133c9,,Claim Today's Peppers
 app.d79d3458,,claimed
 app.79c5a46e,one,Claimed {number} pepper.
 app.79c5a46e,other,Claimed {number} peppers.
-app.fa14fe6e,,Claimed today
+app.85bb6ac8,,Claimed Today
 app.702f4ab2,,Claiming…
 app.1ff7c684,,Claims today's peppers and keeps your streak going.
 app.83b12c22,,Clear
@@ -296,9 +296,9 @@ app.feaf2f45,,Couldn't search on Empanadas.io. Showing encrypted messages found 
 app.3c50a065,,Couldn't Send Feedback
 app.081944e9,,Couldn't Sign Out
 app.8ae047f9,,Current Backup PIN
-app.ae35e973,,Current peppers
+app.321cab5c,,Current Peppers
 app.aa0dee52,,Current Prestige
-app.35e3d33b,,Current spins
+app.b5f561e2,,Current Spins
 app.556d5a7d,,Daily Reward
 app.ebbae793,,Daily Reward Reminder
 app.bfa7d7b6,,Daily Tower
@@ -327,7 +327,6 @@ app.45989de4,,Details
 app.6ba0bdec,,Device
 app.48845bff,,Dismiss
 app.e5b47d2e,,Do you want to block {text} too? You won't be able to message each other.
-app.caeee299,,Don't be shy!
 app.174082b9,,Don't Be Shy!
 app.a6d714be,,Don't Get Scammed!
 app.a191834c,,Don't Send
@@ -388,7 +387,6 @@ app.ba38e2a6,,"Find friends, play games, and chat it up!"
 app.0b7aa832,,Find People
 app.59a89e27,,Find Your Friends
 app.c0d9cf71,,Finish Backup
-app.ad4cdff6,,Flappy best
 app.755ca921,,Flappy Best
 app.a0e1f4cf,,Flappy Highscore
 app.1afc129c,,Flappy Rounds
@@ -402,14 +400,14 @@ app.8e75a93e,,Found a bug or got an idea? We'd love to hear it.
 app.acd8f664,,Friend
 app.36024dfd,,Friend on Empanadas.io
 app.d67dac88,,Friend request
-app.60d42f7f,,Friend request sent
+app.d944279d,,Friend Request Sent
 app.460e6ede,,Friend Requests
 app.bd104d1b,,Friends
 app.03673306,,Friends Beating Your Best
 app.d6ebf1f9,,Friends Only
 app.d1ca32ac,,Friends with {text}
 app.d448553a,,Furthest
-app.e0d86fb9,,Furthest level
+app.c6fbec18,,Furthest Level
 app.5c412a26,,Game
 app.6c31ae07,,Game Frame Rate
 app.422165c8,,Game or Account Problem
@@ -426,7 +424,6 @@ app.6cc8519b,,Go
 app.227a0342,,Go 'panada to 'panada with your buddies. Tallest tower wins! (Beta)
 app.942f668d,,Good news
 app.ac36c375,,Goop's Galaxy Aces
-app.71c19172,,Goop's Galaxy best
 app.f07af340,,Goop's Galaxy Best
 app.bee5b07a,,Goop's Galaxy Furthest
 app.81e9628f,,Goop's Galaxy Rats
@@ -446,7 +443,7 @@ app.d6921834,,"Hey there, what can we do for ya? 👋"
 app.fb694889,,Hidden While Recording
 app.1bc05b68,,Hide Time
 app.2d4b8eda,,higher than now
-app.acf5f8b1,,Highest score
+app.5226f99e,,Highest Score
 app.3a786953,,Home
 app.b3371127,,I Forgot It
 app.a8e08f87,,I have {text1} {text2} in {text3} on Empanadas.io. Can you beat me? {text4}
@@ -474,7 +471,6 @@ app.0eb599a8,,"It's signed out and stops getting your encrypted messages. If you
 app.4b111244,,"It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it."
 app.8463c0a3,,It's still saved to iCloud Keychain.
 app.88368cdf,,Its passkey was removed from your account. Turn it on again to make a new backup.
-app.22c30b25,,Jump back in
 app.1c4925b5,,Jump Back In
 app.66f53417,,Just now
 app.c583b7df,,Just You and Your Friends
@@ -486,12 +482,12 @@ app.432e30a8,,Keep your PIN somewhere safe: we can't reset it.
 app.74dc7fc5,,"Kept locally on your {text} while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent."
 app.fdf4db3c,,Know when friends message you
 app.eb970eb0,,Last
-app.09c2ff35,,Last round vs. your best
-app.38d72d06,,Last run vs. your best
+app.791ab015,,Last Round vs. Your Best
+app.e6c0ac2d,,Last Run vs. Your Best
 app.04ef6ed2,,Last run: {text}
 app.4979d97c,one,Last run: {number} floor
 app.4979d97c,other,Last run: {number} floors
-app.f6ff6184,,Last tower vs. your best
+app.7dfc29bd,,Last Tower vs. Your Best
 app.d38a7b63,,Last used {text}
 app.73b6e48a,,Later
 app.a6168786,,Latest Messages
@@ -501,9 +497,8 @@ app.8d8cd546,,Learn More
 app.5bc426e8,,Leo
 app.28fb1f3f,,Libra
 app.7574ad67,,"Libra is an air sign represented by the scales (interestingly, the only inanimate object of the zodiac), an association that reflects Libra's fixation on balance and harmony. Libra is obsessed with symmetry and strives to create equilibrium in all areas of life."
-app.42956aae,,Lifetime manual spins
-app.bb11ce27,,Lifetime peppers
-app.af104bf4,,Lifetime spins
+app.bc2b7123,,Lifetime Manual Spins
+app.1d6e8fd8,,Lifetime Peppers
 app.d7ed4869,,Lifetime Spins
 app.79ca8292,,Lifetime spins over time
 app.dbcd5e7b,,Light
@@ -518,7 +513,7 @@ app.09f55adc,,lower than now
 app.2ac17afc,,Made with {text1} by {text2}
 app.ddd1f0a0,,Make it yours.
 app.dafeb66d,,Manage Game Data
-app.f3a9c6ed,,Manual spins
+app.7bdcab82,,Manual Spins
 app.75c4ef28,,Mark as Read
 app.1a9220e4,,Mark as Unread
 app.43523e7b,,Marked unread
@@ -553,7 +548,7 @@ app.e1511d71,,More Reactions
 app.2ed0e24d,,More Reactions…
 app.5df5dae4,,More Results
 app.3100169a,,Most Manual Spins
-app.7459b869,,Most recent
+app.7ffd1b8a,,Most Recent
 app.8dd6857b,,Mute
 app.d079943c,,Mute {text}?
 app.356fb13c,,Mute Notifications
@@ -594,7 +589,7 @@ app.cc1f425a,,Next reward in less than a minute
 app.27a3d8d0,,No {text} progress yet
 app.2e3a281b,,No Connection
 app.67c18250,,No Conversation Open
-app.3b41ba9c,,No data
+app.af75117d,,No Data
 app.c8be40c3,,"No device is waiting with that code. Check it, or start again on the new device."
 app.69e26d91,,No Failures
 app.a85f9996,,No friends here yet! 😭
@@ -605,9 +600,9 @@ app.a8be47d1,,No message needed. Add one if there's anything we should know.
 app.94775700,,No messages found.
 app.5276b7cd,,No Other Device? Ask {text} for Their Copy
 app.82460d95,,No Requests Yet
-app.f2b8d857,,No save points yet
+app.79a2311c,,No Save Points Yet
 app.5ece0f38,,No spins saved {text}. Try a longer range.
-app.9a45d2b6,,No streak yet
+app.6fa6f9c1,,No Streak Yet
 app.4c2b7bd0,,No unread messages in your latest conversations.
 app.51952353,,No unread messages.
 app.41cda2f9,,No Updates Yet
@@ -619,13 +614,13 @@ app.dc937b59,,None
 app.c5622633,,None of your friends are on this board yet. Be the first!
 app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!
 app.764fde06,,Nope. Create One
-app.1f66b344,,Not a friend yet
+app.dd310e6d,,Not a Friend Yet
 app.2b68ad5b,,Not Finished
 app.0019dfc4,,Not Found
 app.2be6fa87,,"Not in this save point, so restoring it leaves this as it is"
 app.1a77138d,,Not Me
 app.ccb4c324,,Not Now
-app.41b85492,,Not played yet
+app.d6701637,,Not Played Yet
 app.1455c41a,,Not Saved
 app.719beac3,,Not Saved for Offline Yet
 app.103c704d,,Not Sent
@@ -695,7 +690,7 @@ app.684898b0,,Paste Photo
 app.d9538cf9,,Pepper
 app.a0abb3a4,,Peppers
 app.40331b31,,Per Day
-app.45d9b68a,,Perfect drops
+app.419bd6eb,,Perfect Drops
 app.442aded8,,Performance
 app.54c446c3,,Photo {number1} of {number2}
 app.361085d8,,Photo from {text}
@@ -732,7 +727,7 @@ app.54a57c31,,Privacy
 app.506ff394,,Privacy Policy
 app.c63eb672,,Private
 app.a7cf59b0,,Private by Default
-app.5a024309,,Private profile
+app.0e2a9633,,Private Profile
 app.6237ce68,,"Private profiles keep their place, but their scores are hidden."
 app.d696a35b,,Profile
 app.53f0a0b8,,Profile Picture
@@ -741,7 +736,6 @@ app.4664827f,,Progress
 app.cce34eeb,,Progress to {text}
 app.591935b1,,Public
 app.88a46436,,Pumpkins
-app.41e91915,,Pumpkins collected
 app.5f74faf8,,Pumpkins Collected
 app.6e3588dd,,QR code for the code below
 app.e37063ed,,Quick Check
@@ -752,7 +746,7 @@ app.781f8eb1,,Ranked by each player's best run on today's tower.
 app.a408420e,,Ranked by each player's best run.
 app.51c23245,,Ranked by each player's tallest stack.
 app.86672f61,,Ranked by spins made by hand.
-app.77a1d955,,Rats blasted
+app.50f6f161,,Rats Blasted
 app.db40147d,,Reach day {number1} for {text2} peppers every day. {number3} days to go.
 app.600ea6ea,,Reached level {text}
 app.01fad993,,React
@@ -789,7 +783,6 @@ app.a89f2286,,Report…
 app.f53a930e,,"Represented by the archer, Sagittarians are always on a quest for knowledge. The last fire sign of the zodiac, Sagittarius launches its many pursuits like blazing arrows, chasing after geographical, intellectual, and spiritual adventures."
 app.59f03d64,,Request
 app.a24284b7,,Request Account Data Download
-app.a73f99f6,,Request sent
 app.0cf3a3f7,,Request Sent
 app.ada27592,,Requests
 app.f1e4d023,,Require {text}
@@ -802,9 +795,9 @@ app.5be3342f,,Restore Your Messages From iCloud Keychain?
 app.942087cc,,Retry
 app.aff0766a,,Review
 app.e9af9cde,,Rounds
-app.23d2c968,,Rounds played
+app.514b9500,,Rounds Played
 app.848f54e8,,Runs
-app.8d34e865,,Runs played
+app.aadfc1be,,Runs Played
 app.96c3ee48,,Sagittarius
 app.1509f561,,Save
 app.3e66f99d,,Save Edit
@@ -824,13 +817,13 @@ app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can 
 app.1dc262fe,,Scorpio
 app.a964a251,,"Scorpio is one of the most misunderstood signs of the zodiac. Because of its incredible passion and power, Scorpio is often mistaken for a fire sign. In fact, Scorpio is a water sign that derives its strength from the psychic, emotional realm."
 app.200e65bc,,"Search by username to send a friend request. Friends can see each other's stats, and when they're online."
-app.9d92d9fa,,Search friends
-app.44ef3b73,,Search friends and players
+app.c5f6679e,,Search Friends
+app.700cde80,,Search Friends and Players
 app.15443d71,,Search Messages
 app.15cdb7c8,,Seasoned Empanada
 app.8f6fb4eb,,Security
 app.52ae534f,,Security Warning
-app.bf174b51,,See all {text} friends
+app.f9900be9,,See All {text} Friends
 app.a2b7a8e9,,See All Updates
 app.8894cf30,,Seen
 app.ef2bcaa4,,Seen {text}
@@ -858,7 +851,7 @@ app.ec66fc1d,,Set a Backup PIN
 app.798c98e3,,Set a New PIN
 app.2646dca6,,Set a passcode for this {text} in the Settings app first.
 app.0a1663af,,Set your status
-app.a49df354,,Set your status…
+app.483db7fb,,Set Your Status…
 app.74a883a0,,Settings
 app.7a04083b,,Settings…
 app.29887a5f,,Share
@@ -889,7 +882,7 @@ app.0b184bc5,,Sign Out
 app.5ac33b16,,Sign out {text}?
 app.20c666d7,,Sign Out and Forget This {text}
 app.f73c968e,,Sign Out Everywhere
-app.bb01934e,,Sign out everywhere?
+app.223ad1df,,Sign Out Everywhere?
 app.af3171f0,,Sign out of Empanadas.io?
 app.0b61a34e,,Sign Out Web Only
 app.0858dd52,,Signed Out Everywhere
@@ -937,12 +930,11 @@ app.9a9eff53,,Take Off {text}
 app.1ca36a90,,Take Photo
 app.9bf51e8c,,Takes your reaction off
 app.585630e2,,Tallest
-app.dbe801e6,,Tallest tower
 app.d4ddb975,,Tallest Tower
 app.af4d5814,,Tallest Towers
-app.84d143ac,,Tap to load
+app.6fa3146a,,Tap to Load
 app.665fd5ba,,Tap to try again.
-app.ce4ddda1,,Tap to view
+app.89002194,,Tap to View
 app.9ccc525b,,Taurus
 app.9243d65c,,"Taurus have a bold reputation, but enjoy having quality down time. Like a home-made empanada, they are soothing to have around!"
 app.ede54899,,Terms
@@ -1059,13 +1051,12 @@ app.1cd7537d,,Today's reward is already yours. Come back tomorrow!
 app.f6bd90fd,,"Tomorrow is day {number1}: {text2} peppers, and every day after it!"
 app.ab219aa1,,"Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does."
 app.14a7ec84,,Too many wrong tries locked your PIN.
-app.df9a7701,,Top rank reached
+app.9b6dd8d8,,Top Rank Reached
 app.c9b3c382,,Total
 app.7cece444,,total spins
 app.3704e350,,Total XP
-app.8817c1aa,,Tower best
 app.02201dc7,,Tower Best
-app.10c4692e,,Tower board
+app.531e3520,,Tower Board
 app.90c147a5,,"Tower board, today"
 app.a74b151c,,Tower challenge
 app.14b7e5a9,,Tower Highscore
@@ -1099,7 +1090,7 @@ app.e66d5b59,,Type {text} to confirm
 app.c1f2a900,,Type a cool status…
 app.ba0fbf8d,,Type a longer word to search every conversation.
 app.1f164283,,Type a message first.
-app.ad661252,,Type any emoji
+app.d27841d0,,Type Any Emoji
 app.fe6b5735,,Typing Status
 app.30f5934e,,typing…
 app.c23fb92b,,"Unable to fetch new messages, here's what's available on this {text}."
@@ -1219,7 +1210,7 @@ app.b9fa11e4,,You'll be able to see {text}'s stats once your friend request gets
 app.b023d7b7,,You'll need it to restore your messages on a new device. We can't see it or reset it.
 app.c7549c16,,"You'll no longer be able to see parts of their profile. They won't be notified. To be friends again, you'll need to send a new request."
 app.5e44675e,,You'll use your backup's passkey next.
-app.2f485b99,,You're all caught up
+app.90bf25c5,,You're All Caught Up
 app.030a0708,,You're in Control
 app.960d702b,,You're not on it yet
 app.043a3a71,,You're number {text}
@@ -1308,10 +1299,10 @@ widget.c47d21c6,,Best
 widget.4816cbfd,,Board
 widget.4ca41db0,,Claim
 widget.aa242051,,Claim {number}
-widget.217286ed,,Claim {number} peppers
+widget.1a5ba3de,,Claim {number} Peppers
 widget.6d23ba77,,Claim Daily Reward
-widget.34995db1,,Claim today's reward
-widget.fa14fe6e,,Claimed today
+widget.44c02c39,,Claim Today's Reward
+widget.85bb6ac8,,Claimed Today
 widget.1ff7c684,,Claims today's peppers and keeps your streak going.
 widget.96d86a59,,Daily Streak
 widget.6973f857,,"Daily streak, {text1}. {text2}"
@@ -1329,14 +1320,14 @@ widget.3a2c16de,,"Jump back into the game you played last, with your best scores
 widget.31b47121,,Leaderboard
 widget.eead0a29,,Nobody here yet. Tap to find your friends.
 widget.88f7f430,,Nobody's on this board yet.
-widget.42eed76e,,Not played here yet
-widget.f3d550c0,,Not ranked yet
+widget.cd20d4f4,,Not Played Here Yet
+widget.108867a5,,Not Ranked Yet
 widget.18502dc8,,"Number {number1}, {text2}"
 widget.b39c299d,,"Number {number}, you"
 widget.a1794783,,Offline
 widget.0d21bd52,,Online
 widget.18595724,,Open Empanadas.io to claim your reward.
-widget.688daef4,,Open the app
+widget.ca4c641d,,Open the App
 widget.a42056e5,,Open the app to see where you rank.
 widget.66d86ef9,,Open the app to see which friends are online.
 widget.8f66f2c8,,Opens the game you played last.

@@ -343,7 +343,7 @@ final class DashboardTests: XCTestCase {
         let shy = board.rows(for: .spin)[1]
         XCTAssertTrue(shy.isPrivate)
         XCTAssertNil(shy.score, "a private profile has no score to show")
-        XCTAssertEqual(shy.details(for: .spin), ["Private profile"])
+        XCTAssertEqual(shy.details(for: .spin), ["Private Profile"])
         XCTAssertFalse(board.isYou(shy))
 
         XCTAssertEqual(board.rows(for: .flappy).first?.details(for: .flappy), ["Last run: 12"])
