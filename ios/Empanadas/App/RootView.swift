@@ -22,7 +22,6 @@ struct RootView: View {
             case .signedOut: WelcomeView()
             }
         }
-        // A layer rather than a full-screen cover: the game player is one, and a game opened while this was up (a quick action, a notification, a link) couldn't be presented beside it, though the app went on as if it had been. The player now comes over this, and this is still here when it closes.
         .overlay {
             if showingAboutMessages, model.session == .signedIn {
                 AboutMessagesView {
