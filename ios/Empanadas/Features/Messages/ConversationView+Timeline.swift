@@ -154,7 +154,7 @@ extension ConversationView {
                     ForEach(rows) { row in
                         rowView(row)
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    Color.clear.frame(height: 8).id("end")
                         .onAppear {
                             atEnd = true
                             newBelow = 0

@@ -39,6 +39,8 @@ extension ConversationView {
             .symbolRenderingMode(.hierarchical)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
+            // Larger, the buttons squeeze the box.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     /// The ones picked, above the box.

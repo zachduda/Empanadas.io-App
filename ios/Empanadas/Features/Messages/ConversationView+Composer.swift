@@ -78,10 +78,10 @@ extension ConversationView {
                             }
                             return .handled
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
                         .background(Color(uiColor: .secondarySystemBackground),
-                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: 23, style: .continuous))
                     Button {
                         conversation.send(app: model)
                     } label: {
@@ -90,6 +90,7 @@ extension ConversationView {
                             .symbolRenderingMode(.hierarchical)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .disabled(!conversation.canSend || (!model.isOnline && conversation.editing != nil))
                     .accessibilityLabel(conversation.editing == nil ? String(localized: "Send") : String(localized: "Save Edit"))
@@ -103,8 +104,8 @@ extension ConversationView {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.top, 12)
+            .padding(.bottom, 14)
             .readableWidth(ReadableWidth.narrow)
             .frame(maxWidth: .infinity)
             .background(.bar)
