@@ -254,7 +254,7 @@ async function main() {
 		await win.click('.home .daily-claim');
 		await win.waitForSelector('.home .daily-wait', { timeout: 10000 });
 		assert.strictEqual(await win.locator('.home .daily-day.is-done').count(), 4, 'today was not lit');
-		assert.match(await win.locator('.home .daily-streak').textContent(), /4-day streak/);
+		assert.match(await win.locator('.home .daily-streak').textContent(), /4-Day Streak/);
 		assert.match(await win.locator('.home .daily-wait').textContent(), /Next reward in 5h 1[12]m/);
 		const claimed = requests('/v2/app/daily.php');
 		assert.strictEqual(claimed.length, 1, 'the claim was not asked for once');

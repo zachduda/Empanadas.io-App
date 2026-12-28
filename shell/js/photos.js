@@ -76,7 +76,7 @@ export function createPhotos({ scroller, them, onOpen, onReport }) {
 		if (v.src) {
 			const img = h('img', { src: pictureAt(v.src), alt: '', draggable: 'false' });
 			img.addEventListener('error', () => { v.src = ''; v.state = 'failed'; paint(v); });
-			replace(v.node, img, v.veiled ? h('span', { class: 'dm-photo-veil' }, icon('eye-off'), h('strong', null, 'This might be sensitive'), h('span', null, 'Click to view')) : null);
+			replace(v.node, img, v.veiled ? h('span', { class: 'dm-photo-veil' }, icon('eye-off'), h('strong', null, 'This might be sensitive'), h('span', null, 'Click to View')) : null);
 		} else {
 			replace(v.node, h('span', { class: 'dm-photo-note' + (note ? '' : ' loading') }, icon(note ? note[0] : 'image'), note ? note[1] : null));
 		}

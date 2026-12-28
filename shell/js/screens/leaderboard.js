@@ -60,7 +60,7 @@ export function mount(container, { app, params }) {
 	}
 
 	function subtitle(key, row) {
-		if (row.private) return 'Private profile';
+		if (row.private) return 'Private Profile';
 		if (key === 'spin') return 'Prestige ' + num(row.prestige) + ' · ' + plural(row.ascends, 'ascension');
 		if (key === 'tower_daily' || key === 'goop_weekly') return '';
 		if (key === 'goop') return row.level ? 'Reached level ' + num(row.level) : '';

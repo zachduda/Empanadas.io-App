@@ -41,7 +41,7 @@ export function mount(container, { app }) {
 			return mark('ready', 'Offline ready: plays without a connection', icon('cloud'), 'Offline');
 		}
 		if (status.syncing) return mark('', 'Downloading…', h('span', { class: 'spinner' }), 'Downloading');
-		return mark('', 'Online only: downloaded the first time you play it', icon('download'), 'Online only');
+		return mark('', 'Online only: downloaded the first time you play it', icon('download'), 'Online Only');
 	}
 
 	function menu(name) {

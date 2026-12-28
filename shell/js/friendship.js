@@ -75,6 +75,6 @@ export function relationButtons(app, { id, username, relation, acceptsRequests =
 	default:
 		return acceptsRequests
 			? [button('Add Friend', run('add'), { kind: 'small primary', icon: 'userPlus' })]
-			: [button('Not taking requests', null, { kind: 'small', disabled: true })];
+			: [button('Not Taking Requests', null, { kind: 'small', disabled: true })];
 	}
 }
