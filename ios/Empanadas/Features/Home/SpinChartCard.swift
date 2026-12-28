@@ -134,7 +134,7 @@ struct SpinChartCard: View {
                 Text(all.last?.total ?? 0, format: .number)
                     .font(.brand(.title2, .extraBold))
                     .contentTransition(.numericText())
-                Text("Lifetime spins")
+                Text("Lifetime Spins")
                     .font(.caption)
                     .foregroundStyle(Palette.secondaryText)
             }
@@ -209,10 +209,11 @@ struct SpinChartCard: View {
         .chartYScale(domain: .automatic(includesZero: mode == .daily))
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
-            // Aligned: the first and last dates stay inside the plot, where centred under their days they were cut off at its edges.
-            AxisMarks(preset: .aligned, values: .automatic(desiredCount: textSize.isAccessibilitySize ? 2 : 4)) { _ in
+            AxisMarks(values: .automatic(desiredCount: textSize > .xLarge ? 2 : 4)) { value in
                 AxisGridLine()
-                AxisValueLabel(format: dayFormat)
+                // Centred, the first and last dates run past the plot's edges.
+                AxisValueLabel(format: dayFormat,
+                               anchor: value.index == 0 ? .topLeading : value.index == value.count - 1 ? .topTrailing : .top)
             }
         }
         .chartYAxis {

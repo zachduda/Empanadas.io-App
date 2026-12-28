@@ -17,7 +17,7 @@
         }
       }
     },
-    "%lld-day streak" : {
+    "%lld-Day Streak" : {
       "localizations" : {
         "es" : {
           "variations" : {
@@ -1742,7 +1742,7 @@
         }
       }
     },
-    "Add a caption" : {
+    "Add a Caption" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2402,7 +2402,7 @@
         }
       }
     },
-    "Before an anti-cheat reset" : {
+    "Before an Anti-Cheat Reset" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2442,7 +2442,7 @@
         }
       }
     },
-    "Best perfect streak" : {
+    "Best Perfect Streak" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2999,7 +2999,7 @@
         }
       }
     },
-    "Claimed today" : {
+    "Claimed Today" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3599,7 +3599,7 @@
         }
       }
     },
-    "Current peppers" : {
+    "Current Peppers" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3620,7 +3620,7 @@
         }
       }
     },
-    "Current spins" : {
+    "Current Spins" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3919,16 +3919,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Quieres bloquear también a %@? Ya no podrán enviarse mensajes."
-          }
-        }
-      }
-    },
-    "Don't be shy!" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¡Anímate!"
           }
         }
       }
@@ -4544,16 +4534,6 @@
     "Flappy" : {
       "shouldTranslate" : false
     },
-    "Flappy best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mejor en Flappy"
-          }
-        }
-      }
-    },
     "Flappy Best" : {
       "localizations" : {
         "es" : {
@@ -4686,7 +4666,7 @@
         }
       }
     },
-    "Friend request sent" : {
+    "Friend Request Sent" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4756,7 +4736,7 @@
         }
       }
     },
-    "Furthest level" : {
+    "Furthest Level" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4930,16 +4910,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ases de Goop's Galaxy"
-          }
-        }
-      }
-    },
-    "Goop's Galaxy best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mejor en Goop's Galaxy"
           }
         }
       }
@@ -5138,7 +5108,7 @@
         }
       }
     },
-    "Highest score" : {
+    "Highest Score" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5430,16 +5400,6 @@
     "jeff@empanadas.io" : {
       "shouldTranslate" : false
     },
-    "Jump back in" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vuelve a jugar"
-          }
-        }
-      }
-    },
     "Jump Back In" : {
       "localizations" : {
         "es" : {
@@ -5550,7 +5510,7 @@
         }
       }
     },
-    "Last round vs. your best" : {
+    "Last Round vs. Your Best" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5560,7 +5520,7 @@
         }
       }
     },
-    "Last run vs. your best" : {
+    "Last Run vs. Your Best" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5620,7 +5580,7 @@
         }
       }
     },
-    "Last tower vs. your best" : {
+    "Last Tower vs. Your Best" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5723,7 +5683,7 @@
         }
       }
     },
-    "Lifetime manual spins" : {
+    "Lifetime Manual Spins" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5733,22 +5693,12 @@
         }
       }
     },
-    "Lifetime peppers" : {
+    "Lifetime Peppers" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chiles en total"
-          }
-        }
-      }
-    },
-    "Lifetime spins" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giros en total"
           }
         }
       }
@@ -5899,7 +5849,7 @@
         }
       }
     },
-    "Manual spins" : {
+    "Manual Spins" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6269,7 +6219,7 @@
         }
       }
     },
-    "Most recent" : {
+    "Most Recent" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6692,7 +6642,7 @@
         }
       }
     },
-    "No data" : {
+    "No Data" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6802,7 +6752,7 @@
         }
       }
     },
-    "No save points yet" : {
+    "No Save Points Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6822,7 +6772,7 @@
         }
       }
     },
-    "No streak yet" : {
+    "No Streak Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6942,7 +6892,7 @@
         }
       }
     },
-    "Not a friend yet" : {
+    "Not a Friend Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7002,7 +6952,7 @@
         }
       }
     },
-    "Not played yet" : {
+    "Not Played Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7721,7 +7671,7 @@
         }
       }
     },
-    "Perfect drops" : {
+    "Perfect Drops" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8099,7 +8049,7 @@
         }
       }
     },
-    "Private profile" : {
+    "Private Profile" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8185,16 +8135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Calabazas"
-          }
-        }
-      }
-    },
-    "Pumpkins collected" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calabazas recogidas"
           }
         }
       }
@@ -8299,7 +8239,7 @@
         }
       }
     },
-    "Rats blasted" : {
+    "Rats Blasted" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8701,16 +8641,6 @@
         }
       }
     },
-    "Request sent" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solicitud enviada"
-          }
-        }
-      }
-    },
     "Request Sent" : {
       "localizations" : {
         "es" : {
@@ -8831,7 +8761,7 @@
         }
       }
     },
-    "Rounds played" : {
+    "Rounds Played" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8851,7 +8781,7 @@
         }
       }
     },
-    "Runs played" : {
+    "Runs Played" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9054,7 +8984,7 @@
         }
       }
     },
-    "Search friends" : {
+    "Search Friends" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9064,7 +8994,7 @@
         }
       }
     },
-    "Search friends and players" : {
+    "Search Friends and Players" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9115,7 +9045,7 @@
         }
       }
     },
-    "See all %@ friends" : {
+    "See All %@ Friends" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9408,7 +9338,7 @@
         }
       }
     },
-    "Set your status…" : {
+    "Set Your Status…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9724,7 +9654,7 @@
         }
       }
     },
-    "Sign out everywhere?" : {
+    "Sign Out Everywhere?" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10214,16 +10144,6 @@
         }
       }
     },
-    "Tallest tower" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Torre más alta"
-          }
-        }
-      }
-    },
     "Tallest Tower" : {
       "localizations" : {
         "es" : {
@@ -10244,7 +10164,7 @@
         }
       }
     },
-    "Tap to load" : {
+    "Tap to Load" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10264,7 +10184,7 @@
         }
       }
     },
-    "Tap to view" : {
+    "Tap to View" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11462,7 +11382,7 @@
         }
       }
     },
-    "Top rank reached" : {
+    "Top Rank Reached" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11505,16 +11425,6 @@
     "Tower" : {
       "shouldTranslate" : false
     },
-    "Tower best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mejor en Tower"
-          }
-        }
-      }
-    },
     "Tower Best" : {
       "localizations" : {
         "es" : {
@@ -11525,7 +11435,7 @@
         }
       }
     },
-    "Tower board" : {
+    "Tower Board" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11868,7 +11778,7 @@
         }
       }
     },
-    "Type any emoji" : {
+    "Type Any Emoji" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -13129,7 +13039,7 @@
         }
       }
     },
-    "You're all caught up" : {
+    "You're All Caught Up" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {

@@ -108,7 +108,7 @@ struct UpdatesView: View {
                 // A short feed fills the screen, so the next page is asked for while the end is still in view.
                 .task(id: updates.loads) { await updates.loadMore(app: model) }
         } else {
-            Label("You're all caught up", systemImage: "checkmark.circle")
+            Label("You're All Caught Up", systemImage: "checkmark.circle")
                 .font(.subheadline)
                 .foregroundStyle(Palette.secondaryText)
                 .frame(maxWidth: .infinity)
@@ -137,7 +137,7 @@ struct UpdatesView: View {
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await model.updates.refresh(app: model) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             }
         }
         .padding(.top, 60)
@@ -168,7 +168,7 @@ struct AnnouncementView: View {
                         Text("That announcement isn't around anymore.")
                     } actions: {
                         Button("Read the Latest") { model.pushOnCurrentTab(UpdatesRoute.all) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                     }
                     .padding(.top, 60)
                 } else if failed {
@@ -182,7 +182,7 @@ struct AnnouncementView: View {
                     } actions: {
                         if model.isOnline {
                             Button("Try Again") { Task { await load() } }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.readableProminent)
                         }
                     }
                     .padding(.top, 60)

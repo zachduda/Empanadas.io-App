@@ -129,7 +129,7 @@ struct ProfileView: View {
             NavigationLink(value: ProfileRoute.findFriends) {
                 Text("Find Friends")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.readableProminent)
         }
         .padding(.top, 60)
     }
@@ -143,7 +143,7 @@ struct ProfileView: View {
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await profile.load(app: model) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             }
         }
         .padding(.top, 60)

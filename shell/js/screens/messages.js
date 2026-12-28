@@ -433,7 +433,7 @@ export function mount(container, { app, params, onClose }) {
 	replace(container, root);
 
 	function searchWrap() {
-		searchField = h('input', { class: 'field', type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages', spellcheck: 'false', autocomplete: 'off' });
+		searchField = h('input', { class: 'field', type: 'search', placeholder: 'Search Messages', 'aria-label': 'Search Messages', spellcheck: 'false', autocomplete: 'off' });
 		const wrap = h('div', { class: 'search-field dm-search' }, icon('search'), searchField);
 		searchField.addEventListener('input', () => {
 			const q = searchField.value.trim();
@@ -936,7 +936,7 @@ export function mount(container, { app, params, onClose }) {
 		if (old === null || destroyed) return null;
 		if (old !== 'other') return { pin: digits(old) };
 		if (Array.isArray(state.passkeys) && state.passkeys.length) {
-			const how = await app.confirm({ title: state.pin_off ? 'Turn on Backup PIN' : 'Use a passkey instead', confirm: 'Use Passkey',
+			const how = await app.confirm({ title: state.pin_off ? 'Turn On Backup PIN' : 'Use a Passkey Instead', confirm: 'Use Passkey',
 				message: state.pin_off ? 'Use your passkey to unlock your backup, then choose a PIN.'
 					: (state.pin === false ? 'Your PIN is locked after too many wrong tries. ' : '') + 'Unlock your backup with its passkey to keep it as it is.' });
 			if (!how || destroyed) return null;
@@ -1028,14 +1028,14 @@ export function mount(container, { app, params, onClose }) {
 		const by = await currentBackup(state);
 		if (!by || destroyed) return advancedPanel();
 		if (by === 'new') return backupWithPin();
-		const pin = await askNewPin(state.pin_off ? 'Turn on Backup PIN' : 'New Backup PIN', 'Choose a PIN of ' + NEW_PIN_MIN + ' or more digits.',
+		const pin = await askNewPin(state.pin_off ? 'Turn On Backup PIN' : 'New Backup PIN', 'Choose a PIN of ' + NEW_PIN_MIN + ' or more digits.',
 			state.pin_off ? 'Turn On' : 'Change PIN');
 		if (!pin || destroyed) return advancedPanel();
 		historyBusy = true;
 		let changed;
 		try {
 			const payload = Object.assign({ pin }, by.passkey ? { passkey: true } : { old: by.pin });
-			if (by.passkey) changed = await withPasskey('changeRecoveryPin', payload, state.pin_off ? 'Turn on Backup PIN' : 'Change Backup PIN');
+			if (by.passkey) changed = await withPasskey('changeRecoveryPin', payload, state.pin_off ? 'Turn On Backup PIN' : 'Change Backup PIN');
 			else {
 				const s = sheet('Changing your PIN…', 'Checking your current PIN…');
 				changed = await act('changeRecoveryPin', payload);
@@ -1089,13 +1089,13 @@ export function mount(container, { app, params, onClose }) {
 		const has = (state.passkeys || []).length;
 		let by;
 		if (state.pin !== false) {
-			const pin = await app.confirm({ title: has ? 'Add a passkey' : 'Use a passkey instead', confirm: 'Next', input: PIN_INPUT,
+			const pin = await app.confirm({ title: has ? 'Add a Passkey' : 'Use a Passkey Instead', confirm: 'Next', input: PIN_INPUT,
 				message: has ? 'Enter your Backup PIN first. A wrong PIN uses one of your tries.'
 					: 'Enter your Backup PIN, then choose your passkey. After that your passkey restores your messages and your PIN is turned off.' });
 			if (pin === null || destroyed) return back();
 			by = { pin: digits(pin) };
 		} else if (has) {
-			if (!(await app.confirm({ title: 'Add a passkey', message: 'First, use a passkey your backup already has. Then choose the one to add.', confirm: 'Next' }))) return back();
+			if (!(await app.confirm({ title: 'Add a Passkey', message: 'First, use a passkey your backup already has. Then choose the one to add.', confirm: 'Next' }))) return back();
 			by = { passkey: true };
 		} else {
 			app.toast('Your PIN is locked after too many wrong tries. Set a new one first.', 'error');
@@ -1736,7 +1736,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function startPicking() {
-		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search friends and players', 'aria-label': 'Search friends and players', spellcheck: 'false', autocomplete: 'off' });
+		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search Friends and Players', 'aria-label': 'Search Friends and Players', spellcheck: 'false', autocomplete: 'off' });
 		const results = h('div', { class: 'dm-results' }, skeleton(4, 36));
 		const wrap = h('div', { class: 'search-field' }, icon('search'), field);
 		if (searchField) { searchField.value = ''; searchField.parentNode.hidden = true; }
@@ -1801,7 +1801,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	function otherRow(p, q) {
-		const note = p.relation === 'outgoing' ? 'Friend request sent' : p.relation === 'incoming' ? 'Wants to be friends' : 'Not a friend yet · View profile';
+		const note = p.relation === 'outgoing' ? 'Friend Request Sent' : p.relation === 'incoming' ? 'Wants to be friends' : 'Not a Friend Yet · View Profile';
 		const row = h('button', { type: 'button', class: 'dm-conv' },
 			avatar(p.pfp, 'md'),
 			h('div', { class: 'main' }, h('div', { class: 'name' }, highlight(p.username, q)), h('div', { class: 'preview' }, note)));
@@ -2695,7 +2695,7 @@ export function mount(container, { app, params, onClose }) {
 		const box = current.scroller;
 		const atEnd = current.gliding || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
 		drawAttached(current.photoBar, current.id, () => { showAttached(); current.field.focus(); });
-		const words = attachedTo(current.id).length ? 'Add a caption' : 'Message ' + current.with.username;
+		const words = attachedTo(current.id).length ? 'Add a Caption' : 'Message ' + current.with.username;
 		current.field.placeholder = words;
 		current.field.setAttribute('aria-label', words);
 		current.sync();

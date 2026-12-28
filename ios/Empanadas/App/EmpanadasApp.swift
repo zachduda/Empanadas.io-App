@@ -38,7 +38,7 @@ enum QuickActions {
     static func show(_ games: [Game], jumpBackIn: Game?) {
         UIApplication.shared.shortcutItems = games.map { game in
             UIApplicationShortcutItem(type: playPrefix + game.rawValue, localizedTitle: String(localized: "Play \(game.title)"),
-                                      localizedSubtitle: game == jumpBackIn ? String(localized: "Jump back in") : nil,
+                                      localizedSubtitle: game == jumpBackIn ? String(localized: "Jump Back In") : nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: game.systemImage))
         }
     }

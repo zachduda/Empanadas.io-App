@@ -24,7 +24,7 @@ struct PhotoViewer: View {
                     Button("View Photo") {
                         if let photo = message.photo { MessagePhotos.shared.reveal(photo) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
                 }
             } else if let image {
                 ZoomingImage(photo: image, label: Bubble.photoLabel(fromMe: message.fromMe, sender: sender, caption: message.caption)) { dismiss() }
@@ -34,7 +34,7 @@ struct PhotoViewer: View {
                 } actions: {
                     if trouble == .unreachable {
                         Button("Try Again") { tries += 1 }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                     }
                 }
             } else {
@@ -92,9 +92,15 @@ struct PhotoViewer: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background {
-            LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+            // As dark as the caption's all the way behind the words, and fading out below them.
+            VStack(spacing: 0) {
+                Color.black.opacity(0.6)
+                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 28)
+            }
+            .padding(.bottom, -28)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
         }
     }
 

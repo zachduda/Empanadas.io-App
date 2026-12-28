@@ -119,7 +119,7 @@
         }
       }
     },
-    "Claim %lld peppers" : {
+    "Claim %lld Peppers" : {
       "localizations" : {
         "es" : {
           "variations" : {
@@ -151,7 +151,7 @@
         }
       }
     },
-    "Claim today's reward" : {
+    "Claim Today's Reward" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -161,7 +161,7 @@
         }
       }
     },
-    "Claimed today" : {
+    "Claimed Today" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -353,7 +353,7 @@
         }
       }
     },
-    "Not played here yet" : {
+    "Not Played Here Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -363,7 +363,7 @@
         }
       }
     },
-    "Not ranked yet" : {
+    "Not Ranked Yet" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -429,7 +429,7 @@
         }
       }
     },
-    "Open the app" : {
+    "Open the App" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {

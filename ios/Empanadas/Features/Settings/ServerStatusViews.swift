@@ -188,7 +188,7 @@ struct ServerStatusAlert: View {
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.readableProminent)
 
                 Button(action: dismiss) {
                     Text("Dismiss")

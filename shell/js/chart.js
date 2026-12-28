@@ -78,14 +78,14 @@ export function spinChart() {
 		modes.hidden = ranges.hidden = !enough;
 		if (!enough) {
 			replace(readout);
-			nothing('Not enough progress yet', "Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear.");
+			nothing('Not Enough Progress Yet', "Keep playing the Spin Game, and over time this shows the spins you've earned. It can take a couple of days to appear.");
 			return;
 		}
 		patch(modes, choices([{ id: 'total', label: 'Total' }, { id: 'daily', label: 'Per Day' }], mode, (id) => { mode = id; pick(); }));
 		patch(ranges, choices(RANGES, range, (id) => { range = id; pick(); }));
 
 		const say = (value, side, sideLabel) => replace(readout,
-			h('div', null, h('div', { class: 'big' }, value), h('div', { class: 'muted small' }, 'Lifetime spins')),
+			h('div', null, h('div', { class: 'big' }, value), h('div', { class: 'muted small' }, 'Lifetime Spins')),
 			h('div', { class: 'side' }, h('div', { class: 'gain' + (side ? '' : ' none') }, '+' + num(side)), h('div', { class: 'muted small' }, sideLabel)));
 		const latest = () => say(num(all[all.length - 1].total), gained(all, days), during);
 		latest();

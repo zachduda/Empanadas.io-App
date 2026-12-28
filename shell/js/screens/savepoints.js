@@ -148,7 +148,7 @@ export function mount(container, { app }) {
 		const w = when(point);
 		const tags = [
 			!point.full ? tag('Spin Only', 'refresh', 'spin') : null,
-			!point.restorable ? tag('Before an anti-cheat reset', 'shield', 'danger') : null
+			!point.restorable ? tag('Before an Anti-Cheat Reset', 'shield', 'danger') : null
 		].filter(Boolean);
 		const head = h('div', { class: 'sp-point-head' },
 			calendar(w.at, !point.restorable),
@@ -169,7 +169,7 @@ export function mount(container, { app }) {
 			stats(current));
 		replace(list, points.length
 			? points.map(row)
-			: notice('clock', 't-idle', 'No save points yet', "They're recorded as you play the Spin Game, about once a day. Check back after your next session."));
+			: notice('clock', 't-idle', 'No Save Points Yet', "They're recorded as you play the Spin Game, about once a day. Check back after your next session."));
 		note.hidden = !points.some((p) => !p.full);
 	}
 

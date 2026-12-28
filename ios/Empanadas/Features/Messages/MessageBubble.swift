@@ -2,10 +2,7 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    /// Deep enough in dark mode for white words (the dark accent, #5B7CFA, is 3.7:1 under white).
-    static let myBubble = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0x3A / 255, green: 0x57 / 255, blue: 0xD8 / 255, alpha: 1)
-        : UIColor(red: 0x37 / 255, green: 0x56 / 255, blue: 0xE9 / 255, alpha: 1) })
+    static let myBubble = Palette.accentFill
 
     /// Dark enough to read on white, light enough on black.
     static let untraced = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark

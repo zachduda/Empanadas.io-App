@@ -233,7 +233,7 @@ struct LeaderboardWidgetView: View {
                 .minimumScaleFactor(0.5)
                 .accessibilityLabel("You're number \(place)")
         } else {
-            Text("Not ranked yet")
+            Text("Not Ranked Yet")
                 .font(.brand(.subheadline, .bold))
                 .lineLimit(large ? 1 : 2)
                 .minimumScaleFactor(0.7)

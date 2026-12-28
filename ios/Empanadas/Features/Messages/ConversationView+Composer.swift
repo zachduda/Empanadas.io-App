@@ -14,7 +14,7 @@ extension ConversationView {
                 } actions: {
                     if model.isOnline {
                         Button("Try Again") { Task { await conversation.load(app: model) } }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                     }
                 }
             } else {
@@ -23,7 +23,7 @@ extension ConversationView {
             }
         } else if conversation.messages.isEmpty && conversation.pending.isEmpty {
             ContentUnavailableView {
-                Label(conversation.canMessage ? String(localized: "Say Hi to \(name)") : String(localized: "Don't be shy!"), systemImage: "hand.wave")
+                Label(conversation.canMessage ? String(localized: "Say Hi to \(name)") : String(localized: "Don't Be Shy!"), systemImage: "hand.wave")
             }
         }
     }
@@ -66,7 +66,7 @@ extension ConversationView {
                 if conversation.isSendingPhotos { photoStrip }
                 HStack(alignment: .bottom, spacing: 10) {
                     if conversation.takesPhotos { photoButton }
-                    TextField(conversation.isSendingPhotos ? String(localized: "Add a caption") : String(localized: "Message \(name)"),
+                    TextField(conversation.isSendingPhotos ? String(localized: "Add a Caption") : String(localized: "Message \(name)"),
                               text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
@@ -78,10 +78,10 @@ extension ConversationView {
                             }
                             return .handled
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 11)
                         .background(Color(uiColor: .secondarySystemBackground),
-                                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: 23, style: .continuous))
                     Button {
                         conversation.send(app: model)
                     } label: {
@@ -90,6 +90,7 @@ extension ConversationView {
                             .symbolRenderingMode(.hierarchical)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .disabled(!conversation.canSend || (!model.isOnline && conversation.editing != nil))
                     .accessibilityLabel(conversation.editing == nil ? String(localized: "Send") : String(localized: "Save Edit"))
@@ -103,8 +104,8 @@ extension ConversationView {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.top, 12)
+            .padding(.bottom, 14)
             .readableWidth(ReadableWidth.narrow)
             .frame(maxWidth: .infinity)
             .background(.bar)

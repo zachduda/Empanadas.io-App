@@ -76,7 +76,7 @@ struct PhotoBubble: View {
                 case .loading:
                     ProgressView()
                 case .held:
-                    Button { tries += 1 } label: { note(String(localized: "Tap to load"), "arrow.down.circle") }
+                    Button { tries += 1 } label: { note(String(localized: "Tap to Load"), "arrow.down.circle") }
                 case .trouble(.unreachable):
                     Button { tries += 1 } label: { note(String(localized: "Couldn't load. Try again"), "arrow.clockwise") }
                 case .trouble(let trouble):
@@ -135,7 +135,7 @@ struct PhotoVeil: View {
         VStack(spacing: 4) {
             Image(systemName: "eye.slash.fill").font(.title3)
             Text("This might be sensitive").font(.footnote.weight(.semibold))
-            Text("Tap to view").font(.caption)
+            Text("Tap to View").font(.caption)
             if let report {
                 Menu {
                     ForEach(ReportReason.allCases) { reason in

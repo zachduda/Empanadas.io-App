@@ -170,7 +170,7 @@ struct ConnectionErrorView: View {
             Text(message)
         } actions: {
             Button("Try Again", action: retry)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.readableProminent)
             if offersStatus {
                 Button("Check Server Status") { showingStatus = true }
                     .font(.subheadline)

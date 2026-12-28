@@ -184,7 +184,7 @@ private struct GameTile: View {
                 Text(stat.label)
                     .font(.caption2)
             }
-            Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? String(localized: "Not played here yet"))
+            Text(game.lastPlayed.map { LastPlayed.label($0, now: now) } ?? String(localized: "Not Played Here Yet"))
                 .font(.system(size: 10, weight: .medium))
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)

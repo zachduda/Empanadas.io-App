@@ -62,7 +62,7 @@ struct LeaderboardView: View {
                         } actions: {
                             if model.isOnline {
                                 Button("Try Again") { Task { await leaderboard.load(app: model) } }
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(.readableProminent)
                             }
                         }
                     }
@@ -120,7 +120,7 @@ struct LeaderboardView: View {
             Text("Friends").tag(true)
         }
         if game == .tower {
-            Picker("Tower board", selection: $model.leaderboardDaily) {
+            Picker("Tower Board", selection: $model.leaderboardDaily) {
                 Text("All Time").tag(false)
                 Text("Today").tag(true)
             }
@@ -338,7 +338,7 @@ private struct LeaderboardBanner: View {
             .foregroundStyle(selected ? Palette.bannerTop : Color.white)
             .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             .padding(.vertical, 8)
-            .padding(.horizontal, wide ? 12 : 4)
+            .padding(.horizontal, wide ? 12 : textSize >= .xxLarge ? 8 : 4)
             .background(selected ? Color.white : Color.black.opacity(0.18), in: shape)
             .overlay(shape.strokeBorder(.white.opacity(selected ? 0 : 0.3), lineWidth: 1))
             .contentShape(shape)

@@ -135,7 +135,7 @@ struct SavePointsView: View {
                     .background(Palette.idle.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("No save points yet")
+                    Text("No Save Points Yet")
                         .font(.subheadline.weight(.semibold))
                     Text("They're recorded as you play the Spin Game, about once a day. Check back after your next session.")
                         .font(.subheadline)
@@ -161,7 +161,7 @@ struct SavePointsView: View {
                     if model.isOnline {
                         Button("Try Again", action: retry)
                             .font(.subheadline.weight(.semibold))
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.readableProminent)
                             .controlSize(.small)
                     }
                 }
@@ -178,7 +178,7 @@ struct SavePointsView: View {
         } actions: {
             if model.isOnline {
                 Button("Try Again") { Task { await saves.refresh(app: model) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.readableProminent)
             }
         }
     }
@@ -362,7 +362,7 @@ private struct SavePointCard: View {
             Tag(text: String(localized: "Spin Only"), systemImage: "arrow.triangle.2.circlepath", tint: Game.spin.textTint)
         }
         if !point.restorable {
-            Tag(text: String(localized: "Before an anti-cheat reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
+            Tag(text: String(localized: "Before an Anti-Cheat Reset"), systemImage: "shield.slash.fill", tint: DeltaColor.loss)
         }
     }
 }
@@ -719,7 +719,7 @@ struct RestoreSheet: View {
             } label: {
                 Text("Done").frame(minWidth: 120)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.readableProminent)
             .padding(.top, 6)
         }
         .padding(24)
