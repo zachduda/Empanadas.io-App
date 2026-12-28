@@ -1868,7 +1868,7 @@ export function mount(container, { app, params, onClose }) {
 		current = convo;
 		popover = null;
 		const head = h('header', { class: 'dm-head' });
-		const scroller = h('div', { class: 'dm-scroll selectable', role: 'region', 'aria-label': 'Conversation',
+		const scroller = h('div', { class: 'dm-scroll selectable', role: 'group', 'aria-label': 'Messages',
 			'aria-description': 'Up and Down move between messages. Left and Right reach what can be done with one, and Enter opens its menu.' });
 		scroller.addEventListener('keydown', moveInMessages);
 		scroller.addEventListener('focusin', (e) => tabStop(scroller, e.target.closest('.dm-row[data-fk]')));
