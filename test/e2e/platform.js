@@ -217,13 +217,16 @@ async function main() {
 			assert.match(tasks[0].title, /Tower/, 'the last played is not first');
 			const flappy = tasks.find((t) => /Flappy/.test(t.title));
 			assert.strictEqual(path.resolve(flappy.program).toLowerCase(), path.resolve(electron).toLowerCase());
-			await secondCopy([flappy.arguments], { windowsVerbatimArguments: true });
+			// Run from source, the app's folder comes first, and under Playwright what it takes for that is one of Playwright's own arguments.
+			assert.match(flappy.arguments, /^"[^"]+" empanadas-io:\/\/play\/flappy$/);
+			await secondCopy([flappy.arguments.replace(/^"[^"]+"/, () => '"' + entry + '"')], { windowsVerbatimArguments: true });
 			await until('Flappy to open', async () => { const g = await game(); return g && g.name === 'flappy'; });
 		});
 	}
 
 	await step('a game fills the window under the title bar, and all of it in full screen', async () => {
-		if (!(await game())) await win.evaluate(() => window.native.games.play('flappy'));
+		const open = await game();
+		if (!open || open.name !== 'flappy') await win.evaluate(() => window.native.games.play('flappy'));
 		const placed = () => window('const v = w.contentView.children.find((x) => x.webContents && x.webContents.getURL().includes("/flappy")); return v && { view: v.getBounds(), size: w.getContentSize(), zoom: w.webContents.getZoomFactor() };');
 		const at = await until('the game', placed);
 		assert.strictEqual(at.view.y, Math.round(44 * at.zoom));
