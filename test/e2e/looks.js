@@ -226,7 +226,7 @@ async function main() {
 				await nav('games');
 				await banner({ key: 'a', title: 'Friend Request', body: 'NewChallenger wants to be your friend.', route: { screen: 'friends' }, picture: '/pfp/lg/new.png', friend: 'ab12cd34-4444-4444-8444-444444444444' });
 				await banner({ key: 'b', title: 'SpinQueen beat your Flappy best', body: '1,251 to your 87. Time to take it back?', route: { screen: 'leaderboard' }, picture: '/pfp/lg/SpinQueen.png' });
-				await banner({ key: 'c', title: 'News From Empanadas.io', body: 'The desktop app goes native', route: { screen: 'updates', id: 'nw2026' } });
+				await banner({ key: 'c', title: 'Tower Challenge', body: 'SpinQueen challenged you to Tower Versus.', answers: ['Accept', 'Decline'], lasts: 30000 });
 				await win.waitForSelector('.heads-up');
 				await win.evaluate(() => document.querySelector('.heads-up-open').focus());
 				await look('banners');

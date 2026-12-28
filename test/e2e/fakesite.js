@@ -52,6 +52,8 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			{ id: 8, key: '8.1', title: '', message: 'Version 2.1 is out on the App Store and for desktop.', style: 'info', screens: ['settings'], dismissible: false, link: null, ends: null }
 		],
 		outgoing: new Set(),
+		answered: [],
+		pairing: [],
 		friends: new Set(FRIENDS.map((f) => f[0])),
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
 		saves: [],
@@ -202,6 +204,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const photo = url.searchParams.get('photo');
 			if (photo) return state.photos.has(Number(photo)) ? { bytes: state.photos.get(Number(photo)) } : { status: 404, body: { ok: false, api: 1, reason: 'not_found' } };
 			if (url.searchParams.get('storage')) return { ok: true, api: 1, storage: storage(), settings: { photo_days: state.photoDays }, csrf };
+			if (url.searchParams.get('pairing')) return { ok: true, api: 1, pairing: state.pairing, csrf };
 			const id = url.searchParams.get('with');
 			const q = url.searchParams.get('search');
 			if (q) {
@@ -219,7 +222,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 					return { with: person(other), last: { id: last.id, from_me: last.from_me, preview: last.text, sent: last.sent, read: last.read },
 						unread: waitingFrom(other), marked_unread: state.marked.has(other) && list.every((m) => m.from_me || m.read), can_message: !canMessage(other), reason: canMessage(other) };
 				}).sort((a, b) => b.last.id - a.last.id);
-				return { ok: true, api: 1, conversations, unread: conversations.reduce((n, c) => n + c.unread, 0),
+				return { ok: true, api: 1, conversations, pairing_waiting: state.pairing.length, unread: conversations.reduce((n, c) => n + c.unread, 0),
 					blocked: [...state.blocked].map((b) => person(b)), max_length: 1000, csrf };
 			}
 			const other = dashed(id);
@@ -521,6 +524,9 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 				}
 				return send(res, 200, { result: 1 });
 			}
+			case '/v2/app/versus.php':
+				if (form.get('action') === 'respond') state.answered.push([form.get('id'), form.get('accept')]);
+				return send(res, 200, { ok: true, api: 1, ticket: 't', url: 'wss://empanadas.io/live/hub' });
 			case '/v2/app/messages.php': {
 				const answer = messages(req, url, form);
 				if (answer.bytes) return send(res, 200, answer.bytes, { 'content-type': 'application/octet-stream' });

@@ -49,7 +49,7 @@ check('a friend request names who, and is told once', () => {
 	assert.strictEqual(show[0].title, 'Friend Request');
 	assert.strictEqual(show[0].body, 'Ana wants to be your friend.');
 	assert.deepStrictEqual(show[0].route, { screen: 'profile', id: ANA.toLowerCase() });
-	assert.strictEqual(show[0].friend.id, ANA);
+	assert.strictEqual(show[0].about.friend.id, ANA);
 	assert.strictEqual(notices.friends(friends([friend(ANA, 'Ana', 'incoming')])).show.length, 0);
 });
 
@@ -206,9 +206,19 @@ check('an announcement is told once, and one taken down brings no old one back',
 
 check('a device asking is told, and comes off once answered', () => {
 	const { notices } = setUp({ off: ['messages'] });
-	assert.strictEqual(notices.devices({ pairing_waiting: 1 }).show[0].title, 'New Device Wants Your Messages');
-	assert.strictEqual(notices.devices({ pairing_waiting: 1 }).show.length, 0);
-	assert.ok(notices.devices({ pairing_waiting: 0 }).over.includes('pair'));
+	const mac = { device: 'aa', label: 'Chrome on Mac' };
+	const phone = { device: 'bb', label: '' };
+	const first = notices.devices({ pairing_waiting: 1 }, [mac]).show;
+	assert.strictEqual(first.length, 1);
+	assert.strictEqual(first[0].body, 'Chrome on Mac is asking to read your encrypted messages. Click to approve it.');
+	assert.strictEqual(notices.devices({ pairing_waiting: 1 }, [mac]).show.length, 0);
+	assert.strictEqual(notices.devices({ pairing_waiting: 1 }).show.length, 0, 'told again because the site did not say');
+	const next = notices.devices({ pairing_waiting: 1 }, [phone]);
+	assert.ok(next.show[0].body.startsWith('A new device is asking'));
+	assert.deepStrictEqual(next.over, ['pair-aa']);
+	assert.deepStrictEqual(notices.devices({ pairing_waiting: 0 }).over, ['pair-bb']);
+	assert.strictEqual(notices.devices({ pairing_waiting: 1 }).show.length, 1, 'not told when the site can\'t say which');
+	assert.deepStrictEqual(notices.devices({ pairing_waiting: 0 }).over, ['pair-unnamed']);
 	const inbox = { pairing_waiting: 0, restore_asks: [key(ANA)], conversations: [{ with: { id: ANA, username: 'Ana' } }] };
 	const { show } = notices.devices(inbox);
 	assert.strictEqual(show[0].title, 'Ana Asked for Your Copy');

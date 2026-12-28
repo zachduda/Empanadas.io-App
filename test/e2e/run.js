@@ -761,6 +761,28 @@ async function main() {
 		await inFront(true);
 	});
 
+	await step('another device asking for the messages is named', async () => {
+		site.state.pairing = [{ device: 'd'.repeat(32), label: 'Chrome on Mac', granted: 0 }];
+		await load('conversations');
+		await win.waitForSelector('.heads-up:has-text("Chrome on Mac is asking to read your encrypted messages.")');
+		site.state.pairing = [];
+		await load('conversations');
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+	});
+
+	const hub = (note) => electronApp.evaluate((_electron, n) => global.__e2eHub(n), note);
+	const invite = (id) => hub({ t: 'invite', id, from: { uuid: CHALLENGER, name: 'NewChallenger' }, expires: Math.round(Date.now() / 1000) + 60 });
+
+	await step('a Tower challenge while the app is in front is a banner, gone once called off', async () => {
+		assert.strictEqual(await invite('AbCdEfGh00000001'), 1);
+		await win.waitForSelector('.heads-up:has-text("NewChallenger challenged you to Tower Versus.") button:has-text("Accept")');
+		await hub({ t: 'invite_cancel', id: 'AbCdEfGh00000001' });
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+		await invite('AbCdEfGh00000002');
+		await win.click('.heads-up button:has-text("Decline")');
+		await until('the site to be told', () => site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000002' && accept === '0'));
+	});
+
 	await step('a kind of notification turned off in Settings is not shown', async () => {
 		await win.evaluate(() => window.native.prefs.set({ notifyFriends: false }));
 		await load('dashboard');
@@ -919,6 +941,26 @@ async function main() {
 		await until('the toasts to go', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && !v.getVisible();'));
 	});
 
+	await step('a Tower challenge over a game has its answers on it', async () => {
+		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
+		await page.evaluate(() => new MutationObserver((_changes, seen) => {
+			const b = document.querySelector('.heads-up .btn');
+			if (b) { seen.disconnect(); b.click(); }
+		}).observe(document.getElementById('toasts'), { childList: true }));
+		await invite('AbCdEfGh00000003');
+		await page.waitForSelector('.heads-up:has-text("NewChallenger challenged you to Tower Versus.")');
+		const spin = () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin');
+		await wait(800);
+		assert.strictEqual(await page.locator('.heads-up').count(), 1, 'a click as it came up answered it');
+		await shot('12-challenge-over-game');
+		await page.screenshot({ path: path.join(out, '12-challenge.png') });
+		await page.click('.heads-up button:has-text("Decline")');
+		await until('the site to be told', () => site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000003' && accept === '0'));
+		await until('the toasts to go', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && !v.getVisible();'));
+		assert.ok(await spin(), 'the game was closed');
+		assert.ok(await mainWin(gameView + '.webContents.isFocused()'), 'the game lost the keyboard');
+	});
+
 	await step('the game\'s own full screen takes the window with it, and back', async () => {
 		const request = (js) => mainWin(gameView + '.webContents.executeJavaScript(a, true)', js);
 		await request('document.documentElement.requestFullscreen()');
@@ -943,6 +985,18 @@ async function main() {
 		await zoom('Actual Size');
 		await wait(300);
 		assert.strictEqual((await mainWin(gameView + '.getBounds()')).y, 44);
+	});
+
+	await step('accepting one over a game opens Tower on the match', async () => {
+		await invite('AbCdEfGh00000004');
+		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
+		await page.waitForSelector('.heads-up');
+		await wait(800);
+		await page.click('.heads-up button:has-text("Accept")');
+		await until('Tower on the match', () => mainWin('return w.contentView.children.some((v) => v.webContents && v.webContents.getURL().endsWith("/tower?vs=AbCdEfGh00000004"));'));
+		assert.ok(site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000004' && accept === '1'), 'the site was not told');
+		await win.evaluate(() => window.native.games.play('spin'));
+		await until('Spin again', () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin'));
 	});
 
 	await step('Home closes the game', async () => {
