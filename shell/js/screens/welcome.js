@@ -10,6 +10,8 @@ const LEAD = {
 
 export function mount(container, { session, signin, onStart }) {
 	const panel = h('div', { class: 'panel' });
+	// Mounted again when a sign-in starts or stops.
+	let held = container.contains(document.activeElement) && document.activeElement !== container;
 	const told = h('div', { class: 'sr-only', role: 'status' });
 	const root = h('div', { class: 'welcome' }, h('div', { class: 'glow' }), panel, told);
 	replace(container, root);
@@ -18,15 +20,19 @@ export function mount(container, { session, signin, onStart }) {
 	let waiting = !!(session && session.signingIn);
 	let finishing = false;
 	let starting = false;
+	let telling = 0;
 
 	// The button that was pressed has gone: its place is taken by the first one now.
 	const draw = () => {
-		const held = panel.contains(document.activeElement);
+		held = held || panel.contains(document.activeElement);
 		drawPanel();
-		told.textContent = finishing ? 'Signing you in…' : waiting && !error ? "Finish in your browser. You'll come straight back here." : '';
-		if (!held) return;
-		const next = panel.querySelector('button');
-		if (next) next.focus({ preventScroll: true });
+		clearTimeout(telling);
+		telling = setTimeout(() => { told.textContent = finishing ? 'Signing you in…' : waiting && !error ? "Finish in your browser. You'll come straight back here." : ''; }, 100);
+		const next = held && panel.querySelector('button');
+		if (next) {
+			next.focus({ preventScroll: true });
+			held = false;
+		}
 	};
 
 	const drawPanel = () => {

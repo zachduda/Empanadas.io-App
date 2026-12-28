@@ -1737,7 +1737,7 @@ export function mount(container, { app, params, onClose }) {
 	}
 
 	async function startPicking() {
-		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search friends and players', 'aria-label': 'Search friends and players', spellcheck: 'false', autocomplete: 'off' });
+		const field = h('input', { class: 'field', type: 'search', placeholder: 'Username', 'aria-label': 'Search friends and players', spellcheck: 'false', autocomplete: 'off' });
 		const results = h('div', { class: 'dm-results' }, skeleton(4, 36));
 		const wrap = h('div', { class: 'search-field' }, icon('search'), field);
 		if (searchField) { searchField.value = ''; searchField.parentNode.hidden = true; }

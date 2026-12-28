@@ -333,7 +333,10 @@ function finishClose(panel) {
 	if (state.panel !== panel) return;
 	state.panel = null;
 	// Not from what the player has moved on to since.
-	if (held) (panel.returnFocus && panel.returnFocus.isConnected ? panel.returnFocus : $('content')).focus({ preventScroll: true });
+	if (!held) return;
+	// The sidebar redraws while Messages is up, so its button may be a new one.
+	const back = panel.returnFocus && panel.returnFocus !== document.body && panel.returnFocus.isConnected ? panel.returnFocus : $('sidebar').querySelector('[data-key="messages"]');
+	(back || $('content')).focus({ preventScroll: true });
 }
 
 function ownId() {

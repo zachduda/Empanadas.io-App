@@ -872,6 +872,31 @@ async function main() {
 		await shot('12-sidebar-settings');
 	});
 
+	await step('Messages holds the keyboard while it is open and gives it back, and the sidebar is symbols when narrow', async () => {
+		await win.click('.sidebar .nav-item:has-text("Home")');
+		await win.waitForSelector('.home');
+		await win.locator('.sidebar .nav-item:has-text("Messages")').focus();
+		await win.keyboard.press('Enter');
+		await until('Messages to have the focus', () => win.evaluate(() => !!document.activeElement.closest('.dm-sheet')));
+		assert.ok(await win.evaluate(() => document.getElementById('content').inert), 'what is behind Messages can still be tabbed to');
+		await win.evaluate(() => document.querySelector('.dm-sheet').focus());
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-layer', { state: 'detached' });
+		assert.ok(await win.evaluate(() => !document.getElementById('content').inert && document.activeElement.matches('.nav-item[data-screen="messages"]')), 'the focus was lost');
+		const zoom = (to) => electronApp.evaluate(({ BrowserWindow }, factor) => {
+			BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith('app://shell')).webContents.setZoomFactor(factor);
+		}, to);
+		await zoom(1.8);
+		try {
+			await until('a narrow sidebar', () => win.evaluate(() => document.getElementById('sidebar').offsetWidth < 80));
+			assert.strictEqual(await win.getAttribute('.nav-item[data-screen="games"]', 'title'), 'Games');
+			await shot('12b-narrow');
+		} finally {
+			await zoom(1);
+		}
+		await until('the whole sidebar', () => win.evaluate(() => document.getElementById('sidebar').offsetWidth > 200));
+	});
+
 	await step('the app\'s own settings, in Settings: updates, the cache and the versions', async () => {
 		await win.click('.sidebar .nav-item:has-text("Home")');
 		await electronApp.evaluate(({ app }, link) => app.emit('second-instance', {}, ['electron', link], '/'), 'empanadas-io://appsettings');
