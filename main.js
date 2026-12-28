@@ -84,9 +84,9 @@ const AUTH_PRELOAD = path.join(__dirname, 'Content/JS/auth-preload.js');
 const OVERLAY_PRELOAD = path.join(__dirname, 'Content/JS/overlay-preload.js');
 const BAR_URL = SHELL_ORIGIN + '/bar.html';
 const TOASTS_URL = SHELL_ORIGIN + '/toasts.html';
-// shell/app.css .toast max-width and .toasts right, and room for the shadow.
+// shell/app.css .toast max-width, with room for its shadow, and its distance from the bottom.
 const TOASTS_WIDTH = 380 + 18 + 24;
-const TOASTS_SHADOW = 52;
+const TOASTS_MARGIN = 18;
 
 // shell/app.css --titlebar. A game is laid out below it so its Back button and title stay visible.
 const TITLEBAR_HEIGHT = 44;
@@ -1459,8 +1459,8 @@ function layoutGame() {
 	if (toastView) {
 		const top = full && !barRevealed ? 0 : bar;
 		const toastsWidth = Math.min(width, Math.round(TOASTS_WIDTH * shellZoom()));
-		const toastsTall = toastsHeight ? Math.min(Math.max(0, height - top), Math.round(toastsHeight * shellZoom()) + TOASTS_SHADOW) : 0;
-		toastView.setBounds({ x: width - toastsWidth, y: top, width: toastsWidth, height: toastsTall });
+		const toastsTall = toastsHeight ? Math.min(Math.max(0, height - top), Math.round((toastsHeight + TOASTS_MARGIN) * shellZoom())) : 0;
+		toastView.setBounds({ x: Math.round((width - toastsWidth) / 2), y: height - toastsTall, width: toastsWidth, height: toastsTall });
 		toastView.setVisible(toastsTall > 0 && !game.hidden && !game.closing);
 	}
 	if (full) {
@@ -2566,11 +2566,15 @@ function titleBarOverlay() {
 }
 
 function windowBackground() {
-	return nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7';
+	return MICA ? CLEAR : nativeTheme.shouldUseDarkColors ? '#000000' : '#f2f2f7';
 }
 
 // Content/Loading/loading.css --bg, also under the Windows caption buttons.
 const LOADING_BACKGROUND = '#1e1e91';
+
+// Windows 11 from 22H2 on puts Mica behind the window, seen through the sidebar as vibrancy is on a Mac (shell/app.css .material).
+const MICA = isWindows && Number(os.release().split('.')[2]) >= 22621;
+const CLEAR = '#00000000';
 
 function loadingTitleBarOverlay() {
 	return { color: LOADING_BACKGROUND, symbolColor: '#ffffff', height: TITLEBAR_HEIGHT };
@@ -2712,7 +2716,7 @@ function createShellWindow({ playOnLoad } = {}) {
 		minHeight: placed.minHeight,
 		title: 'Empanadas.io',
 		show: false,
-		backgroundColor: firstLoad ? LOADING_BACKGROUND : windowBackground(),
+		backgroundColor: firstLoad && !MICA ? LOADING_BACKGROUND : windowBackground(),
 		icon: path.join(__dirname, 'icon.png'),
 		webPreferences: {
 			preload: SHELL_PRELOAD,
@@ -2739,7 +2743,8 @@ function createShellWindow({ playOnLoad } = {}) {
 		});
 	} else if (isWindows) {
 		// System minimize, maximize and close (with Snap Layouts) drawn over the app's title bar.
-		Object.assign(options, { titleBarStyle: 'hidden', titleBarOverlay: firstLoad ? loadingTitleBarOverlay() : titleBarOverlay() });
+		Object.assign(options, { titleBarStyle: 'hidden', titleBarOverlay: firstLoad ? loadingTitleBarOverlay() : titleBarOverlay() },
+			MICA ? { backgroundMaterial: 'mica' } : {});
 	} else {
 		options.autoHideMenuBar = true;
 	}
@@ -3218,7 +3223,7 @@ function registerIpcHandlers() {
 
 	handle('app:info', () => ({
 		version: app.getVersion(), platform: process.platform, isMac, isWindows,
-		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT, menuChecks: true,
+		packaged: app.isPackaged, titlebar: TITLEBAR_HEIGHT, menuChecks: true, material: isMac || MICA,
 		versions: {
 			electron: process.versions.electron, chrome: process.versions.chrome,
 			node: process.versions.node, v8: process.versions.v8
@@ -3301,7 +3306,7 @@ function registerIpcHandlers() {
 	});
 	handle('theme:get', () => ({ theme: prefs.get().theme, dark: nativeTheme.shouldUseDarkColors }));
 
-	handle('menu:popup', (items) => new Promise((resolve) => {
+	handle('menu:popup', (items, at) => new Promise((resolve) => {
 		if (!Array.isArray(items) || !win) {
 			resolve(null);
 			return;
@@ -3311,7 +3316,8 @@ function registerIpcHandlers() {
 			? { type: 'separator' }
 			: Object.assign({ label: String((item && item.label) || '').slice(0, 80), enabled: !(item && item.enabled === false), click: () => { chosen = item.id; } },
 				item && typeof item.checked === 'boolean' ? { type: 'checkbox', checked: item.checked } : {}));
-		Menu.buildFromTemplate(template).popup({ window: win, callback: () => setImmediate(() => resolve(chosen)) });
+		const spot = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: Math.round(at.x * shellZoom()), y: Math.round(at.y * shellZoom()) } : {};
+		Menu.buildFromTemplate(template).popup(Object.assign({ window: win, callback: () => setImmediate(() => resolve(chosen)) }, spot));
 	}));
 
 	handle('window:toggleFullscreen', () => {

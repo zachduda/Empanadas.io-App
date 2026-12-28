@@ -14,6 +14,7 @@
     "build:win": "electron-builder --win",
     "test": "node scripts/validate.js",
     "e2e": "node test/e2e/run.js",
+    "e2e:platform": "node test/e2e/platform.js",
     "strings:export": "node scripts/strings.js export",
     "strings:import": "node scripts/strings.js import",
     "strings:sync": "node scripts/strings.js sync"

@@ -1868,7 +1868,10 @@ export function mount(container, { app, params, onClose }) {
 		current = convo;
 		popover = null;
 		const head = h('header', { class: 'dm-head' });
-		const scroller = h('div', { class: 'dm-scroll selectable' });
+		const scroller = h('div', { class: 'dm-scroll selectable', role: 'region', 'aria-label': 'Conversation',
+			'aria-description': 'Up and Down move between messages. Left and Right reach what can be done with one, and Enter opens its menu.' });
+		scroller.addEventListener('keydown', moveInMessages);
+		scroller.addEventListener('focusin', (e) => tabStop(scroller, e.target.closest('.dm-row[data-fk]')));
 		const footer = h('div', { class: 'dm-foot' });
 		const pillText = h('span', null, 'New Message');
 		const pill = h('button', { type: 'button', class: 'dm-pill', hidden: true }, pillText, icon('back'));
@@ -2185,7 +2188,8 @@ export function mount(container, { app, params, onClose }) {
 			if (canEdit(m)) nextExpiry = Math.min(nextExpiry, m.editable_until);
 			const photo = !m.deleted && !m.sealed ? m.photo : null;
 			const big = !m.deleted && !m.sealed && !photo && isEmojiOnly(m.text);
-			const bubble = h('div', { class: 'dm-bubble' + (big ? ' emoji' : '') + (photo ? ' photo' + (photo.caption ? ' captioned' : '') : ''), title: stamp(m.sent),
+			const said = 'dm-said-' + mkey(m);
+			const bubble = h('div', { id: said, class: 'dm-bubble' + (big ? ' emoji' : '') + (photo ? ' photo' + (photo.caption ? ' captioned' : '') : ''), title: stamp(m.sent),
 				style: photo ? { width: photoWidth(photo) + 'px' } : null },
 				m.deleted || m.sealed ? m.text : photo ? [current.photos.view(m), photo.caption ? h('div', { class: 'dm-caption' }, linked(photo.caption)) : null] : linked(m.text));
 			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
@@ -2195,7 +2199,8 @@ export function mount(container, { app, params, onClose }) {
 			// Theirs can be reported even once deleted: the site kept it a while for that. A double-click selects a word as elsewhere.
 			const reportable = !!(!m.from_me && m.id && m.deleted);
 			const from = m.from_me ? 'You' : (current.with && current.with.username) || 'Them';
-			const row = h('div', { class: classes, 'data-id': m.id || null, role: 'group', 'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') },
+			const row = h('div', { class: classes, 'data-id': m.id || null, role: 'group', tabindex: '-1', 'data-fk': 'row-' + mkey(m), 'aria-describedby': said,
+				'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') + (m.state === 'failed' ? ', not sent' : m.edited && !m.deleted ? ', edited' : '') },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
@@ -2244,6 +2249,8 @@ export function mount(container, { app, params, onClose }) {
 			rows.push(h('div', { class: 'dm-hello muted' }, current.canMessage ? 'Say hi to ' + (current.with && current.with.username) + '!' : 'No messages yet.'));
 		}
 		replace(box, rows);
+		for (const el of box.querySelectorAll('.dm-row :is(button, a)')) el.tabIndex = -1;
+		tabStop(box, fk && rowsIn(box).find((r) => r.dataset.fk === fk || r.querySelector('[data-fk="' + CSS.escape(fk) + '"]')));
 		refocus(box, fk);
 		if (current.loaded) {
 			current.drawn = drawn;
@@ -2281,6 +2288,49 @@ export function mount(container, { app, params, onClose }) {
 		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
 	}
 
+	const rowsIn = (box) => [...box.querySelectorAll('.dm-row[data-fk]')];
+
+	// All the messages are one stop for Tab: this row, or the newest.
+	function tabStop(box, row) {
+		const rows = rowsIn(box);
+		const stop = row || rows[rows.length - 1];
+		for (const r of rows) r.tabIndex = r === stop ? 0 : -1;
+	}
+
+	function moveInMessages(e) {
+		const row = e.target.closest('.dm-row[data-fk]');
+		if (!row || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+		const rows = rowsIn(current.scroller);
+		const at = rows.indexOf(row);
+		let to = null;
+		if (e.key === 'ArrowUp') {
+			to = rows[at - 1] || row;
+			if (!at && current.hasMore && !current.climbing) {
+				const convo = current;
+				convo.climbing = true;
+				olderPage(convo).finally(() => { convo.climbing = false; });
+			}
+		} else if (e.key === 'ArrowDown') {
+			to = rows[at + 1] || (current.hasNewer ? current.scroller.querySelector('[data-fk="newer"]') : current.field) || row;
+		} else if (e.key === 'Home') {
+			to = rows[0];
+		} else if (e.key === 'End') {
+			to = rows[rows.length - 1];
+		} else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+			// In the order on screen, where yours have their buttons on the left. Round again at either end.
+			const parts = [row, ...row.querySelectorAll('button, a')].filter((el) => el.checkVisibility());
+			const step = (e.key === 'ArrowRight') === row.classList.contains('me') ? -1 : 1;
+			to = parts[(parts.indexOf(e.target) + step + parts.length) % parts.length];
+		} else if (e.key === 'Enter' && e.target === row) {
+			e.preventDefault();
+			row.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }));
+		}
+		if (!to) return;
+		e.preventDefault();
+		to.focus({ preventScroll: true });
+		if (current.scroller.contains(to)) to.closest('.dm-row, .dm-older').scrollIntoView({ block: 'nearest' });
+	}
+
 	function quoteOf(m) {
 		if (!m.reply_to || m.deleted) return null;
 		const target = current.messages.find((x) => x.id === m.reply_to);
@@ -2305,6 +2355,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		convo.gliding = false;
+		if (convo.scroller.contains(document.activeElement)) row.focus({ preventScroll: true });
 		row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 		row.classList.remove('flash');
 		void row.offsetWidth;
@@ -2666,7 +2717,7 @@ export function mount(container, { app, params, onClose }) {
 				if (canEdit(last)) { e.preventDefault(); startEditing(last); }
 			}
 		});
-		field.addEventListener('focus', () => field.parentNode.classList.add('focused'));
+		field.addEventListener('focus', () => { field.parentNode.classList.add('focused'); tabStop(current.scroller, null); });
 		field.addEventListener('blur', () => field.parentNode.classList.remove('focused'));
 		current.field = field;
 		current.send = send;

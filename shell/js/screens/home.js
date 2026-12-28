@@ -34,9 +34,9 @@ export function mount(container, { app }) {
 		stale: () => { if (!gone) refresh(); },
 		async claim() {
 			const result = await act('claimDaily', {});
-			if (result.ok && result.data && !gone) {
-				if (app.state.dashboard && Number.isFinite(result.data.peppers)) app.state.dashboard.peppers = result.data.peppers;
-				setTimeout(() => { if (!gone) refresh(); }, 2500);
+			if (result.ok && result.data) {
+				app.setDaily(result.data.daily, result.data.peppers);
+				if (!gone) setTimeout(() => { if (!gone) refresh(); }, 2500);
 			}
 			return result;
 		}

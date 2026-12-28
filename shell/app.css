@@ -121,8 +121,8 @@ html, body {
 	user-select: none;
 }
 
-/* macOS: the window is a vibrant sidebar material; the sidebar and its title bar strip stay see-through, content is painted over it. */
-html.platform-darwin, html.platform-darwin body { background: transparent; }
+/* The window is the system's own material (vibrancy on a Mac, Mica on Windows 11): the sidebar and its title bar strip stay see-through, content is painted over it. */
+html.material, html.material body { background: transparent; }
 html.platform-win32 { font-size: 14px; }
 
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -168,7 +168,7 @@ p { margin: 0; }
 .app.has-heading:not(.scrolled) .titlebar::after { opacity: 0; }
 .titlebar::before { content: ""; position: absolute; left: calc(var(--sidebar-w) - 1px); top: 0; bottom: 0; width: 1px; background: var(--border); }
 .app:is(.playing, .signed-out, .fullscreen) .titlebar::before { display: none; }
-html.platform-darwin .titlebar { background: linear-gradient(to right, transparent var(--sidebar-w), var(--bg) var(--sidebar-w)); }
+html.material .titlebar { background: linear-gradient(to right, transparent var(--sidebar-w), var(--bg) var(--sidebar-w)); }
 html.platform-darwin .titlebar { padding-left: 84px; }
 /* Windows: the system's caption buttons sit over the right of the bar. */
 html.platform-win32 .titlebar { padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) - env(titlebar-area-x, 0px) + 8px); }
@@ -205,7 +205,7 @@ html.platform-darwin .titlebar-lead { margin-left: calc(var(--sidebar-w) - 72px)
 	overflow-y: auto;
 	box-shadow: inset -1px 0 0 var(--border);
 }
-html.platform-darwin .sidebar { background: transparent; }
+html.material .sidebar { background: transparent; }
 
 .content {
 	grid-row: 2;
@@ -234,7 +234,7 @@ html.platform-darwin .sidebar { background: transparent; }
 
 /* main.js lays the game out. */
 .app.playing .titlebar { background: var(--bg); }
-html.platform-darwin .app.playing .titlebar { background: var(--bg); }
+html.material .app.playing .titlebar { background: var(--bg); }
 .app.playing .titlebar::after { left: 0; }
 .app.playing .titlebar-title { text-align: center; }
 
@@ -253,11 +253,10 @@ html.platform-darwin .app.playing .titlebar { background: var(--bg); }
 .app.fullscreen.signed-out .titlebar { background: transparent; }
 html.platform-win32 .app.fullscreen .titlebar { padding-right: 12px; }
 .app.fullscreen .dm-layer { top: 0; }
-.app.fullscreen ~ .toasts { top: 12px; }
 
 /* shell/bar.html: the same bar in a view of its own over a full screen game, which can't be drawn over from this page. */
-html.overlay-page, html.overlay-page body, html.platform-darwin.overlay-page { background: transparent; }
-.toasts.overlay-toasts { top: 12px; }
+html.overlay-page, html.overlay-page body { background: transparent; }
+.toasts.overlay-toasts { left: 0; right: 0; top: 12px; bottom: auto; }
 .app.bar-view { display: block; height: 100vh; }
 .app.fullscreen.playing.bar-view .titlebar { -webkit-app-region: no-drag; transition: transform .18s ease; }
 
@@ -362,7 +361,7 @@ html.platform-darwin .side-brand { left: 86px; }
 .nav-game:hover .game-art { transform: translateY(-2px) scale(1.05); }
 
 .nav-daily { display: flex; align-items: center; gap: 10px; padding: 10px 11px; margin-bottom: 8px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); transition: transform .25s var(--spring), box-shadow .2s ease; }
-html.platform-darwin .nav-daily { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+html.material .nav-daily { background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .nav-daily:hover { transform: translateY(-1px); }
 .nav-daily .nav-ic { --c1: #ff9a42; --c2: #ff5f36; }
 .nav-daily .name { font-size: 13px; font-weight: 700; line-height: 1.25; }
@@ -386,7 +385,7 @@ html.platform-darwin .nav-daily { background: color-mix(in srgb, var(--surface) 
 	box-shadow: var(--shadow);
 	transition: background-color .15s ease, transform .25s var(--spring);
 }
-html.platform-darwin .nav-account { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+html.material .nav-account { background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .nav-account:hover { transform: translateY(-1px); }
 .nav-account[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow); }
 .nav-account[aria-current="page"] .sub { color: var(--accent); font-weight: 600; }
@@ -1087,7 +1086,13 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 
 /* --- Toasts and dialogs -------------------------------------------------- */
 
-.toasts { position: fixed; right: 18px; top: calc(var(--titlebar) + 12px); display: flex; flex-direction: column; gap: 8px; z-index: 50; pointer-events: none; }
+/* Bottom middle: buttons are on the right. Over an open conversation, above its box. */
+.toasts {
+	position: fixed; z-index: 50; pointer-events: none;
+	left: anchor(--dm-dock left, var(--sidebar-w)); right: anchor(--dm-dock right, 0px); bottom: calc(anchor(--dm-dock top, 8px) + 10px);
+	display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px;
+}
+.app.signed-out ~ .toasts { left: 0; }
 .toast {
 	pointer-events: auto;
 	max-width: 380px;
@@ -1108,7 +1113,7 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .toast.error { border-color: var(--danger); }
 .toast.success svg { color: var(--success); }
 .toast.error svg { color: var(--danger); }
-@keyframes toast-in { from { transform: translateY(-8px); opacity: 0; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 
 .modal-root:empty { display: none; }
 
@@ -1116,6 +1121,8 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 :is(.resting, .behind-panel) :is(.live-dot, .status-dot, .daily-flame)::before,
 :is(.resting, .behind-panel) :is(.live-dot, .status-dot, .daily-flame)::after,
 :is(.resting, .behind-panel) :is(.daily-claim, .dm-bubbles .bubble, .dm-empty-icon) { animation-play-state: paused !important; }
+/* Each pulse has the blur around Messages drawn again. */
+.app:has(.behind-panel) .sidebar .live-dot::after { animation: none; }
 
 .about-messages { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: var(--bg); color: var(--text); animation: about-in .25s ease-out; }
 @keyframes about-in { from { opacity: 0; transform: translateY(20px); } }
@@ -1453,7 +1460,7 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-day { align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .dm-day::before, .dm-day::after, .dm-unread-line::before, .dm-unread-line::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .3; }
 .dm-unread-line { align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 11.5px; font-weight: 700; color: var(--danger); }
-.dm-dock { position: relative; flex: 0 0 auto; }
+.dm-dock { position: relative; flex: 0 0 auto; anchor-name: --dm-dock; }
 .dm-muted { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--muted); }
 .dm-muted svg { width: 13px; height: 13px; }
 .dm-head-lock { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: var(--muted); }
@@ -1478,7 +1485,9 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-row.pending .dm-bubble { opacity: .6; }
 .dm-row.failed .dm-bubble { background: var(--danger-soft); color: var(--text); }
 .dm-more { width: 26px; height: 26px; opacity: 0; }
-.dm-row:hover .dm-more, .dm-more:focus-visible { opacity: 1; }
+.dm-row:hover .dm-more, .dm-row:focus-visible .dm-more, .dm-row:has(:focus-visible) .dm-more { opacity: 1; }
+.dm-row:focus { outline: none; }
+.dm-row:focus-visible .dm-bubble { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dm-status { align-self: flex-end; margin: 3px 4px 0; font-size: 11.5px; color: var(--muted); }
 .dm-status.error { color: var(--danger); }
 .dm-status.waiting { color: var(--muted); }
@@ -1630,16 +1639,17 @@ button.dm-conv:hover .avatar { transform: scale(1.06); }
 
 .dm-main { position: relative; overflow: hidden; }
 .dm-bubbles { position: absolute; inset: 0; pointer-events: none; opacity: .75; }
+/* Once, then still: drifting on costs more than all the rest of Messages. */
 @keyframes float { 50% { transform: translate(-6px, -10px) scale(1.04); } }
-.dm-bubbles .bubble { position: absolute; border-radius: 50%; background: var(--bubble); animation: float 9s ease-in-out infinite; opacity: .8; }
+.dm-bubbles .bubble { position: absolute; border-radius: 50%; background: var(--bubble); animation: float 8s ease-in-out; opacity: .8; }
 .dm-bubbles .b0 { width: 160px; height: 160px; right: 8%; top: -50px; }
-.dm-bubbles .b1 { width: 60px; height: 60px; left: 18%; bottom: 14%; animation-duration: 7s; animation-delay: -2s; }
-.dm-bubbles .b2 { width: 28px; height: 28px; right: 30%; top: 22%; animation-duration: 6s; animation-delay: -4s; }
-.dm-bubbles .b3 { width: 110px; height: 110px; left: -30px; top: 30%; animation-duration: 11s; animation-delay: -1s; }
-.dm-bubbles .b4 { width: 18px; height: 18px; right: 18%; bottom: 20%; animation-duration: 5s; animation-delay: -3s; }
+.dm-bubbles .b1 { width: 60px; height: 60px; left: 18%; bottom: 14%; animation-duration: 7s; }
+.dm-bubbles .b2 { width: 28px; height: 28px; right: 30%; top: 22%; animation-duration: 6s; }
+.dm-bubbles .b3 { width: 110px; height: 110px; left: -30px; top: 30%; animation-duration: 9s; }
+.dm-bubbles .b4 { width: 18px; height: 18px; right: 18%; bottom: 20%; animation-duration: 5s; }
 .dm-empty { position: relative; animation: dm-enter .5s var(--spring) both; }
 .dm-empty-icon { display: inline-grid; place-items: center; width: 72px; height: 72px; margin-bottom: 12px; border-radius: 24px;
-	background: linear-gradient(135deg, #361cc1, #2e82ef); color: #fff; box-shadow: 0 8px 24px rgba(54, 28, 193, .24); animation: bob 3.2s ease-in-out infinite; }
+	background: linear-gradient(135deg, #361cc1, #2e82ef); color: #fff; box-shadow: 0 8px 24px rgba(54, 28, 193, .24); animation: bob 3.2s ease-in-out 2; }
 .dm-empty-icon .icon, .dm-empty-icon svg { width: 34px; height: 34px; opacity: 1; }
 
 .dm-thread { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; animation: dm-thread-in .35s cubic-bezier(.2, .8, .2, 1) both; }
@@ -1668,7 +1678,7 @@ button.dm-conv:hover .avatar { transform: scale(1.06); }
 .dm-caption { padding: 8px 13px; white-space: pre-wrap; }
 .dm-viewer { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: #0a0c12; color: #fff; animation: fade .15s ease-out; }
 /* Clear of the close button. */
-body:has(.dm-viewer) .toasts { top: calc(var(--titlebar) + 48px); }
+body:has(.dm-viewer) .toasts { left: 0; right: 0; bottom: 84px; }
 .dm-viewer-drag { flex: none; height: var(--titlebar, 0px); -webkit-app-region: drag; }
 .dm-viewer-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; }
 .dm-viewer-bar .btn, .dm-viewer-bar .icon-btn { background: rgba(255, 255, 255, .12); color: #fff; box-shadow: none; }

@@ -18,31 +18,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createFakeSite, SHELL_API } = require('./fakesite');
+const { wait, until, certificate, createSteps } = require('./helpers');
 const pgp = require('../../lib/pgp');
 
 const root = path.join(__dirname, '..', '..');
 const siteDir = path.resolve(process.env.EMPANADAS_SITE_DIR || path.join(root, '..', 'Empanadas-io', 'html'));
 const out = path.resolve(process.env.E2E_OUT || path.join(__dirname, 'out'));
 const port = Number(process.env.E2E_PORT || 8443);
-
-const results = [];
-const step = async (name, fn) => {
-	const started = Date.now();
-	try {
-		await fn();
-		results.push(['ok', name]);
-		console.log('  ok    ' + name + ' (' + (Date.now() - started) + 'ms)');
-	} catch (err) {
-		results.push(['FAIL', name, err]);
-		console.log('  FAIL  ' + name + ' - ' + (err && err.stack || err));
-	}
-};
-
-function certificate(dir) {
-	execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', path.join(dir, 'key.pem'),
-		'-out', path.join(dir, 'cert.pem'), '-days', '2', '-subj', '/CN=empanadas.io',
-		'-addext', 'subjectAltName=DNS:empanadas.io,DNS:api.empanadas.io'], { stdio: 'ignore' });
-}
+const { step, results } = createSteps();
 
 // The app only takes screens signed by a release key: this run's own, which app/entry.js trusts.
 function releaseKey(dir) {
@@ -57,23 +40,6 @@ function releaseKey(dir) {
 		sign: (statement) => gpg(['--detach-sign', '--digest-algo', 'SHA256'], statement),
 		close: () => execFileSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent'], { stdio: 'ignore' })
 	};
-}
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function until(what, fn, timeout = 20000) {
-	const end = Date.now() + timeout;
-	let last;
-	while (Date.now() < end) {
-		try {
-			last = await fn();
-			if (last) return last;
-		} catch (err) {
-			last = err;
-		}
-		await wait(200);
-	}
-	throw new Error('timed out waiting for ' + what + (last instanceof Error ? ': ' + last.message : ''));
 }
 
 async function main() {
@@ -251,8 +217,10 @@ async function main() {
 		assert.strictEqual(await win.locator('.home .daily-day').count(), 7, 'the week is not seven days');
 		assert.strictEqual(await win.locator('.home .daily-day.is-done').count(), 3, 'the days claimed are not lit');
 		await shot('03-home-daily');
+		assert.strictEqual(await win.locator('.nav-daily').count(), 1, 'the sidebar does not offer it');
 		await win.click('.home .daily-claim');
 		await win.waitForSelector('.home .daily-wait', { timeout: 10000 });
+		assert.strictEqual(await win.locator('.nav-daily').count(), 0, 'the sidebar still offers it');
 		assert.strictEqual(await win.locator('.home .daily-day.is-done').count(), 4, 'today was not lit');
 		assert.match(await win.locator('.home .daily-streak').textContent(), /4-day streak/);
 		assert.match(await win.locator('.home .daily-wait').textContent(), /Next reward in 5h 1[12]m/);
@@ -426,6 +394,41 @@ async function main() {
 		await win.fill('.dm-field', '');
 	});
 
+	await step('Messages: the arrows move between messages, which are one stop for Tab', async () => {
+		// Which row has the focus, and what in it.
+		const at = () => win.evaluate(() => {
+			const rows = [...document.querySelectorAll('.dm-row[data-fk]')];
+			const el = document.activeElement;
+			return { row: rows.indexOf(el.closest('.dm-row')), self: el.matches('.dm-row'), last: rows.length - 1, box: el.matches('.dm-field') };
+		});
+		await win.focus('.dm-field');
+		assert.strictEqual(await win.$$eval('.dm-row :is(a, button)', (els) => els.filter((e) => e.tabIndex >= 0).length), 0, 'a message\'s buttons are stops of their own');
+		for (let i = 0; i < 4 && (await at()).row < 0; i++) await win.keyboard.press('Shift+Tab');
+		const start = await at();
+		assert.ok(start.self && start.last >= 2 && start.row === start.last, 'Tab went to ' + JSON.stringify(start));
+		await win.keyboard.press('ArrowUp');
+		assert.deepStrictEqual(await at(), Object.assign({}, start, { row: start.last - 1 }));
+		await win.keyboard.press('ArrowRight');
+		const inside = await at();
+		assert.ok(!inside.self && inside.row === start.last - 1, 'Right went to ' + JSON.stringify(inside));
+		await win.keyboard.press('ArrowLeft');
+		assert.ok((await at()).self, 'Left did not come back');
+		await win.keyboard.press('Home');
+		assert.strictEqual((await at()).row, 0);
+		assert.strictEqual(await win.$$eval('.dm-row[tabindex="0"]', (els) => els.length), 1);
+		await win.keyboard.press('End');
+		await shot('06-messages-arrows');
+		await win.keyboard.press('ArrowDown');
+		assert.ok((await at()).box, 'Down from the newest did not go to the box');
+		await win.focus('.dm-row[tabindex="0"]');
+		await pickFromMenu('Reply');
+		await win.keyboard.press('Enter');
+		await win.waitForSelector('.dm-replying:not([hidden])');
+		assert.ok((await at()).box, 'Reply did not go to the box');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-replying', { state: 'hidden' });
+	});
+
 	await step('Messages: a search finds a message and opens it', async () => {
 		await win.fill('.dm-search .field', 'RACE');
 		await win.waitForSelector('.dm-hit:has-text("want to race to 25?") mark');
@@ -441,6 +444,8 @@ async function main() {
 		await pickFromMenu('Copy');
 		await win.click('.dm-bubble:has-text("want to race to 25?")', { button: 'right' });
 		await win.waitForSelector('.toast.success:has-text("Copied.")');
+		const clear = await win.evaluate(() => document.querySelector('.dm-dock').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom);
+		assert.ok(clear >= 0 && clear < 40, 'the toast is ' + clear + ' above the box');
 		assert.match(await electronApp.evaluate(({ clipboard }) => clipboard.readText()), /want to race to 25\?$/);
 		await pickFromMenu('Report as Spam');
 		await win.click('.dm-bubble:has-text("want to race to 25?")', { button: 'right' });
@@ -807,6 +812,8 @@ async function main() {
 		await page.evaluate(() => window.dispatchEvent(new Event('offline')));
 		const view = await until('the toasts over the game', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && v.getVisible() && v.getBounds();'));
 		assert.ok(view.height > 40, 'the toasts view is ' + view.height + ' tall');
+		const [width, height] = await mainWin('return w.getContentSize();');
+		assert.ok(view.y + view.height === height && Math.abs(view.x * 2 + view.width - width) <= 1, 'not at the bottom middle: ' + JSON.stringify(view));
 		await page.waitForSelector('.toast:has-text("offline")');
 		await shot('12-toast-over-game');
 		await page.click('.toast');

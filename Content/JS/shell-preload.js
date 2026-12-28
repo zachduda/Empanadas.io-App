@@ -83,7 +83,7 @@ contextBridge.exposeInMainWorld('native', {
 	prefs: { get: () => invoke('prefs:get'), set: (patch) => invoke('prefs:set', patch || {}) },
 	theme: { get: () => invoke('theme:get'), set: (value) => invoke('theme:set', Number(value)) },
 	// Resolves the id picked, or null.
-	menu: { popup: (items) => invoke('menu:popup', items) },
+	menu: { popup: (items, at) => invoke('menu:popup', items, at) },
 	window: {
 		toggleFullscreen: () => invoke('window:toggleFullscreen'),
 		state: () => invoke('window:state'),

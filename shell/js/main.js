@@ -206,7 +206,10 @@ export const app = {
 	},
 
 	async contextMenu(items, run) {
-		const id = await native.menu.popup(items);
+		// Opened with the keyboard, it goes by what has the focus and not the pointer.
+		const el = byKeys && document.activeElement !== document.body ? document.activeElement : null;
+		const box = el && (el.querySelector('.dm-bubble') || el).getBoundingClientRect();
+		const id = await native.menu.popup(items, box ? { x: box.left, y: box.bottom + 4 } : null);
 		if (id !== null && id !== undefined) run(id);
 	},
 
@@ -229,6 +232,13 @@ export const app = {
 		drawSidebar();
 		const badge = more && document.querySelector('.nav-item .count.unread');
 		if (badge) badge.classList.add('bump');
+	},
+
+	setDaily(daily, peppers) {
+		if (!state.dashboard) return;
+		if (daily) state.dashboard.daily = daily;
+		if (Number.isFinite(peppers)) state.dashboard.peppers = peppers;
+		drawSidebar();
 	},
 
 	setHasNewUpdates(value) {
@@ -357,6 +367,10 @@ function sectionOf(route) {
 	const below = state.stack.length ? state.stack[0] : null;
 	return below ? sectionOf(below) : null;
 }
+
+let byKeys = false;
+document.addEventListener('keydown', () => { byKeys = true; }, true);
+document.addEventListener('pointerdown', () => { byKeys = false; }, true);
 
 // The sidebar is symbols only then (app.css).
 const narrow = window.matchMedia('(max-width: 760px)');
@@ -607,6 +621,8 @@ async function start() {
 	const root = $('app');
 	state.info = await native.info();
 	document.documentElement.classList.add('platform-' + state.info.platform);
+	// An app from before Mica doesn't say.
+	document.documentElement.classList.toggle('material', state.info.material ?? state.info.platform === 'darwin');
 	document.documentElement.style.setProperty('--titlebar', state.info.titlebar + 'px');
 	const content = $('content');
 	content.addEventListener('scroll', syncHeading, { passive: true });
