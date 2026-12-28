@@ -1,0 +1,159 @@
+import Foundation
+
+/// Your Friends on Find Friends. The dashboard's ten show at once (everyone, for most players); past them the site sends a page at a time.
+@MainActor
+@Observable
+final class FriendsListModel {
+    struct Ask: Equatable {
+        let query: String
+        let onlineFirst: Bool
+        /// Bumped to ask again for the same.
+        let round: Int
+    }
+
+    /// The next page is asked for with this many rows still to scroll to.
+    static let ahead = 10
+    static let onlineFirstKey = "friends.onlineFirst"
+
+    var query = ""
+    var onlineFirst: Bool = UserDefaults.standard.object(forKey: FriendsListModel.onlineFirstKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(onlineFirst, forKey: Self.onlineFirstKey) }
+    }
+    private(set) var friends: [PlayerProfile.Friend] = []
+    private(set) var total = 0
+    private(set) var online = 0
+    private(set) var hasMore = false
+    private(set) var failed = false
+    private(set) var isLoading = false
+    /// Bumped as a page ends: the end of the list asks for the next if it is still on screen.
+    private(set) var loads = 0
+    private var round = 0
+
+    /// Everyone listed so far, to search while the site is asked.
+    @ObservationIgnored private var known = PlayerProfile.Friends()
+    /// `known` is all of them: searched and sorted here, without the site.
+    @ObservationIgnored private var isComplete = false
+    @ObservationIgnored private var isSavedCopy = false
+    /// What `friends` is the site's answer to.
+    @ObservationIgnored private var answered: Ask?
+    @ObservationIgnored private var asking: Ask?
+    @ObservationIgnored private var page = 0
+    @ObservationIgnored private var at = 0
+    @ObservationIgnored private var generation = 0
+
+    var ask: Ask {
+        Ask(query: query.trimmingCharacters(in: .whitespacesAndNewlines), onlineFirst: onlineFirst, round: round)
+    }
+
+    /// As the dashboard is read. Pages already loaded stay unless how many friends there are has changed.
+    func show(_ top: Dashboard.Friends) {
+        let whole = top.list.count >= top.total
+        let changed = top.total != total
+        let isFirst = known.list.isEmpty
+        total = top.total
+        online = top.online
+        guard whole || changed || isFirst else { return }
+        known.list = top.list.map(PlayerProfile.Friend.init)
+        isComplete = whole
+        startOver()
+        if !isFirst { round += 1 }
+    }
+
+    func load(app: AppModel) async {
+        let ask = self.ask
+        if answered == ask || isLoading && asking == ask { return }
+        startOver()
+        guard !isComplete else { return }
+        await fetch(ask, page: 0, after: ask.query.isEmpty ? .zero : .milliseconds(350), app: app)
+    }
+
+    func isNearEnd(_ friend: PlayerProfile.Friend) -> Bool {
+        friends.suffix(Self.ahead).contains { $0.id == friend.id }
+    }
+
+    func loadMore(app: AppModel) async {
+        guard hasMore, !failed, !isLoading else { return }
+        await fetch(ask, page: answered == ask ? page + 1 : 0, app: app)
+    }
+
+    func retryMore() { failed = false }
+
+    func reconnected() {
+        if isSavedCopy {
+            isSavedCopy = false
+            isComplete = false
+            round += 1
+        }
+        failed = false
+    }
+
+    /// Who is known already, until the site answers. A request under way is dropped.
+    private func startOver() {
+        generation += 1
+        isLoading = false
+        answered = nil
+        failed = false
+        showKnown()
+    }
+
+    private func showKnown() {
+        friends = known.accepted(matching: query, onlineFirst: onlineFirst)
+        hasMore = !isComplete
+    }
+
+    private func fetch(_ ask: Ask, page: Int, after pause: Duration = .zero, app: AppModel) async {
+        generation += 1
+        let generation = self.generation
+        isLoading = true
+        asking = ask
+        defer {
+            if generation == self.generation {
+                isLoading = false
+                loads += 1
+            }
+        }
+        do {
+            if pause > .zero { try await Task.sleep(for: pause) }
+            guard app.isOnline else { throw AccountError.network }
+            let found = try await app.account.friends(matching: ask.query, onlineFirst: ask.onlineFirst, page: page, at: page == 0 ? 0 : at)
+            guard generation == self.generation, ask == self.ask else { return }
+            let before = page == 0 ? [] : friends
+            let seen = Set(before.map(\.id))
+            friends = before + found.friends.filter { !seen.contains($0.id) }
+            know(found.friends, over: known.list)
+            total = found.total
+            online = found.online
+            hasMore = found.hasMore
+            at = found.at
+            self.page = page
+            answered = ask
+            if ask.query.isEmpty, !found.hasMore, friends.count >= total {
+                known.list = friends
+                isComplete = true
+            }
+            if !app.isLowDataMode { ImageStore.shared.warm(found.friends.compactMap(\.pictureURL)) }
+        } catch {
+            guard generation == self.generation, !Task.isCancelled else { return }
+            let failure = error as? AccountError ?? .network
+            if failure == .signedOut { app.observe(.unsure) }
+            // A site from before friends.php.
+            if failure == .unavailable("HTTP 404"), let all = try? await app.account.profile().friends {
+                guard generation == self.generation else { return }
+                know(all.accepted, over: [])
+                isComplete = true
+            } else if page == 0, let saved = OfflineStore.load(PlayerProfile.self, .profile)?.value.friends {
+                guard generation == self.generation else { return }
+                know(known.list, over: saved.accepted)
+                isComplete = known.list.count >= total
+                isSavedCopy = true
+            }
+            if page == 0 || isComplete { showKnown() }
+            failed = !isComplete
+        }
+    }
+
+    private func know(_ fresh: [PlayerProfile.Friend], over older: [PlayerProfile.Friend]) {
+        let ids = Set(fresh.map(\.id))
+        known.list = fresh + older.filter { !ids.contains($0.id) }
+    }
+}

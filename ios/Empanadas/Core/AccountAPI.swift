@@ -133,6 +133,14 @@ final class AccountAPI {
         return try Self.decode(PlayerSearch.self, body)
     }
 
+    /// `at`: the first page's.
+    func friends(matching query: String, onlineFirst: Bool, page: Int = 0, at: Int = 0) async throws -> FriendsPage {
+        let url = SiteURLs.appFriends(matching: query, onlineFirst: onlineFirst, page: page, at: at)
+        let (data, response) = try await sendNative(URLRequest(url: url))
+        let body = try Self.nativeBody(data, reply: Self.nativeReply(data), status: response.statusCode)
+        return try Self.decode(FriendsPage.self, body)
+    }
+
     func addFriend(_ playerID: String) async throws {
         let uuid = try Self.uuidField(playerID)
         try await withToken { csrf in

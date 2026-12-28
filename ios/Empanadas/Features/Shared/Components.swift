@@ -670,6 +670,13 @@ final class ImageStore {
         memory.object(forKey: Self.key(url, side) as NSString)
     }
 
+    /// The faces of rows about to scroll in.
+    func warm(_ urls: [URL], side: Int = 128) {
+        for url in Set(urls) where cached(url, side: side) == nil {
+            Task { _ = await image(for: url, side: side) }
+        }
+    }
+
     func image(for url: URL, side: Int = maxPixels) async -> UIImage? {
         if let image = cached(url, side: side) { return image }
         let key = Self.key(url, side)

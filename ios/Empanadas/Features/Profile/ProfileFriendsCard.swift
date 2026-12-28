@@ -31,9 +31,7 @@ struct ProfileFriendsCard: View {
     let profile: ProfileModel
     let remove: (Removal) -> Void
     @State private var query = ""
-    @AppStorage("friends.onlineFirst") private var onlineFirst = true
-
-    private static let searchableFrom = 6
+    @AppStorage(FriendsListModel.onlineFirstKey) private var onlineFirst = true
 
     private var aside: String? {
         if data.showsHighlight(.friends) { return nil }
@@ -70,7 +68,7 @@ struct ProfileFriendsCard: View {
                 .padding(.vertical, 8)
             } else {
                 group(data.isSelf && friends.list.count > friends.accepted.count ? String(localized: "Friends") : nil) {
-                    if friends.accepted.count >= Self.searchableFrom { finder }
+                    if friends.accepted.count >= FriendFinder.searchableFrom { FriendFinder(query: $query, onlineFirst: $onlineFirst) }
                     let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
                     ForEach(found) { row($0) }
                     if found.isEmpty {
@@ -89,45 +87,6 @@ struct ProfileFriendsCard: View {
                     .foregroundStyle(Palette.secondaryText)
             }
         }
-    }
-
-    private var finder: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Palette.secondaryText)
-                    .accessibilityHidden(true)
-                TextField("Search Friends", text: $query)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.secondaryText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-            Menu {
-                Picker("Sort", selection: $onlineFirst) {
-                    Text("Online First").tag(true)
-                    Text("Name").tag(false)
-                }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.friendsText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Sort Friends")
-        }
-        .padding(.vertical, 4)
     }
 
     private func group<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
@@ -220,6 +179,53 @@ struct ProfileFriendsCard: View {
                 .accessibilityLabel("More for \(friend.username)")
             }
         }
+    }
+}
+
+/// On a profile's friends and on Find Friends.
+struct FriendFinder: View {
+    static let searchableFrom = 6
+
+    @Binding var query: String
+    @Binding var onlineFirst: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Palette.secondaryText)
+                    .accessibilityHidden(true)
+                TextField("Search Friends", text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 40)
+            .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+            Menu {
+                Picker("Sort", selection: $onlineFirst) {
+                    Text("Online First").tag(true)
+                    Text("Name").tag(false)
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Palette.friendsText)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Sort Friends")
+        }
+        .padding(.vertical, 4)
     }
 }
 

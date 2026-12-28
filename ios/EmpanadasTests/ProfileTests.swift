@@ -168,6 +168,9 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(SiteURLs.appSearch("emp").absoluteString, "https://empanadas.io/v2/app/search.php?q=emp")
         XCTAssertEqual(SiteURLs.appSearch("a b", page: 2).absoluteString,
                        "https://empanadas.io/v2/app/search.php?q=a%20b&p=2")
+        XCTAssertEqual(SiteURLs.appFriends().absoluteString, "https://empanadas.io/v2/app/friends.php")
+        XCTAssertEqual(SiteURLs.appFriends(matching: "a+b", onlineFirst: false, page: 2, at: 9).absoluteString,
+                       "https://empanadas.io/v2/app/friends.php?q=a%2Bb&sort=name&p=2&at=9")
         XCTAssertEqual(SiteURLs.appProfile().absoluteString, "https://empanadas.io/v2/app/profile.php")
         XCTAssertEqual(SiteURLs.appProfile(id: "").absoluteString, "https://empanadas.io/v2/app/profile.php")
         XCTAssertEqual(SiteURLs.appProfile(id: "AB-12").absoluteString, "https://empanadas.io/v2/app/profile.php?id=ab-12")

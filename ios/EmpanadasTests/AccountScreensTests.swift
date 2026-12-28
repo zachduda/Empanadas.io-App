@@ -7,11 +7,14 @@ final class AccountScreensTests: XCTestCase {
     override func setUp() async throws {
         OfflineStore.clear()
         SearchSite.status = 200
+        SearchSite.friendsAsked = []
+        UserDefaults.standard.removeObject(forKey: FriendsListModel.onlineFirstKey)
         UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
     }
 
     override func tearDown() async throws {
         UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
+        UserDefaults.standard.removeObject(forKey: FriendsListModel.onlineFirstKey)
         OfflineStore.clear()
     }
 
@@ -60,6 +63,82 @@ final class AccountScreensTests: XCTestCase {
         await finder.search(app: app)
         XCTAssertNil(finder.error)
         XCTAssertEqual(finder.results.map(\.username), ["empa0", "empa1"])
+    }
+
+    // MARK: - Your Friends
+
+    private func topFriends(_ listed: Int, of total: Int) -> Dashboard.Friends {
+        var top = Dashboard.Friends()
+        top.total = total
+        top.list = (0..<listed).map {
+            var friend = Dashboard.Friend()
+            friend.username = String(format: "pal%02d", $0)
+            return friend
+        }
+        return top
+    }
+
+    func testFriendsLoadAPageAheadOfTheScroll() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        XCTAssertEqual(list.friends.count, 5, "the dashboard's, while the site is asked")
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.count, 12)
+        XCTAssertFalse(list.isNearEnd(list.friends[1]))
+        XCTAssertTrue(list.isNearEnd(list.friends[2]))
+
+        await list.loadMore(app: app)
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.count, 24, "coming back to the screen keeps the pages")
+        await list.loadMore(app: app)
+        XCTAssertEqual(list.friends.map(\.username), (0..<25).map { String(format: "pal%02d", $0) })
+        XCTAssertFalse(list.hasMore)
+        XCTAssertEqual(SearchSite.friendsAsked, ["", "p=1&at=7", "p=2&at=7"])
+
+        list.query = "PAL2"
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.count, 5)
+        XCTAssertEqual(SearchSite.friendsAsked.count, 3, "everyone is here: no need to ask")
+    }
+
+    func testAFriendNotYetLoadedIsFound() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        list.onlineFirst = false
+        list.query = " pal24 "
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.map(\.username), ["pal24"])
+        XCTAssertEqual(list.total, 25)
+        XCTAssertEqual(SearchSite.friendsAsked, ["q=pal24&sort=name"])
+    }
+
+    func testAShortFriendsListNeedsNoAsking() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(3, of: 3))
+        list.query = "02"
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.map(\.username), ["pal02"])
+        XCTAssertFalse(list.hasMore)
+        XCTAssertEqual(SearchSite.friendsAsked, [])
+    }
+
+    func testFriendsThatFailToLoadCanBeAskedForAgain() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        SearchSite.status = 403
+        await list.load(app: app)
+        XCTAssertTrue(list.failed)
+        XCTAssertEqual(list.friends.count, 5)
+
+        SearchSite.status = 200
+        list.retryMore()
+        await list.loadMore(app: app)
+        XCTAssertFalse(list.failed)
+        XCTAssertEqual(list.friends.count, 12)
     }
 
     // MARK: - Settings
@@ -115,9 +194,10 @@ final class AccountScreensTests: XCTestCase {
     }
 }
 
-/// Five players for any search, two a page, and an account.
+/// Five players for any search, two a page, 25 friends, twelve a page, and an account.
 private final class SearchSite: URLProtocol {
     nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var friendsAsked: [String] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -133,6 +213,13 @@ private final class SearchSite: URLProtocol {
             let page = SiteURLs.queryValue("p", in: url).flatMap { Int($0) } ?? 0
             let players = Array(0..<5).dropFirst(page * 2).prefix(2).map { #"{"id":"","username":"\#(query)\#($0)"}"# }
             body = #"{"ok":true,"api":1,"query":"\#(query)","page":\#(page),"has_more":\#(page < 2),"results":[\#(players.joined(separator: ","))]}"#
+        } else if url.path().hasSuffix("/friends.php") {
+            Self.friendsAsked.append(url.query() ?? "")
+            let query = SiteURLs.queryValue("q", in: url) ?? ""
+            let page = SiteURLs.queryValue("p", in: url).flatMap { Int($0) } ?? 0
+            let names = (0..<25).map { String(format: "pal%02d", $0) }.filter { query.isEmpty || $0.contains(query) }
+            let rows = names.dropFirst(page * 12).prefix(12).map { #"{"id":"","username":"\#($0)","relation":"friends"}"# }
+            body = #"{"ok":true,"api":1,"total":25,"online":0,"page":\#(page),"at":7,"has_more":\#(names.count > page * 12 + 12),"friends":[\#(rows.joined(separator: ","))]}"#
         } else if url.path().hasSuffix("/account.php") {
             body = #"{"ok":true,"api":1,"account":{"id":7,"username":"me"},"settings":{"publicaccount":1,"starsign":1,"allownf":1,"analytics":1,"theme":0,"promoemails":0,"otheremails":0,"recapemails":0,"newsignins":1},"csrf":"t"}"#
         } else {

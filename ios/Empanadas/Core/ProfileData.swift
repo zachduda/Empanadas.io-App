@@ -294,6 +294,15 @@ struct PlayerProfile: Decodable, Equatable {
             isYou = c.lenient(.isYou, false)
         }
 
+        init(_ friend: Dashboard.Friend) {
+            username = friend.username
+            playerID = friend.uuid
+            pfp = friend.pfp
+            defaultPfp = friend.defaultPfp
+            state = friend.state
+            label = friend.label
+        }
+
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
     }
 
@@ -387,6 +396,30 @@ struct PlayerProfile: Decodable, Equatable {
 
     var webURL: URL? {
         player.id.isEmpty ? nil : SiteURLs.playerProfile(id: player.id)
+    }
+}
+
+struct FriendsPage: Decodable, Equatable {
+    /// Of all of them, whatever was searched for.
+    var total = 0
+    var online = 0
+    /// Unix time the order goes by: the next pages are asked for with it.
+    var at = 0
+    var hasMore = false
+    var friends: [PlayerProfile.Friend] = []
+
+    enum CodingKeys: String, CodingKey {
+        case total, online, at, friends
+        case hasMore = "has_more"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        total = c.lenient(.total, 0)
+        online = c.lenient(.online, 0)
+        at = c.lenient(.at, 0)
+        hasMore = c.lenient(.hasMore, false)
+        friends = c.lenient(.friends, [Lenient<PlayerProfile.Friend>]()).compactMap(\.value)
     }
 }
 
