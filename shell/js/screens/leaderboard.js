@@ -3,19 +3,26 @@
 import { h, replace, patch, icon } from '../dom.js';
 import { num, plural, ago, GAMES, GAME_ORDER, openGames } from '../format.js';
 import { load, staleBanner, errorState, skeleton } from '../data.js';
-import { playerRow } from '../components.js';
+import { playerRow, gameGlyph } from '../components.js';
 
 const UNIT = { spin: 'spin', flappy: 'point', tower: 'floor', goop: 'point' };
+
+const TITLES = {
+	spin: ['Most Manual Spins', 'Ranked by spins made by hand.'],
+	flappy: ['Best Flappy Scores', "Ranked by each player's best run."],
+	tower: ['Tallest Towers', "Ranked by each player's tallest stack."],
+	goop: ["Goop's Galaxy Aces", "Ranked by each player's best run."]
+};
 
 // A game's second board, in the website's words.
 const OTHER = {
 	tower: {
-		key: 'tower_daily', label: 'Today', best: 'daily_best',
+		key: 'tower_daily', label: 'Today', title: "Today's Daily Tower", best: 'daily_best',
 		note: "Best runs on today's Daily Tower. A new one starts at 3 AM Eastern.",
 		empty: "climbed today's Daily Tower yet"
 	},
 	goop: {
-		key: 'goop_weekly', label: 'This Week', best: 'weekly_best',
+		key: 'goop_weekly', label: 'This Week', title: "This Week's Challenge", best: 'weekly_best',
 		note: "Best runs on this week's challenge. A new one starts every Monday at 3 AM Eastern.",
 		empty: "flown this week's challenge yet"
 	}
@@ -35,13 +42,15 @@ function open(board) {
 export function mount(container, { app, params }) {
 	const inner = h('div', { class: 'content-inner narrow' });
 	const banner = h('div');
-	const updated = h('div', { class: 'sub' }, ' ');
-	const gamePick = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Game' });
+	const about = h('div', { class: 'board-about' });
+	const updated = h('div', { class: 'board-live' });
+	const gamePick = h('div', { class: 'board-places', role: 'group', 'aria-label': 'Game' });
 	const scope = h('div', { class: 'board-scope' });
 	const board = h('div');
 	replace(container, inner);
 	replace(inner, banner,
-		h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Leaderboards'), updated), h('div', { class: 'actions' }, gamePick)),
+		h('div', { class: 'page-head' }, h('h1', null, 'Leaderboards')),
+		h('div', { class: 'board-banner wave-banner' }, h('div', { class: 'board-top' }, h('span', { class: 'board-cup', 'aria-hidden': 'true' }, icon('trophyFill')), about, updated), gamePick),
 		scope, board);
 
 	if (params && params.game) {
@@ -102,14 +111,24 @@ export function mount(container, { app, params }) {
 		const games = openGames(data || app.state.dashboard);
 		// Only sent to players let in while Goop's Galaxy is in early access.
 		if (data && !games.includes(picked.game)) picked.game = 'spin';
-		patch(gamePick, games.map((name) => h('button', {
-			type: 'button',
-			'aria-pressed': String(name === picked.game),
-			onclick: () => { picked.game = name; draw(); }
-		}, GAMES[name].name)));
-		updated.textContent = data && data.generated ? 'Updated ' + ago(data.generated * 1000) : ' ';
+		patch(gamePick, games.map((name) => {
+			const place = Number(data && data.places && data.places[OTHER[name] && picked.other.has(name) ? OTHER[name].key : name]) || 0;
+			return h('button', {
+				type: 'button',
+				class: 'board-place',
+				'data-key': name,
+				'aria-pressed': String(name === picked.game),
+				onclick: () => { picked.game = name; draw(); }
+			}, h('span', { class: 'game' }, gameGlyph(name), GAMES[name].name),
+			h('span', { class: 'place', 'aria-hidden': 'true' }, place ? '#' + num(place) : '–'),
+			h('span', { class: 'sr-only' }, place ? ", you're number " + num(place) : ", you're not on it yet"));
+		}));
 		const other = OTHER[picked.game];
 		const showing = !!other && picked.other.has(picked.game);
+		patch(about, h('h2', null, showing ? other.title : TITLES[picked.game][0]),
+			h('p', null, picked.friends ? 'Ranked among you and your friends.' : TITLES[picked.game][1]));
+		updated.hidden = !(data && data.generated);
+		if (!updated.hidden) patch(updated, h('span', { class: 'dot' + (navigator.onLine ? ' on' : '') }), navigator.onLine ? 'Updated ' + ago(data.generated * 1000) : 'Saved for offline');
 		patch(scope,
 			choices('Players', [['Everyone', false], ['Friends', true]], picked.friends, (value) => {
 				if (picked.friends === value) return;

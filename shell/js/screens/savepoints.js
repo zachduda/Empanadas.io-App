@@ -163,7 +163,7 @@ export function mount(container, { app }) {
 				: h('span', { class: 'sp-lock', title: "Can't be restored" }, icon('lock')));
 		const body = [head, tags.length ? h('div', { class: 'sp-tags' }, tags) : null, h('div', { class: 'sp-divider' }), stats(point, { now: current, point })];
 		if (!point.restorable) return h('div', { class: 'card sp-point' }, body);
-		return h('button', { type: 'button', class: 'card sp-point clickable', 'aria-label': 'Restore the save point from ' + w.date, onclick: () => restore(point) }, body);
+		return h('button', { type: 'button', class: 'card sp-point clickable', onclick: () => restore(point) }, h('span', { class: 'sr-only' }, 'Restore the save point from '), body);
 	}
 
 	function draw() {

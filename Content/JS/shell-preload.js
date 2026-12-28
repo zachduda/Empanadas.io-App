@@ -8,7 +8,7 @@ const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
 const EVENTS = new Set([
 	'session', 'signin', 'data', 'games', 'game', 'route', 'refresh', 'back', 'toast', 'theme', 'window', 'background',
-	'loading', 'statuspage'
+	'loading', 'statuspage', 'banner'
 ]);
 
 contextBridge.exposeInMainWorld('native', {

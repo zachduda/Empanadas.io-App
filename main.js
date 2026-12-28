@@ -65,6 +65,8 @@ const { createResources, revisionOfDir } = require('./lib/resources');
 const { createServerStatus, PAGE: STATUS_PAGE } = require('./lib/serverstatus');
 const routes = require('./lib/routes');
 const { createVersusHub } = require('./lib/versushub');
+const { toastXml, tagOf, createKept } = require('./lib/toasts');
+const { createNotices, wanted, SWITCHES: NOTICE_SWITCHES, DEFAULTS: NOTICE_DEFAULTS } = require('./lib/notices');
 
 const isMac = process.platform === 'darwin';
 const isWindows = process.platform === 'win32';
@@ -113,6 +115,11 @@ const RESTORE_SETTLE = 1000;
 const LINK_KEEP = 15 * 60 * 1000;
 // As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
+// For notifications only, unless a screen has asked since.
+const FRIENDS_FIRST = 15 * 1000;
+const FRIENDS_EVERY = 30 * 60 * 1000;
+const SCORES_EVERY = 15 * 60 * 1000;
+const POSTS_EVERY = 30 * 60 * 1000;
 
 // SHELL_API is the contract between the site-served screens and this main process and preload: bump it whenever the screens need something new of either (an IPC channel or field), and publish the screens to the site's new folder.
 // 2: the Messages screen. muteConversation, hideConversation and unreadMessages came later; screens say to update when an older main process doesn't know them.
@@ -183,7 +190,8 @@ let accountState = null;
 let prefs = null;
 let playHistory = null;
 let userAgent = '';
-let lastPending = null;
+let notices = null;
+let keptNotes = null;
 let pendingFriends = 0;
 let unreadMessages = 0;
 // So each comes off once its conversation is read anywhere or its message deleted.
@@ -217,7 +225,11 @@ if (process.defaultApp) {
 }
 
 // The installer's shortcut has the same one, which is what lets Windows show and name the notifications.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('io.empanadas.app');
+if (process.platform === 'win32' && app.isPackaged) {
+	app.setAppUserModelId('io.empanadas.app');
+	// How Windows finds the app again for a notification clicked after it quit, so never changed.
+	app.setToastActivatorCLSID('{8E1D7C52-3B0A-4F6E-9C47-5A2B61F0D9E3}');
+}
 
 const gotTheLock = app.requestSingleInstanceLock();
 
@@ -636,6 +648,7 @@ async function finishSignIn(link) {
 		stopBackfill();
 		dmCache.clear();
 		playHistory.reset();
+		forgetNotices();
 		accountState.set({ signedIn: true, username: (reply.account && reply.account.username) || '' });
 		await setAppCookie();
 		await bridge.syncAtoB().catch(() => {});
@@ -715,16 +728,28 @@ function markSignedOut(why) {
 	dmCache.clear();
 	playHistory.reset();
 	api.forgetToken();
-	lastPending = null;
-	pendingFriends = 0;
-	unreadMessages = 0;
-	lastMessageId = null;
-	messageNotes.clear();
-	setBadge(0);
+	forgetNotices();
 	pendingPlay = null;
 	pendingRoute = null;
 	closeGame();
 	notifySession();
+}
+
+// Whoever signs in next starts with none of the last player's.
+function forgetNotices() {
+	pendingFriends = 0;
+	unreadMessages = 0;
+	lastMessageId = null;
+	friendsAskedAt = 0;
+	scoresAskedAt = 0;
+	postAskedAt = 0;
+	clearTimeout(friendsTimer);
+	friendsTimer = null;
+	notices.clear();
+	messageNotes.clear();
+	for (const key of [...upNotes.keys(), ...inAppNotes.keys()]) closeNote(key);
+	keptNotes.clear();
+	setBadge(0);
 }
 
 function errorOf(err) {
@@ -965,6 +990,9 @@ async function loadScreen(key, params) {
 		}
 		if (key === 'account') afterAccount(body);
 		if (key === 'conversations' && !(params && params.before)) afterConversations(body);
+		if (key === 'profile' && kept) afterOwnProfile(body);
+		if (key === 'leaderboard') afterLeaderboard(body);
+		if (key === 'announcement' && kept) afterAnnouncement(body);
 		return { ok: true, data: forShell(body), savedAt: Date.now(), fresh: true };
 	} catch (err) {
 		const cached = key === 'messages' ? await cachedThread(params) : cachedScreen(key, params);
@@ -1032,6 +1060,7 @@ async function copyPhoto(id, png) {
 const ACTIONS = {
 	addFriend: (p) => api.addFriend(p.id),
 	answerFriend: (p) => api.answerFriend(p.id, p.accept === true),
+	answerNote: async (p) => answerInApp(p.key, p.index),
 	removeFriend: (p) => api.removeFriend(p.id),
 	updateBio: (p) => api.updateBio(p.text),
 	updateSetting: (p) => api.updateSetting(p.field, p.value),
@@ -1148,6 +1177,10 @@ async function act(action, params) {
 		const reply = await run(params);
 		if (action === 'updateSetting' && params.field === 'theme') applyTheme(Number(params.value));
 		if (reply && Number.isInteger(reply.unread)) setUnreadMessages(reply.unread);
+		if (action === 'claimDaily') closeNote('daily');
+		if (action === 'addFriend') notices.friendSettled(params.id, 'outgoing');
+		if (action === 'removeFriend') settleFriend(params.id, null);
+		if (action === 'answerFriend') settleFriend(params.id, params.accept === true ? 'friends' : null);
 		if (action === 'deleteAccount') {
 			closeSiteWindows();
 			await Promise.all([clearSiteCookies(session.defaultSession.cookies), clearSiteCookies(play.cookies)])
@@ -1177,16 +1210,160 @@ function afterDashboard(body) {
 	if (body.account && body.account.username && body.account.username !== accountState.get().username) {
 		accountState.set({ username: body.account.username });
 	}
-	const pending = Math.max(0, Number(body.friends && body.friends.pending) || 0);
-	pendingFriends = pending;
+	pendingFriends = Math.max(0, Number(body.friends && body.friends.pending) || 0);
 	if (body.messages && Number.isInteger(body.messages.unread)) unreadMessages = Math.max(0, body.messages.unread);
 	updateBadge();
-	if (lastPending !== null && pending > lastPending && prefs.get().notifications !== false &&
-		(!win || win.isDestroyed() || !win.isFocused())) {
-		notify(pending - lastPending === 1 ? 'New friend request' : (pending - lastPending) + ' new friend requests',
-			'Open Empanadas.io to see who wants to be your friend.', { screen: 'friends' });
+	if (body.account) notices.begin(body.account.uuid);
+	tell(notices.daily(body.daily));
+	if (notices.friendsMoved(body.friends) || Date.now() - friendsAskedAt > FRIENDS_EVERY) checkFriendsSoon();
+}
+
+// The dashboard only counts requests; the player's own profile says whose they are.
+let friendsAskedAt = 0;
+let scoresAskedAt = 0;
+let postAskedAt = 0;
+
+// Not while the app is starting.
+let friendsTimer = null;
+function checkFriendsSoon() {
+	if (friendsTimer) return;
+	friendsTimer = setTimeout(() => {
+		friendsTimer = null;
+		if (isSignedIn() && !bg && net.isOnline()) checkFriends();
+	}, friendsAskedAt ? 0 : FRIENDS_FIRST);
+	if (friendsTimer.unref) friendsTimer.unref();
+}
+
+async function checkFriends() {
+	friendsAskedAt = Date.now();
+	const result = await loadScreen('profile', {});
+	if (!result.ok) friendsAskedAt = 0;
+}
+
+function afterOwnProfile(body) {
+	friendsAskedAt = Date.now();
+	if (!body || !body.profile || !body.profile.is_self) return;
+	notices.begin(body.profile.id);
+	tell(notices.friends(body.friends));
+}
+
+function afterLeaderboard(body) {
+	if (!body || body.scope !== 'friends') return;
+	scoresAskedAt = Date.now();
+	notices.begin(body.you);
+	tell(notices.scores(body));
+}
+
+function afterAnnouncement(body) {
+	postAskedAt = Date.now();
+	tell(notices.post(body));
+}
+
+// What the screens haven't asked for lately themselves.
+async function checkNews() {
+	if (wants('scores') && Date.now() - scoresAskedAt > SCORES_EVERY) {
+		scoresAskedAt = Date.now();
+		await loadScreen('leaderboard', { friends: true });
 	}
-	lastPending = pending;
+	if (wants('posts') && Date.now() - postAskedAt > POSTS_EVERY) {
+		postAskedAt = Date.now();
+		await loadScreen('announcement', {});
+	}
+}
+
+const wants = (kind) => wanted(prefs && prefs.get(), kind);
+
+const inFront = () => !!(win && !win.isDestroyed() && win.isFocused());
+
+// A game in front gets a toast, the app's own screens a banner they draw, and anything else the computer's notification.
+function tell({ show = [], over = [] }) {
+	for (const key of over) closeNote(key);
+	for (const notice of show) showNotice(notice);
+}
+
+function showNotice(notice) {
+	if (notice.about && notice.about.versus && inFront()) showInApp(notice);
+	else if (gameInFront()) toast(notice.toast || (notice.kind === 'friends' || notice.kind === 'posts' ? notice.body : notice.title), 'info');
+	else if (inFront()) banner(notice);
+	else notify(notice);
+}
+
+function banner({ key, title, body, route, inApp, picture, about, conversations }) {
+	const friend = about && about.friend;
+	sendToShell('banner', { key, title, body, route: inApp || route, picture: picture || null, friend: friend ? friend.id : null, conversations: conversations || null });
+}
+
+// Tower challenges shown in the app itself, by key, with their answers: over a game in its toasts (shell/js/toasts.js), else a banner.
+const inAppNotes = new Map();
+const IN_APP_FOR = 30;
+
+function showInApp(notice) {
+	const { key, title, body, about } = notice;
+	endInApp(key);
+	const until = notice.until || Date.now() + 1000 * Math.min(notice.lasts > 0 ? notice.lasts : IN_APP_FOR, IN_APP_FOR);
+	const lasts = until - Date.now();
+	if (lasts <= 0) return;
+	inAppNotes.set(key, { notice: Object.assign({}, notice, { until }), timer: setTimeout(() => endInApp(key), lasts) });
+	sendInApp({ key, title, body, lasts, answers: answersTo(about).map(({ text }) => text) });
+}
+
+function sendInApp(note) {
+	if (gameInFront() && toastView && !toastView.webContents.isDestroyed()) toastView.webContents.send('overlay:note', note);
+	else sendToShell('banner', note);
+}
+
+function endInApp(key) {
+	const entry = inAppNotes.get(key);
+	if (!entry) return;
+	clearTimeout(entry.timer);
+	inAppNotes.delete(key);
+	if (toastView && !toastView.webContents.isDestroyed()) toastView.webContents.send('overlay:note', { key, over: true });
+	sendToShell('banner', { key, over: true });
+}
+
+// index: which answer, -1 to open what it is about, or null when it was only put away.
+function answerInApp(key, index) {
+	const entry = inAppNotes.get(String(key));
+	if (!entry) return;
+	endInApp(entry.notice.key);
+	const answer = answersTo(entry.notice.about)[index];
+	if (answer) answer.run();
+	else if (index === -1) openRoute(entry.notice.route);
+	if (gameInFront()) game.view.webContents.focus();
+}
+
+// A game opened or closed under them.
+function moveInApp() {
+	for (const { notice } of [...inAppNotes.values()]) {
+		endInApp(notice.key);
+		showNotice(notice);
+	}
+}
+
+function settleFriend(id, relation) {
+	notices.friendSettled(id, relation);
+	closeNote('friend-' + String(id || '').toLowerCase().replace(/-/g, ''));
+}
+
+// What a notification can be answered with. Kept as what it is about, so one from before the app quit can be too.
+function answersTo(about) {
+	if (about && about.friend) return friendAnswers(about.friend);
+	if (about && about.versus) return versusAnswers(about.versus);
+	if (about && about.message) return [{ text: 'Mark as Read', run: () => readFromNotification(about.message.to, about.message.message) }];
+	return [];
+}
+
+function friendAnswers(friend) {
+	const answer = (accept) => async () => {
+		const result = await act('answerFriend', { id: friend.id, accept });
+		if (result.ok) {
+			refreshDashboard();
+			return;
+		}
+		notify({ title: "Couldn't " + (accept ? 'accept ' : 'decline ') + friend.name + "'s friend request", body: result.error.message + ' Click to open their profile.',
+			route: { screen: 'profile', id: String(friend.id).toLowerCase() } });
+	};
+	return [{ text: 'Accept', run: answer(true) }, { text: 'Decline', run: answer(false) }];
 }
 
 function updateBadge() {
@@ -1198,35 +1375,51 @@ function setUnreadMessages(count) {
 	updateBadge();
 }
 
-// The badge, and a notification for a message newer than any shown while the window isn't in front: sender and words for one conversation, a count for more.
+// The inbox only counts the devices asking for the player's messages: which they are is asked for while there are any.
+let checkingDevices = false;
+async function checkDevices(inbox) {
+	if (checkingDevices) return;
+	checkingDevices = true;
+	try {
+		const asks = Number(inbox.pairing_waiting) > 0 && wants('devices') ? await api.pairAsks().then((r) => r.asks, () => null) : null;
+		if (isSignedIn()) tell(notices.devices(inbox, asks));
+	} finally {
+		checkingDevices = false;
+	}
+}
 
+// The badge, and a notification for a message newer than any shown: sender and words for one conversation, a count for more.
 function afterConversations(body) {
 	const list = body && Array.isArray(body.conversations) ? body.conversations : null;
 	if (!list) return;
 	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	messageNotes.retire(list);
+	checkDevices(body);
 	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0 && !c.marked_unread);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
-	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false && gameInFront()) {
-		const names = [...new Set(incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted).map((c) => String(c.with.username || 'a friend')))];
-		if (names.length) toast('New message' + (names.length === 1 ? ' from ' + names[0] : 's from ' + names.length + ' friends') + '.', 'info');
+	const known = lastMessageId;
+	lastMessageId = Math.max(known || 0, newest);
+	if (known === null || newest <= known || !wants('messages')) return;
+	const fresh = incoming.filter((c) => Number(c.last.id) > known && !c.muted);
+	if (!fresh.length) return;
+	const conversations = fresh.map((c) => c.with.id);
+	const c = fresh[0];
+	const name = String(c.with.username || 'A friend');
+	if (gameInFront()) {
+		toast('New message' + (fresh.length === 1 ? ' from ' + name : 's from ' + fresh.length + ' friends') + '.', 'info');
+		return;
 	}
-	if (lastMessageId !== null && newest > lastMessageId && prefs.get().notifications !== false &&
-		(!win || win.isDestroyed() || !win.isFocused())) {
-		const fresh = incoming.filter((c) => Number(c.last.id) > lastMessageId && !c.muted);
-		let note = null;
-		if (fresh.length === 1) {
-			// Never an encrypted conversation's (as on iPhone), and not with Message Previews off.
-			const c = fresh[0];
-			const words = !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
-			note = notify(String(c.with.username || 'New message'), words, { screen: 'messages', id: c.with.id },
-				{ to: c.with.id, name: c.with.username, message: Number(c.last.id) || 0 });
-		} else if (fresh.length > 1) {
-			note = notify('New messages', 'From ' + fresh.length + ' friends.', { screen: 'messages' });
-		}
-		messageNotes.add(note, fresh);
+	// Never an encrypted conversation's words (as on iPhone), nor any with Message Previews off.
+	const words = !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
+	const notice = fresh.length === 1
+		? { kind: 'messages', group: 'dm-' + c.with.id, title: name, body: words, picture: c.with.pfp || null, route: { screen: 'messages', id: c.with.id } }
+		: { kind: 'messages', group: 'messages', title: 'New Messages', body: 'From ' + fresh.length + ' friends.', route: { screen: 'messages' } };
+	if (inFront()) {
+		banner(Object.assign({ conversations }, notice));
+		return;
 	}
-	lastMessageId = Math.max(lastMessageId || 0, newest);
+	const message = Number(c.last.id) || 0;
+	messageNotes.add(notify(fresh.length === 1 ? Object.assign({ about: { message: { to: c.with.id, name: c.with.username, message } } }, notice) : notice), fresh);
 }
 
 function setBadge(count) {
@@ -1242,33 +1435,135 @@ function setBadge(count) {
 	}
 }
 
-// Held while up: one collected as garbage no longer answers a click.
-const notes = new Set();
+// Held while up, by key: one collected as garbage no longer answers a click.
+const upNotes = new Map();
 const NOTES_HELD = 50;
+const PICTURE_WAIT = 2000;
+let noteCount = 0;
 
-// reply: { to, name, message } for one message's notification, which a Mac answers in place.
-function notify(title, body, route, reply = null) {
+function closeNote(key) {
+	endInApp(key);
+	sendToShell('banner', { key, over: true });
+	const kept = upNotes.get(key);
+	if (!kept) return;
+	forgetNote(key, kept);
+	try { if (kept.note) kept.note.close(); } catch (err) { /* already gone */ }
+}
+
+function forgetNote(key, entry) {
+	clearTimeout(entry.timer);
+	entry.over = true;
+	if (upNotes.get(key) !== entry) return;
+	upNotes.delete(key);
+	if (isWindows) keptNotes.drop(key);
+}
+
+async function notePicture(address) {
+	const kept = address && images ? await Promise.race([images.get(address), wait(PICTURE_WAIT)]).catch(() => null) : null;
+	const picture = kept ? nativeImage.createFromBuffer(kept.body) : null;
+	return picture && !picture.isEmpty() ? picture : null;
+}
+
+// Windows reads a notification's picture from a file, for as long as it is up.
+async function notePictureFile(address, picture) {
+	const file = path.join(app.getPath('userData'), 'Pictures', 'note-' + crypto.createHash('sha256').update(address).digest('hex') + '.png');
+	await fs.promises.mkdir(path.dirname(file), { recursive: true });
+	await fs.promises.writeFile(file, picture.resize({ width: 128, height: 128, quality: 'best' }).toPNG());
+	return file;
+}
+
+// One said again under the same key replaces the first. picture: an address on the site. about: what it can be answered with on Mac and Windows (answersTo), and for a message, replied to.
+// lasts: seconds until it comes off. Returns { close }, or null where notifications can't be shown.
+function notify({ key = null, title, body, route = null, group = null, picture = null, about = null, lasts = 0 }) {
 	try {
-		if (!Notification.isSupported()) return;
-		const answerable = !!(reply && isMac);
-		const note = new Notification(Object.assign({ title, body, silent: false }, answerable ? { hasReply: true, replyPlaceholder: 'Message' } : {}));
-		if (answerable) note.on('reply', (_event, text) => replyFromNotification(reply, text));
-		note.on('click', () => {
-			if (bg) {
-				leaveBackground({ open: true, link: routes.linkOf(route) });
-				return;
-			}
-			showWindow();
-			if (route) goTo(route);
-		});
-		for (const over of ['click', 'close', 'failed']) note.on(over, () => notes.delete(note));
-		notes.add(note);
-		if (notes.size > NOTES_HELD) notes.delete(notes.values().next().value);
-		note.show();
-		return note;
+		if (!Notification.isSupported()) return null;
 	} catch (err) {
 		return null;
 	}
+	const id = key || 'note-' + process.pid + '-' + (++noteCount);
+	closeNote(id);
+	const entry = { note: null, timer: null, over: false };
+	upNotes.set(id, entry);
+	if (upNotes.size > NOTES_HELD) {
+		const [oldest, held] = upNotes.entries().next().value;
+		clearTimeout(held.timer);
+		upNotes.delete(oldest);
+	}
+	if (lasts > 0) {
+		entry.timer = setTimeout(() => closeNote(id), Math.min(lasts * 1000, 2 ** 31 - 1));
+		if (entry.timer.unref) entry.timer.unref();
+	}
+	const show = (icon) => {
+		if (entry.over) return;
+		try {
+			const answers = isMac || isWindows ? answersTo(about) : [];
+			const reply = isMac || isWindows ? !!(about && about.message) : false;
+			const texts = answers.map(({ text }) => text);
+			const note = new Notification(Object.assign({ title, body, silent: false, id }, group ? { groupId: group } : {},
+				isWindows ? { toastXml: toastXml({ id, title, body, picture: icon, actions: texts, reply }) } : Object.assign(
+					icon ? { icon } : {}, texts.length ? { actions: texts.map((text) => ({ type: 'button', text })) } : {}, reply ? { hasReply: true, replyPlaceholder: 'Message' } : {})));
+			entry.note = note;
+			const answered = (type, given = {}) => {
+				forgetNote(id, entry);
+				answerNote({ route, about }, type, given);
+			};
+			note.on('click', () => answered('click'));
+			if (reply) note.on('reply', (details, legacyText) => answered('reply', { reply: details && typeof details.reply === 'string' ? details.reply : legacyText }));
+			if (answers.length) note.on('action', (details, legacyIndex) => answered('action', { index: details && Number.isInteger(details.actionIndex) ? details.actionIndex : legacyIndex }));
+			// Timed out on Windows, it waits in the notification centre and can still be clicked.
+			note.on('close', (details) => { if (!details || details.reason !== 'timedOut') forgetNote(id, entry); });
+			note.on('failed', () => forgetNote(id, entry));
+			if (isWindows) keptNotes.keep(id, { route, about });
+			note.show();
+		} catch (err) {
+			forgetNote(id, entry);
+		}
+	};
+	if (picture) notePicture(picture).then((found) => (found && isWindows ? notePictureFile(picture, found) : found)).catch(() => null).then(show);
+	else show(null);
+	return { close: () => { if (upNotes.get(id) === entry) closeNote(id); } };
+}
+
+function answerNote({ route, about }, type, { index, reply }) {
+	if (type === 'reply' && about && about.message && !bg) replyFromNotification(about.message, reply);
+	else if (type === 'action' && !bg && answersTo(about)[index]) answersTo(about)[index].run();
+	else openRoute(route);
+}
+
+function openRoute(route) {
+	if (bg) {
+		leaveBackground(Object.assign({ open: true }, route ? { link: routes.linkOf(route) } : {}));
+		return;
+	}
+	showWindow();
+	if (route) goTo(route);
+}
+
+// Windows' notification centre keeps them after the app quits, and starts it again for one that is clicked or answered.
+function answerOldNotes() {
+	if (!isWindows) return;
+	try {
+		Notification.handleActivation(({ type, arguments: args, actionIndex, reply }) => {
+			const id = tagOf(args);
+			const up = upNotes.get(id);
+			if (up && up.note) return;
+			const kept = keptNotes.take(id);
+			if (kept) answerNote(kept, type, { index: actionIndex, reply });
+			else if (type === 'click') openRoute(null);
+		});
+		// Windows can only reach the app once this has been asked for.
+		Notification.isSupported();
+	} catch (err) {
+		console.warn('[notifications] old ones will not open: ' + err.message);
+	}
+}
+
+async function readFromNotification(id, upTo) {
+	try {
+		const read = await api.readMessages(id, upTo || undefined);
+		if (read && Number.isInteger(read.unread)) setUnreadMessages(read.unread);
+	} catch (err) { /* read next time it opens */ }
+	checkMessages();
 }
 
 // Sent as the conversation's box sends it, then read. A failure says so and a click opens the conversation.
@@ -1290,27 +1585,21 @@ async function replyFromNotification(reply, text) {
 	if (failure) {
 		// Back in the conversation's box, to send from there.
 		if (!sendToShell('data', { key: 'replyUnsent', result: { id: reply.to, text: words } })) dmCache.keepDraft(reply.to, words);
-		notify("Your reply to " + (reply.name || 'them') + " wasn't sent", (failure.message || 'Try again.') + ' Click to open the conversation.',
-			{ screen: 'messages', id: reply.to });
+		notify({ title: 'Your reply to ' + (reply.name || 'them') + " wasn't sent", body: (failure.message || 'Try again.') + ' Click to open the conversation.',
+			route: { screen: 'messages', id: reply.to } });
 		return;
 	}
-	try {
-		const read = await api.readMessages(reply.to, reply.message || undefined);
-		if (read && Number.isInteger(read.unread)) setUnreadMessages(read.unread);
-	} catch (err) { /* read next time it opens */ }
-	if (win && !win.isDestroyed()) sendToShell('data', { key: 'conversations', result: await loadScreen('conversations') });
+	await readFromNotification(reply.to, reply.message);
 }
 
 // --- Tower Versus ------------------------------------------------------------
 // The hub's notes while the app is open: a challenge becomes a notification with Accept and Decline (a click opens it in Tower), taken away when it is called off or runs out.
 
 let versusHub = null;
-const versusNotes = new Map();
 
 function syncVersusHub() {
 	if (!versusHub) versusHub = createVersusHub({ ticket: () => api.versusHubTicket(), onNote: onVersusNote });
 	versusHub.want(isSignedIn() && !bg);
-	if (!isSignedIn()) for (const id of [...versusNotes.keys()]) closeVersusNote(id);
 }
 
 function gameInFront() {
@@ -1321,69 +1610,35 @@ function towerInFront() {
 	return gameInFront() && game.name === 'tower';
 }
 
+const versusKey = (id) => 'versus-' + id;
+
 function onVersusNote(note) {
 	if (note.t === 'invite_cancel' || note.t === 'invite_expired') {
-		closeVersusNote(note.id);
+		closeNote(versusKey(note.id));
 		return;
 	}
-	if (prefs.get().notifications === false || towerInFront()) return;
+	if (!wants('challenges') || towerInFront()) return;
+	const notice = { kind: 'challenges', key: versusKey(note.id), group: 'versus', route: versusRoute(note.id) };
 	if (note.t === 'invite') {
-		versusNote(note.id, 'Tower Challenge', (note.from.name || 'A friend') + ' challenged you to Tower Versus.', true, note.expires);
+		const name = note.from.name || 'A friend';
+		showNotice(Object.assign(notice, { title: 'Tower Challenge', body: name + ' challenged you to Tower Versus.',
+			lasts: note.expires ? note.expires - Date.now() / 1000 : 0, about: { versus: { id: note.id, name } } }));
 	} else if (note.t === 'invite_accepted') {
-		versusNote(note.id, 'Challenge accepted', 'Your Tower Versus match is ready. Click to play.', false, 0);
+		showNotice(Object.assign(notice, { title: 'Challenge Accepted', body: 'Your Tower Versus match is ready.', about: { versus: { id: note.id, ready: true } } }));
 	}
 }
 
-function versusNote(id, title, body, answerable, expires) {
-	try {
-		if (!Notification.isSupported()) return;
-		closeVersusNote(id);
-		const withActions = answerable && (isMac || isWindows);
-		const note = new Notification(Object.assign({ title, body, silent: false },
-			withActions ? { actions: [{ type: 'button', text: 'Accept' }, { type: 'button', text: 'Decline' }] } : {}));
-		const open = () => {
-			if (bg) {
-				leaveBackground({ open: true, link: routes.linkOf({ play: 'tower', query: 'vs=' + id }) });
-				return;
-			}
-			showWindow();
-			launchGame('tower', 'vs=' + id);
-		};
-		note.on('click', open);
-		if (withActions) {
-			note.on('action', (details, legacyIndex) => {
-				const index = details && Number.isInteger(details.actionIndex) ? details.actionIndex : legacyIndex;
-				if (index === 0) api.answerChallenge(id, true).catch(() => {}).then(open);
-				else api.answerChallenge(id, false).catch(() => {});
-			});
-		}
-		note.on('close', () => { if (versusNotes.get(id) && versusNotes.get(id).note === note) forgetVersusNote(id); });
-		const left = expires ? expires * 1000 - Date.now() : 0;
-		const timer = left > 0 ? setTimeout(() => closeVersusNote(id), left) : null;
-		if (timer && timer.unref) timer.unref();
-		versusNotes.set(id, { note, timer });
-		note.show();
-	} catch (err) {
-		// Not every desktop shows them.
-	}
-}
+const versusRoute = (id) => ({ play: 'tower', query: 'vs=' + id });
 
-function forgetVersusNote(id) {
-	const kept = versusNotes.get(id);
-	if (!kept) return null;
-	versusNotes.delete(id);
-	if (kept.timer) clearTimeout(kept.timer);
-	return kept.note;
-}
-
-function closeVersusNote(id) {
-	const note = forgetVersusNote(id);
-	if (!note) return;
-	try {
-		note.close();
-	} catch (err) {
-		// gone already
-	}
+function versusAnswers({ id, name, ready }) {
+	const open = () => openRoute(versusRoute(id));
+	if (ready) return [{ text: 'Play', run: open }];
+	const decline = () => api.answerChallenge(id, false).catch((err) => {
+		const title = "Couldn't decline " + name + "'s challenge";
+		if (inFront()) toast(title + '. ' + errorOf(err).message, 'error');
+		else notify({ title, body: errorOf(err).message + ' Click to see it in Tower.', route: versusRoute(id) });
+	});
+	return [{ text: 'Accept', run: () => api.answerChallenge(id, true).catch(() => {}).then(open) }, { text: 'Decline', run: decline }];
 }
 
 let dashboardTimer = null;
@@ -1394,6 +1649,13 @@ async function refreshDashboard() {
 	if (!isSignedIn() || bg || !net.isOnline()) return;
 	const result = await loadScreen('dashboard');
 	sendToShell('data', { key: 'dashboard', result });
+	if (result.ok) await checkNews();
+}
+
+async function checkMessages() {
+	if (!isSignedIn() || bg || !net.isOnline()) return;
+	const result = await loadScreen('conversations');
+	if (result.ok) sendToShell('data', { key: 'conversations', result });
 }
 
 function startDashboardPoll() {
@@ -1402,11 +1664,6 @@ function startDashboardPoll() {
 	dashboardTimer = setInterval(refreshDashboard, DASHBOARD_POLL);
 	if (dashboardTimer.unref) dashboardTimer.unref();
 
-	const checkMessages = async () => {
-		if (!isSignedIn() || bg || !net.isOnline()) return;
-		const result = await loadScreen('conversations');
-		if (result.ok) sendToShell('data', { key: 'conversations', result });
-	};
 	messagesTimer = setInterval(checkMessages, MESSAGES_POLL);
 	if (messagesTimer.unref) messagesTimer.unref();
 	setTimeout(checkMessages, 8000).unref?.();
@@ -1732,6 +1989,7 @@ async function startGame(name, query, wanted) {
 	guardGame(view.webContents);
 	win.contentView.addChildView(view);
 	toastView = overlayView(TOASTS_URL);
+	toastView.webContents.once('did-finish-load', moveInApp);
 	toastView.setVisible(false);
 	win.contentView.addChildView(toastView);
 	layoutGame();
@@ -1806,6 +2064,7 @@ async function finishGame(g) {
 	if (game === g) game = null;
 	gameFullscreen = false;
 	sendGameState();
+	moveInApp();
 	sendToShell('games', gamesStatus());
 	updater.resume();
 	if (win && !win.isDestroyed()) win.webContents.focus();
@@ -1942,6 +2201,9 @@ const SITE_PAGES = {
 	// Lands on ?confirmed=app once done, which guardSite() takes as the cue to close the window.
 	confirmIdentity: '/v2/auth/confirm?next=' + encodeURIComponent('/v2/account?confirmed=app')
 };
+
+// The computer's own settings for this app's notifications.
+const NOTIFICATION_SETTINGS = { darwin: 'x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=io.empanadas.app', win32: 'ms-settings:notifications' }[process.platform];
 
 const EXTERNAL = {
 	website: SITE + '/',
@@ -3090,7 +3352,7 @@ function startBackground(handoff, ua) {
 		online: () => net.isOnline(),
 		onChange: drawTray,
 		onStop: (why) => {
-			if (why === 'won') notify('Ready to Prestige!', 'Your Auto Spinners reached 100,000 Spins. Open the Spin Game to Prestige.', { play: 'spin' });
+			if (why === 'won') notify({ key: 'prestige', title: 'Ready to Prestige!', body: 'Your Auto Spinners reached 100,000 Spins. Open the Spin Game to Prestige.', route: { play: 'spin' } });
 		},
 		onOverload: () => {
 			console.warn('[background] the computer has been busy too long: saving and quitting');
@@ -3290,6 +3552,10 @@ function registerIpcHandlers() {
 
 	handle('site:open', (name) => openSitePage(String(name)));
 	handle('external:open', (name) => {
+		if (name === 'notifications') {
+			if (NOTIFICATION_SETTINGS) shell.openExternal(NOTIFICATION_SETTINGS).catch(() => {});
+			return !!NOTIFICATION_SETTINGS;
+		}
 		const url = Object.hasOwn(EXTERNAL, String(name)) ? EXTERNAL[String(name)] : null;
 		if (url) openOutside(url);
 		return !!url;
@@ -3316,14 +3582,19 @@ function registerIpcHandlers() {
 	handle('cache:size', () => appCacheSize());
 	handle('cache:clear', () => clearAppCache());
 
-	handle('prefs:get', () => Object.assign(prefs.get(), { refreshRate: displayRefreshRate() }));
+	const prefsForShell = () => Object.assign(prefs.get(), { refreshRate: displayRefreshRate(), notificationSettings: !!NOTIFICATION_SETTINGS });
+	handle('prefs:get', () => prefsForShell());
 	handle('prefs:set', (patch) => {
 		const clean = {};
 		if (patch && FRAME_RATES.includes(patch.frameRate)) clean.frameRate = patch.frameRate;
 		if (patch && typeof patch.notifications === 'boolean') clean.notifications = patch.notifications;
 		if (patch && typeof patch.messagePreviews === 'boolean') clean.messagePreviews = patch.messagePreviews;
 		if (patch && typeof patch.lowPower === 'boolean') clean.lowPower = patch.lowPower;
-		return Object.assign(prefs.set(clean), { refreshRate: displayRefreshRate() });
+		const before = Object.keys(NOTICE_SWITCHES).filter(wants);
+		for (const name of Object.values(NOTICE_SWITCHES)) if (patch && typeof patch[name] === 'boolean') clean[name] = patch[name];
+		prefs.set(clean);
+		for (const kind of Object.keys(NOTICE_SWITCHES)) if (wants(kind) && !before.includes(kind)) notices.restart(kind);
+		return prefsForShell();
 	});
 	handle('theme:set', (value) => {
 		const v = Math.floor(Number(value));
@@ -3371,8 +3642,11 @@ function registerIpcHandlers() {
 	};
 	handle('toasts:size', (height) => {
 		toastsHeight = Number.isFinite(height) ? Math.max(0, Math.min(2000, height)) : 0;
+		// A click on one took the keyboard from the game.
+		if (!toastsHeight && gameInFront() && toastView.webContents.isFocused()) game.view.webContents.focus();
 		layoutGame();
 	}, isToastsSender);
+	handle('toasts:answer', (key, index) => answerInApp(key, index), isToastsSender);
 
 	handle('window:state', () => ({ fullscreen: !!(win && win.isFullScreen()), focused: !!(win && win.isFocused()), barRevealed }));
 	handle('window:zoom', () => {
@@ -3597,13 +3871,16 @@ if (gotTheLock && !LEAN_BACKGROUND) migration = migrateFromWebShell();
 
 app.on('ready', () => {
 	if (!gotTheLock) return;
+	keptNotes = createKept({ store: jsonfile.createStore(path.join(app.getPath('userData'), 'notes.json')) });
 	if (LEAN_BACKGROUND) {
 		startLeanBackground();
+		answerOldNotes();
 		return;
 	}
 	const userData = app.getPath('userData');
 	accountState = jsonfile.createStore(path.join(userData, 'account.json'), { signedIn: false, username: '' });
-	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), { theme: 0, notifications: true, messagePreviews: true, frameRate: 0, lowPower: false });
+	prefs = jsonfile.createStore(path.join(userData, 'prefs.json'), Object.assign({ theme: 0, notifications: true, messagePreviews: true, frameRate: 0, lowPower: false }, NOTICE_DEFAULTS));
+	notices = createNotices({ store: jsonfile.createStore(path.join(userData, 'notices.json')), wants });
 	playHistory = jsonfile.createStore(path.join(userData, 'play-history.json'), {});
 	pendingSignIn = signin.createPendingStore(path.join(userData, 'signin.json'));
 	backgroundSettings = background.createSettings(path.join(userData, 'background.json'));
@@ -3642,6 +3919,8 @@ app.on('ready', () => {
 		api.isSignedIn().then((still) => { if (still === false) markSignedOut('expired'); });
 	}
 
+	answerOldNotes();
+
 	powerMonitor.on('suspend', () => { if (bg) bg.runner.pause(); });
 	powerMonitor.on('resume', () => {
 		if (bg) {
@@ -3652,7 +3931,7 @@ app.on('ready', () => {
 		scheduleBundleSync(5000);
 		// The hub's socket rarely outlives a sleep, and the network takes a moment to return.
 		if (versusHub) versusHub.want(false);
-		setTimeout(refreshDashboard, 5000);
+		setTimeout(() => { refreshDashboard(); checkMessages(); }, 5000);
 	});
 });
 

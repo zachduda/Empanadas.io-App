@@ -32,6 +32,23 @@ shell.openExternal = async (url) => {
 	global.__e2eOpened.push(String(url));
 };
 
+// The Tower Versus hub: what it would send is this run's to say, with __e2eHub(note).
+const hubs = new Set();
+globalThis.WebSocket = class extends EventTarget {
+	constructor() {
+		super();
+		this.readyState = 0;
+		hubs.add(this);
+		setImmediate(() => { this.readyState = 1; this.dispatchEvent(new Event('open')); });
+	}
+	send() {}
+	close() { this.readyState = 3; hubs.delete(this); }
+};
+global.__e2eHub = (note) => {
+	for (const hub of hubs) hub.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(note) }));
+	return hubs.size;
+};
+
 const root = path.join(__dirname, '..', '..', '..');
 if (process.env.E2E_RELEASE_KEYS) {
 	require(path.join(root, 'updater.js')).loadReleaseKeys = () => JSON.parse(fs.readFileSync(process.env.E2E_RELEASE_KEYS, 'utf8'));

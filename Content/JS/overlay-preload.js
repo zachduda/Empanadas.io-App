@@ -13,8 +13,10 @@ contextBridge.exposeInMainWorld('overlay', {
 	},
 	// The height in CSS pixels the toasts take up (0 when there are none).
 	toastsSize: (height) => ipcRenderer.invoke('toasts:size', Number(height) || 0),
+	// index: which of a note's answers, or null when it was put away.
+	answer: (key, index) => ipcRenderer.invoke('toasts:answer', String(key), Number.isInteger(index) ? index : null),
 	on: (event, callback) => {
-		if (!['bar', 'toast'].includes(event) || typeof callback !== 'function') return;
+		if (!['bar', 'toast', 'note'].includes(event) || typeof callback !== 'function') return;
 		ipcRenderer.on('overlay:' + event, (_event, payload) => callback(payload));
 	}
 });

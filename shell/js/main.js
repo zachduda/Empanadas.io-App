@@ -2,6 +2,7 @@
 import { h, icon, iconButton, avatar, replace, patch, clear, button, addToast } from './dom.js';
 import { GAMES, openGames, num, short, ago, plural, pumpkinSeason } from './format.js';
 import { gameArt, presenceOf } from './components.js';
+import { createBanners } from './banners.js';
 import * as welcome from './screens/welcome.js';
 import * as home from './screens/home.js';
 import * as games from './screens/games.js';
@@ -368,6 +369,7 @@ function sectionOf(route) {
 	return below ? sectionOf(below) : null;
 }
 
+let banners = null;
 let byKeys = false;
 document.addEventListener('keydown', () => { byKeys = true; }, true);
 document.addEventListener('pointerdown', () => { byKeys = false; }, true);
@@ -601,6 +603,7 @@ function applySession(session) {
 		state.pendingFriends = 0;
 		state.unreadMessages = 0;
 		closeMessages(true);
+		if (banners) banners.clear();
 		if (state.current && state.current.destroy) state.current.destroy();
 		state.current = welcome.mount($('content'), { app, session: state.session, signin: state.signin, onStart: () => { state.signin = null; } });
 		drawTitlebar();
@@ -615,6 +618,18 @@ function applySession(session) {
 		drawTitlebar();
 	}
 	if (needsAboutMessages()) openAboutMessages({ mandatory: true });
+}
+
+async function followRoute(route) {
+	// A cancelled restore takes a moment to put its dialog away.
+	if (!dismissModal()) await new Promise((resolve) => setTimeout(resolve, 50));
+	if (!state.session.signedIn || $('modal-root').querySelector('.modal')) return;
+	const messagesOpen = state.panel && !state.panel.closing;
+	if (route.find && messagesOpen && state.panel.screen.focusSearch()) return;
+	const r = Object.assign({}, route);
+	if (r.screen === 'profile' && !r.id) delete r.id;
+	app.navigate(r);
+	if (r.search && state.current && state.current.focusSearch) state.current.focusSearch();
 }
 
 async function start() {
@@ -640,17 +655,9 @@ async function start() {
 		if (!state.session.signedIn && state.current && state.current.onSignIn) state.current.onSignIn(signin);
 		if (signin && signin.state === 'failed' && state.session.signedIn) app.toast(signin.error.message, 'error');
 	});
-	native.on('route', async (route) => {
-		// A cancelled restore takes a moment to put its dialog away.
-		if (!dismissModal()) await new Promise((resolve) => setTimeout(resolve, 50));
-		if (!state.session.signedIn || $('modal-root').querySelector('.modal')) return;
-		const messagesOpen = state.panel && !state.panel.closing;
-		if (route.find && messagesOpen && state.panel.screen.focusSearch()) return;
-		const r = Object.assign({}, route);
-		if (r.screen === 'profile' && !r.id) delete r.id;
-		app.navigate(r);
-		if (r.search && state.current && state.current.focusSearch) state.current.focusSearch();
-	});
+	native.on('route', (route) => followRoute(route));
+	banners = createBanners($('heads-ups'), { app, open: followRoute });
+	native.on('banner', (notice) => banners.show(notice));
 	native.on('back', () => { if (!$('modal-root').firstChild) app.back(); });
 	native.on('refresh', () => refreshScreen());
 	native.on('toast', (t) => t && app.toast(t.message, t.kind || 'info'));

@@ -294,15 +294,15 @@ async function main() {
 	await step('Leaderboards', async () => {
 		await nav('Leaderboards');
 		await win.waitForSelector('.list-row.me');
-		await win.click('.segmented button:has-text("Flappy")');
+		await win.click('.board-place:has-text("Flappy")');
 		await win.waitForSelector('text=points');
 		await shot('05-leaderboards');
-		await win.click('.segmented button:has-text("Tower")');
+		await win.click('.board-place:has-text("Tower")');
 		await win.click('.board-scope button:has-text("Today")');
 		await win.waitForSelector('text=Best runs on today\'s Daily Tower');
 		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the daily board marks the player\'s row');
 		await shot('05b-leaderboards-daily');
-		await win.click('.segmented button:has-text("Goop")');
+		await win.click('.board-place:has-text("Goop")');
 		await win.waitForSelector('text=Reached level 24');
 		await shot('05c-leaderboards-goop');
 		await win.click('.board-scope button:has-text("This Week")');
@@ -716,6 +716,89 @@ async function main() {
 		[site.state.messages, site.state.photos] = kept;
 	});
 
+	// What the app would have the computer show, and whether its window is in front, are this run's to say.
+	const load = (key) => win.evaluate((k) => window.native.data.load(k), key);
+	const inFront = (yes) => electronApp.evaluate(({ BrowserWindow, Notification }, focused) => {
+		BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).isFocused = () => focused;
+		if (global.__e2eNotes) return;
+		global.__e2eNotes = [];
+		Notification.isSupported = () => true;
+		Notification.prototype.show = function () { global.__e2eNotes.push(this); };
+	}, yes);
+	const notes = () => electronApp.evaluate(() => global.__e2eNotes.map((n) => ({ title: n.title, body: n.body })));
+	const CHALLENGER = 'ab12cd34-4444-4444-8444-444444444444';
+
+	await step('a friend request while the app is in front is a banner that answers it', async () => {
+		await inFront(true);
+		await nav('Games');
+		site.state.incoming.add(CHALLENGER);
+		await load('dashboard');
+		await win.waitForSelector('.heads-up:has-text("NewChallenger wants to be your friend.")');
+		assert.strictEqual((await notes()).length, 0, 'the computer was asked to show it too');
+		await shot('06-notification-banner');
+		await win.click('.heads-up button:has-text("Accept")');
+		await win.waitForSelector('.toast:has-text("now friends")');
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+		assert.ok(site.state.friends.has(CHALLENGER), 'the site was not told');
+		site.state.friends.delete(CHALLENGER);
+	});
+
+	await step('while it is not, a request and a message are notifications, which open what they are about', async () => {
+		await inFront(false);
+		site.state.incoming.add(CHALLENGER);
+		await load('dashboard');
+		await until('the request', async () => (await notes()).some((n) => n.title === 'Friend Request' && n.body === 'NewChallenger wants to be your friend.'));
+		await load('conversations');
+		site.state.reply('ab12cd34-1111-4111-8111-111111111111', 'you there?');
+		await load('conversations');
+		await until('the message', async () => (await notes()).some((n) => n.title === 'SpinQueen' && n.body === 'you there?'));
+		assert.strictEqual(await win.locator('.heads-up').count(), 0, 'a banner nobody is looking at');
+		await electronApp.evaluate(() => global.__e2eNotes.find((n) => n.title === 'SpinQueen').emit('click'));
+		await win.waitForSelector('.dm-bubble:has-text("you there?")');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-layer', { state: 'detached' });
+		site.state.incoming.delete(CHALLENGER);
+		await inFront(true);
+	});
+
+	await step('another device asking for the messages is named', async () => {
+		site.state.pairing = [{ device: 'd'.repeat(32), label: 'Chrome on Mac', granted: 0 }];
+		await load('conversations');
+		await win.waitForSelector('.heads-up:has-text("Chrome on Mac is asking to read your encrypted messages.")');
+		site.state.pairing = [];
+		await load('conversations');
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+	});
+
+	const hub = (note) => electronApp.evaluate((_electron, n) => global.__e2eHub(n), note);
+	const invite = (id) => hub({ t: 'invite', id, from: { uuid: CHALLENGER, name: 'NewChallenger' }, expires: Math.round(Date.now() / 1000) + 60 });
+
+	await step('a Tower challenge while the app is in front is a banner, gone once called off', async () => {
+		assert.strictEqual(await invite('AbCdEfGh00000001'), 1);
+		await win.waitForSelector('.heads-up:has-text("NewChallenger challenged you to Tower Versus.") button:has-text("Accept")');
+		await hub({ t: 'invite_cancel', id: 'AbCdEfGh00000001' });
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+		await invite('AbCdEfGh00000002');
+		await win.click('.heads-up button:has-text("Decline")');
+		await until('the site to be told', () => site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000002' && accept === '0'));
+	});
+
+	await step('a kind of notification turned off in Settings is not shown', async () => {
+		await win.evaluate(() => window.native.prefs.set({ notifyFriends: false }));
+		await load('dashboard');
+		await nav('Friends');
+		await until('the request to be gone', async () => (await win.locator('.list-row:has-text("NewChallenger")').count()) === 0);
+		site.state.incoming.add(CHALLENGER);
+		const asked = requests('/v2/app/profile.php').length;
+		await load('dashboard');
+		await until('the list to be asked for', () => requests('/v2/app/profile.php').length > asked);
+		await wait(500);
+		assert.strictEqual(await win.locator('.heads-up').count(), 0);
+		assert.strictEqual((await win.evaluate(() => window.native.prefs.get())).notifyFriends, false);
+		await win.evaluate(() => window.native.prefs.set({ notifyFriends: true }));
+		site.state.incoming.delete(CHALLENGER);
+	});
+
 	await step('My Profile', async () => {
 		await nav('My Profile');
 		await win.waitForSelector('.profile-head');
@@ -858,6 +941,26 @@ async function main() {
 		await until('the toasts to go', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && !v.getVisible();'));
 	});
 
+	await step('a Tower challenge over a game has its answers on it', async () => {
+		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
+		await page.evaluate(() => new MutationObserver((_changes, seen) => {
+			const b = document.querySelector('.heads-up .btn');
+			if (b) { seen.disconnect(); b.click(); }
+		}).observe(document.getElementById('toasts'), { childList: true }));
+		await invite('AbCdEfGh00000003');
+		await page.waitForSelector('.heads-up:has-text("NewChallenger challenged you to Tower Versus.")');
+		const spin = () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin');
+		await wait(800);
+		assert.strictEqual(await page.locator('.heads-up').count(), 1, 'a click as it came up answered it');
+		await shot('12-challenge-over-game');
+		await page.screenshot({ path: path.join(out, '12-challenge.png') });
+		await page.click('.heads-up button:has-text("Decline")');
+		await until('the site to be told', () => site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000003' && accept === '0'));
+		await until('the toasts to go', () => mainWin('const v = w.contentView.children.find((x) => x.webContents.getURL() === "app://shell/toasts.html"); return v && !v.getVisible();'));
+		assert.ok(await spin(), 'the game was closed');
+		assert.ok(await mainWin(gameView + '.webContents.isFocused()'), 'the game lost the keyboard');
+	});
+
 	await step('the game\'s own full screen takes the window with it, and back', async () => {
 		const request = (js) => mainWin(gameView + '.webContents.executeJavaScript(a, true)', js);
 		await request('document.documentElement.requestFullscreen()');
@@ -882,6 +985,18 @@ async function main() {
 		await zoom('Actual Size');
 		await wait(300);
 		assert.strictEqual((await mainWin(gameView + '.getBounds()')).y, 44);
+	});
+
+	await step('accepting one over a game opens Tower on the match', async () => {
+		await invite('AbCdEfGh00000004');
+		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
+		await page.waitForSelector('.heads-up');
+		await wait(800);
+		await page.click('.heads-up button:has-text("Accept")');
+		await until('Tower on the match', () => mainWin('return w.contentView.children.some((v) => v.webContents && v.webContents.getURL().endsWith("/tower?vs=AbCdEfGh00000004"));'));
+		assert.ok(site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000004' && accept === '1'), 'the site was not told');
+		await win.evaluate(() => window.native.games.play('spin'));
+		await until('Spin again', () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin'));
 	});
 
 	await step('Home closes the game', async () => {
