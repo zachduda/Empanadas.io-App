@@ -294,15 +294,15 @@ async function main() {
 	await step('Leaderboards', async () => {
 		await nav('Leaderboards');
 		await win.waitForSelector('.list-row.me');
-		await win.click('.segmented button:has-text("Flappy")');
+		await win.click('.board-place:has-text("Flappy")');
 		await win.waitForSelector('text=points');
 		await shot('05-leaderboards');
-		await win.click('.segmented button:has-text("Tower")');
+		await win.click('.board-place:has-text("Tower")');
 		await win.click('.board-scope button:has-text("Today")');
 		await win.waitForSelector('text=Best runs on today\'s Daily Tower');
 		assert.strictEqual(await win.locator('.list-row.me').count(), 1, 'the daily board marks the player\'s row');
 		await shot('05b-leaderboards-daily');
-		await win.click('.segmented button:has-text("Goop")');
+		await win.click('.board-place:has-text("Goop")');
 		await win.waitForSelector('text=Reached level 24');
 		await shot('05c-leaderboards-goop');
 		await win.click('.board-scope button:has-text("This Week")');
@@ -714,6 +714,67 @@ async function main() {
 		assert.strictEqual(mine().length, 0);
 		await shot('06z-messages-erased');
 		[site.state.messages, site.state.photos] = kept;
+	});
+
+	// What the app would have the computer show, and whether its window is in front, are this run's to say.
+	const load = (key) => win.evaluate((k) => window.native.data.load(k), key);
+	const inFront = (yes) => electronApp.evaluate(({ BrowserWindow, Notification }, focused) => {
+		BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).isFocused = () => focused;
+		if (global.__e2eNotes) return;
+		global.__e2eNotes = [];
+		Notification.isSupported = () => true;
+		Notification.prototype.show = function () { global.__e2eNotes.push(this); };
+	}, yes);
+	const notes = () => electronApp.evaluate(() => global.__e2eNotes.map((n) => ({ title: n.title, body: n.body })));
+	const CHALLENGER = 'ab12cd34-4444-4444-8444-444444444444';
+
+	await step('a friend request while the app is in front is a banner that answers it', async () => {
+		await inFront(true);
+		await nav('Games');
+		site.state.incoming.add(CHALLENGER);
+		await load('dashboard');
+		await win.waitForSelector('.heads-up:has-text("NewChallenger wants to be your friend.")');
+		assert.strictEqual((await notes()).length, 0, 'the computer was asked to show it too');
+		await shot('06-notification-banner');
+		await win.click('.heads-up button:has-text("Accept")');
+		await win.waitForSelector('.toast:has-text("now friends")');
+		await win.waitForSelector('.heads-up', { state: 'detached' });
+		assert.ok(site.state.friends.has(CHALLENGER), 'the site was not told');
+		site.state.friends.delete(CHALLENGER);
+	});
+
+	await step('while it is not, a request and a message are notifications, which open what they are about', async () => {
+		await inFront(false);
+		site.state.incoming.add(CHALLENGER);
+		await load('dashboard');
+		await until('the request', async () => (await notes()).some((n) => n.title === 'Friend Request' && n.body === 'NewChallenger wants to be your friend.'));
+		await load('conversations');
+		site.state.reply('ab12cd34-1111-4111-8111-111111111111', 'you there?');
+		await load('conversations');
+		await until('the message', async () => (await notes()).some((n) => n.title === 'SpinQueen' && n.body === 'you there?'));
+		assert.strictEqual(await win.locator('.heads-up').count(), 0, 'a banner nobody is looking at');
+		await electronApp.evaluate(() => global.__e2eNotes.find((n) => n.title === 'SpinQueen').emit('click'));
+		await win.waitForSelector('.dm-bubble:has-text("you there?")');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-layer', { state: 'detached' });
+		site.state.incoming.delete(CHALLENGER);
+		await inFront(true);
+	});
+
+	await step('a kind of notification turned off in Settings is not shown', async () => {
+		await win.evaluate(() => window.native.prefs.set({ notifyFriends: false }));
+		await load('dashboard');
+		await nav('Friends');
+		await until('the request to be gone', async () => (await win.locator('.list-row:has-text("NewChallenger")').count()) === 0);
+		site.state.incoming.add(CHALLENGER);
+		const asked = requests('/v2/app/profile.php').length;
+		await load('dashboard');
+		await until('the list to be asked for', () => requests('/v2/app/profile.php').length > asked);
+		await wait(500);
+		assert.strictEqual(await win.locator('.heads-up').count(), 0);
+		assert.strictEqual((await win.evaluate(() => window.native.prefs.get())).notifyFriends, false);
+		await win.evaluate(() => window.native.prefs.set({ notifyFriends: true }));
+		site.state.incoming.delete(CHALLENGER);
 	});
 
 	await step('My Profile', async () => {

@@ -243,16 +243,43 @@ export function mountAppPart(inner, { app }) {
 			}, { label: 'Low Power Mode' }));
 	}
 
+	const prefSwitch = (name, label, disabled = false) => toggle(prefs[name] !== false, async (on) => {
+		await setPref({ [name]: on });
+		return prefs[name] === on;
+	}, { disabled, label });
+
+	// Apps from before the kinds had switches have the one.
+	const hasKinds = () => 'notifyFriends' in prefs;
+
+	function notificationRows() {
+		const off = prefs.notifications === false;
+		const kind = (name, title, desc) => setting(title, desc, prefSwitch(name, title, off));
+		return [
+			setting('Notifications', hasKinds() ? 'Turns all of them on or off.' : 'Friend requests and messages, when the app is in the background.', prefSwitch('notifications', 'Notifications'), 'bell'),
+			...(hasKinds() ? [
+				kind('notifyMessages', 'Messages', 'Reply or mark one as read from the notification.'),
+				setting('Message Previews', 'What a message says. Encrypted conversations never show one.', prefSwitch('messagePreviews', 'Message Previews', off || prefs.notifyMessages === false)),
+				kind('notifyFriends', 'Friend Requests', 'New requests, and answers to yours.'),
+				kind('notifyChallenges', 'Tower Versus Challenges', 'When a friend challenges you, or takes you up on one.'),
+				kind('notifyScores', 'Friends Beating Your Best', "In Flappy Empanada, Empanada Tower and Goop's Galaxy."),
+				kind('notifyReminders', 'Daily Reward Reminder', 'Before your streak runs out.'),
+				kind('notifyPosts', 'Announcements', 'News from Empanadas.io.')
+			] : [setting('Message Previews', 'What a message says, in its notification. Encrypted conversations never show one.', prefSwitch('messagePreviews', 'Message Previews', off))]),
+			prefs.notificationSettings ? setting('Notification Settings', 'Sounds, banners and Do Not Disturb are set on your computer.',
+				button('Open', () => window.native.external.open('notifications'), { kind: 'small', icon: 'external' })) : null
+		];
+	}
+
 	// Each group is made once and only its changed rows are swapped: a download redraws this several times a second, and a click on a row being replaced is lost.
 	const groups = new Map();
-	function group(title, rows) {
-		if (!groups.has(title)) groups.set(title, settingsGroup(title, []));
-		patch(groups.get(title).lastChild, rows);
+	function group(title, rows, foot = null) {
+		if (!groups.has(title)) groups.set(title, settingsGroup(title, [], ' '));
+		patch(groups.get(title).querySelector('.card'), rows);
+		groups.get(title).querySelector('.foot').textContent = foot || '';
 		return groups.get(title);
 	}
 
 	function draw() {
-		const notify = prefs.notifications !== false;
 		patch(inner,
 			group('Updates', updateRows()),
 			group('This Computer', [
@@ -264,17 +291,11 @@ export function mountAppPart(inner, { app }) {
 					draw();
 					return bg.enabled === on;
 				}, { disabled: !bg.available, label: 'Keep Spinning When Closed' })),
-				setting('Notifications', 'Friend requests and messages, when the app is in the background.', toggle(notify, async (on) => {
-					await setPref({ notifications: on });
-					return prefs.notifications === on;
-				}, { label: 'Notifications' })),
-				setting('Message Previews', 'What a message says, in its notification. Encrypted conversations never show one.', toggle(prefs.messagePreviews !== false, async (on) => {
-					await setPref({ messagePreviews: on });
-					return prefs.messagePreviews === on;
-				}, { disabled: !notify, label: 'Message Previews' })),
 				lowPowerRow(),
 				frameRateRow()
 			]),
+			group('Notifications', notificationRows(), hasKinds() ? 'Shown while the app is open. The daily reminder comes at 8 PM if you haven\'t claimed your peppers, and pauses after three days without a claim. You\'re told of a beaten best once a day per game at most. ' +
+				'You\'re still told when a new device asks for your messages with Messages off.' : null),
 			group('Storage', storageRows()),
 			group('About This App', aboutRows()),
 			hasStatus ? group('Server Status', statusRows()) : null);

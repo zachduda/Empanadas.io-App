@@ -77,8 +77,10 @@ export function numberTile(label, value, symbol, tint) {
 
 // A row with buttons of its own can't be one: its name is the button then, stretched over the row (app.css .row-open).
 export function playerRow(player, { subtitle, trail, onOpen, lead = null, me = false } = {}) {
-	const end = trail ? h('div', { class: 'trail' }, trail) : null;
-	const split = !!onOpen && !!end && !!end.querySelector('button');
+	const held = trail ? h('div', { class: 'trail' }, trail) : null;
+	const split = !!onOpen && !!held && !!held.querySelector('button');
+	const end = held || (onOpen ? h('div', { class: 'trail' }) : null);
+	if (onOpen && !split) end.appendChild(icon('chevron', 'row-chevron'));
 	const row = h(onOpen && !split ? 'button' : 'div', {
 		type: onOpen && !split ? 'button' : null,
 		class: 'list-row' + (me ? ' me' : '') + (onOpen ? ' clickable' : ''),
@@ -118,8 +120,8 @@ export function setting(title, desc, control, leadIcon) {
 		control ? h('div', { class: 'control' }, control) : null);
 }
 
-export function settingsGroup(title, rows) {
-	return h('section', { class: 'settings-group' }, title ? h('h2', null, title) : null, h('div', { class: 'card' }, rows));
+export function settingsGroup(title, rows, foot = null) {
+	return h('section', { class: 'settings-group' }, title ? h('h2', null, title) : null, h('div', { class: 'card' }, rows), foot ? h('p', { class: 'foot' }, foot) : null);
 }
 
 // onChange(on) resolves false to put the switch back. Not disabled meanwhile, which would take the focus off it. data-on is for patch(), which can't see checked.
