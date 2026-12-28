@@ -678,6 +678,44 @@ async function main() {
 		}
 	});
 
+	await step('Messages: Advanced shows the photo storage, and clears photos or everything sent', async () => {
+		const kept = [new Map([...site.state.messages].map(([id, list]) => [id, list.slice()])), new Map(site.state.photos)];
+		const mine = () => [...site.state.messages.values()].flat().filter((m) => m.from_me);
+		const button = (label) => win.click('.modal .btn:text-is("' + label + '")');
+		const photos = mine().filter((m) => site.state.photos.has(m.id)).length;
+		assert.ok(photos > 0, 'no photos sent to clear');
+		await pickFromMenu('Encrypted Messages');
+		await win.click('.dm-settings');
+		await win.click('.modal .dm-enc-more');
+		await win.waitForSelector('.modal :text("460 MB of 500 MB used, ' + photos + ' photo")');
+		await win.locator('.modal .meter').scrollIntoViewIfNeeded();
+		await shot('06z-messages-storage');
+
+		const after = '.modal select[aria-label="Delete Photos After"]';
+		await win.selectOption(after, '90');
+		await win.waitForSelector('text=Delete photos after 90 days?');
+		await button('Turn On');
+		await win.waitForSelector(after);
+		assert.strictEqual(site.state.photoDays, 90);
+		assert.strictEqual(await win.$eval(after, (s) => s.value), '90');
+
+		await button('Delete');
+		await win.waitForSelector('text=Delete all photos?');
+		await button('Delete All Photos');
+		await win.waitForSelector('.modal :text("frees up within 30 days")');
+		assert.ok(!mine().some((m) => site.state.photos.has(m.id)), 'a photo was left');
+		assert.ok(mine().length > 0, 'messages went with the photos');
+
+		await button('Erase');
+		await win.waitForSelector('text=Erase all messages?');
+		await button('Erase All Messages');
+		await win.waitForSelector('text=All your messages are erased.');
+		await until('the inbox to empty', async () => !(await win.$('.dm-scroll')) && !(await win.$('.dm-conv')), 5000);
+		assert.strictEqual(mine().length, 0);
+		await shot('06z-messages-erased');
+		[site.state.messages, site.state.photos] = kept;
+	});
+
 	await step('My Profile', async () => {
 		await nav('My Profile');
 		await win.waitForSelector('.profile-head');

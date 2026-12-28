@@ -91,6 +91,16 @@ extension ConversationView {
         }
     }
 
+    /// Every message was erased from the sheet over it: closes once that is out of the way.
+    func closeErased() {
+        conversation.erased()
+        gettingHistory = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            dismiss()
+        }
+    }
+
     func deleteConversation(deleteMine: Bool) {
         Task {
             if await conversation.deleteConversation(deleteMine: deleteMine, app: model) { dismiss() }
@@ -174,6 +184,7 @@ extension ConversationView {
         } message: {
             Text("Do you want to block \(name) too? You won't be able to message each other.")
         }
+        .onChange(of: model.messagesErased) { _, _ in closeErased() }
         .closesOnNavigation($gettingHistory)
         .sheet(isPresented: $gettingHistory) {
             MessageHistoryView(start: historyStart, friend: conversation.canMessage && hasSealed ? name : nil, onAskFriend: {

@@ -160,6 +160,8 @@ final class ScreenshotTests: XCTestCase {
             AccountAPI.MessageDevice(device: "a", label: "iPhone", seen: Date(), current: true),
             AccountAPI.MessageDevice(device: "b", label: "Chrome on Windows", seen: Date().addingTimeInterval(-3 * day), current: false),
         ]
+        view.history.storage = MessageStorage(used: 132_000_000, limit: 500_000_000, photos: 84, clearing: 12_000_000)
+        view.history.photoDays = 90
         return NavigationStack { Form { view.advanced }.navigationTitle("Advanced").navigationBarTitleDisplayMode(.inline) }
     }
 

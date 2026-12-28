@@ -980,6 +980,17 @@ function readAgain() {
 	searchIndex.rewalk(account);
 }
 
+// Deleted on the site, in many conversations: not kept or found on this computer either. ids: none for everything the player sent.
+function forgetDeleted(ids) {
+	const account = keptAccountId();
+	if (!account) return;
+	dmCache.forgetAccount(account);
+	for (const player of searchIndex.players(account)) {
+		if (ids) for (const id of ids) searchIndex.remove(account, player, id);
+		else searchIndex.removeMine(account, player);
+	}
+}
+
 // Photos in conversations, opened here: the Messages screen shows one at an address only it is told, as the site's own windows can ask for app:// pictures too.
 const photoSecret = crypto.randomBytes(32);
 const photoPass = (id) => crypto.createHmac('sha256', photoSecret).update(String(id)).digest('hex');
@@ -1079,7 +1090,22 @@ const ACTIONS = {
 		}
 		return reply;
 	},
-	messageSettings: (p) => api.messageSettings({ readReceipts: p.readReceipts, typing: p.typing, encrypt: p.encrypt }),
+	messageSettings: async (p) => {
+		const reply = await api.messageSettings({ readReceipts: p.readReceipts, typing: p.typing, encrypt: p.encrypt, photoDays: p.photoDays });
+		if (reply.deleted) forgetDeleted(reply.messages);
+		return reply;
+	},
+	messageStorage: () => api.messageStorage(),
+	clearPhotos: async () => {
+		const reply = await api.clearPhotos();
+		forgetDeleted(reply.messages);
+		return reply;
+	},
+	eraseMessages: async () => {
+		const reply = await api.eraseMessages();
+		forgetDeleted();
+		return reply;
+	},
 	messageDevices: () => api.messageDevices(),
 	forgetDevice: (p) => api.forgetDevice(String(p.device || '')),
 	pairAsks: () => api.pairAsks(),

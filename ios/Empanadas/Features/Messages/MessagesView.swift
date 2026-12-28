@@ -92,6 +92,11 @@ struct MessagesView: View {
             model.removedConversation = nil
             inbox.removed(player)
         }
+        .onChange(of: model.messagesErased) { _, _ in
+            inbox.erased()
+            // After an answer from before it.
+            Task { await inbox.load(app: model) }
+        }
         .onChange(of: model.messagesAsk, initial: true) { _, ask in
             guard let ask else { return }
             model.messagesAsk = nil

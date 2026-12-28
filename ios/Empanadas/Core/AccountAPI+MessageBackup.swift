@@ -128,11 +128,19 @@ extension AccountAPI {
     }
 
     private func messagesGet(_ query: [(String, String)]) async throws -> [String: Any] {
+        let body = try await messagesData(query)
+        return (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+    }
+
+    private func messagesData(_ query: [(String, String)]) async throws -> Data {
         var components = URLComponents(url: SiteURLs.appMessages, resolvingAgainstBaseURL: false)!
         components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
         let (data, response) = try await sendNative(URLRequest(url: components.url!))
-        let body = try Self.messagesBody(data, status: response.statusCode)
-        return (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        return try Self.messagesBody(data, status: response.statusCode)
+    }
+
+    func messageStorage() async throws -> StorageChange {
+        try Self.decode(StorageChange.self, try await messagesData([("storage", "1")]))
     }
 
     static func object(_ data: Data) -> [String: Any] {

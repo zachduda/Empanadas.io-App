@@ -14,6 +14,9 @@ struct MessageHistoryView: View {
     @State var removingPasskey: AccountAPI.BackupPasskey?
     @State var removing: AccountAPI.MessageDevice?
     @State var scanning = false
+    @State var askingPhotoDays: Int?
+    @State var confirmingClear = false
+    @State var confirmingErase = false
     let start: MessageHistoryModel.Start
     /// The friend whose conversation this was opened from, who can be asked for their copy when no other device or backup can restore it.
     let friend: String?
@@ -29,7 +32,7 @@ struct MessageHistoryView: View {
 
     // In parts: as one expression it is more than the compiler will type-check.
     var body: some View {
-        deviceDialogs
+        storageDialogs
     }
 
     private var pages: some View {
@@ -159,7 +162,37 @@ struct MessageHistoryView: View {
             }
     }
 
+    private var storageDialogs: some View {
+        deviceDialogs
+            .confirmationDialog("Delete Photos After \(PhotoDays.title(askingPhotoDays ?? 0))?",
+                                isPresented: Binding(get: { askingPhotoDays != nil }, set: { if !$0 { askingPhotoDays = nil } }),
+                                titleVisibility: .visible, presenting: askingPhotoDays) { days in
+                Button("Turn On", role: .destructive) { Task { await history.setPhotoDays(days, app: app) } }
+            } message: { _ in
+                Text("Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone.")
+            }
+            .confirmationDialog("Delete All Photos?", isPresented: $confirmingClear, titleVisibility: .visible) {
+                Button("Delete All Photos", role: .destructive) { Task { await history.clearPhotos(app: app) } }
+            } message: {
+                Text("Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone.")
+            }
+            .confirmationDialog("Erase All Messages?", isPresented: $confirmingErase, titleVisibility: .visible) {
+                Button("Erase All Messages", role: .destructive) { eraseAll() }
+            } message: {
+                Text("Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.")
+            }
+    }
+
+    private func eraseAll() {
+        Task {
+            guard await history.eraseAll(app: app) else { return }
+            dismiss()
+            app.messagesErased += 1
+        }
+    }
+
     private var isWorking: Bool {
+        if history.isClearing { return true }
         if case .working = history.step { return true }
         return false
     }

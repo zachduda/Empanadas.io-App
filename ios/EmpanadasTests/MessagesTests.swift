@@ -949,6 +949,16 @@ final class MessagesTests: XCTestCase {
                      "nothing to open")
     }
 
+    func testReadsThePhotoStorage() throws {
+        let kept = try JSONDecoder().decode(StorageChange.self, from: json(#"{"storage":{"used":250,"limit":1000,"photos":3,"clearing":50},"settings":{"photo_days":30},"unread":0}"#))
+        XCTAssertEqual(kept.storage, MessageStorage(used: 250, limit: 1000, photos: 3, clearing: 50))
+        XCTAssertEqual(kept.storage?.fraction, 0.25)
+        XCTAssertEqual(kept.settings?.photoDays, 30)
+        XCTAssertNil(try JSONDecoder().decode(StorageChange.self, from: json(#"{"conversations":[]}"#)).storage, "a site from before it")
+        XCTAssertEqual(MessageStorage(used: 5, limit: 0, photos: 0, clearing: 0).fraction, 0)
+        XCTAssertEqual(MessageStorage(used: 5, limit: 1, photos: 0, clearing: 0).fraction, 1)
+    }
+
     func testReadsTheViewersMessageSettingsAndAPageAroundAMessage() throws {
         let inbox = try JSONDecoder().decode(Inbox.self, from: json(#"{"conversations":[],"settings":{"read_receipts":false,"typing":true}}"#))
         XCTAssertEqual(inbox.settings, MessageSettings(readReceipts: false, typing: true, encrypt: nil), "a site from before encrypt")

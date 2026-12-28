@@ -1199,6 +1199,12 @@ export function mount(container, { app, params, onClose }) {
 		kit.head = (text) => h('h3', { class: 'dm-enc-head' }, text);
 		return kit;
 	}
+	const PHOTO_DAYS = [[0, 'Never'], [7, '7 Days'], [30, '30 Days'], [90, '90 Days'], [365, '1 Year']];
+	const photoCount = (n) => plural(n, 'photo');
+	const megabytes = (bytes) => {
+		const mb = bytes / 1e6;
+		return (mb > 0 && mb < 0.1 ? '0.1' : mb.toLocaleString(undefined, { maximumFractionDigits: mb < 10 ? 1 : 0 })) + ' MB';
+	};
 	const backupDay = (sec) => new Date(sec * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 
 	// Settings > Encrypted Messages: whether the backup is on and how it restores, and this computer. The rest is under Advanced.
@@ -1235,7 +1241,7 @@ export function mount(container, { app, params, onClose }) {
 	// Encrypted Messages > Advanced: what few people need. Encrypting new conversations, the backup's PIN, passkeys and iCloud Keychain copy, devices, and forgetting this computer.
 	async function advancedPanel() {
 		if (historyBusy) return;
-		let found = await act('messageDevices', {});
+		let [found, kept] = await Promise.all([act('messageDevices', {}), act('messageStorage', {})]);
 		let devices = null, own = null, state;
 		if (found.ok && found.data) {
 			devices = Array.isArray(found.data.devices) ? found.data.devices : [];
@@ -1292,12 +1298,92 @@ export function mount(container, { app, params, onClose }) {
 				: kit.row(d.label || 'Unnamed device', seenText(d.seen), kit.button('Remove', () => removeDevice(d), 'danger'))));
 		} else rows.push(kit.head('Your Devices'));
 		rows.push(kit.row('Approve a Device', 'When a new device of yours shows a code, enter it here.', kit.button('Enter Code', () => sendHistory())),
+			...(kept.ok && kept.data ? storageRows(kit, kept.data) : []),
 			kit.head('This Computer'),
 			kit.row('Sign Out and Forget', "On a shared computer, so your messages don't stay here.", kit.button('Sign Out', forgetThisComputer, 'danger')));
 		const r = await app.confirm({ title: 'Advanced', body: h('div', { class: 'dm-enc' }, ...rows.filter(Boolean)), cancel: null, confirm: 'Back' });
 		if (destroyed) return;
 		if (kit.next) return kit.next();
 		if (r === true) return encryptedMessages();
+	}
+
+	// What the player's photos take up on the site, and deleting them, some on their own, or everything they sent.
+	function storageRows(kit, storage) {
+		const used = megabytes(storage.used) + ' of ' + megabytes(storage.limit) + ' used';
+		const part = Math.min(100, storage.limit ? storage.used / storage.limit * 100 : 0);
+		const after = h('select', { class: 'field', 'aria-label': 'Delete Photos After' }, PHOTO_DAYS.map(([n, text]) => h('option', { value: String(n) }, text)));
+		after.value = String(storage.days);
+		after.addEventListener('change', () => kit.go(() => setPhotoDays(Number(after.value), storage.days))());
+		return [kit.head('Storage'),
+			h('div', { class: 'dm-enc-row' }, h('div', { class: 'dm-enc-text' }, h('strong', null, "Photos You've Sent"),
+				h('div', { class: 'meter' + (part >= 90 ? ' is-full' : ''), role: 'progressbar', 'aria-label': 'Photo storage', 'aria-valuemin': '0', 'aria-valuemax': '100',
+					'aria-valuenow': String(Math.round(part)), 'aria-valuetext': used }, h('span', { style: { width: part + '%' } })),
+				h('span', null, used + ', ' + photoCount(storage.photos) + '.'),
+				storage.clearing ? h('span', null, megabytes(storage.clearing) + ' is from deleted photos, and frees up within 30 days.') : null)),
+			h('div', { class: 'dm-enc-row' }, h('div', { class: 'dm-enc-text' }, h('strong', null, 'Delete Photos After'),
+				h('span', null, "Photos you've sent are deleted for both of you once they're this old.")), after),
+			storage.photos ? kit.row('Delete All Photos', "Every photo you've sent, for both of you.", kit.button('Delete', clearPhotos, 'danger')) : null,
+			kit.row('Erase All Messages', "Everything you've sent, for both of you, and empties your inbox.", kit.button('Erase', eraseMessages, 'danger'))];
+	}
+
+	function photosGone(answer) {
+		if (Number.isInteger(answer.unread)) app.setUnreadMessages(answer.unread);
+		inboxChanged();
+		loadInbox();
+	}
+
+	async function setPhotoDays(days, was) {
+		const text = PHOTO_DAYS.find(([n]) => n === days)[1].toLowerCase();
+		if (days && (!was || days < was) && !(await app.confirm({ title: 'Delete photos after ' + text + '?', danger: true, confirm: 'Turn On',
+			message: "Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone." }))) return advancedPanel();
+		const result = await act('messageSettings', { photoDays: days });
+		if (destroyed) return;
+		if (result.ok && result.data && result.data.settings) {
+			if (inbox) inbox.settings = result.data.settings;
+			photosGone(result.data);
+			app.toast(!days ? 'Your photos are kept until you delete them.'
+				: 'Photos are deleted after ' + text + '.' + (result.data.deleted ? ' ' + photoCount(result.data.deleted) + ' deleted now.' : ''), 'success');
+		} else app.toast(errorText(result, "Couldn't change that."), 'error');
+		return advancedPanel();
+	}
+
+	async function clearPhotos() {
+		if (!(await app.confirm({ title: 'Delete all photos?', danger: true, confirm: 'Delete All Photos',
+			message: "Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone." }))) return advancedPanel();
+		const result = await act('clearPhotos', {});
+		if (destroyed) return;
+		if (result.ok) photosGone(result.data || {});
+		app.toast(result.ok ? photoCount((result.data && result.data.deleted) || 0) + ' deleted.' : errorText(result, "Couldn't delete them."), result.ok ? 'success' : 'error');
+		return advancedPanel();
+	}
+
+	async function eraseMessages() {
+		if (!(await app.confirm({ title: 'Erase all messages?', danger: true, confirm: 'Erase All Messages',
+			message: "Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." }))) return advancedPanel();
+		const result = await act('eraseMessages', {});
+		if (destroyed) return;
+		if (!result.ok) { app.toast(errorText(result, "Couldn't erase them."), 'error'); return advancedPanel(); }
+		inboxChanged();
+		if (current) for (const m of current.pending) m.state = 'dropped';
+		for (const id of new Set([...Object.keys(unsentAll()), ...Object.keys(draftsAll()), ...(current ? [current.id] : [])])) {
+			for (const p of attachedTo(id)) detach(id, p);
+			for (const m of unsentFor(id)) if (m.photo) act('dropPhoto', { nonce: m.nonce });
+			setUnsent(id, []);
+			setDraft(id, '');
+		}
+		if (inbox) inbox.conversations = [];
+		older.list = [];
+		app.setUnreadMessages(Number((result.data && result.data.unread) || 0));
+		app.toast('All your messages are erased.', 'success');
+		if (current) {
+			stopThreadPoll();
+			stopTyping(current);
+			current.photos.close();
+			current = null;
+			placeholder();
+		}
+		if (!picking && !searching) drawInbox();
+		loadInbox();
 	}
 
 	async function forgetThisComputer() {

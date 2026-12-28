@@ -17,6 +17,54 @@
         }
       }
     },
+    "%@ is from deleted photos, and frees up within 30 days." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ es de fotos eliminadas y se libera en un plazo de 30 días."
+          }
+        }
+      }
+    },
+    "%@ of %@ used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of %2$@ used"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@ usados"
+          }
+        }
+      }
+    },
+    "%lld Days" : {
+      "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld día"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld días"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld-Day Streak" : {
       "localizations" : {
         "es" : {
@@ -1474,6 +1522,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "😞 ¡Aún falta progreso!"
+          }
+        }
+      }
+    },
+    "1 Year" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 año"
           }
         }
       }
@@ -3783,6 +3841,26 @@
         }
       }
     },
+    "Delete All Photos" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar todas las fotos"
+          }
+        }
+      }
+    },
+    "Delete All Photos?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar todas las fotos?"
+          }
+        }
+      }
+    },
     "Delete Conversation" : {
       "localizations" : {
         "es" : {
@@ -3843,12 +3921,42 @@
         }
       }
     },
+    "Delete Photos After" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar fotos después de"
+          }
+        }
+      }
+    },
+    "Delete Photos After %@?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar fotos después de %@?"
+          }
+        }
+      }
+    },
     "Delete This Message?" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Eliminar este mensaje?"
+          }
+        }
+      }
+    },
+    "Deletes everything you've sent, for both of you, and empties your inbox." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina todo lo que enviaste, para ambos, y vacía tu bandeja de entrada."
           }
         }
       }
@@ -4290,6 +4398,26 @@
         }
       }
     },
+    "Erase All Messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar todos los mensajes"
+          }
+        }
+      }
+    },
+    "Erase All Messages?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar todos los mensajes?"
+          }
+        }
+      }
+    },
     "Error" : {
       "localizations" : {
         "es" : {
@@ -4340,6 +4468,16 @@
         }
       }
     },
+    "Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminan todas las fotos que enviaste, con sus descripciones, para ambos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
+          }
+        }
+      }
+    },
     "Every request went through." : {
       "localizations" : {
         "es" : {
@@ -4386,6 +4524,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todo lo demás"
+          }
+        }
+      }
+    },
+    "Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo lo que enviaste, a todos, se elimina para ambos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
           }
         }
       }
@@ -6359,6 +6507,16 @@
         }
       }
     },
+    "Never" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca"
+          }
+        }
+      }
+    },
     "New" : {
       "localizations" : {
         "es" : {
@@ -7753,6 +7911,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ahora mismo no se pueden enviar fotos."
+          }
+        }
+      }
+    },
+    "Photos You've Sent" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos que enviaste"
+          }
+        }
+      }
+    },
+    "Photos you've sent are deleted for both of you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las fotos que enviaste se eliminan para ambos."
+          }
+        }
+      }
+    },
+    "Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para ambos. Esto no se puede deshacer."
           }
         }
       }
@@ -10050,6 +10238,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Dejar de usar %@?"
+          }
+        }
+      }
+    },
+    "Storage" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento"
           }
         }
       }

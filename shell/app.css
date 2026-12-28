@@ -1159,6 +1159,10 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .modal .dm-enc-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
 .modal .dm-enc-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .modal .dm-enc-text span { font-size: 12px; opacity: .7; }
+.modal .dm-enc-text .meter { margin: 6px 0 4px; }
+.modal .dm-enc-text .meter.is-full { --tint: var(--danger); }
+.modal .dm-enc-text .meter > span { opacity: 1; }
+.modal .dm-enc-row > select.field { flex: none; width: auto; }
 .modal .dm-enc-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .modal .dm-enc-more { display: flex; align-items: center; width: 100%; margin-top: 4px; padding: 10px 0 2px; border: 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); background: none; color: var(--text); font: inherit; font-weight: 650; cursor: pointer; text-align: left; }
 .modal .dm-enc-more span { flex: 1; }

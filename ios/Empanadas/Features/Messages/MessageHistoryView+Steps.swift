@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// How long the photos the viewer sent are kept, in days; 0 until they delete them. The site takes only these.
+enum PhotoDays {
+    static let choices = [0, 7, 30, 90, 365]
+
+    static func title(_ days: Int) -> String {
+        switch days {
+        case 0: String(localized: "Never")
+        case 365: String(localized: "1 Year")
+        default: String(localized: "\(days) Days")
+        }
+    }
+}
+
 extension MessageHistoryView {
     /// main: the first page; else Advanced. A step other than the menu shows on the page it started from.
     @ViewBuilder func content(main: Bool) -> some View {
@@ -191,6 +204,59 @@ extension MessageHistoryView {
             Text("Your Devices").foregroundStyle(Palette.secondaryText)
         } footer: {
             Text("When a new device of yours shows a code, approve it here.").foregroundStyle(Palette.secondaryText)
+        }
+        if let storage = history.storage { storageSections(storage) }
+    }
+
+    @ViewBuilder private func storageSections(_ storage: MessageStorage) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledContent("Photos You've Sent", value: storage.photos.formatted())
+                ProgressView(value: storage.fraction)
+                    .tint(storage.fraction >= 0.9 ? Color.red : Palette.accent)
+                    .accessibilityHidden(true)
+                Text("\(Self.size(storage.used)) of \(Self.size(storage.limit)) used")
+                    .font(.caption)
+                    .foregroundStyle(Palette.secondaryText)
+            }
+            .accessibilityElement(children: .combine)
+            Picker("Delete Photos After", selection: Binding(get: { history.photoDays }, set: { choosePhotoDays($0) })) {
+                ForEach(PhotoDays.choices, id: \.self) { days in
+                    Text(PhotoDays.title(days)).tag(days)
+                }
+            }
+            .menuUntilLargeText()
+            .tint(Palette.secondaryText)
+            Button("Delete All Photos", role: .destructive) { confirmingClear = true }
+                .disabled(storage.photos == 0)
+        } header: {
+            Text("Storage").foregroundStyle(Palette.secondaryText)
+        } footer: {
+            Text(storage.clearing > 0
+                 ? String(localized: "\(Self.size(storage.clearing)) is from deleted photos, and frees up within 30 days.")
+                 : String(localized: "Photos you've sent are deleted for both of you.")).foregroundStyle(Palette.secondaryText)
+        }
+        .disabled(history.isClearing)
+        Section {
+            Button("Erase All Messages", role: .destructive) { confirmingErase = true }
+                .disabled(history.isClearing)
+        } footer: {
+            Text("Deletes everything you've sent, for both of you, and empties your inbox.").foregroundStyle(Palette.secondaryText)
+        }
+    }
+
+    private static func size(_ bytes: Int) -> String {
+        Int64(bytes).formatted(.byteCount(style: .file, allowedUnits: .mb, spellsOutZero: false))
+    }
+
+    /// Asks first when it would delete some now.
+    private func choosePhotoDays(_ days: Int) {
+        let was = history.photoDays
+        guard days != was else { return }
+        if days > 0 && (was == 0 || days < was) {
+            askingPhotoDays = days
+        } else {
+            Task { await history.setPhotoDays(days, app: app) }
         }
     }
 
