@@ -6582,10 +6582,16 @@
     },
     "New! Tower Versus" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tower Versus"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¡Nuevo! Tower Versus"
+            "value" : "Tower Versus"
           }
         }
       }
