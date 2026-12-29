@@ -522,6 +522,7 @@ struct FriendRequestsRow: View {
         .foregroundStyle(Palette.friendsText)
         .padding(12)
         .background(Palette.friends.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
 }
