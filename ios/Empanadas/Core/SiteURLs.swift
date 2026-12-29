@@ -1,8 +1,6 @@
 import Foundation
 
-// Which URLs the app will load, and where. A port of lib/urls.js and the URL half of lib/offline.js, free of WebKit so tests can check it: a mistake is a hole in the navigation filter or a silently broken sign-in.
 enum SiteURLs {
-    // The one place that decides what is "our site". Hosts are parsed and compared, never prefix-matched ('https://empanadas.io.example.com' and 'https://empanadas.io@example.com' pass a prefix test).
     static let appHost = "empanadas.io"
     static let site = URL(string: "https://empanadas.io")!
 
