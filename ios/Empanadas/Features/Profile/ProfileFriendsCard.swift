@@ -131,21 +131,8 @@ struct ProfileFriendsCard: View {
         } else {
             switch friend.relation {
             case .incoming:
-                HStack(spacing: 0) {
-                    Button {
-                        Task { await profile.answer(friend.playerID, accept: true, app: model) }
-                    } label: {
-                        RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Accept \(friend.username)")
-                    Button(role: .destructive) {
-                        Task { await profile.answer(friend.playerID, accept: false, app: model) }
-                    } label: {
-                        RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Decline \(friend.username)")
+                RequestButtons(name: friend.username) { accept in
+                    Task { await profile.answer(friend.playerID, accept: accept, app: model) }
                 }
             case .outgoing:
                 Button {
@@ -184,7 +171,27 @@ struct ProfileFriendsCard: View {
     }
 }
 
-/// On a profile's friends and on Find Friends.
+/// On a friend request, here and on Find Friends.
+struct RequestButtons: View {
+    let name: String
+    let answer: @MainActor (_ accept: Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { answer(true) } label: {
+                RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Accept \(name)")
+            Button(role: .destructive) { answer(false) } label: {
+                RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Decline \(name)")
+        }
+    }
+}
+
 struct FriendFinder: View {
     static let searchableFrom = 6
 

@@ -136,25 +136,13 @@ private struct DashboardContent: View {
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
             BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 320 : 165, spacing: 12, fillsLastRow: true) {
                 StatTile(title: String(localized: "Peppers"), value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
-                boardTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
-                boardTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
-                boardTile(.tower, String(localized: "Tower Best"), data.tower.high, Palette.tower)
-                if data.goopOpen { boardTile(.goop, String(localized: "Goop's Galaxy Best"), data.goop.high, Palette.goop) }
+                gameTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
+                gameTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
+                gameTile(.tower, String(localized: "Tower Best"), data.tower.high, Palette.tower)
+                if data.goopOpen { gameTile(.goop, String(localized: "Goop's Galaxy Best"), data.goop.high, Palette.goop) }
                 if PumpkinSeason.isNow {
                     StatTile(title: String(localized: "Pumpkins"), value: data.pumpkins, systemImage: "leaf.fill", emoji: "🎃",
                              tint: Palette.pumpkin)
-                }
-            }
-
-            BalancedGrid(minItemWidth: 250, fillsLastRow: true) {
-                ForEach(data.games) { game in
-                    GameStatsCard(game: game, data: data) {
-                        Haptics.play("light")
-                        model.navigate(to: .game(game))
-                    }
-                    .gameMenu(game, cornerRadius: 20) {
-                        model.navigate(to: .feedback(FeedbackForm.gameProblem))
-                    }
                 }
             }
 
@@ -174,15 +162,19 @@ private struct DashboardContent: View {
         }
     }
 
-    private func boardTile(_ game: Game, _ title: String, _ value: Int, _ tint: Color) -> some View {
+    /// The game's other numbers are on the Games tab. Held, it offers the leaderboard.
+    private func gameTile(_ game: Game, _ title: String, _ value: Int, _ tint: Color) -> some View {
         Button {
             Haptics.play("light")
-            model.showLeaderboard(for: game)
+            model.navigate(to: .game(game))
         } label: {
-            StatTile(title: title, value: value, systemImage: game.systemImage, tint: tint, opens: true)
+            StatTile(title: title, value: value, systemImage: game.systemImage, tint: tint, plays: game)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Shows its leaderboard")
+        .gameMenu(game, cornerRadius: 16) {
+            model.navigate(to: .feedback(FeedbackForm.gameProblem))
+        }
+        .accessibilityHint("Plays \(game.title)")
     }
 
     @ViewBuilder private var dailyReward: some View {
@@ -327,120 +319,6 @@ private struct HeroNudge: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .bannerInset()
-    }
-}
-
-private struct GameStatsCard: View {
-    let game: Game
-    let data: Dashboard
-    let play: () -> Void
-
-    private struct Row: Identifiable {
-        let label: String
-        let value: Int
-        var id: String { label }
-    }
-
-    private var rows: [Row] {
-        switch game {
-        case .spin:
-            [Row(label: String(localized: "Manual Spins"), value: data.spin.lifetime),
-             Row(label: String(localized: "Prestige"), value: data.spin.prestige),
-             Row(label: String(localized: "Ascensions"), value: data.spin.ascends)]
-        case .flappy:
-            [Row(label: String(localized: "Highest Score"), value: data.flappy.high),
-             Row(label: String(localized: "Most Recent"), value: data.flappy.recent),
-             Row(label: String(localized: "Rounds Played"), value: data.flappy.played)]
-        case .tower:
-            [Row(label: String(localized: "Tallest Tower"), value: data.tower.high),
-             Row(label: String(localized: "Most Recent"), value: data.tower.recent),
-             Row(label: String(localized: "Runs Played"), value: data.tower.played)]
-        case .goop:
-            [Row(label: String(localized: "Highest Score"), value: data.goop.high),
-             Row(label: String(localized: "Furthest Level"), value: data.goop.furthest),
-             Row(label: String(localized: "Runs Played"), value: data.goop.played)]
-        }
-    }
-
-    private var progress: Double {
-        data.score(for: game)?.progress ?? data.spin.progress
-    }
-
-    private var meterLabel: String {
-        switch game {
-        case .spin: String(localized: "Prestige \(data.spin.prestige.formatted()) of 100")
-        case .flappy: String(localized: "Last Round vs. Your Best")
-        case .tower: String(localized: "Last Tower vs. Your Best")
-        case .goop: String(localized: "Last Run vs. Your Best")
-        }
-    }
-
-    private var meterValue: String {
-        switch game {
-        case .spin: String(localized: "\(progress.formatted(.number.precision(.fractionLength(1))))% to Ascension")
-        case .flappy, .tower, .goop: "\(Int(progress.rounded()))%"
-        }
-    }
-
-    var body: some View {
-        Button(action: play) {
-            VStack(alignment: .leading, spacing: 12) {
-                EndsRow {
-                    Label {
-                        Text(game.title).font(.brand(.headline, .semibold))
-                    } icon: {
-                        Image(systemName: game.systemImage).foregroundStyle(game.tint)
-                    }
-                } trailing: {
-                    HStack(spacing: 4) {
-                        Text("Play")
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(game.textTint)
-                }
-
-                ViewThatFits(in: .horizontal) {
-                    numbers(stacked: false)
-                    numbers(stacked: true)
-                }
-
-                Meter(value: progress, tint: game.tint)
-
-                EndsRow {
-                    Text(meterLabel)
-                } trailing: {
-                    Text(meterValue).monospacedDigit()
-                }
-                .font(.caption)
-                .foregroundStyle(Palette.secondaryText)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Plays \(game.title)")
-    }
-
-    private func numbers(stacked: Bool) -> some View {
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
-        return VStack(alignment: .leading, spacing: stacked ? 10 : 6) {
-            ForEach(rows) { row in
-                layout {
-                    Text(row.label).foregroundStyle(Palette.secondaryText)
-                    if !stacked { Spacer() }
-                    Text(row.value, format: .number)
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                }
-                .font(.subheadline)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

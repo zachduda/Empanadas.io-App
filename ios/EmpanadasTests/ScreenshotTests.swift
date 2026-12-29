@@ -51,6 +51,7 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "photo-veiled", view: { AnyView(veil) }),
         Screen(name: "find-friends", route: ProfileRoute.findFriends),
+        Screen(name: "find-friends-search", view: { AnyView(NavigationStack { FindFriendsView(searching: "pal") }) }),
         Screen(name: "player", route: ProfileRoute.player(id: DemoData.palID, name: "pal")),
         Screen(name: "status", view: { AnyView(BioEditor(profile: ProfileModel(id: nil), current: "Spinning since day one.")) }),
         Screen(name: "restore", view: { AnyView(restoreSheet) }),

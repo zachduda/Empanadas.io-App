@@ -19,6 +19,8 @@ final class FriendsListModel {
     var onlineFirst: Bool = UserDefaults.standard.object(forKey: FriendsListModel.onlineFirstKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(onlineFirst, forKey: Self.onlineFirstKey) }
     }
+    /// Not kept: left on, it would hide friends another day.
+    var onlineOnly = false
     private(set) var friends: [PlayerProfile.Friend] = []
     private(set) var total = 0
     private(set) var online = 0
@@ -45,7 +47,18 @@ final class FriendsListModel {
     @ObservationIgnored private var generation = 0
 
     var ask: Ask {
-        Ask(query: query.trimmingCharacters(in: .whitespacesAndNewlines), onlineFirst: onlineFirst, round: round)
+        Ask(query: trimmed, onlineFirst: onlineFirst || isFiltered, round: round)
+    }
+
+    private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isFiltered: Bool { onlineOnly && trimmed.isEmpty }
+
+    var shown: [PlayerProfile.Friend] { isFiltered ? friends.filter { $0.state == "online" } : friends }
+
+    /// Whoever is online comes first, so nobody after the first friend offline is.
+    var hasMoreToShow: Bool {
+        guard isFiltered, answered == ask, let last = friends.last else { return hasMore }
+        return hasMore && ["online", "idle"].contains(last.state)
     }
 
     /// As the dashboard is read. Pages already loaded stay unless how many friends there are has changed.
@@ -65,14 +78,14 @@ final class FriendsListModel {
 
     func load(app: AppModel) async {
         let ask = self.ask
-        if answered == ask || isLoading && asking == ask { return }
+        if total == 0 || answered == ask || isLoading && asking == ask { return }
         startOver()
         guard !isComplete else { return }
         await fetch(ask, page: 0, after: ask.query.isEmpty ? .zero : .milliseconds(350), app: app)
     }
 
     func isNearEnd(_ friend: PlayerProfile.Friend) -> Bool {
-        friends.suffix(Self.ahead).contains { $0.id == friend.id }
+        hasMoreToShow && shown.suffix(Self.ahead).contains { $0.id == friend.id }
     }
 
     func loadMore(app: AppModel) async {
@@ -161,7 +174,7 @@ final class FriendsListModel {
     }
 
     private func showKnown() {
-        friends = known.accepted(matching: query, onlineFirst: onlineFirst)
+        friends = known.accepted(matching: query, onlineFirst: ask.onlineFirst)
         hasMore = !isComplete
     }
 

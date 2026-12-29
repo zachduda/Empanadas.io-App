@@ -702,16 +702,6 @@
         }
       }
     },
-    "%@%% to Ascension" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@%% para ascender"
-          }
-        }
-      }
-    },
     "%lld" : {
       "shouldTranslate" : false
     },
@@ -1685,16 +1675,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aceptar a %@"
-          }
-        }
-      }
-    },
-    "Accept %@'s friend request" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aceptar la solicitud de amistad de %@"
           }
         }
       }
@@ -5658,26 +5638,6 @@
         }
       }
     },
-    "Last Round vs. Your Best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última partida frente a tu récord"
-          }
-        }
-      }
-    },
-    "Last Run vs. Your Best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última partida frente a tu récord"
-          }
-        }
-      }
-    },
     "Last run: %@" : {
       "localizations" : {
         "es" : {
@@ -5724,16 +5684,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "Last Tower vs. Your Best" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última torre frente a tu récord"
           }
         }
       }
@@ -7030,6 +6980,16 @@
         }
       }
     },
+    "None of your friends are online right now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno de tus amigos está en línea ahora mismo."
+          }
+        }
+      }
+    },
     "None of your friends have climbed today's Daily Tower yet. Be the first!" : {
       "localizations" : {
         "es" : {
@@ -7454,6 +7414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En línea primero"
+          }
+        }
+      }
+    },
+    "Online Only" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo en línea"
           }
         }
       }
@@ -8183,16 +8153,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prestigio %@"
-          }
-        }
-      }
-    },
-    "Prestige %@ of 100" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prestigio %@ de 100"
           }
         }
       }
@@ -9646,6 +9606,16 @@
         }
       }
     },
+    "Show Everyone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar a todos"
+          }
+        }
+      }
+    },
     "Show Latest Messages" : {
       "localizations" : {
         "es" : {
@@ -9662,6 +9632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar mensajes en las notificaciones"
+          }
+        }
+      }
+    },
+    "Show More" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar más"
           }
         }
       }
@@ -9748,16 +9728,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se muestra en tu perfil, debajo de tu nombre."
-          }
-        }
-      }
-    },
-    "Shows its leaderboard" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Muestra su clasificación"
           }
         }
       }
@@ -10048,6 +10018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ordenar"
+          }
+        }
+      }
+    },
+    "Sort and Filter" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordenar y filtrar"
           }
         }
       }
@@ -11966,6 +11946,16 @@
         }
       }
     },
+    "Type 2 to 16 characters to search all players." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe de 2 a 16 caracteres para buscar entre todos los jugadores."
+          }
+        }
+      }
+    },
     "Type a cool status…" : {
       "localizations" : {
         "es" : {
@@ -12754,6 +12744,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cuando un dispositivo nuevo tuyo muestre un código, apruébalo aquí."
+          }
+        }
+      }
+    },
+    "Who's online shows up here once you're back online." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí verás quién está en línea cuando vuelvas a tener conexión."
           }
         }
       }
