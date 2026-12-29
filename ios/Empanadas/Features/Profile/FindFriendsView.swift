@@ -290,6 +290,7 @@ private struct FriendRequests: View {
 
 private struct YourFriends: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     @Bindable var list: FriendsListModel
 
     var body: some View {
@@ -337,6 +338,8 @@ private struct YourFriends: View {
                 .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
+        // The heading stays as close to its card as the others, around the 44 points to tap.
+        .padding(.vertical, textSize.isAccessibilitySize ? 0 : -10)
         .accessibilityLabel("Sort and Filter")
         .accessibilityValue(list.onlineOnly ? String(localized: "Online Only")
                             : list.onlineFirst ? String(localized: "Online First") : String(localized: "Name"))
