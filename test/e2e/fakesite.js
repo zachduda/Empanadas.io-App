@@ -57,6 +57,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		friends: new Set(FRIENDS.map((f) => f[0])),
 		incoming: new Set(['ab12cd34-4444-4444-8444-444444444444']),
 		saves: [],
+		pings: 0,
 		early: true,
 		photos: new Map(),
 		uploads: new Map(),
@@ -507,8 +508,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			}
 			case '/v2/app/feedback.php': return send(res, 200, { ok: true, api: 1, subjects: [{ id: 1, key: 'general', label: 'General Feedback', input: 'message', placeholder: "What's on your mind?", reply: true, message_required: true }, { id: 5, key: 'bug_report', label: 'Bug Report', input: 'message', placeholder: 'What went wrong?', reply: true, message_required: true }], default_subject: 1, min_length: 6, max_length: 2000, email: 'empanadero@example.com', email_verified: true, csrf });
 			case '/v2/account_edit.php': {
-				if (form.get('csrf') !== csrf) return send(res, 200, { result: 0, reason: 'csrf' });
 				const action = form.get('account_change');
+				if (action === 'ping') {
+					state.pings++;
+					return send(res, 200, { result: 1 });
+				}
+				if (form.get('csrf') !== csrf) return send(res, 200, { result: 0, reason: 'csrf' });
 				if (action === 'delete_account' && state.oldSignIn) return send(res, 200, { result: 0, reason: 'Confirm first.', reauth_required: true });
 				if (action === 'settings') {
 					for (const [k, v] of form) if (k in state.settings) state.settings[k] = Number(v);

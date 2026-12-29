@@ -245,6 +245,18 @@ check('deleting after an old sign-in asks to confirm first', async () => {
 	await assert.rejects(client.deleteAccount('DELETE'), (e) => e.code === 'confirm_identity');
 });
 
+check('telling the site the player is here needs no token, and gives when it last knew', async () => {
+	const replies = [json({ result: 1 }), json({ result: 0, last: 3 }), json({ result: 0, reason: 'no_session' }), json({}, 503)];
+	const site = fakeFetch([[/account_edit\.php/, () => replies.shift()]]);
+	const client = api.createApi({ fetch: site.fetch, now: () => 1000000 });
+	assert.strictEqual(await client.markSeen(), 1000000);
+	assert.strictEqual(await client.markSeen(), 1000000 - 4 * 60000);
+	assert.strictEqual(await client.markSeen(), null);
+	assert.strictEqual(await client.markSeen(), null);
+	assert.strictEqual(site.calls[0].init.body, 'account_change=ping');
+	assert.ok(site.calls.every((c) => /account_edit/.test(c.url)));
+});
+
 check('a bad player id is refused before anything is sent', async () => {
 	const site = fakeFetch([]);
 	const client = api.createApi({ fetch: site.fetch });

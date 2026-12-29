@@ -336,6 +336,11 @@ async function main() {
 		await win.waitForSelector('.mini-game.t-goop');
 	});
 
+	await step('the site is told once that the player is here', async () => {
+		await until('the player seen', () => site.state.pings > 0);
+		assert.strictEqual(site.state.pings, 1);
+	});
+
 	await step('Friends: answer a request, then find someone and add them', async () => {
 		await nav('Friends');
 		await win.waitForSelector('text=Friend Requests');
@@ -346,7 +351,7 @@ async function main() {
 		await win.click('.list-row:has-text("Spinster") button:has-text("Add Friend")');
 		await win.waitForSelector('text=Friend request sent.');
 		const edits = requests('/v2/account_edit.php');
-		assert.ok(edits.length >= 2, 'no changes reached the site');
+		assert.ok(edits.length - site.state.pings >= 2, 'no changes reached the site');
 		await shot('06-friends');
 	});
 
