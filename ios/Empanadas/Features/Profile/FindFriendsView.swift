@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FindFriendsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var finder = FindFriendsModel()
     @State private var list = FriendsListModel()
 
@@ -31,12 +32,24 @@ struct FindFriendsView: View {
             }
             await finder.search(app: model)
         }
-        .task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
+        .refreshable {
+            if finder.term != nil {
+                await finder.searchAgain(app: model)
+                Haptics.play(finder.error == nil ? "light" : "error")
+            } else {
+                let listed = Task { await list.refresh(app: model) }
+                await model.dashboard.reload(app: model)
+                await listed.value
+                Haptics.play(model.dashboard.error == nil ? "light" : "error")
+            }
+        }
+        .task(id: scenePhase) { await keepFresh() }
         .onChange(of: model.isOnline) { _, online in
             guard online else { return }
             finder.retryMore()
             list.reconnected()
             Task { await finder.search(app: model) }
+            Task { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) }
         }
         .navigationDestination(isPresented: $finder.needsCaptcha) {
             WebDestination(url: SiteURLs.page("/v2/captcha"), title: String(localized: "Quick Check"))
@@ -51,8 +64,26 @@ struct FindFriendsView: View {
         }
     }
 
+    /// As HomeView's: who is online changes while the list is up.
+    private func keepFresh() async {
+        guard scenePhase == .active else { return }
+        await model.dashboard.load(app: model, maxAge: CacheAge.dashboard)
+        await list.refresh(app: model, maxAge: CacheAge.dashboard)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(PowerMode.paced(list.refreshInterval)))
+            guard !Task.isCancelled else { return }
+            guard model.isOnline, !model.isLowDataMode, model.activeGame == nil, finder.term == nil else { continue }
+            await model.dashboard.load(app: model, maxAge: CacheAge.dashboard / 2)
+            await list.refresh(app: model)
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
+        if finder.term == nil, let pending = model.dashboard.data?.friends.pending, pending > 0 {
+            NavigationLink(value: ProfileRoute.player(id: nil, name: nil)) { FriendRequestsRow(count: pending) }
+                .buttonStyle(.plain)
+        }
         if finder.term == nil, let friends = model.dashboard.data?.friends, !friends.list.isEmpty {
             YourFriends(top: friends, list: list)
         } else if finder.term == nil {

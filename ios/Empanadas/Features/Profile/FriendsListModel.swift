@@ -33,7 +33,10 @@ final class FriendsListModel {
     @ObservationIgnored private var known = PlayerProfile.Friends()
     /// `known` is all of them: searched and sorted here, without the site.
     @ObservationIgnored private var isComplete = false
+    /// The dashboard lists them all, so its refresh is this list's too.
+    @ObservationIgnored private var isWhole = false
     @ObservationIgnored private var isSavedCopy = false
+    @ObservationIgnored private var refreshedAt: Date?
     /// What `friends` is the site's answer to.
     @ObservationIgnored private var answered: Ask?
     @ObservationIgnored private var asking: Ask?
@@ -52,6 +55,7 @@ final class FriendsListModel {
         let isFirst = known.list.isEmpty
         total = top.total
         online = top.online
+        isWhole = whole
         guard whole || changed || isFirst else { return }
         known.list = top.list.map(PlayerProfile.Friend.init)
         isComplete = whole
@@ -77,6 +81,66 @@ final class FriendsListModel {
     }
 
     func retryMore() { failed = false }
+
+    /// A minute for each page there is to ask for, up to five.
+    var refreshInterval: TimeInterval { CacheAge.dashboard * Double(min(page + 1, 5)) }
+
+    /// Who is online now: the pages listed are asked for again and take their place together. One that fails leaves them as they are.
+    func refresh(app: AppModel, maxAge: TimeInterval = 0) async {
+        guard app.isOnline, !isWhole, !isLoading, refreshedAt?.isFresh(for: maxAge) != true else { return }
+        let ask = self.ask
+        let everyone = isComplete
+        guard everyone || answered == ask else {
+            if failed { round += 1 }
+            return
+        }
+        generation += 1
+        let generation = self.generation
+        isLoading = true
+        asking = ask
+        defer {
+            if generation == self.generation {
+                isLoading = false
+                loads += 1
+            }
+        }
+        do {
+            var fresh: [PlayerProfile.Friend] = []
+            var seen: Set<String> = []
+            var next = 0
+            var at = 0
+            var found: FriendsPage
+            repeat {
+                found = try await app.account.friends(matching: everyone ? "" : ask.query, onlineFirst: ask.onlineFirst, page: next, at: at)
+                guard generation == self.generation, ask == self.ask else { return }
+                fresh += found.friends.filter { seen.insert($0.id).inserted }
+                at = found.at
+                next += 1
+            } while found.hasMore && (everyone || next <= page)
+
+            total = found.total
+            online = found.online
+            self.at = at
+            page = next - 1
+            isSavedCopy = false
+            refreshedAt = Date()
+            if everyone {
+                // One who came online between two pages moved to a page already read.
+                know(fresh, over: fresh.count < total ? known.list : [])
+                isComplete = known.list.count >= total
+                showKnown()
+                if !isComplete { answered = nil }
+            } else {
+                know(fresh, over: known.list)
+                friends = fresh
+                hasMore = found.hasMore
+                completeIfAll(ask)
+            }
+        } catch {
+            guard generation == self.generation, !Task.isCancelled else { return }
+            if error as? AccountError == .signedOut { app.observe(.unsure) }
+        }
+    }
 
     func reconnected() {
         if isSavedCopy {
@@ -127,10 +191,8 @@ final class FriendsListModel {
             at = found.at
             self.page = page
             answered = ask
-            if ask.query.isEmpty, !found.hasMore, friends.count >= total {
-                known.list = friends
-                isComplete = true
-            }
+            if page == 0 { refreshedAt = Date() }
+            completeIfAll(ask)
             if !app.isLowDataMode { ImageStore.shared.warm(found.friends.compactMap(\.pictureURL)) }
         } catch {
             guard generation == self.generation, !Task.isCancelled else { return }
@@ -143,13 +205,20 @@ final class FriendsListModel {
                 isComplete = true
             } else if page == 0, let saved = OfflineStore.load(PlayerProfile.self, .profile)?.value.friends {
                 guard generation == self.generation else { return }
-                know(known.list, over: saved.accepted)
+                // Whoever was online then may not be now.
+                know(known.list, over: saved.accepted.map(\.withoutPresence))
                 isComplete = known.list.count >= total
                 isSavedCopy = true
             }
             if page == 0 || isComplete { showKnown() }
             failed = !isComplete
         }
+    }
+
+    private func completeIfAll(_ ask: Ask) {
+        guard ask.query.isEmpty, !hasMore, friends.count >= total else { return }
+        known.list = friends
+        isComplete = true
     }
 
     private func know(_ fresh: [PlayerProfile.Friend], over older: [PlayerProfile.Friend]) {

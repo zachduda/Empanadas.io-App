@@ -9162,6 +9162,16 @@
         }
       }
     },
+    "Search" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar"
+          }
+        }
+      }
+    },
     "Search by username to send a friend request. Friends can see each other's stats, and when they're online." : {
       "localizations" : {
         "es" : {

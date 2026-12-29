@@ -165,16 +165,26 @@ struct NewMessageSheet: View {
             !player.isPrivate && player.relation != .me && player.relation != .friends
                 && !friendIDs.contains(PlayerID.raw(player.playerID) ?? player.playerID)
         }
+        // The site lists 250 friends with the profile: any after that are found by searching.
+        if let friends {
+            let unlisted = (found?.results ?? []).filter { player in
+                player.relation == .friends && !friendIDs.contains(PlayerID.raw(player.playerID) ?? player.playerID)
+            }
+            if !unlisted.isEmpty { self.friends = Self.sorted(friends + unlisted.map(PlayerProfile.Friend.init)) }
+        }
         searchFailed = found == nil
         searchedFor = term
+    }
+
+    private static func sorted(_ friends: [PlayerProfile.Friend]) -> [PlayerProfile.Friend] {
+        friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
     }
 
     private func loadFriends() async {
         error = nil
         do {
             let own = try await model.account.profile()
-            friends = (own.friends?.accepted ?? [])
-                .sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
+            friends = Self.sorted(own.friends?.accepted ?? [])
         } catch {
             guard !Task.isCancelled else { return }
             self.error = error

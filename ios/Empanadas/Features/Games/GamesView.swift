@@ -8,6 +8,7 @@ enum GamesRoute: Hashable {
 /// The one played last to jump back into, a card for each game with when it was last played here, the player's place on its leaderboard and three of their numbers (the dashboard's), and Send Feedback at the bottom. A card plays its game in the full-screen player; held, it offers the board, Game Center and Report a Problem.
 struct GamesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -42,7 +43,10 @@ struct GamesView: View {
                 Haptics.play(model.dashboard.error == nil ? "light" : "error")
             }
             // Brought up to date if whatever Home and the Leaderboard tab last read was a while ago.
-            .task { await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard) }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                await refresh(maxAge: CacheAge.dashboard, boards: CacheAge.gamesLeaderboard)
+            }
             .animation(.smooth, value: model.isOnline)
             .animation(.smooth, value: model.lastPlayed)
             .animation(.smooth, value: model.dashboard.data?.alerts)
@@ -51,7 +55,7 @@ struct GamesView: View {
 
     private func content(now: Date) -> some View {
         let dashboard = model.dashboard.data
-        let latest = PlayHistory.latest(model.lastPlayed)?.game
+        let latest = PlayHistory.latest(model.lastPlayed.filter { model.openGames.contains($0.key) })?.game
         return VStack(spacing: 16) {
             ColumnTitle("Games")
                 .padding(.bottom, -6)

@@ -68,8 +68,10 @@ struct ProfileFriendsCard: View {
                 .padding(.vertical, 8)
             } else {
                 group(data.isSelf && friends.list.count > friends.accepted.count ? String(localized: "Friends") : nil) {
-                    if friends.accepted.count >= FriendFinder.searchableFrom { FriendFinder(query: $query, onlineFirst: $onlineFirst) }
-                    let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
+                    if friends.accepted.count >= FriendFinder.searchableFrom {
+                        FriendFinder(query: $query, onlineFirst: data.isSelf ? $onlineFirst : nil)
+                    }
+                    let found = friends.accepted(matching: query, onlineFirst: data.isSelf && onlineFirst)
                     ForEach(found) { row($0) }
                     if found.isEmpty {
                         Text("No friends match that name.")
@@ -187,7 +189,9 @@ struct FriendFinder: View {
     static let searchableFrom = 6
 
     @Binding var query: String
-    @Binding var onlineFirst: Bool
+    /// Nil on someone else's friends: the site says who is online only to their friends.
+    var onlineFirst: Binding<Bool>?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 8) {
@@ -195,7 +199,8 @@ struct FriendFinder: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Palette.secondaryText)
                     .accessibilityHidden(true)
-                TextField("Search Friends", text: $query)
+                TextField(textSize.isAccessibilitySize ? String(localized: "Search") : String(localized: "Search Friends"), text: $query)
+                    .accessibilityLabel("Search Friends")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -211,19 +216,22 @@ struct FriendFinder: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 40)
             .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-            Menu {
-                Picker("Sort", selection: $onlineFirst) {
-                    Text("Online First").tag(true)
-                    Text("Name").tag(false)
+            if let onlineFirst {
+                Menu {
+                    Picker("Sort", selection: onlineFirst) {
+                        Text("Online First").tag(true)
+                        Text("Name").tag(false)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.friendsText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.friendsText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                .accessibilityLabel("Sort Friends")
+                .accessibilityValue(onlineFirst.wrappedValue ? String(localized: "Online First") : String(localized: "Name"))
             }
-            .accessibilityLabel("Sort Friends")
         }
         .padding(.vertical, 4)
     }

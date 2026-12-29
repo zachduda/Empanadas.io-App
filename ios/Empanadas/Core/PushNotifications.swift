@@ -615,6 +615,11 @@ final class PushNotifications: NSObject {
         Task { await Self.removeDelivered(thread: DailyNotification.threadID) }
     }
 
+    /// In the app, rather than from its notification.
+    func friendRequestAnswered(from playerID: String) {
+        Task { await Self.removeDelivered(requestFrom: playerID) }
+    }
+
     func conversationOpened(with playerID: String) {
         let thread = MessageNotification.threadID(for: playerID)
         Task { await Self.removeDelivered(thread: thread) }
@@ -824,6 +829,17 @@ final class PushNotifications: NSObject {
         let center = UNUserNotificationCenter.current()
         let ids = await center.deliveredNotifications()
             .filter { (($0.request.content.userInfo["dm"] as? [String: Any])?["message"] as? NSNumber)?.intValue == id }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    private nonisolated static func removeDelivered(requestFrom playerID: String) async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications()
+            .filter { note in
+                guard let friend = FriendNotification(userInfo: note.request.content.userInfo) else { return false }
+                return friend.kind == .request && PlayerID.same(friend.from, playerID)
+            }
             .map(\.request.identifier)
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }

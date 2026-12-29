@@ -74,6 +74,13 @@ final class FindFriendsModel {
         }
     }
 
+    /// Pulled down: not from the searches kept.
+    func searchAgain(app: AppModel) async {
+        kept = [:]
+        searched = nil
+        await search(app: app)
+    }
+
     private func show(_ found: PlayerSearch, for term: String) {
         results = found.results
         hasMore = found.hasMore
@@ -125,6 +132,7 @@ final class FindFriendsModel {
     func accept(_ result: PlayerSearch.Result, app: AppModel) async {
         await perform(result, becomes: .friends, app: app) {
             try await app.account.answerFriendRequest(from: result.playerID, accept: true)
+            PushNotifications.shared.friendRequestAnswered(from: result.playerID)
         }
     }
 

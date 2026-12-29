@@ -442,6 +442,6 @@ private struct LeaderboardRow: View {
         } else {
             text += String(localized: ", private profile")
         }
-        return ([text] + row.details(for: board)).joined(separator: ", ")
+        return ([text] + (row.isPrivate ? [] : row.details(for: board))).joined(separator: ", ")
     }
 }

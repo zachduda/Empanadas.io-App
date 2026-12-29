@@ -76,6 +76,10 @@ struct RootView: View {
             guard scenePhase == .active, model.session == .signedIn, model.isOnline else { return }
             _ = try? await model.account.ownMessageKey()
         }
+        .task(id: scenePhase == .active && model.session == .signedIn && model.isOnline) {
+            guard scenePhase == .active, model.session == .signedIn, model.isOnline, !DemoLaunch.isActive else { return }
+            await model.staySeen()
+        }
         // At once, then every five minutes.
         .task(id: scenePhase) {
             guard scenePhase == .active, !DemoLaunch.isActive else { return }

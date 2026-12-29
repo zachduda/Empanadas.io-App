@@ -460,30 +460,12 @@ private struct FriendsCard: View {
         }
     }
 
-    private var requestsWaiting: Text {
-        Text(AttributedString(localized: "\(friends.pending) friend requests waiting").bolding(friends.pending.formatted()))
-    }
-
     var body: some View {
         Card(String(localized: "Friends"), systemImage: "person.2.fill", tint: Palette.friends,
              aside: String(localized: "\(friends.online.formatted()) online")) {
             if friends.pending > 0 {
-                Button { show(.player(id: nil, name: nil)) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.badge.plus")
-                            .accessibilityHidden(true)
-                        requestsWaiting
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.bold))
-                            .accessibilityHidden(true)
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.friendsText)
-                    .padding(12)
-                    .background(Palette.friends.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                Button { show(.player(id: nil, name: nil)) } label: { FriendRequestsRow(count: friends.pending) }
+                    .buttonStyle(.plain)
             }
 
             if friends.list.isEmpty {
@@ -513,12 +495,34 @@ private struct FriendsCard: View {
             }
 
             if friends.total > friends.list.count {
-                Button { show(.player(id: nil, name: nil)) } label: {
+                Button { show(.findFriends) } label: {
                     Text("See All \(friends.total.formatted()) Friends").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.readableBordered)
             }
         }
+    }
+}
+
+/// On Home and Find Friends. Opens My Profile, which answers them.
+struct FriendRequestsRow: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "person.badge.plus")
+                .accessibilityHidden(true)
+            Text(AttributedString(localized: "\(count) friend requests waiting").bolding(count.formatted()))
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.bold))
+                .accessibilityHidden(true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(Palette.friendsText)
+        .padding(12)
+        .background(Palette.friends.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

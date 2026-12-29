@@ -395,6 +395,18 @@ extension AccountAPI {
         }
     }
 
+    /// Friends see the player online for the next ten minutes, as from the website (sendPing() in _core.js). When the site took it: it keeps one from the last five minutes. Nil if it couldn't be asked.
+    func markSeen() async -> Date? {
+        var request = URLRequest(url: SiteURLs.page("/v2/account_edit.php"))
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.formBody([("account_change", "ping")])
+        guard let (data, response) = try? await send(request, retries: 0), response.statusCode == 200,
+              let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        if Self.intValue(reply["result"]) == 1 { return Date() }
+        return Self.intValue(reply["last"]).map { Date().addingTimeInterval(-60 * Double($0 + 1)) }
+    }
+
     struct Ping { var ok: Bool; var status: Int; var pong: Bool }
 
     /// As pingSite() in the desktop app.

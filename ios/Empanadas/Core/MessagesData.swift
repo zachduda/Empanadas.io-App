@@ -37,6 +37,16 @@ struct MessagePerson: Decodable, Equatable, Hashable {
 
     var pictureURL: URL? { SiteURLs.resolve(pfp) }
     var isOnline: Bool { state == "online" }
+
+    /// How long who is online is worth showing: the site counts a player as online for ten minutes.
+    static let presenceLife: TimeInterval = 600
+
+    var withoutPresence: MessagePerson {
+        var person = self
+        person.state = nil
+        person.label = nil
+        return person
+    }
 }
 
 struct MessageReactions: Decodable, Equatable, Hashable {
@@ -374,6 +384,12 @@ struct Conversation: Decodable, Equatable, Identifiable {
     var id: String { with.playerID.isEmpty ? with.username : with.playerID }
 
     var isMuted: Bool { muted?.holds() == true }
+
+    var withoutPresence: Conversation {
+        var conversation = self
+        conversation.with = with.withoutPresence
+        return conversation
+    }
 
     enum CodingKeys: String, CodingKey {
         case with, last, unread, reason, muted

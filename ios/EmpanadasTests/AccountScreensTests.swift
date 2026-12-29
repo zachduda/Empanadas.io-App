@@ -8,6 +8,8 @@ final class AccountScreensTests: XCTestCase {
         OfflineStore.clear()
         SearchSite.status = 200
         SearchSite.friendsAsked = []
+        SearchSite.onlinePal = nil
+        SearchSite.ping = #"{"result":1}"#
         UserDefaults.standard.removeObject(forKey: FriendsListModel.onlineFirstKey)
         UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
     }
@@ -141,6 +143,74 @@ final class AccountScreensTests: XCTestCase {
         XCTAssertEqual(list.friends.count, 12)
     }
 
+    func testTheFriendsListKeepsUpWithWhoIsOnline() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        await list.load(app: app)
+        await list.loadMore(app: app)
+        SearchSite.friendsAsked = []
+        SearchSite.onlinePal = "pal23"
+        await list.refresh(app: app, maxAge: 60)
+        XCTAssertEqual(SearchSite.friendsAsked, [], "just read")
+
+        await list.refresh(app: app)
+        XCTAssertEqual(SearchSite.friendsAsked, ["", "p=1&at=7"], "the pages listed")
+        XCTAssertEqual(list.friends.first?.username, "pal23")
+        XCTAssertEqual(list.friends.first?.state, "online")
+        XCTAssertEqual(list.friends.count, 24)
+        XCTAssertEqual(list.online, 1)
+        XCTAssertTrue(list.hasMore)
+
+        await list.loadMore(app: app)
+        SearchSite.onlinePal = "pal24"
+        await list.refresh(app: app)
+        XCTAssertEqual(list.friends.first?.username, "pal24", "with everyone listed too")
+        XCTAssertEqual(list.friends.filter { $0.state == "online" }.count, 1)
+        XCTAssertEqual(Set(list.friends.map(\.username)).count, 25)
+    }
+
+    func testAFailedRefreshKeepsTheFriendsListed() async {
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        await list.load(app: app)
+        let listed = list.friends
+        SearchSite.status = 403
+        await list.refresh(app: app)
+        XCTAssertEqual(list.friends, listed)
+        XCTAssertFalse(list.failed)
+        XCTAssertFalse(list.isLoading)
+    }
+
+    func testSavedFriendsAreNotSaidToBeOnline() async {
+        OfflineStore.save(Data(#"{"profile":{"username":"me","self":true},"friends":{"total":25,"list":[{"id":"","username":"pal20","relation":"friends","state":"online","label":"Online"}]}}"#.utf8),
+                          as: .profile, generation: OfflineStore.generation)
+        let app = makeApp()
+        let list = FriendsListModel()
+        list.show(topFriends(5, of: 25))
+        SearchSite.status = 403
+        await list.load(app: app)
+        XCTAssertEqual(list.friends.count, 6)
+        XCTAssertEqual(list.friends.last?.username, "pal20")
+        XCTAssertNil(list.friends.last?.state)
+        XCTAssertNil(list.friends.last?.label)
+    }
+
+    func testThePlayerIsSeenWhileTheAppIsOpen() async throws {
+        let account = makeApp().account
+        let now = await account.markSeen()
+        XCTAssertEqual(try XCTUnwrap(now).timeIntervalSinceNow, 0, accuracy: 5)
+
+        SearchSite.ping = #"{"last":4}"#
+        let earlier = await account.markSeen()
+        XCTAssertEqual(try XCTUnwrap(earlier).timeIntervalSinceNow, -300, accuracy: 5, "the site kept the last one")
+
+        SearchSite.status = 403
+        let refused = await account.markSeen()
+        XCTAssertNil(refused)
+    }
+
     // MARK: - Settings
 
     func testSettingsAreReadAgainAfterTheSitesOwnPages() async {
@@ -183,6 +253,14 @@ final class AccountScreensTests: XCTestCase {
         XCTAssertTrue(app.leaderboardPath.isEmpty, "the board, not a profile left open over it")
     }
 
+    func testAScreenPushedFromMessagesStaysOnIt() {
+        let app = makeApp()
+        app.selectedTab = .messages
+        app.pushOnCurrentTab(ProfileRoute.findFriends)
+        XCTAssertEqual(app.messagesPath.count, 1)
+        XCTAssertTrue(app.homePath.isEmpty)
+    }
+
     // MARK: - Pages
 
     func testTryAgainLoadsThePageThatFailed() {
@@ -198,6 +276,9 @@ final class AccountScreensTests: XCTestCase {
 private final class SearchSite: URLProtocol {
     nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var friendsAsked: [String] = []
+    /// First unless sorted by name.
+    nonisolated(unsafe) static var onlinePal: String?
+    nonisolated(unsafe) static var ping = ""
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -217,9 +298,16 @@ private final class SearchSite: URLProtocol {
             Self.friendsAsked.append(url.query() ?? "")
             let query = SiteURLs.queryValue("q", in: url) ?? ""
             let page = SiteURLs.queryValue("p", in: url).flatMap { Int($0) } ?? 0
-            let names = (0..<25).map { String(format: "pal%02d", $0) }.filter { query.isEmpty || $0.contains(query) }
-            let rows = names.dropFirst(page * 12).prefix(12).map { #"{"id":"","username":"\#($0)","relation":"friends"}"# }
-            body = #"{"ok":true,"api":1,"total":25,"online":0,"page":\#(page),"at":7,"has_more":\#(names.count > page * 12 + 12),"friends":[\#(rows.joined(separator: ","))]}"#
+            var names = (0..<25).map { String(format: "pal%02d", $0) }.filter { query.isEmpty || $0.contains(query) }
+            if SiteURLs.queryValue("sort", in: url) != "name", let pal = Self.onlinePal, let index = names.firstIndex(of: pal) {
+                names.insert(names.remove(at: index), at: 0)
+            }
+            let rows = names.dropFirst(page * 12).prefix(12).map {
+                #"{"id":"","username":"\#($0)","relation":"friends","state":"\#($0 == Self.onlinePal ? "online" : "offline")"}"#
+            }
+            body = #"{"ok":true,"api":1,"total":25,"online":\#(Self.onlinePal == nil ? 0 : 1),"page":\#(page),"at":7,"has_more":\#(names.count > page * 12 + 12),"friends":[\#(rows.joined(separator: ","))]}"#
+        } else if url.path().hasSuffix("/account_edit.php") {
+            body = Self.ping
         } else if url.path().hasSuffix("/account.php") {
             body = #"{"ok":true,"api":1,"account":{"id":7,"username":"me"},"settings":{"publicaccount":1,"starsign":1,"allownf":1,"analytics":1,"theme":0,"promoemails":0,"otheremails":0,"recapemails":0,"newsignins":1},"csrf":"t"}"#
         } else {

@@ -1071,6 +1071,38 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(MessageCache.thread(player), "forgotten")
     }
 
+    func testAnOldCopyDoesNotSayWhoIsOnline() throws {
+        OfflineStore.clear()
+        MessageStore.forget()
+        defer {
+            OfflineStore.clear()
+            MessageStore.forget()
+        }
+        MessageStore.noteOwner(MessagesSite.me)
+        var pal = MessagePerson(playerID: player, username: "SpinQueen")
+        pal.state = "online"
+        pal.label = "Online"
+        func title(since: Date) -> MessagePerson? {
+            let copy = MessageCache.ThreadCopy(with: pal, messages: [], hasMore: false, canMessage: true, reason: nil, e2ee: nil,
+                                               sealed: [], untraced: [], since: since)
+            MessageCache.save(copy, for: player, generation: OfflineStore.generation)
+            return ConversationModel(playerID: player, name: nil).with
+        }
+        XCTAssertEqual(title(since: Date()), pal, "left a moment ago")
+        let old = title(since: Date(timeIntervalSinceNow: -3600))
+        XCTAssertEqual(old?.username, "SpinQueen")
+        XCTAssertNil(old?.state)
+        XCTAssertNil(old?.label)
+
+        let conversation = try JSONDecoder().decode(Conversation.self, from: json(#"""
+        {"with":{"id":"ab12cd34-0000-1111-2222-333344445555","username":"SpinQueen","state":"online","label":"Online"},"last":{"id":42,"preview":"hi"}}
+        """#))
+        MessageCache.save(.init(conversations: [conversation], hasMore: false, next: nil), generation: OfflineStore.generation)
+        let row = try XCTUnwrap(InboxModel().shown.first)
+        XCTAssertEqual(row.with.username, "SpinQueen")
+        XCTAssertNil(row.with.state)
+    }
+
     func testACopyAskedForBeforeSignOutIsNotKeptForTheNextAccount() {
         OfflineStore.clear()
         MessageStore.forget()

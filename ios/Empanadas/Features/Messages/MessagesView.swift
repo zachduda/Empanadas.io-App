@@ -445,7 +445,7 @@ struct MessagesView: View {
     private func conversationRow(_ conversation: Conversation, asked: Bool) -> some View {
         let kept = MessageDrafts.conversation(conversation.with.playerID)
         return MessagesLink(route: .conversation(id: conversation.with.playerID, name: conversation.with.username)) {
-            ConversationRow(conversation: conversation, draft: inbox.drafts[kept], unsent: inbox.unsent.contains(kept),
+            ConversationRow(conversation: model.isOnline && inbox.error == nil ? conversation : conversation.withoutPresence, draft: inbox.drafts[kept], unsent: inbox.unsent.contains(kept),
                             asked: asked, pinned: inbox.isPinned(conversation))
         }
         .disabled(conversation.with.playerID.isEmpty)

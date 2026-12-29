@@ -26,6 +26,7 @@ final class InboxModel {
     private(set) var olderMore = false
     /// Once an older page has come, even one with nothing new in it.
     @ObservationIgnored private var isPaged = false
+    @ObservationIgnored private var olderAt = Date.distantPast
     private(set) var isLoadingOlder = false
     /// Another device of the viewer's asking for their messages.
     var approval: AccountAPI.PairAsk?
@@ -89,6 +90,12 @@ final class InboxModel {
         older = pushed + older.filter { !moved.contains($0.id) }
     }
 
+    /// Only the first page is asked for again: who was online on the others is forgotten after a while.
+    private func forgetOldPresence() {
+        guard !olderAt.isFresh(for: MessagePerson.presenceLife), older.contains(where: { $0.with.state != nil }) else { return }
+        older = older.map(\.withoutPresence)
+    }
+
     var hasMore: Bool { isPaged ? olderMore : inbox?.hasMore == true }
 
     func loadOlder(app: AppModel, quietly: Bool = false) async {
@@ -103,6 +110,7 @@ final class InboxModel {
             olderNext = page.next
             // Conversations already here can fill a page with more behind it.
             olderMore = page.hasMore && page.next.map { $0 < from } == true
+            olderAt = Date()
             older += fresh
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
@@ -116,7 +124,7 @@ final class InboxModel {
     init() {
         guard let copy = MessageCache.inbox() else { return }
         var saved = Inbox()
-        saved.conversations = copy.conversations
+        saved.conversations = copy.conversations.map(\.withoutPresence)
         saved.hasMore = copy.hasMore
         saved.next = copy.next
         inbox = saved
@@ -136,6 +144,7 @@ final class InboxModel {
                 fresh = try await app.account.conversations()
             }
             keepPushedOff(by: fresh)
+            forgetOldPresence()
             inbox = fresh
             error = nil
             if let settings = fresh.settings { MessageSettings.known = settings }
@@ -823,7 +832,7 @@ final class ConversationModel {
         if let name { with = MessagePerson(playerID: playerID, username: name) }
         draft = MessageDrafts.load(playerID)
         if let copy = MessageCache.thread(playerID) {
-            with = copy.with
+            with = copy.since?.isFresh(for: MessagePerson.presenceLife) == true ? copy.with : copy.with.withoutPresence
             canMessage = copy.canMessage
             reason = copy.reason
             e2ee = copy.e2ee ?? ConversationEncryption()

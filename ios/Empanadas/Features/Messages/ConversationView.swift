@@ -167,8 +167,14 @@ struct ConversationView: View {
         }
     }
 
+    /// Whether they're online isn't known without a connection.
+    private var person: MessagePerson {
+        let person = conversation.with ?? MessagePerson(playerID: conversation.playerID, username: "")
+        return model.isOnline && !conversation.offline ? person : person.withoutPresence
+    }
+
     var titleView: some View {
-        let sub = conversation.theyAreTyping ? String(localized: "typing\u{2026}") : PresenceWords.seen(conversation.with?.label, state: conversation.with?.state)
+        let sub = conversation.theyAreTyping ? String(localized: "typing\u{2026}") : PresenceWords.seen(person.label, state: person.state)
         return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text(conversation.title)
@@ -242,7 +248,7 @@ struct ConversationView: View {
                 }
             }
         } label: {
-            PresenceAvatar(person: conversation.with ?? MessagePerson(playerID: conversation.playerID, username: ""), size: 30)
+            PresenceAvatar(person: person, size: 30)
         }
         .accessibilityLabel("\(name), more")
         .disabled(conversation.working)

@@ -3,6 +3,7 @@ import SwiftUI
 /// What the site's /v2/profile/<id> shows, read from /v2/app/profile.php (ProfileModel). The player's own (My Profile) also answers friend requests, lets friends go and edits the status line; anyone else's has Add Friend.
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var profile: ProfileModel
     /// Until the profile has loaded.
     let name: String?
@@ -55,7 +56,10 @@ struct ProfileView: View {
             Haptics.play(profile.error == nil ? "light" : "error")
         }
         // Each time it comes back on screen, unless fresh. Someone else's, read earlier this session, shows at once and is good for a minute.
-        .task { await profile.load(app: model, maxAge: profile.id == nil ? 15 : CacheAge.profile) }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await profile.load(app: model, maxAge: profile.id == nil ? 15 : CacheAge.profile)
+        }
         // The player's own numbers, for ComparisonCard: Home hasn't read them when a link or notification opens this first.
         .task { if profile.id != nil { await model.dashboard.load(app: model, maxAge: CacheAge.dashboard) } }
         .onChange(of: model.isOnline) { _, online in
