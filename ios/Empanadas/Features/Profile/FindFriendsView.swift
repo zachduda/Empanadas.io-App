@@ -3,6 +3,7 @@ import SwiftUI
 struct FindFriendsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var finder = FindFriendsModel()
     @State private var list = FriendsListModel()
 
@@ -22,7 +23,8 @@ struct FindFriendsView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Find Friends")
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $finder.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Username")
+        .searchable(text: $finder.query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: textSize.isAccessibilitySize ? Text("Username") : Text("Search Players"))
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .task(id: finder.query) {
@@ -125,7 +127,7 @@ struct FindFriendsView: View {
             ForEach(finder.results) { result in
                 ResultRow(result: result, finder: finder)
                 if result.id != finder.results.last?.id {
-                    Divider().padding(.leading, 66)
+                    Divider().padding(.leading, 54)
                 }
             }
             ListEnd(failed: finder.moreError != nil, hasMore: finder.hasMore, loads: finder.loads) {
@@ -202,7 +204,7 @@ private struct YourFriends: View {
                             Task { await list.loadMore(app: model) }
                         }
                     if friend.id != list.friends.last?.id {
-                        Divider().padding(.leading, 66)
+                        Divider().padding(.leading, 54)
                     }
                 }
                 if list.friends.isEmpty && !list.hasMore {
