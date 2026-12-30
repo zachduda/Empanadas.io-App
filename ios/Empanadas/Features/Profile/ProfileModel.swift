@@ -114,6 +114,7 @@ final class ProfileModel {
     func answer(_ playerID: String, accept: Bool, app: AppModel) async {
         await perform(playerID, app: app, haptic: accept ? "success" : "light") {
             try await app.account.answerFriendRequest(from: playerID, accept: accept)
+            PushNotifications.shared.friendRequestAnswered(from: playerID)
         }
     }
 

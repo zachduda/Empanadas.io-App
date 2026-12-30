@@ -538,6 +538,14 @@ try {
 	failures.push('lib/versushub.js test suite failed');
 }
 
+console.log('online status');
+
+try {
+	execFileSync(process.execPath, [path.join(root, 'test', 'presence.test.js')], { stdio: 'inherit' });
+} catch (err) {
+	failures.push('lib/presence.js test suite failed');
+}
+
 console.log('background spins');
 
 try {

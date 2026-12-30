@@ -145,7 +145,7 @@ export function mount(container, { app, params }) {
 		});
 		const incoming = all.filter((f) => f.relation === 'incoming');
 		const outgoing = all.filter((f) => f.relation === 'outgoing');
-		const order = { online: 0, away: 1, recent: 1 };
+		const order = { online: 0, idle: 1 };
 		const friends = all.filter((f) => f.relation === 'friends')
 			.sort((a, b) => (order[a.state] ?? 2) - (order[b.state] ?? 2) || String(a.username).localeCompare(String(b.username)));
 		app.setPendingFriends(incoming.length);

@@ -116,8 +116,6 @@
   .card-h .ctile { width: 28px; height: 28px; border-radius: 8.4px; display: grid; place-items: center; color: #fff; font-size: 14px; flex: none; }
   .card-h .aside { margin-left: auto; font-family: -apple-system, "SF Pro Text", "Inter", sans-serif; font-size: 15px; font-weight: 400;
     letter-spacing: -0.2px; color: var(--secondary); }
-  .card-h.game { gap: 8px; }
-  .card-h.game .ico { margin-right: 4px; }
 
   /* The site's wave banner (Brand.swift), drawn by wave() once laid out */
   .wave { position: relative; isolation: isolate; color: #fff; }
@@ -176,19 +174,12 @@
   .tile { background: var(--card); border-radius: 16px; padding: 12px; display: flex; gap: 12px; align-items: center; }
   .tile .badge { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-size: 17px; flex: none; }
   .tile b { font-family: Poppins, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 0; display: block; line-height: 24px; }
-  .tile b span { color: var(--secondary); font-weight: 700; }
   .tile small { font-size: 12px; color: var(--secondary); display: block; }
+  .tile > .ico { font-size: 12px; margin-left: auto; flex: none; }
 
-  .cards { gap: 16px; }
-  .rows { display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
-  .rows div { display: flex; justify-content: space-between; }
-  .rows span { color: var(--secondary); }
-  .rows b { font-weight: 600; }
   .meter { height: 8px; border-radius: 4px; background: rgba(0,0,0,0.08); overflow: hidden; }
   .meter i { display: block; height: 100%; border-radius: 4px; }
   .foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); }
-  .play { margin-left: auto; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
-  .play .ico { font-size: 11px; }
 
   .seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; font-size: 13px; font-weight: 500; }
   .seg div { flex: 1; text-align: center; padding: 6px 0; border-radius: 7px; }
@@ -457,20 +448,12 @@ const nav = (title, { inline = false, trailing = '', back = false } = {}) => `
 
 const homeToolbar = `<span class="bell">${icon('bell')}<i class="badge"></i></span><span>${avatar('mateo', 30)}</span>`;
 
-const tile = (title, value, ic, color, suffix = '', emoji = '') => `
-  <div class="tile"><div class="badge" style="background:linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))">${emoji ? `<span style="font-family:'Apple Color Emoji','Noto Color Emoji'">${emoji}</span>` : icon(ic)}</div>
-    <div><b class="num">${fmt(value)}${suffix ? `<span>${suffix}</span>` : ''}</b><small>${title}</small></div></div>`;
+// plays: a game's, which starts it, with the deep shade its play mark is in (Game.textTint).
+const tile = (title, value, ic, color, plays = '') => `
+  <div class="tile"><div class="badge" style="background:linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))">${icon(ic)}</div>
+    <div><b class="num">${fmt(value)}</b><small>${title}</small></div>${plays ? icon('play', `color:${plays}`) : ''}</div>`;
 
 const cardHead = (title, ic, tint, aside = '') => `<div class="card-h"><span class="ctile" style="background:${deepen(tint)}">${icon(ic)}</span>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</div>`;
-
-const gameCard = (title, ic, color, rows, pct, label, value, ink) => `
-  <div class="card">
-    <div class="card-h game"><span style="color:${color}">${icon(ic)}</span>${title}
-      <span class="play" style="color:${ink}">Play ${icon('chevron')}</span></div>
-    <div class="rows">${rows.map(([k, v]) => `<div><span>${k}</span><b class="num">${fmt(v)}</b></div>`).join('')}</div>
-    <div class="meter"><i style="width:${pct}%;background:linear-gradient(${color}, color-mix(in srgb, ${color} 80%, #fff))"></i></div>
-    <div class="foot"><span>${label}</span><span class="num">${value}</span></div>
-  </div>`;
 
 const hero = () => `
   <div class="hero wave shadow">
@@ -495,7 +478,7 @@ const dailyCard = () => {
     <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="fire" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stop-color="#FFE35C"/><stop offset=".5" stop-color="#FF8A00"/><stop offset="1" stop-color="#FF3D00"/></linearGradient></defs></svg>
     <div class="dh"><div class="dbadge">${icon('gift')}</div>
-      <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${flame(true, 0)}4-day streak</span></div>
+      <div class="dt"><div class="dtrow"><b>Daily Reward</b><span class="chip">${flame(true, 0)}4-Day Streak</span></div>
         <p>Claim today's 22 peppers to keep your 4-day streak alive.</p></div></div>
     <div class="days">${days.slice(2).map(n => `<div class="day ${n < today ? 'done' : ''} ${n === today ? 'today' : ''}">
       ${n < today ? check : ''}<small>${n === today ? 'Today' : `Day ${n}`}</small><div class="fl">${flame(n < today, n / 7)}</div><b class="${n === 7 ? 'big' : ''}">${[10, 12, 15, 18, 22, 26, 30][n - 1]}</b></div>`).join('')}</div>
@@ -506,19 +489,12 @@ const dailyCard = () => {
 
 const homeFooter = () => `<div class="hfoot wave"><b>Empanadas.io</b><small>Made with ${icon('heart')} by <b style="font:inherit;font-weight:700">Zach</b></small></div>`;
 
-const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12">
+const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12" data-fill>
   ${tile('Peppers', 1113, 'flame', 'var(--peppers)')}
-  ${tile('Lifetime Spins', 83254, 'spin', 'var(--spin)')}
-  ${tile('Flappy Best', 189, 'bird', 'var(--flappy)')}
-  ${tile('Tower Best', 31, 'stack', 'var(--tower)')}
-  ${tile("Goop's Galaxy Best", 48250, 'cat', 'var(--goop)')}
-</div>`;
-
-const gameCards = () => `<div class="balanced cards" data-min="250" data-gap="16" data-fill>
-  ${gameCard('Spin', 'spin', 'var(--spin)', [['Manual spins', 83254], ['Prestige', 12], ['Ascensions', 2]], 12, 'Prestige 12 of 100', '12.0% to Ascension', 'var(--spin-deep)')}
-  ${gameCard('Flappy', 'bird', 'var(--flappy)', [['Highest score', 189], ['Most recent', 143], ['Rounds played', 212]], 76, 'Last round vs. your best', '76%', 'var(--flappy-deep)')}
-  ${gameCard('Tower', 'stack', 'var(--tower)', [['Tallest tower', 31], ['Most recent', 24], ['Runs played', 97]], 77, 'Last tower vs. your best', '77%', 'var(--tower-deep)')}
-  ${gameCard("Goop's Galaxy", 'cat', 'var(--goop)', [['Highest score', 48250], ['Furthest level', 14], ['Runs played', 37]], 66, 'Last run vs. your best', '66%', 'var(--goop-deep)')}
+  ${tile('Lifetime Spins', 83254, 'spin', 'var(--spin)', 'var(--spin-deep)')}
+  ${tile('Flappy Best', 189, 'bird', 'var(--flappy)', 'var(--flappy-deep)')}
+  ${tile('Tower Best', 31, 'stack', 'var(--tower)', 'var(--tower-deep)')}
+  ${tile("Goop's Galaxy Best", 48250, 'cat', 'var(--goop)', 'var(--goop-deep)')}
 </div>`;
 
 function spinChart(W) {
@@ -549,7 +525,7 @@ function spinChart(W) {
 const chartCard = () => `
   <div class="card">
     ${cardHead('Spin Progress', 'chart', 'var(--chart)')}
-    <div class="sum"><div><b>83,254</b><small>Lifetime spins</small></div><div class="gain"><b>+4,812</b><small>This Month</small></div></div>
+    <div class="sum"><div><b>83,254</b><small>Lifetime Spins</small></div><div class="gain"><b>+4,812</b><small>This Month</small></div></div>
     <div class="seg"><div class="on">Total</div><div>Per Day</div></div>
     <div class="chart"></div>
     <div class="seg"><div>1W</div><div class="on">1M</div><div>3M</div><div>1Y</div><div>All</div></div>
@@ -573,7 +549,7 @@ const friendsCard = () => `
       ${friendRow('dougie', 'online', 'Online')}
       ${friendRow('ari', 'off', '3 hours ago')}
     </div>
-    <div class="bordered">See all 12 friends</div>
+    <div class="bordered">See All 12 Friends</div>
   </div>`;
 
 const xpCard = () => `
@@ -772,8 +748,8 @@ if (screen === 'widgets') {
   html = statusBar();
   if (screen === 'home') {
     html += nav('Home', { trailing: homeToolbar });
-    html += `<div class="scroll"><div class="stack">${hero()}${dailyCard()}${tiles()}${gameCards()}${device === 'pad'
-      ? `<div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}` : ''}</div></div>`;
+    html += `<div class="scroll"><div class="stack">${hero()}${dailyCard()}${tiles()}
+      <div class="masonry">${chartCard()}${friendsCard()}${xpCard()}${peppersCard()}</div>${homeFooter()}</div></div>`;
     html += tabs('Home');
   } else if (screen === 'friends') {
     html += nav('Home', { inline: true, trailing: homeToolbar });

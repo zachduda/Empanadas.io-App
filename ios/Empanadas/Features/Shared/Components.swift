@@ -417,7 +417,7 @@ struct StatTile: View {
 
     var emoji: String?
     let tint: Color
-    var opens = false
+    var plays: Game?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -450,10 +450,10 @@ struct StatTile: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if opens {
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(.tertiary)
+            if let plays {
+                Image(systemName: "play.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(plays.textTint)
                     .accessibilityHidden(true)
             }
         }

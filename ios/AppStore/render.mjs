@@ -29,7 +29,7 @@ const SHOTS = [
 	{ name: '05-games', screen: 'games', tag: 'Games', icon: 'gamecontroller', tint: '#D9534F', bleed: 'ipad',
 		title: 'Jump right|back *in*', sub: 'Pick up where you left off, with your best scores on every game.' },
 	{ name: '06-home', screen: 'home', tag: 'Home', icon: 'house', tint: '#3756E9',
-		title: 'Every stat in|*one place*', sub: 'Peppers, high scores and progress for all four games.' },
+		title: 'Keep your|*streak* alive', sub: 'Claim peppers every day, and find your best scores in one place.' },
 	{ name: '07-leaderboards', screen: 'leaderboard', tag: 'Leaderboards', icon: 'trophy', tint: '#F5B301',
 		title: 'Climb the|*leaderboards*', sub: "See where you stand in Spin, Flappy, Tower and Goop's Galaxy." },
 	{ name: '08-widgets', screen: 'widgets', tag: 'Widgets', icon: 'widget', tint: '#F08000', art: true,

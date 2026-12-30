@@ -68,8 +68,10 @@ struct ProfileFriendsCard: View {
                 .padding(.vertical, 8)
             } else {
                 group(data.isSelf && friends.list.count > friends.accepted.count ? String(localized: "Friends") : nil) {
-                    if friends.accepted.count >= FriendFinder.searchableFrom { FriendFinder(query: $query, onlineFirst: $onlineFirst) }
-                    let found = friends.accepted(matching: query, onlineFirst: onlineFirst)
+                    if friends.accepted.count >= FriendFinder.searchableFrom {
+                        FriendFinder(query: $query, onlineFirst: data.isSelf ? $onlineFirst : nil)
+                    }
+                    let found = friends.accepted(matching: query, onlineFirst: data.isSelf && onlineFirst)
                     ForEach(found) { row($0) }
                     if found.isEmpty {
                         Text("No friends match that name.")
@@ -129,21 +131,8 @@ struct ProfileFriendsCard: View {
         } else {
             switch friend.relation {
             case .incoming:
-                HStack(spacing: 0) {
-                    Button {
-                        Task { await profile.answer(friend.playerID, accept: true, app: model) }
-                    } label: {
-                        RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Accept \(friend.username)")
-                    Button(role: .destructive) {
-                        Task { await profile.answer(friend.playerID, accept: false, app: model) }
-                    } label: {
-                        RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Decline \(friend.username)")
+                RequestButtons(name: friend.username) { accept in
+                    Task { await profile.answer(friend.playerID, accept: accept, app: model) }
                 }
             case .outgoing:
                 Button {
@@ -182,12 +171,34 @@ struct ProfileFriendsCard: View {
     }
 }
 
-/// On a profile's friends and on Find Friends.
+/// On a friend request, here and on Find Friends.
+struct RequestButtons: View {
+    let name: String
+    let answer: @MainActor (_ accept: Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { answer(true) } label: {
+                RowButtonLabel(systemImage: "checkmark", foreground: .white, background: Game.flappy.deepTint)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Accept \(name)")
+            Button(role: .destructive) { answer(false) } label: {
+                RowButtonLabel(systemImage: "xmark", foreground: Palette.dangerText, background: .red.opacity(0.15))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Decline \(name)")
+        }
+    }
+}
+
 struct FriendFinder: View {
     static let searchableFrom = 6
 
     @Binding var query: String
-    @Binding var onlineFirst: Bool
+    /// Nil on someone else's friends: the site says who is online only to their friends.
+    var onlineFirst: Binding<Bool>?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 8) {
@@ -195,7 +206,8 @@ struct FriendFinder: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Palette.secondaryText)
                     .accessibilityHidden(true)
-                TextField("Search Friends", text: $query)
+                TextField(textSize.isAccessibilitySize ? String(localized: "Search") : String(localized: "Search Friends"), text: $query)
+                    .accessibilityLabel("Search Friends")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -211,19 +223,22 @@ struct FriendFinder: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 40)
             .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-            Menu {
-                Picker("Sort", selection: $onlineFirst) {
-                    Text("Online First").tag(true)
-                    Text("Name").tag(false)
+            if let onlineFirst {
+                Menu {
+                    Picker("Sort", selection: onlineFirst) {
+                        Text("Online First").tag(true)
+                        Text("Name").tag(false)
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Palette.friendsText)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.friendsText)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                .accessibilityLabel("Sort Friends")
+                .accessibilityValue(onlineFirst.wrappedValue ? String(localized: "Online First") : String(localized: "Name"))
             }
-            .accessibilityLabel("Sort Friends")
         }
         .padding(.vertical, 4)
     }

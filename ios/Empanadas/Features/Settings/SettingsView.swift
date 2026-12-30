@@ -322,7 +322,7 @@ struct SettingsView: View {
                 Label("Activity & Sessions", systemImage: "person.badge.clock")
             }
             NavigationLink(value: GameDataRoute.savePoints) {
-                Label("Manage Game Data", systemImage: "externaldrive.fill.badge.timemachine")
+                Label("Manage Game Data", systemImage: "clock.arrow.circlepath")
             }
         } header: {
             Text("Account").foregroundStyle(Palette.secondaryText)

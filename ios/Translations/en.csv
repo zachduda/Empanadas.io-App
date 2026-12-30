@@ -52,7 +52,6 @@ app.3d72dc36,,"{text1}: you {text2}, {text3} {text4}"
 app.8f5e7482,,{text}'s devices changed.
 app.0315b17d,,{text}'s Friends
 app.3e597613,,{text}'s new device
-app.f992bac1,,{text}% to Ascension
 app.04d936cb,one,{number} ascension
 app.04d936cb,other,{number} ascensions
 app.42658efb,one,{number} browser skips your 2FA code. Signing out everywhere makes it ask again.
@@ -112,7 +111,6 @@ app.4efca0d1,,About
 app.9e64e8fd,,About Messages
 app.89713b9c,,Accept
 app.96e17506,,Accept {text}
-app.d52374d0,,Accept {text}'s friend request
 app.a443266d,,Accept {text}'s friend request to view their stats!
 app.7e1b0d56,,Account
 app.9416298d,,Account and security emails are always sent.
@@ -495,12 +493,9 @@ app.432e30a8,,Keep your PIN somewhere safe: we can't reset it.
 app.74dc7fc5,,"Kept locally on your {text} while the app is open, and deleted when turned off or you sign out. Sensitive details or tokens will not be sent."
 app.fdf4db3c,,Know when friends message you
 app.eb970eb0,,Last
-app.791ab015,,Last Round vs. Your Best
-app.e6c0ac2d,,Last Run vs. Your Best
 app.04ef6ed2,,Last run: {text}
 app.4979d97c,one,Last run: {number} floor
 app.4979d97c,other,Last run: {number} floors
-app.7dfc29bd,,Last Tower vs. Your Best
 app.d38a7b63,,Last used {text}
 app.73b6e48a,,Later
 app.a6168786,,Latest Messages
@@ -626,6 +621,7 @@ app.7d2109f7,,Nobody has made it onto this board yet. Be the first!
 app.68f00238,,"Nobody is here, yet! 😭"
 app.dc937b59,,None
 app.c5622633,,None of your friends are on this board yet. Be the first!
+app.51d64ed8,,None of your friends are online right now.
 app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!
 app.764fde06,,Nope. Create One
 app.dd310e6d,,Not a Friend Yet
@@ -667,6 +663,7 @@ app.7212a25d,,"On your new device, open Messages and choose Restore Messages. Ty
 app.0a0b76cb,,"Once you have friends, you can message them here. Search for players above."
 app.0d21bd52,,Online
 app.fcc88544,,Online First
+app.39abe2a6,,Online Only
 app.3ddc34c1,,Only {text}'s friends can see the rest of this profile.
 app.cf7f0032,,Only {text}'s friends can view their stats.
 app.e381a512,,Only send it if you know {text} got a new device. Anyone signed in to their account can ask.
@@ -739,7 +736,6 @@ app.63e551f3,,Possible Outage
 app.ef0bd5bf,,Posted {text}
 app.75a9809c,,Prestige
 app.70d43f09,,Prestige {text}
-app.ee9b6844,,Prestige {text} of 100
 app.54a57c31,,Privacy
 app.506ff394,,Privacy Policy
 app.c63eb672,,Private
@@ -833,10 +829,12 @@ app.0aa01285,,Scan QR Code
 app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this {text}. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device."
 app.1dc262fe,,Scorpio
 app.a964a251,,"Scorpio is one of the most misunderstood signs of the zodiac. Because of its incredible passion and power, Scorpio is often mistaken for a fire sign. In fact, Scorpio is a water sign that derives its strength from the psychic, emotional realm."
+app.49c266ba,,Search
 app.200e65bc,,"Search by username to send a friend request. Friends can see each other's stats, and when they're online."
 app.c5f6679e,,Search Friends
 app.700cde80,,Search Friends and Players
 app.15443d71,,Search Messages
+app.e64ba865,,Search Players
 app.15cdb7c8,,Seasoned Empanada
 app.8f6fb4eb,,Security
 app.52ae534f,,Security Warning
@@ -878,8 +876,10 @@ app.cb6f7fe0,,Share My Best
 app.64414e19,,Share Photo
 app.51c51629,,Share Profile
 app.0df6f1ca,,Show
+app.f3409f3a,,Show Everyone
 app.a293ede9,,Show Latest Messages
 app.6a52bafa,,Show Messages in Notifications
+app.ba8a80fd,,Show More
 app.0ffdf7a5,,Show Older Conversations
 app.acf67635,,Show Star Sign
 app.3ee5d918,,Show Time
@@ -888,7 +888,6 @@ app.0d25d08b,,Showing {text1} of {text2}.
 app.ed3366da,,Showing what was saved {text}
 app.09a154db,,Showing what was saved just now
 app.16eb2a9f,,"Shown on your profile, under your name."
-app.564ee35d,,Shows its leaderboard
 app.d4d3c798,,Shows the message this answers
 app.39e82c69,,Shows their profile
 app.b024bc64,,Shows this board in Game Center
@@ -918,6 +917,7 @@ app.bec5597c,,Something went wrong on our end. Try again!
 app.d22592e2,,Something went wrong. Try again!
 app.7c6ed845,,Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!
 app.bec69036,,Sort
+app.5f220a09,,Sort and Filter
 app.a673edf3,,Sort Friends
 app.94a9eac4,,Spam
 app.9d9f6d97,,Spin
@@ -1105,6 +1105,7 @@ app.03909f98,,Turn On Notifications
 app.cd7835e4,,"Turning this feature on can slightly weaken your account security by saving data received by the server locally on your device. This is intended for solving problems and debugging, however, this information may reveal hints about your account: Don't share them with anyone!"
 app.bc074b60,,Two-Factor Authentication
 app.e66d5b59,,Type {text} to confirm
+app.952c8cf6,,Type 2 to 16 characters to search all players.
 app.c1f2a900,,Type a cool status…
 app.ba0fbf8d,,Type a longer word to search every conversation.
 app.1f164283,,Type a message first.
@@ -1184,6 +1185,7 @@ app.b1d91a8c,,Welcome! Let's get you started.
 app.bd95b437,,What Earned It
 app.a3e9a84f,,What's on your mind?
 app.c17a7a88,,"When a new device of yours shows a code, approve it here."
+app.3228d439,,Who's online shows up here once you're back online.
 app.eb1ca940,,Wise Empanada
 app.67df0b78,,"With Messages off, the app icon still counts them, and you're still told when a new device asks for them."
 app.be16a319,,Within the character limit

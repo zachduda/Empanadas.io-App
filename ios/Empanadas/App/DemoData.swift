@@ -130,7 +130,8 @@ enum DemoData {
         case "/v2/app/leaderboard.php": json(leaderboard)
         case "/v2/app/account.php": json(account)
         case "/v2/app/profile.php": json(SiteURLs.queryValue("id", in: url) == nil ? profile : palProfile)
-        case "/v2/app/friends.php": json(["ok": true, "api": 1, "total": 6, "online": 1, "has_more": false, "friends": friends])
+        case "/v2/app/friends.php": json(friendsPage(matching: SiteURLs.queryValue("q", in: url)))
+        case "/v2/app/search.php": json(search)
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
         case "/v2/app/messages.php":
@@ -306,6 +307,27 @@ enum DemoData {
         friend("flapjack", "66666666-6666-6666-6666-666666666666", state: "offline", label: "2 hours ago"),
         friend("towerqueen", "77777777-7777-7777-7777-777777777777", state: "offline", label: "1 day ago"),
     ] }
+
+    private static func friendsPage(matching query: String?) -> [String: Any] {
+        let found = friends.filter { friend in query.map { (friend["username"] as? String ?? "").contains($0) } ?? true }
+        return ["ok": true, "api": 1, "total": 6, "online": 1, "has_more": false, "friends": found]
+    }
+
+    /// For "pal": a friend, someone who asked to be one, and two others.
+    private static var search: [String: Any] {
+        func player(_ name: String, _ digit: String, _ relation: String, isPrivate: Bool = false) -> [String: Any] {
+            var player = friend(name, "\(digit)0000000-0000-4000-8000-000000000000", state: nil, label: nil)
+            player["relation"] = relation
+            player["private"] = isPrivate
+            player["accepts_requests"] = true
+            return player
+        }
+        var pal = friends[0]
+        pal["accepts_requests"] = true
+        return ["ok": true, "api": 1, "query": "pal", "page": 0, "has_more": false,
+                "results": [pal, player("palomino", "a", "incoming"), player("palette", "b", "none"),
+                            player("tropical_pal", "c", "none", isPrivate: true)]]
+    }
 
     private static var spinHistory: [[String: Any]] {
         let calendar = Calendar(identifier: .gregorian)

@@ -33,7 +33,7 @@ every player gets.
 | 3 | Tower | **Stack it sky-high.** Drop each empanada just right, and don't let the tower topple. |
 | 4 | Goop's Galaxy | **Blast the rat fleet.** Fire Goop's rainbow Purr Cannon and win back the stolen cheese. |
 | 5 | Games | **Jump right back in.** Pick up where you left off, with your best scores on every game. |
-| 6 | Home | **Every stat in one place.** Peppers, high scores and progress for all four games. |
+| 6 | Home | **Keep your streak alive.** Claim peppers every day, and find your best scores in one place. |
 | 7 | Leaderboards | **Climb the leaderboards.** See where you stand in Spin, Flappy, Tower and Goop's Galaxy. |
 | 8 | Home Screen widgets | **Right on your Home Screen.** Your best scores at a glance. Tap a game to jump straight in. |
 | 9 | Manage Game Data | **Never lose your progress.** Roll back to any save point, and undo it if you change your mind. |

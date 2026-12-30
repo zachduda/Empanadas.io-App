@@ -307,6 +307,7 @@ final class AppModel {
             settings.reset()
             ProfileCache.clear()
             unreadMessages = 0
+            seenAt = nil
             openConversation = nil
             unsentReply = nil
             PushNotifications.shared.signedOut()
@@ -539,7 +540,8 @@ final class AppModel {
         switch selectedTab {
         case .games: gamesPath.append(route)
         case .leaderboard: leaderboardPath.append(route)
-        default: homePath.append(route)
+        case .messages: messagesPath.append(route)
+        case .home: homePath.append(route)
         }
     }
 
@@ -944,6 +946,24 @@ final class AppModel {
     func cacheCleared() {
         offlineGames.forget()
         saveGamesForOffline()
+    }
+
+    @ObservationIgnored private var seenAt: Date?
+    /// The site counts a player as online for ten minutes.
+    private static let seenFor: TimeInterval = 550
+
+    /// While the app is in front: without it only a game being saved counts, and friends using the app look offline.
+    func staySeen() async {
+        while !Task.isCancelled {
+            if let seenAt, seenAt.isFresh(for: Self.seenFor) {
+                try? await Task.sleep(for: .seconds(Self.seenFor + seenAt.timeIntervalSinceNow))
+            } else if let seen = await account.markSeen() {
+                guard session == .signedIn else { return }
+                seenAt = seen
+            } else {
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 
     func watchServerStatus(every interval: TimeInterval) async {

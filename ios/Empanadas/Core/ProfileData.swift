@@ -303,7 +303,21 @@ struct PlayerProfile: Decodable, Equatable {
             label = friend.label
         }
 
+        init(_ player: PlayerSearch.Result) {
+            username = player.username
+            playerID = player.playerID
+            pfp = player.pfp
+            defaultPfp = player.defaultPfp
+        }
+
         var pictureURL: URL? { SiteURLs.resolve(pfp) }
+
+        var withoutPresence: Friend {
+            var friend = self
+            friend.state = nil
+            friend.label = nil
+            return friend
+        }
     }
 
     struct Friends: Decodable, Equatable {

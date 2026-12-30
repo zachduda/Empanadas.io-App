@@ -65,6 +65,7 @@ const { createResources, revisionOfDir } = require('./lib/resources');
 const { createServerStatus, PAGE: STATUS_PAGE } = require('./lib/serverstatus');
 const routes = require('./lib/routes');
 const { createVersusHub } = require('./lib/versushub');
+const { createPresence } = require('./lib/presence');
 const { toastXml, tagOf, createKept } = require('./lib/toasts');
 const { createNotices, wanted, SWITCHES: NOTICE_SWITCHES, DEFAULTS: NOTICE_DEFAULTS } = require('./lib/notices');
 
@@ -115,6 +116,9 @@ const RESTORE_SETTLE = 1000;
 const LINK_KEEP = 15 * 60 * 1000;
 // As often as the Messages screen's inbox, so a notification is never more than this late. An open conversation asks far more often (shell/js/screens/messages.js).
 const MESSAGES_POLL = 20 * 1000;
+const PRESENCE_POLL = 60 * 1000;
+// Away from the computer, in seconds.
+const AWAY_AFTER = 5 * 60;
 // For notifications only, unless a screen has asked since.
 const FRIENDS_FIRST = 15 * 1000;
 const FRIENDS_EVERY = 30 * 60 * 1000;
@@ -654,6 +658,7 @@ async function finishSignIn(link) {
 		await bridge.syncAtoB().catch(() => {});
 		runSignedInHandoff();
 		scheduleBundleSync(2000);
+		presence.check();
 		notifySession({ justSignedIn: true });
 		sendToShell('signin', { state: 'done' });
 		const waiting = linkAfterSignIn;
@@ -737,6 +742,7 @@ function markSignedOut(why) {
 
 // Whoever signs in next starts with none of the last player's.
 function forgetNotices() {
+	presence.forget();
 	pendingFriends = 0;
 	unreadMessages = 0;
 	lastMessageId = null;
@@ -1658,6 +1664,13 @@ async function checkMessages() {
 	if (result.ok) sendToShell('data', { key: 'conversations', result });
 }
 
+function isHere() {
+	return isSignedIn() && !bg && net.isOnline() && !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()
+		&& powerMonitor.getSystemIdleTime() < AWAY_AFTER;
+}
+
+const presence = createPresence({ isHere, markSeen: () => api.markSeen() });
+
 function startDashboardPoll() {
 	if (dashboardTimer) return;
 	syncVersusHub();
@@ -1667,6 +1680,10 @@ function startDashboardPoll() {
 	messagesTimer = setInterval(checkMessages, MESSAGES_POLL);
 	if (messagesTimer.unref) messagesTimer.unref();
 	setTimeout(checkMessages, 8000).unref?.();
+
+	const presenceTimer = setInterval(presence.check, PRESENCE_POLL);
+	if (presenceTimer.unref) presenceTimer.unref();
+	setTimeout(presence.check, 4000).unref?.();
 }
 
 function gamesStatus() {
@@ -3091,7 +3108,10 @@ function createShellWindow({ playOnLoad } = {}) {
 		sendToShell('window', { fullscreen: false });
 		sendGameState();
 	});
-	win.on('focus', () => sendToShell('window', { focused: true }));
+	win.on('focus', () => {
+		sendToShell('window', { focused: true });
+		presence.check();
+	});
 	win.on('blur', () => sendToShell('window', { focused: false }));
 	// The mouse's back button. Pages (the status sheet, a game) take it themselves.
 	win.on('app-command', (_event, command) => {
