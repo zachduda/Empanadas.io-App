@@ -317,6 +317,67 @@ final class PhotoTests: XCTestCase {
         for (index, data) in refused.enumerated() { XCTAssertNil(MessagePhoto.size(of: Data(data)), "\(index)") }
     }
 
+    private func film(_ frame: MessagePhoto.Frame, count: Int) -> Data {
+        MessagePhoto.joined(MessagePhoto.Film(size: frame.size, plays: 0, frames: Array(repeating: frame, count: count)))
+    }
+
+    func testAFilmLongerThanAnyIsMadeIsRefused() throws {
+        let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
+        let frame = MessagePhoto.Frame(x: 0, y: 0, size: try XCTUnwrap(MessagePhoto.size(of: webp)), delay: 40, webp: webp)
+        XCTAssertEqual(MessagePhoto.film(film(frame, count: MessagePhoto.mostFrames))?.frames.count, 300)
+        XCTAssertNil(MessagePhoto.size(of: film(frame, count: MessagePhoto.mostFrames + 1)))
+        XCTAssertNotNil(OpenedPhoto(film(frame, count: 2), side: 100)?.moving)
+        let one = try XCTUnwrap(OpenedPhoto(film(frame, count: 1), side: 100))
+        XCTAssertNil(one.moving, "nothing to play")
+    }
+
+    private func block(_ width: Int, _ height: Int, _ color: CGColor) throws -> Data {
+        let canvas = try XCTUnwrap(PhotoEncoder.canvas(MessagePhoto.Size(width: width, height: height)))
+        canvas.setFillColor(color)
+        canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(PhotoEncoder.webp(canvas, quality: 0.8))
+    }
+
+    func testAFilmIsDrawnNoLargerThanOneIsSent() async throws {
+        let red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), blue = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let size = MessagePhoto.Size(width: 3840, height: 128), small = MessagePhoto.Size(width: 64, height: 64)
+        let picture = MessagePhoto.joined(MessagePhoto.Film(size: size, frames: [
+            MessagePhoto.Frame(x: 0, y: 0, size: size, delay: 40, webp: try block(3840, 128, red)),
+            MessagePhoto.Frame(x: 3776, y: 64, size: small, delay: 40, webp: try block(64, 64, blue)),
+        ]))
+        let player = try XCTUnwrap(FilmPlayer(picture))
+        await player.draw(0)
+        let shown = await player.frame(1)
+        let frame = try XCTUnwrap(shown?.cgImage)
+        XCTAssertEqual([frame.width, frame.height], [1920, 64])
+        for (x, y, isBlue) in [(1892, 36, true), (1892, 4, false), (4, 36, false)] {
+            let colour = try pixel(UIImage(cgImage: try XCTUnwrap(frame.cropping(to: CGRect(x: x, y: y, width: 24, height: 24)))))
+            XCTAssertEqual(colour[2] > 128, isBlue, "\(x), \(y): \(colour)")
+            XCTAssertEqual(colour[0] > 128, !isBlue, "\(x), \(y): \(colour)")
+        }
+
+        // Shared, all of a long one are in memory at once.
+        let full = MessagePhoto.Frame(x: 0, y: 0, size: MessagePhoto.Size(width: 1920, height: 1080), delay: 40, webp: try block(1920, 1080, red))
+        let long = try XCTUnwrap(FilmPlayer(film(full, count: MessagePhoto.mostFrames), keepsFrames: true))
+        let kept = await long.frame(0)
+        let first = try XCTUnwrap(kept?.cgImage)
+        XCTAssertLessThan(first.width * first.height * 4 * MessagePhoto.mostFrames, 260 << 20)
+        XCTAssertEqual(Double(first.width) / Double(first.height), 16 / 9, accuracy: 0.01)
+        let whole = await FilmPlayer(film(full, count: MessagePhoto.mostFrames))?.frame(0)
+        XCTAssertEqual(whole?.cgImage?.width, 1920, "as it was sent where each is let go of")
+    }
+
+    func testAPictureOfSeveralIsSentAsTheOneItStandsFor() throws {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 2, nil) else { throw XCTSkip("no HEIC encoder here") }
+        CGImageDestinationSetProperties(destination, [kCGImagePropertyPrimaryImage: 1] as CFDictionary)
+        for color in [UIColor.red, .blue] { CGImageDestinationAddImage(destination, try XCTUnwrap(UIImage(data: picture(200, 160, color))?.cgImage), nil) }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let primary = CGImageSourceGetPrimaryImageIndex(try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil)))
+        let colour = try pixel(PhotoEncoder.prepare(data as Data, maxBytes: nil, webp: true).preview.still)
+        XCTAssertGreaterThan(colour[primary == 0 ? 0 : 2], 200, "\(primary): \(colour)")
+    }
+
     func testAPhotoTakenOutIsNoLongerCompressed() async throws {
         let app = makeApp()
         let conversation = await opened(app)
@@ -468,6 +529,27 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(PhotoSite.uploads.count, 1)
         XCTAssertEqual(PhotoSite.posts("send").map { $0["nonce"] }, [nonce, nonce])
         XCTAssertEqual(PhotoSite.posts("send").map { $0["photo"] }, [PhotoSite.uploads[0].id, PhotoSite.uploads[0].id])
+    }
+
+    func testAMessageWhoseAnswerWasLostIsShownOnce() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.drops = ["send"]
+        conversation.send(app: app)
+        try await wait { conversation.pending.first?.waiting == true }
+        let lost = try XCTUnwrap(UnsentMessages.load(player).first)
+
+        await conversation.poll(app: app)
+        XCTAssertTrue(conversation.pending.isEmpty)
+        XCTAssertEqual(conversation.messages.map(\.nonce), [lost.nonce])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1, "the site has it")
+
+        UnsentMessages.keep(PendingMessage(nonce: lost.nonce, text: lost.text, at: Date().addingTimeInterval(-700)), for: player)
+        let again = await opened(app)
+        XCTAssertTrue(again.pending.isEmpty, "not one to send by hand")
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
     }
 
     func testAPhotoTheSiteLetGoOfGoesUpAgainOnce() async throws {

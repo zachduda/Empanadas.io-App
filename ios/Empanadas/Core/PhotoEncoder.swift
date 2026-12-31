@@ -57,7 +57,9 @@ enum PhotoEncoder {
 
     /// The right way up, on white where it is see-through.
     private static func draw(_ source: CGImageSource, share: Double) -> CGContext? {
-        guard let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        // A HEIC may hold several, the one it stands for not always first.
+        let index = CGImageSourceGetPrimaryImageIndex(source)
+        guard let about = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let width = about[kCGImagePropertyPixelWidth] as? Int, let height = about[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return nil }
         var size = fit(width, height, share: share)
         let options: [CFString: Any] = [
@@ -65,7 +67,7 @@ enum PhotoEncoder {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) else { return nil }
         // Turned the right way up.
         if (image.width > image.height) != (size.width > size.height) { size = MessagePhoto.Size(width: size.height, height: size.width) }
         guard let context = canvas(size) else { return nil }

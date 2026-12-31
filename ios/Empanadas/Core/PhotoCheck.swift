@@ -20,8 +20,11 @@ actor PhotoCheck {
         let chosen = Set((0..<Self.looks).map { ($0 * last + (Self.looks - 1) / 2) / (Self.looks - 1) })
         for index in player.delays.indices {
             // Each goes over those before it, so all are drawn.
-            let frame = await player.frame(index)?.cgImage
-            if chosen.contains(index), let frame, flags(frame) { return true }
+            guard chosen.contains(index) else {
+                await player.draw(index)
+                continue
+            }
+            if let frame = await player.frame(index)?.cgImage, flags(frame) { return true }
         }
         return false
     }
