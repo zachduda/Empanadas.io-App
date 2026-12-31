@@ -530,10 +530,11 @@ enum UnsentMessages {
 
     static func keep(_ message: PendingMessage, for playerID: String) {
         var list = load(playerID)
-        let uploaded = list.first { $0.nonce == message.nonce }?.uploaded
-        list.removeAll { $0.nonce == message.nonce }
-        list.append(PendingMessage(nonce: message.nonce, text: message.text, at: message.at, replyTo: message.replyTo,
-                                   refused: message.refused, photo: message.photo, uploaded: uploaded))
+        // In its place: they go again in the order they are kept.
+        let index = list.firstIndex { $0.nonce == message.nonce }
+        let kept = PendingMessage(nonce: message.nonce, text: message.text, at: message.at, replyTo: message.replyTo,
+                                  refused: message.refused, photo: message.photo, uploaded: index.flatMap { list[$0].uploaded })
+        if let index { list[index] = kept } else { list.append(kept) }
         save(list, for: playerID)
     }
 
@@ -917,12 +918,19 @@ final class ConversationModel {
                 }
             }
             resendUnsent(app: app)
+            sendWaiting(app: app)
             if e2ee.on && plainLeft != 0 { startSealing(app: app) }
             await markRead(app: app)
         } catch {
             guard !Task.isCancelled else { return }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            if !loaded { self.error = error } else { offline = (error as? AccountError) == .network || !app.isOnline }
+            guard loaded else {
+                self.error = error
+                return
+            }
+            offline = (error as? AccountError) == .network || !app.isOnline
+            // On the kept copy they would seem gone until the site answers.
+            if offline { resendUnsent(app: app) }
         }
     }
 
@@ -948,20 +956,21 @@ final class ConversationModel {
             offline = false
             apply(thread)
             replaceAll(thread.changed)
-            // The site answered, though the system may never have said the connection went or came back.
-            sendWaiting(app: app)
-            await watchCopy(app: app)
             let known = Set(messages.map(\.id))
             let fresh = thread.messages.filter { !known.contains($0.id) }
             if !fresh.isEmpty || !thread.changed.isEmpty || theyAreTyping { noteActivity() }
-            if e2ee.on && plainLeft != 0 && !sealingHistory { startSealing(app: app) }
             if !fresh.isEmpty {
                 quietAppend = fillingIn
                 // One assignment: each change to the array saves and notifies.
                 messages = (messages + fresh).sorted { $0.id < $1.id }
                 if fresh.contains(where: { !$0.fromMe }) && !fillingIn { Haptics.play("light") }
-                await markRead(app: app)
+                dropArrived()
             }
+            // The site answered, though the system may never have said the connection went or came back.
+            sendWaiting(app: app)
+            await watchCopy(app: app)
+            if e2ee.on && plainLeft != 0 && !sealingHistory { startSealing(app: app) }
+            if !fresh.isEmpty { await markRead(app: app) }
         } catch is CancellationError {
             // The screen went or the app went to the back: not a sign of being offline.
         } catch {
@@ -996,6 +1005,7 @@ final class ConversationModel {
             siteHasMore = thread.hasMore
             hasMore = thread.hasMore
             olderFailed = false
+            dropArrived()
         } catch is CancellationError {
             // Scrolled away before the answer: the next time the top shows, it asks again.
         } catch {
@@ -1066,6 +1076,7 @@ final class ConversationModel {
         olderFailed = false
         reached = thread.messages.last?.id
         answered()
+        dropArrived()
     }
 
     private func apply(_ thread: MessageThread) {
@@ -1457,7 +1468,14 @@ final class ConversationModel {
         UnsentMessages.drop(message, for: playerID)
     }
 
+    /// Those the site has, though its answer was lost or is still on its way: shown once, and not sent again.
+    private func dropArrived() {
+        let arrived = Set((stored + messages).filter(\.fromMe).compactMap(\.nonce))
+        for message in UnsentMessages.load(playerID) where arrived.contains(message.nonce) { discard(message) }
+    }
+
     private func resendUnsent(app: AppModel) {
+        dropArrived()
         let stale = Date().addingTimeInterval(-Self.staleUnsent)
         let waiting = UnsentMessages.load(playerID).filter { saved in !pending.contains { $0.nonce == saved.nonce } }
             .map { saved -> PendingMessage in
@@ -1488,7 +1506,9 @@ final class ConversationModel {
             guard isCurrent else { return }
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
-            if !messages.contains(where: { $0.id == sent.message.id }) {
+            // One the site had already may be older than what shows, and comes with its page.
+            let isOlder = hasMore && sent.message.id < messages.first?.id ?? 0
+            if !isOlder, !messages.contains(where: { $0.id == sent.message.id }) {
                 messages = (messages + [sent.message]).sorted { $0.id < $1.id }
             }
             Haptics.play("light")

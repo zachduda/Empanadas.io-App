@@ -224,6 +224,49 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertEqual(UnsentMessages.load(player).map(\.text), ["old", "no"])
     }
 
+    func testAMessageTriedAgainKeepsItsPlace() async {
+        let app = makeApp()
+        let written = ["one", "two", "three"].map { PendingMessage(nonce: "nonce-again-" + $0, text: $0, at: Date()) }
+        for message in written + [written[0]] { UnsentMessages.keep(message, for: player) }
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two", "three"])
+    }
+
+    func testAWaitingMessageShowsWhenItsConversationIsOpenedOffline() async throws {
+        let app = makeApp()
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        try await wait { self.keptIDs().last == 200 }
+        LongSite.isOffline = true
+        first.draft = "from the tunnel"
+        first.send(app: app)
+        try await wait { first.pending.first?.waiting == true }
+
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        try await wait { conversation.pending.first?.waiting == true }
+        await conversation.load(app: app)
+        XCTAssertEqual(conversation.pending.map(\.text), ["from the tunnel"])
+        LongSite.isOffline = false
+        await conversation.load(app: app)
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["from the tunnel"])
+        XCTAssertEqual(conversation.messages.last?.text, "from the tunnel")
+    }
+
+    func testOneTheSiteHadAlreadyLeavesNoGap() async throws {
+        let app = makeApp()
+        LongSite.already = 20
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-lost1234", text: "message 20", at: Date()), for: player)
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        try await wait { UnsentMessages.load(self.player).isEmpty && conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.count, 1)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(151...200))
+        await conversation.loadOlder(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(101...200))
+    }
+
     func testAReplyThatDidNotSendKeepsWhatWasTyped() {
         let conversation = ConversationModel(playerID: player, name: "Jeff")
         conversation.restoreReply("on my way", nonce: "nonce-reply12")
@@ -410,6 +453,8 @@ final class LongSite: URLProtocol {
     nonisolated(unsafe) static var inbox: [(name: String, last: Int)] = []
     nonisolated(unsafe) static var marked: Set<String> = []
     nonisolated(unsafe) static var sent: [(text: String, nonce: String)] = []
+    /// The message a send is told it had made already.
+    nonisolated(unsafe) static var already: Int?
     nonisolated(unsafe) static var dropsNextGrant = false
     /// The kind of request whose answer, made as it comes in, waits for release().
     nonisolated(unsafe) static var held: String?
@@ -427,6 +472,7 @@ final class LongSite: URLProtocol {
         inbox = []
         marked = []
         sent = []
+        already = nil
         dropsNextGrant = false
         held = nil
         waiting = []
@@ -459,9 +505,9 @@ final class LongSite: URLProtocol {
             let form = request.form
             kind = form["action"] ?? ""
             if kind == "send" {
-                Self.count += 1
+                if Self.already == nil { Self.count += 1 }
                 Self.sent.append((form["text"] ?? "", form["nonce"] ?? ""))
-                body = #"{"ok":true,"api":1,"message":{"id":\#(Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
+                body = #"{"ok":true,"api":1,"message":{"id":\#(Self.already ?? Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
             } else if kind == "react" {
                 let id = form["message"] ?? "0", emoji = form["emoji"] ?? ""
                 let mine = emoji.isEmpty ? "null" : "\"" + emoji + "\""
