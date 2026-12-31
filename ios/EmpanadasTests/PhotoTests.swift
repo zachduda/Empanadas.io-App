@@ -520,7 +520,7 @@ final class PhotoTests: XCTestCase {
         try await attach([picture()], to: conversation)
         PhotoSite.drops = ["send"]
         conversation.send(app: app)
-        try await wait { conversation.pending.first?.waiting == true }
+        try await wait { conversation.pending.first?.waiting != nil }
         let nonce = try XCTUnwrap(conversation.pending.first?.nonce)
         XCTAssertNotNil(UnsentMessages.load(player).first?.uploaded)
 
@@ -537,7 +537,7 @@ final class PhotoTests: XCTestCase {
         try await attach([picture()], to: conversation)
         PhotoSite.drops = ["send"]
         conversation.send(app: app)
-        try await wait { conversation.pending.first?.waiting == true }
+        try await wait { conversation.pending.first?.waiting != nil }
         let lost = try XCTUnwrap(UnsentMessages.load(player).first)
 
         await conversation.poll(app: app)
@@ -550,6 +550,41 @@ final class PhotoTests: XCTestCase {
         let again = await opened(app)
         XCTAssertTrue(again.pending.isEmpty, "not one to send by hand")
         XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testADeviceAddedSinceTheFriendWasVerifiedIsAskedAbout() async throws {
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey)
+        defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey) }
+        PhotoSite.encrypted = true
+        let app = makeApp()
+        let conversation = await opened(app)
+        func say(_ words: String) {
+            conversation.draft = words
+            conversation.send(app: app)
+        }
+        conversation.setVerified(try await app.account.friendCode(player).devices, app: app)
+        XCTAssertEqual(conversation.check, .verified)
+        say("one")
+        try await wait { conversation.pending.isEmpty }
+
+        PhotoSite.another = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        await conversation.poll(app: app)
+        XCTAssertEqual(conversation.check, .changed(theirs: true, mine: false))
+        say("two")
+        say("three")
+        try await wait { conversation.pending.filter { $0.failed != nil }.count == 2 }
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+        let ask = try XCTUnwrap(conversation.consent)
+        XCTAssertEqual(ask.reason, "devices_changed")
+        await conversation.agree(to: ask, app: app)
+        XCTAssertTrue(conversation.pending.isEmpty)
+        XCTAssertEqual(conversation.check, .none)
+        XCTAssertEqual(conversation.messages.map(\.text), ["one", "two", "three"])
+
+        conversation.setVerified(try await app.account.friendCode(player).devices, app: app)
+        say("four")
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertNil(conversation.consent)
     }
 
     func testAPhotoTheSiteLetGoOfGoesUpAgainOnce() async throws {
@@ -624,7 +659,7 @@ final class PhotoTests: XCTestCase {
         try await attach([picture()], to: try XCTUnwrap(conversation))
         PhotoSite.isOffline = true
         conversation?.send(app: app)
-        try await wait { conversation?.pending.first?.waiting == true }
+        try await wait { conversation?.pending.first?.waiting != nil }
         conversation = nil
         UnsentPhotos.reread()
         MessageKeptFile.reread()
@@ -893,6 +928,9 @@ private final class PhotoSite: URLProtocol {
     nonisolated(unsafe) static var isOffline = false
     nonisolated(unsafe) static var theyHaveKeys = true
     nonisolated(unsafe) static var photos: String?
+    nonisolated(unsafe) static var encrypted = false
+    /// A second device of theirs.
+    nonisolated(unsafe) static var another: MessageCrypto.DeviceKey?
     /// Reasons to refuse the next ones with, by action.
     nonisolated(unsafe) static var refusals: [String: [String]] = [:]
     /// Actions whose next answer is lost.
@@ -913,6 +951,8 @@ private final class PhotoSite: URLProtocol {
         isOffline = false
         theyHaveKeys = true
         photos = #"{"max_bytes":1884188,"webp":true}"#
+        encrypted = false
+        another = nil
         refusals = [:]
         drops = []
         held = nil
@@ -1021,11 +1061,11 @@ private final class PhotoSite: URLProtocol {
             }
         } else if SiteURLs.queryValue("with", in: url) != nil {
             let after = SiteURLs.queryValue("after", in: url).flatMap { Int($0) } ?? 0
-            let theirs = Self.theyHaveKeys ? [["device": Self.theirs.device, "key": Self.theirs.publicKey]] : []
+            let theirs = Self.theyHaveKeys ? [Self.theirs, Self.another].compactMap { $0.map { ["device": $0.device, "key": $0.publicKey] } } : []
             var reply: [String: Any] = [
                 "with": ["id": Self.them, "username": "Jeff", "relation": "friends"], "can_message": true, "me": Self.me, "csrf": "token", "now": 1_764_147_700,
                 "messages": Self.messages.filter { $0.id > after }.map(\.body), "has_more": false,
-                "changed": Self.messages.filter { Self.changed.contains($0.id) }.map(\.body),
+                "changed": Self.messages.filter { Self.changed.contains($0.id) }.map(\.body), "e2ee": ["on": Self.encrypted],
                 "keys": ["mine": Self.myDevice.map { [["device": $0.device, "key": $0.key]] } ?? [], "theirs": theirs]]
             if let photos = Self.photos {
                 reply["photos"] = (try? JSONSerialization.jsonObject(with: Data(photos.utf8), options: .fragmentsAllowed)) ?? NSNull()

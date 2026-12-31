@@ -15,7 +15,7 @@ final class NotificationService: UNNotificationServiceExtension {
         let store = MessagePreviewStore.load()
         // Words kept out of notifications, or messages behind Face ID: who writes stays out of Siri's suggestions too.
         delivery.donates = store?.hidesText == false
-        if let body = MessagePreview.body(content.userInfo, store: store, key: MessagePreviewKeychain.key()) {
+        if let body = MessagePreview.body(content.userInfo, said: content.body, store: store, key: MessagePreviewKeychain.key()) {
             content.body = body
         }
         delivery.begin(content, handler: contentHandler)

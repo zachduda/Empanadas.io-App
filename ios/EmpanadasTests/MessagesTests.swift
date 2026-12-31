@@ -91,13 +91,15 @@ final class MessagesTests: XCTestCase {
         message.reactions = MessageReactions(mine: "\u{1F525}")
         message.untraced = true
         message.auto = true
+        message.stamp = MessageCrypto.Stamp(time: 1_764_147_601, own: 5)
         var sealed = DirectMessage(id: 8, fromMe: false, text: "", sent: nil)
         sealed.sealed = true
         var person = MessagePerson(playerID: player, username: "SpinQueen", pfp: "/pfp/sm/a.png")
         person.relation = .friends
         let copy = MessageCache.ThreadCopy(with: person, messages: [message, sealed], hasMore: true, canMessage: true,
                                            reason: nil, e2ee: ConversationEncryption(on: true, by: "me"),
-                                           sealed: [8], untraced: [7], since: Date(timeIntervalSince1970: 1_764_147_700))
+                                           sealed: [8], untraced: [7], since: Date(timeIntervalSince1970: 1_764_147_700),
+                                           stamps: [7: MessageCrypto.Stamp(time: 1_764_147_601, own: 5)])
         let back = try JSONDecoder().decode(MessageCache.ThreadCopy.self, from: JSONEncoder().encode(copy))
         XCTAssertEqual(back.restored(), [message, sealed])
         XCTAssertEqual(back.with, person)
@@ -364,6 +366,10 @@ final class MessagesTests: XCTestCase {
 
     // MARK: - End-to-end encryption
 
+    /// From before the site stopped taking v1 and v2.
+    private let before = MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: nil,
+                                               sent: Date(timeIntervalSince1970: 1_764_147_600))
+
     /// Sealed by the site's dm_e2ee.js (WebCrypto): the same envelope opens here with CryptoKit.
     func testOpensWhatTheWebsiteSealed() throws {
         let raw = try XCTUnwrap(Data(base64Encoded: "0dC3WSEjltHRQ0zk/6oLtmGk+WftUG0CDLAEY2of6jw="))
@@ -371,7 +377,18 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(key.publicKey, "BJySk2mUFBTAxTG7T3VGkLKLrkMH-O2QMt3InX4vRKwtds6X8VuMXy9hcn8TUN-hvckLnnSr17kdpDvPqI6NNWE")
         XCTAssertEqual(key.device, "5da9260c6a62f8190d3450017166de11")
         let sealed = #"{"v":1,"epk":"BMiicLDXtPKmXckn7VOks_2NxkCfomN42KwCvhb0hboel0MOdcP4t_7Bj5JpkfQaDWdh39r_3DvuXpu_nmGXINo","c":"6MuaFPkJ4HedzgZgArUt30XbFS-EoG_HOTqqFeh338e1cv4v7IM","k":{"5da9260c6a62f8190d3450017166de11":"JOQg8DeSu4KcNsh_cZXSjilz521DQLcqgw7YVe0XHR4ejVkJpyp5--lbieslnqV2pWacymdv1v0MpVZJ"}}"#
-        XCTAssertEqual(try MessageCrypto.open(sealed, with: key), "vector ✓")
+        XCTAssertEqual(try MessageCrypto.open(sealed, with: key, context: before), "vector ✓")
+        XCTAssertThrowsError(try MessageCrypto.open(sealed, with: key), "not without knowing when it was sent")
+    }
+
+    func testOldEnvelopesOpenOnlyFromBeforeTheSiteStoppedTakingThem() throws {
+        let key = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let old = try MessageCrypto.seal("x", for: [MessageKeys.Device(device: key.device, key: key.publicKey)])
+        func opens(_ sent: Date?) -> Bool {
+            (try? MessageCrypto.open(old, with: key, context: .init(sender: before.sender, recipient: before.recipient, nonce: nil, sent: sent))) == "x"
+        }
+        XCTAssertTrue(opens(MessageCrypto.oldUntil.addingTimeInterval(-1)))
+        for never in [MessageCrypto.oldUntil, Date(timeIntervalSince1970: 0), nil] { XCTAssertFalse(opens(never), String(describing: never)) }
     }
 
     /// Sealed by dm_e2ee.js as v2, bound to who sent it to whom under which nonce.
@@ -380,11 +397,13 @@ final class MessagesTests: XCTestCase {
         let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: raw))
         XCTAssertEqual(key.device, "c08f623b8645a994283c89ca3e418eb0")
         let sealed = #"{"v":2,"epk":"BOizHQ_GQpmCVSOCAl8JxylsAFBDS5IGMaYbeN8zFJPbfzooq3WRbeEhWvhZkEwqE5tq_oFfcRf8uozJu38flUs","spk":"BAYLP98bebwkt_shBu89px_r85JNClaqTR17sb0vMZT1I5WOmd2WZa16KzOD-YVxXfAxr5Jvhvpd1M1wavl2RRs","c":"GIBKsYPJMttPhcWAMIvLcKYVJ3BJdLuWmDh8ZvQ-yhNEEer50isegBk","k":{"c08f623b8645a994283c89ca3e418eb0":"_PCHVTIqU2V4Kk51RcKK9RfXbuapMcTuCigavlYcMtC02fpjF4N8cyfWZMcCbTEueW2_eo1MBfYY1_Lr"}}"#
-        let context = MessageCrypto.Context(sender: "AB12CD34-0000-1111-2222-333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "nonce-vector1")
+        let context = MessageCrypto.Context(sender: "AB12CD34-0000-1111-2222-333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "nonce-vector1",
+                                            sent: Date(timeIntervalSince1970: 1_764_147_600))
         XCTAssertEqual(try MessageCrypto.open(sealed, with: key, context: context), "vector v2 ✓")
+        let then = Date(timeIntervalSince1970: 1_764_147_600)
         for wrong in [
-            MessageCrypto.Context(sender: "0123456789abcdef0123456789abcdef", recipient: "ab12cd34000011112222333344445555", nonce: "nonce-vector1"),
-            MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "another-one"),
+            MessageCrypto.Context(sender: "0123456789abcdef0123456789abcdef", recipient: "ab12cd34000011112222333344445555", nonce: "nonce-vector1", sent: then),
+            MessageCrypto.Context(sender: "ab12cd34000011112222333344445555", recipient: "0123456789abcdef0123456789abcdef", nonce: "another-one", sent: then),
         ] {
             XCTAssertThrowsError(try MessageCrypto.open(sealed, with: key, context: wrong)) {
                 XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload, "not as another direction or message")
@@ -404,6 +423,48 @@ final class MessagesTests: XCTestCase {
         let opened = try MessageCrypto.opening(sealed, with: key, context: context)
         XCTAssertEqual(opened, MessageCrypto.Opened(text: "vector v3 ✓", words: "vector v3 ✓", franking: "ySxVBsBvHAGUhgseNDxHVw_L0Ulmx1YALdKf7X_xCsI", version: 3))
         XCTAssertThrowsError(try MessageCrypto.open(sealed, with: key, context: MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "another-one")))
+    }
+
+    /// Sealed by dm_e2ee.js with its time and what it follows.
+    func testReadsTheTimeTheWebsiteSealed() throws {
+        let key = MessageCrypto.DeviceKey(privateKey: try P256.KeyAgreement.PrivateKey(rawRepresentation: try XCTUnwrap(Data(base64Encoded: "xbIhL8CDVyBKnqPJQSQ3olt5uxLFezRoNqGa/6JSECA="))))
+        let sealed = #"{"v":3,"epk":"BDcNR-kTDbWfcATuLg_ddylESGd8-CnJ1NSO7hI8gTRH5VVaisESqj_4n7w0_njAg40UnXxBZ5jmEP3xE1pAkuM","spk":"BO8U8t2PysWUmns1mjuBxC3jAXyI71yUWA1kveNi1x019MHExsJEs3rUsthCsDtaCxEbwB7JfB7D24-W7dMe97g","c":"sWtNHiSLv6bsTpUOnpslE5SP3GKUcUXLiqAHuNCGjw-1R0T06keUtJoI9N5SI1MPGWklTGHatiJKxFNxzi3xNqvTn2bl0jgidLVjy8088JpgbOY_sDg_z8K_g2SZ_Hocpo2cjD-b_UPtEirZUY0VDKe3o1QHnnc5IpTtUA8gz-3mmYdY9NshiJQ17d7tiz5JHpxHeL_RLlN1LqQGFwmmD198CGW9WCQj4wgnEUls3QT_9qqVmD2jTzu_vpI0TnZjWawLoeXdTXmuscSTubSz_5xonB4-ynxkYA9TxuuVEgyQSAMXXQ9HgjAm8tCAZH4uwEaIiXjha6oLmv0nI8Dt4HfIW-6iINnbo3NsJoKlWAnHCrn_Vzqsf4O2mqQ","k":{"c08f623b8645a994283c89ca3e418eb0":"6rD178fjsYWZcywkQo1f4sLTEPIAxYmiFZlv638mIFa5Y-YrsMpD3zMIbbhxamvJZk6m2Y6ao1IjlJTX"},"m":"aPqTjRrqgKAeSU94dO7EUG883vUgzi36W5i-es2tEQY"}"#
+        let (one, other) = ("ab12cd34000011112222333344445555", "0123456789abcdef0123456789abcdef")
+        let opened = try MessageCrypto.opening(sealed, with: key, context: MessageCrypto.Context(sender: one, recipient: other, nonce: "nonce-stamp1"))
+        XCTAssertEqual(opened.text, "vector time ✓")
+        XCTAssertEqual(opened.stamp, MessageCrypto.Stamp(time: 1_798_761_600, own: 227955652, other: 3601095986))
+        XCTAssertEqual(MessageCrypto.reference(MessageCrypto.Context(sender: one, recipient: other, nonce: "nonce-before")), 227955652)
+        XCTAssertEqual(MessageCrypto.reference(MessageCrypto.Context(sender: other, recipient: one, nonce: "nonce-theirs")), 3601095986)
+    }
+
+    func testATimeIsSealedInWithTheWords() throws {
+        let key = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let devices = [MessageKeys.Device(device: key.device, key: key.publicKey)]
+        let context = MessageCrypto.Context(sender: before.sender, recipient: before.recipient, nonce: "nonce-1")
+        let stamp = MessageCrypto.Stamp(time: 1_798_761_600, own: 7, other: .max)
+        func seen(_ cipher: String) throws -> MessageCrypto.Stamp? { try MessageCrypto.opening(cipher, with: key, context: context).stamp }
+        XCTAssertEqual(try seen(try MessageCrypto.seal("x", for: devices, from: key, context: context, stamp: stamp)), stamp)
+        XCTAssertNil(try seen(try MessageCrypto.seal("x", for: devices, from: key, context: context)), "from a client that says none")
+        XCTAssertNil(try seen(try MessageCrypto.reseal("x", for: devices, from: key, context: context).cipher))
+        let photo = MessageCrypto.Photo(key: MessageCrypto.base64URL(Data(count: 32)), sha256: MessageCrypto.base64URL(Data(count: 32)), bytes: 41, width: 3, height: 2)
+        let withPhoto = try MessageCrypto.seal(MessageText.photoWords(""), for: devices, from: key, context: context, photo: photo, stamp: stamp)
+        XCTAssertEqual(try MessageCrypto.opening(withPhoto, with: key, context: context).photo?.width, 3)
+        XCTAssertEqual(try seen(withPhoto), stamp)
+    }
+
+    /// Made by dm_e2ee.js's verifyCode().
+    func testAFriendCodeMatchesTheWebsites() throws {
+        let one = (player: "ab12cd34000011112222333344445555", devices: [String(repeating: "a", count: 32), "5da9260c6a62f8190d3450017166de11"])
+        let other = (player: "01234567-89ab-cdef-0123-456789abcdef", devices: ["c08f623b8645a994283c89ca3e418eb0"])
+        let code = MessageCrypto.verifyCode(one, other)
+        XCTAssertEqual(code, "JPRHZ6Y57XH7EE48AJC5VRBJ0D9PPJTH")
+        XCTAssertEqual(MessageCrypto.verifyCode(other, (one.player, one.devices.reversed())), code, "the same from the other side")
+        XCTAssertNotEqual(MessageCrypto.verifyCode(one, (other.player, other.devices + [String(repeating: "b", count: 32)])), code)
+        XCTAssertEqual(MessageCrypto.verifyCode(one, (other.player, [])), "", "no device, no code")
+        XCTAssertEqual(MessageCrypto.verifyLink(code), "https://empanadas.io/v2/messages#verify=JPRHZ6Y57XH7EE48AJC5VRBJ0D9PPJTH")
+        XCTAssertEqual(MessageCrypto.verifyCode(scanned: MessageCrypto.verifyLink(code)), code)
+        XCTAssertNil(MessageCrypto.verifyCode(scanned: "https://empanadas.io/v2/messages#pair=0123456789"))
+        XCTAssertNil(MessageCrypto.pairCode(scanned: MessageCrypto.verifyLink(code)))
     }
 
     /// A reseal (r: 1) the website made: its own labels, so it opens as resealed and never as a message sealed when sent.
@@ -674,6 +735,60 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil)?.theirs, 1)
     }
 
+    func testAVerifiedFriendsNewDeviceIsNotTheirsUntilVerified() {
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey)
+        defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey) }
+        func device(_ letter: String) -> MessageKeys.Device { MessageKeys.Device(device: String(repeating: letter, count: 32), key: letter) }
+        func check(_ mine: [String], _ theirs: [String], account: Int = 7) -> MessageDeviceBook.Check {
+            MessageDeviceBook.check(account: account, player: "p", keys: MessageKeys(mine: mine.map(device), theirs: theirs.map(device)), own: device("0").device)
+        }
+        XCTAssertEqual(check(["0", "1"], ["a"]), .none)
+        MessageDeviceBook.setVerified(.init(theirs: [device("a").device, device("b").device], mine: [device("1").device]), account: 7, player: "p")
+        XCTAssertEqual(check(["0", "1"], ["a"]), .verified, "one of theirs left")
+        XCTAssertEqual(check(["0", "1"], ["a", "c"]), .changed(theirs: true, mine: false))
+        XCTAssertEqual(check(["0", "1", "2"], ["b"]), .changed(theirs: false, mine: true))
+        XCTAssertEqual(check(["0", "1"], ["c"], account: 8), .none)
+        MessageDeviceBook.trustOwn([device("2").device], account: 8)
+        XCTAssertEqual(check(["0", "2"], ["a"]), .changed(theirs: false, mine: true))
+        MessageDeviceBook.trustOwn([device("2").device], account: 7)
+        XCTAssertEqual(check(["0", "2"], ["a"]), .verified)
+        MessageDeviceBook.setVerified(nil, account: 7, player: "p")
+        XCTAssertEqual(check(["0"], ["a"]), .none)
+    }
+
+    func testWhatTheSiteAndAMessageDisagreeOnIsSaid() {
+        let (me, them) = ("0123456789abcdef0123456789abcdef", "ab12cd34000011112222333344445555")
+        let noon = Date(timeIntervalSince1970: 1_798_800_000)
+        func message(_ id: Int, _ fromMe: Bool, stamp: MessageCrypto.Stamp? = nil, plain: Bool = false) -> DirectMessage {
+            var out = DirectMessage(id: id, fromMe: fromMe, text: "x", sent: noon, read: true)
+            out.nonce = "nonce-\(id)"
+            out.cipher = plain ? nil : "{}"
+            out.stamp = stamp
+            return out
+        }
+        func reference(_ id: Int, _ fromMe: Bool) -> UInt32 {
+            MessageCrypto.reference(.init(sender: fromMe ? me : them, recipient: fromMe ? them : me, nonce: "nonce-\(id)"))
+        }
+        func stamp(_ late: TimeInterval = 0, own: UInt32 = 0, other: UInt32 = 0) -> MessageCrypto.Stamp {
+            .init(time: UInt32(noon.timeIntervalSince1970 + late), own: own, other: other)
+        }
+        func notes(_ messages: [DirectMessage], encrypted: Bool = true) -> [Int: [MessageNote]] {
+            MessageNote.all(in: messages, encrypted: encrypted, me: me, partner: them)
+        }
+        XCTAssertEqual(notes([message(1, false), message(2, true, stamp: stamp(own: 99, other: reference(1, false)))]), [:], "one that isn't here isn't known to be later")
+        XCTAssertEqual(notes([message(1, false, plain: true)]), [1: [.plain]])
+        XCTAssertEqual(notes([message(1, false, plain: true)], encrypted: false), [:])
+        XCTAssertEqual(notes([message(1, false, stamp: stamp(-599)), message(2, false, stamp: stamp(600))]), [:])
+        XCTAssertEqual(notes([message(1, false, stamp: stamp(-7200))]), [1: [.time(noon.addingTimeInterval(-7200))]])
+        XCTAssertEqual(notes([message(1, false, stamp: stamp(own: reference(2, false))), message(2, false, stamp: stamp())]), [1: [.order]])
+        XCTAssertEqual(notes([message(1, false, stamp: stamp(other: reference(3, true))), message(3, true)]), [1: [.order]])
+        var gone = message(1, false, stamp: stamp(-7200))
+        gone.deleted = true
+        XCTAssertEqual(notes([gone]), [:])
+        XCTAssertTrue(MessageNote.covers([.plain, .time(noon)], [.time(noon.addingTimeInterval(5))]))
+        XCTAssertFalse(MessageNote.covers([], [.plain]))
+    }
+
     func testANewPINSealsTheSameRecoveryKey() throws {
         let made = try MessageCrypto.newRecovery("482913", iterations: 100_000)
         let again = Dictionary(uniqueKeysWithValues: try MessageCrypto.rewrapRecovery(made.key, code: "771204", iterations: 100_000))
@@ -846,9 +961,9 @@ final class MessagesTests: XCTestCase {
         let key = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
         let devices = [MessageKeys.Device(device: key.device, key: key.publicKey)]
         // v1, sealed as a client that tidies nothing might.
-        XCTAssertEqual(try MessageCrypto.open(try MessageCrypto.seal("a\u{0007}b\n\n\n\n\nc", for: devices), with: key), "ab\n\nc")
-        XCTAssertEqual(try MessageCrypto.open(try MessageCrypto.seal(" \n ", for: devices), with: key), "\u{2026}")
-        let long = try MessageCrypto.open(try MessageCrypto.seal(String(repeating: "x", count: 3000), for: devices), with: key)
+        XCTAssertEqual(try MessageCrypto.open(try MessageCrypto.seal("a\u{0007}b\n\n\n\n\nc", for: devices), with: key, context: before), "ab\n\nc")
+        XCTAssertEqual(try MessageCrypto.open(try MessageCrypto.seal(" \n ", for: devices), with: key, context: before), "\u{2026}")
+        let long = try MessageCrypto.open(try MessageCrypto.seal(String(repeating: "x", count: 3000), for: devices), with: key, context: before)
         XCTAssertEqual(long.unicodeScalars.count, MessageText.maxLength)
         XCTAssertEqual(MessageText.cleaned("a\u{202E}b\u{FEFF}\u{2066}c"), "abc")
     }
@@ -881,13 +996,13 @@ final class MessagesTests: XCTestCase {
             MessageKeys.Device(device: theirs.device, key: theirs.publicKey),
             swapped,
         ])
-        XCTAssertEqual(try MessageCrypto.open(sealed, with: mine), "hola 🌮\nthere")
-        XCTAssertEqual(try MessageCrypto.open(sealed, with: theirs), "hola 🌮\nthere")
-        XCTAssertThrowsError(try MessageCrypto.open(sealed, with: stranger)) {
+        XCTAssertEqual(try MessageCrypto.open(sealed, with: mine, context: before), "hola 🌮\nthere")
+        XCTAssertEqual(try MessageCrypto.open(sealed, with: theirs, context: before), "hola 🌮\nthere")
+        XCTAssertThrowsError(try MessageCrypto.open(sealed, with: stranger, context: before)) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .notForDevice, "a key under someone else's id is left out")
         }
         let tampered = sealed.replacingOccurrences(of: #""c":""#, with: #""c":"AAAA"#)
-        XCTAssertThrowsError(try MessageCrypto.open(tampered, with: mine)) {
+        XCTAssertThrowsError(try MessageCrypto.open(tampered, with: mine, context: before)) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload)
         }
         XCTAssertThrowsError(try MessageCrypto.seal("nobody", for: [swapped])) {
@@ -1472,7 +1587,8 @@ private final class MessagesSite: URLProtocol {
                 status = 403
                 body = #"{"ok":false,"api":1,"reason":"not_friends"}"#
             } else {
-                body = #"{"ok":true,"api":1,"message":{"id":9,"from_me":true,"text":"locked","cipher":"{}","sent":1764147600,"read":false},"duplicate":false}"#
+                let message: [String: Any] = ["id": 9, "from_me": true, "cipher": form["cipher"] ?? "{}", "nonce": form["nonce"] ?? "", "sent": 1_764_147_600]
+                body = (try? JSONSerialization.data(withJSONObject: ["ok": true, "api": 1, "message": message])).map { String(decoding: $0, as: UTF8.self) } ?? ""
             }
         } else if SiteURLs.queryValue("with", in: url) != nil {
             Self.gets.append(url.absoluteString)

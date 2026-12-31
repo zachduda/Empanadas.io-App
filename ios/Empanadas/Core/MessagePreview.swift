@@ -6,6 +6,8 @@ enum MessagePreview {
     /// PUSH_SEALED_BODY on the site.
     static let hidden = String(localized: "Sent you a message.")
     static let maxLength = 240
+    /// What the site writes for one it can't read, in each language it writes in.
+    private static let sealed: Set<String> = ["Sent you a message.", "Sent you a photo.", "Te envió un mensaje.", "Te envió una foto."]
 
     /// Who a message is from, nil for any other notification and a deleted message's.
     static func sender(_ userInfo: [AnyHashable: Any]) -> (id: String, name: String, picture: URL?)? {
@@ -24,21 +26,25 @@ enum MessagePreview {
         return url
     }
 
-    /// The words to show, or nil to leave what the site wrote.
-    static func body(_ userInfo: [AnyHashable: Any], store: MessagePreviewStore?, key: Data?) -> String? {
+    /// The words to show, or nil to leave `said`, what the site wrote.
+    static func body(_ userInfo: [AnyHashable: Any], said: String = "", store: MessagePreviewStore?, key: Data?) -> String? {
         guard let store, let sender = sender(userInfo), let dm = userInfo["dm"] as? [String: Any] else { return nil }
         if store.hidesText { return hidden }
+        if let text = opened(dm, from: sender.id, store: store, key: key) { return line(text) }
+        guard store.encrypted?.contains(sender.id) == true, !said.isEmpty, !sealed.contains(said) else { return nil }
+        return String(localized: "Not encrypted: \(said)")
+    }
+
+    private static func opened(_ dm: [String: Any], from sender: String, store: MessagePreviewStore, key: Data?) -> String? {
         guard let cipher = dm["cipher"] as? String, let key,
               let own = (try? P256.KeyAgreement.PrivateKey(rawRepresentation: key)).map(MessageCrypto.DeviceKey.init) else { return nil }
         // A notification's is always sealed for this device: one that reaches it through a grant could be the site's own.
         guard MessageCrypto.granter(cipher, device: own.device) == nil else { return nil }
         // As the inbox: words said to be theirs but sealed on a device not seen before aren't shown until the conversation is opened.
-        if let known = store.known[sender.id], !known.isEmpty {
+        if let known = store.known[sender], !known.isEmpty {
             guard let sealer = MessageCrypto.sealedBy(cipher), known.contains(sealer) else { return nil }
         }
-        let context = MessageCrypto.Context(sender: sender.id, recipient: store.me, nonce: dm["nonce"] as? String)
-        guard let text = try? MessageCrypto.open(cipher, with: own, context: context) else { return nil }
-        return line(text)
+        return try? MessageCrypto.open(cipher, with: own, context: MessageCrypto.Context(sender: sender, recipient: store.me, nonce: dm["nonce"] as? String))
     }
 
     static func line(_ text: String) -> String {

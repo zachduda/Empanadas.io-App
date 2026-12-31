@@ -113,6 +113,9 @@ extension ConversationView {
         }
         .closesOnNavigation(Binding(get: { viewingPhoto != nil }, set: { if !$0 { viewingPhoto = nil } }))
         .fullScreenCover(item: $viewingPhoto) { PhotoViewer(message: $0, sender: name) }
+        .onChange(of: viewingPhoto.flatMap { conversation.message($0.id)?.deleted } ?? false) { _, deleted in
+            if deleted { viewingPhoto = nil }
+        }
         .dropDestination(for: DroppedPhoto.self) { dropped, _ in
             guard conversation.takesPhotos, conversation.editing == nil, !dropped.isEmpty else { return false }
             conversation.attach(dropped.map { photo in { photo.data } })

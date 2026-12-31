@@ -56,15 +56,19 @@ extension ConversationView {
                  ? String(localized: "New messages between you and \(name) will be sent without encryption, for both of you. Messages already encrypted stay that way.")
                  : String(localized: "Only you and \(name) will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you."))
         }
-        .confirmationDialog("Send Without Encryption?", isPresented: Binding(
-            get: { conversation.plainAsk != nil },
-            set: { if !$0 { conversation.plainAsk = nil } }
-        ), titleVisibility: .visible) {
-            Button("Send as Plain Text", role: .destructive) {
-                Task { await conversation.sendPlain(app: model) }
+        .confirmationDialog(conversation.consent?.isPlain == false ? String(localized: "Send to a New Device?") : String(localized: "Send Without Encryption?"),
+                            isPresented: Binding(
+            get: { conversation.consent != nil },
+            set: { if !$0 { conversation.consent = nil } }
+        ), titleVisibility: .visible, presenting: conversation.consent) { ask in
+            if !ask.isPlain { Button("Verify Again") { verifyingFriend = true } }
+            Button(ask.isPlain ? String(localized: "Send as Plain Text") : String(localized: "Send Anyway"), role: .destructive) {
+                Task { await conversation.agree(to: ask, app: model) }
             }
-        } message: {
-            Text("This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with \(name). Plain text can be read by Empanadas.io.")
+        } message: { ask in
+            Text(ask.isPlain
+                 ? String(localized: "This conversation was end-to-end encrypted, but Empanadas.io now says encryption is off. If you didn't expect that, cancel and check with \(name). Plain text can be read by Empanadas.io.")
+                 : String(localized: "Since you verified \(name), a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with \(name) another way first."))
         }
         .confirmationDialog("Delete This Message?", isPresented: Binding(
             get: { deleting != nil },

@@ -22,7 +22,8 @@ enum MessagePreviews {
     static func sync() {
         guard let account = MessageKeychain.sessionAccount, let me = MessageStore.owner else { return }
         let hides = hidesText
-        MessagePreviewStore.save(MessagePreviewStore(me: me, hidesText: hides, known: hides ? [:] : MessageDeviceBook.theirs(account: account)))
+        MessagePreviewStore.save(MessagePreviewStore(me: me, hidesText: hides, known: hides ? [:] : MessageDeviceBook.theirs(account: account),
+                                                     encrypted: hides ? nil : MessageDeviceBook.encrypted(account: account)))
         if hides {
             MessagePreviewKeychain.set(nil)
         } else if let own = MessageKeychain.existing(for: account) {

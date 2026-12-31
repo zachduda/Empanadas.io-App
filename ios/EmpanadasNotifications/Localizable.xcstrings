@@ -11,6 +11,16 @@
         }
       }
     },
+    "Not encrypted: %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cifrar: %@"
+          }
+        }
+      }
+    },
     "Played %@" : {
       "localizations" : {
         "es" : {

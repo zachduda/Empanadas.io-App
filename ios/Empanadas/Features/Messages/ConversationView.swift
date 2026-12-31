@@ -31,6 +31,7 @@ struct ConversationView: View {
     @State var showingProfile = false
     @State var deleting: DirectMessage?
     @State var confirmingEncryption = false
+    @State var verifyingFriend = false
     @State var gettingHistory = false
     @State var historyStart = MessageHistoryModel.Start.restore
     @State var historyHintSeen = false
@@ -77,6 +78,7 @@ struct ConversationView: View {
             var revision: Int
             var unreadFrom: Int?
             var revealed: Int?
+            var encrypted: Bool
         }
         var key: Key?
         var rows: [Row] = []
@@ -87,11 +89,14 @@ struct ConversationView: View {
     struct Grouping: Equatable {
         var joinsPrevious = false
         var joinsNext = false
+        /// A run's are under its last.
+        var notes: [MessageNote] = []
     }
 
     enum Row: Identifiable {
         case encrypted
         case devices(NewDevices)
+        case unverified(theirs: Bool)
         case history
         case copy
         case day(Date)
@@ -108,6 +113,7 @@ struct ConversationView: View {
             switch self {
             case .encrypted: "encrypted"
             case .devices: "devices"
+            case .unverified: "unverified"
             case .history: "history"
             case .copy: "copy"
             case .day(let date): "day-\(date.timeIntervalSince1970)"
@@ -159,6 +165,8 @@ struct ConversationView: View {
 
     var body: some View {
         photoScreens
+        .closesOnNavigation($verifyingFriend)
+        .sheet(isPresented: $verifyingFriend) { VerifyFriendView(conversation: conversation, name: name) }
         .closesOnNavigation(Binding(get: { reactingTo != nil }, set: { if !$0 { reactingTo = nil } }))
         .sheet(item: $reactingTo) { message in
             ReactionPicker(mine: message.reactions.mine) { emoji in
@@ -187,10 +195,11 @@ struct ConversationView: View {
                         .accessibilityLabel(conversation.muted?.text ?? String(localized: "Muted"))
                 }
                 if conversation.loaded && conversation.e2ee.on {
-                    Image(systemName: "lock.fill")
+                    let verified = conversation.check == .verified
+                    Image(systemName: verified ? "checkmark.shield.fill" : "lock.fill")
                         .font(.caption2)
                         .foregroundStyle(Palette.secondaryText)
-                        .accessibilityLabel("End-to-end encrypted")
+                        .accessibilityLabel(verified ? String(localized: "End-to-end encrypted and verified") : String(localized: "End-to-end encrypted"))
                 }
             }
             if let sub, !sub.isEmpty {
@@ -232,6 +241,12 @@ struct ConversationView: View {
                     Button { confirmingEncryption = true } label: {
                         Label(conversation.e2ee.on ? String(localized: "Turn Off Encryption") : String(localized: "Turn On Encryption"),
                               systemImage: conversation.e2ee.on ? "lock.open" : "lock")
+                    }
+                    if conversation.e2ee.on {
+                        Button { verifyingFriend = true } label: {
+                            Label("Verify \(name)", systemImage: "checkmark.shield")
+                            if conversation.check == .verified { Text("Verified") }
+                        }
                     }
                 }
                 Button(role: .destructive) { confirmingDelete = true } label: {

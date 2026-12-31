@@ -21,6 +21,14 @@ enum MessageDeviceBook {
         guard all.contains(slot) != on else { return }
         if on { all.append(slot) } else { all.removeAll { $0 == slot } }
         UserDefaults.standard.set(all, forKey: encryptedKey)
+        MessagePreviews.sync()
+    }
+
+    /// Every friend this account's conversation with was seen encrypted (MessagePreviews).
+    @MainActor
+    static func encrypted(account: Int) -> [String] {
+        let prefix = String(account) + ":"
+        return (UserDefaults.standard.stringArray(forKey: encryptedKey) ?? []).filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }.sorted()
     }
 
     private struct Entry: Codable, Equatable {
@@ -92,6 +100,57 @@ enum MessageDeviceBook {
                                mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
         // Yours are said too: one you didn't add can read what you send.
         return fresh.theirs > 0 || fresh.theirsRecovery || fresh.mine > 0 || fresh.mineRecovery ? fresh : nil
+    }
+}
+
+/// Friends whose code the viewer compared (VerifyFriendView), by account and player.
+extension MessageDeviceBook {
+    static let verifiedKey = "messageVerified"
+
+    /// Every device and backup messages were sealed for then.
+    struct Verified: Codable, Equatable {
+        var theirs: [String]
+        var mine: [String]
+    }
+
+    enum Check: Equatable {
+        case none, verified
+        /// Whose have one that wasn't there then.
+        case changed(theirs: Bool, mine: Bool)
+    }
+
+    @MainActor
+    private static func verified() -> [String: Verified] {
+        UserDefaults.standard.data(forKey: verifiedKey).flatMap { try? JSONDecoder().decode([String: Verified].self, from: $0) } ?? [:]
+    }
+
+    @MainActor
+    private static func save(_ all: [String: Verified]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: verifiedKey)
+    }
+
+    @MainActor
+    static func check(account: Int, player: String, keys: MessageKeys, own: String?) -> Check {
+        guard let then = verified()[String(account) + ":" + player] else { return .none }
+        let theirs = keys.theirs.contains { !then.theirs.contains($0.device) }
+        let mine = keys.mine.contains { $0.device != own && !then.mine.contains($0.device) }
+        return theirs || mine ? .changed(theirs: theirs, mine: mine) : .verified
+    }
+
+    /// Nil: no longer.
+    @MainActor
+    static func setVerified(_ devices: Verified?, account: Int, player: String) {
+        var all = verified()
+        all[String(account) + ":" + player] = devices
+        save(all)
+    }
+
+    /// The viewer's own, for every friend they verified.
+    @MainActor
+    static func trustOwn(_ devices: [String], account: Int) {
+        var all = verified()
+        for (slot, then) in all where slot.hasPrefix(String(account) + ":") { all[slot]?.mine = Set(then.mine).union(devices).sorted() }
+        save(all)
     }
 }
 

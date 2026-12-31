@@ -208,6 +208,7 @@ extension AccountAPI {
         _ = try await messagesPost([("action", "recovery_set")] + made.2)
         if secret == nil { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(made.0)
+        trustOwn([made.0])
         startBackup(key, MessageKeys.Device(device: made.0, key: made.1))
         return secret != nil || !iCloud
     }
@@ -317,6 +318,7 @@ extension AccountAPI {
                                     ("passkey_auth", sealed["auth"] ?? ""), ("passkey_sealed", sealed["sealed"] ?? "")])
         if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(key.device)
+        trustOwn([key.device])
         startBackup(own, MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
@@ -478,6 +480,7 @@ extension AccountAPI {
         let key = try await ownMessageKey()
         try Task.checkCancellation()
         try notRestoring()
+        trustOwn([ask.device])
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), pair: ask.device)
     }
 

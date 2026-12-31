@@ -15,14 +15,14 @@ extension AccountAPI {
         await preopen(inbox.conversations.compactMap { conversation in
             guard !conversation.last.deleted, let cipher = conversation.last.cipher,
                   let ctx = context(fromMe: conversation.last.fromMe, partner: PlayerID.raw(conversation.with.playerID) ?? "",
-                                    nonce: conversation.last.nonce) else { return nil }
+                                    nonce: conversation.last.nonce, sent: conversation.last.sent) else { return nil }
             return (cipher, ctx)
         }, key: key)
         for index in inbox.conversations.indices {
             let last = inbox.conversations[index].last
             guard !last.deleted, let cipher = last.cipher else { continue }
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
-            let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce)
+            let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce, sent: last.sent)
             if let opened = openMessage(cipher, key: key, context: ctx),
                last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner) {
                 inbox.conversations[index].last.preview = MessageText.line(opened.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -67,6 +67,7 @@ extension AccountAPI {
             thread.newDevices = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device,
                                                              ownRecovery: ownRecovery)
         }
+        if thread.e2ee.on { thread.check = check(of: raw) }
         var key: MessageCrypto.DeviceKey?
         if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
         let known = knownDevices(player: raw, keys: thread.keys)
@@ -111,7 +112,7 @@ extension AccountAPI {
     private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>), partner: String) -> DirectMessage {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
-        let who = signersOf(cipher, slot: slot(cipher, context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)))
+        let who = signersOf(cipher, slot: slot(cipher, context(of: out, partner: partner)))
         if let sealer = who.sealer {
             out.untraced = out.resealed && !out.late
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
@@ -150,12 +151,27 @@ extension AccountAPI {
     }
 
     /// Whose device book to ask: known before the key is loaded (a reply from a notification).
-    private var bookAccount: Int? { messageKey?.account ?? MessageKeychain.sessionAccount }
+    var bookAccount: Int? { messageKey?.account ?? MessageKeychain.sessionAccount }
 
     /// Which a v2 envelope must have been sealed as.
-    private func context(fromMe: Bool, partner: String, nonce: String?) -> MessageCrypto.Context? {
+    private func context(fromMe: Bool, partner: String, nonce: String?, sent: Date?) -> MessageCrypto.Context? {
         guard let me, !partner.isEmpty else { return nil }
-        return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce)
+        return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce, sent: sent)
+    }
+
+    private func context(of message: DirectMessage, partner: String) -> MessageCrypto.Context? {
+        context(fromMe: message.fromMe, partner: partner, nonce: message.nonce, sent: message.sent)
+    }
+
+    private func follow(_ message: DirectMessage, partner: String) {
+        guard message.kind == nil, message.nonce != nil, message.id > newest[partner]?[message.fromMe]?.id ?? 0,
+              let ctx = context(of: message, partner: partner) else { return }
+        newest[partner, default: [:]][message.fromMe] = (message.id, MessageCrypto.reference(ctx))
+    }
+
+    private func stamp(for playerID: String) -> MessageCrypto.Stamp {
+        MessageCrypto.Stamp(time: UInt32(clamping: Int(Date().timeIntervalSince1970)),
+                            own: newest[playerID]?[true]?.reference ?? 0, other: newest[playerID]?[false]?.reference ?? 0)
     }
 
     /// `plainOk`: sent as plain text even though this conversation was encrypted here before (refused "encryption_off" otherwise). `photo`: the site's id for it (uploadPhoto) and what opens it.
@@ -171,10 +187,7 @@ extension AccountAPI {
         if let photo { fields.append(("photo", photo.id)) }
         let reply = try await wordsPost(to, text: body, fields: fields, seal: photo != nil, nonce: nonce, plainOk: plainOk, photo: photo?.opens)
         var sent = try Self.decode(SentMessage.self, reply)
-        if let cipher = sent.message.cipher {
-            if photo == nil, let ctx = context(fromMe: sent.message.fromMe, partner: to, nonce: sent.message.nonce) { keepOwn(body, Self.openedKey(cipher, ctx)) }
-            sent.message = reveal(sent.message, key: messageKey?.key, partner: to)
-        }
+        sent.message = reveal(sent.message, key: messageKey?.key, partner: to)
         return sent
     }
 
@@ -213,19 +226,17 @@ extension AccountAPI {
         return data
     }
 
-    /// POST action=edit, within a minute of sending. `encrypted`: the message was, so the edit is too. `nonce`: the message's own, which the edit is bound to.
+    /// POST action=edit, within a minute of sending. `encrypted`: the message was, so the edit is too. `nonce` and `stamp`: the message's own, which the edit keeps.
     func editMessage(_ messageID: Int, with playerID: String, text: String, encrypted: Bool = false,
-                     nonce: String? = nil, plainOk: Bool = false) async throws -> DirectMessage {
+                     nonce: String? = nil, stamp: MessageCrypto.Stamp? = nil, plainOk: Bool = false) async throws -> DirectMessage {
         let with = try Self.uuidField(playerID)
         guard messageID > 0 else { throw MessageRefusal(reason: "not_found") }
         let body = MessageText.cleaned(text)
         guard MessageText.isVisible(body) else { throw MessageRefusal(reason: "empty") }
         let reply = try await wordsPost(with, text: body, fields: [("action", "edit"), ("message", String(messageID))],
-                                        seal: encrypted, nonce: nonce ?? "", plainOk: plainOk)
-        let message = try Self.decode(ChangedMessage.self, reply).message
-        guard let cipher = message.cipher else { return message }
-        if let ctx = context(fromMe: message.fromMe, partner: with, nonce: message.nonce) { keepOwn(body, Self.openedKey(cipher, ctx)) }
-        return reveal(message, key: nil, partner: with)
+                                        seal: encrypted, nonce: nonce ?? "", plainOk: plainOk,
+                                        stamp: stamp ?? MessageCrypto.Stamp(time: UInt32(clamping: Int(Date().timeIntervalSince1970))))
+        return reveal(try Self.decode(ChangedMessage.self, reply).message, key: messageKey?.key, partner: with)
     }
 
     /// POST action=e2ee. This device's key goes first, so there is one to seal for.
@@ -257,7 +268,7 @@ extension AccountAPI {
         }
         let recipients = batch.keys.all + [MessageKeys.Device(device: key.device, key: key.publicKey)]
         let work = batch.plain.compactMap { message -> (id: Int, text: String, context: MessageCrypto.Context)? in
-            guard message.fromMe, let ctx = context(fromMe: true, partner: raw, nonce: message.nonce) else { return nil }
+            guard message.fromMe, let ctx = context(of: message, partner: raw) else { return nil }
             return (message.id, message.text, ctx)
         }
         let epoch = keyEpoch
@@ -401,6 +412,7 @@ extension AccountAPI {
         MessagePreviews.forget()
         conversationKeys = [:]
         conversationE2ee = [:]
+        newest = [:]
         conversationAsks = [:]
         historyJob = nil
         ownRecovery = []
@@ -411,7 +423,7 @@ extension AccountAPI {
     }
 
     private static func openedKey(_ cipher: String, _ context: MessageCrypto.Context) -> String {
-        cipher + "|" + context.sender + "|" + context.recipient + "|" + context.nonce
+        cipher + "|" + context.sender + "|" + context.recipient + "|" + context.nonce + (context.takesOld ? "|old" : "")
     }
 
     /// openMessage's key for it: by context when there is one.
@@ -426,7 +438,7 @@ extension AccountAPI {
         return found
     }
 
-    /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again. Without a context (no `me` yet) only a v1 envelope opens.
+    /// Keyed by envelope and what it was opened as: an edit is a new envelope, and the same envelope said to be something else is opened again.
     private func openMessage(_ cipher: String, key: MessageCrypto.DeviceKey?, context: MessageCrypto.Context?) -> MessageCrypto.Opened? {
         let slot = slot(cipher, context)
         if let known = opened[slot] { return known }
@@ -440,16 +452,11 @@ extension AccountAPI {
         opened[slot] = got
     }
 
-    /// Just sealed here: known without opening it.
-    private func keepOwn(_ words: String, _ slot: String) {
-        keep(MessageCrypto.Opened(text: words, words: words, franking: nil, version: 3), in: slot)
-    }
-
     /// A page of encrypted messages is opened off the main thread, so a first load doesn't hold up scrolling and taps; what `reveal` then asks for is already in `opened`. A few are not worth the hop.
     private func preopen(_ messages: [DirectMessage], key: MessageCrypto.DeviceKey?, partner: String) async {
         await preopen(messages.compactMap { message in
             guard !message.deleted, let cipher = message.cipher,
-                  let ctx = context(fromMe: message.fromMe, partner: partner, nonce: message.nonce) else { return nil }
+                  let ctx = context(of: message, partner: partner) else { return nil }
             return (cipher, ctx)
         }, key: key)
     }
@@ -484,15 +491,17 @@ extension AccountAPI {
 
     private func reveal(_ message: DirectMessage, key: MessageCrypto.DeviceKey?, partner: String) -> DirectMessage {
         var out = message
+        follow(out, partner: partner)
         if out.deleted { MessageSearchIndex.remove(id: out.id) }
         guard !out.deleted, let cipher = out.cipher else { return out }
-        let ctx = context(fromMe: out.fromMe, partner: partner, nonce: out.nonce)
+        let ctx = context(of: out, partner: partner)
         if let got = openMessage(cipher, key: key, context: ctx) {
             out.text = got.text
             out.late = got.resealed
             out.sealed = false
             out.photo = got.photo
             out.photoBroken = got.photoBroken
+            out.stamp = got.stamp
             if ctx != nil, out.id > 0, got.franking != nil { franked[out.id] = got }
             if out.kind == nil { MessageSearchIndex.add(player: partner, message: out) }
         } else {
@@ -503,8 +512,8 @@ extension AccountAPI {
         return out
     }
 
-    private func wordsPost(_ playerID: String, text: String, fields: [(String, String)], seal: Bool = false,
-                           nonce: String = "", plainOk: Bool = false, photo: MessageCrypto.Photo? = nil) async throws -> Data {
+    private func wordsPost(_ playerID: String, text: String, fields: [(String, String)], seal: Bool = false, nonce: String = "",
+                           plainOk: Bool = false, photo: MessageCrypto.Photo? = nil, stamp: MessageCrypto.Stamp? = nil) async throws -> Data {
         var seal = seal
         if me == nil || conversationE2ee[playerID] == nil
             || ((seal || conversationE2ee[playerID] == true) && conversationKeys[playerID] == nil) {
@@ -516,10 +525,12 @@ extension AccountAPI {
                 let key = try await ownMessageKey()
                 let own = MessageKeys.Device(device: key.device, key: key.publicKey)
                 guard let me else { throw AccountError.unavailable("no account uuid") }
+                if case .changed = check(of: playerID) { throw MessageRefusal(reason: "devices_changed") }
                 let cipher: String
                 do {
                     cipher = try MessageCrypto.seal(text, for: (conversationKeys[playerID] ?? MessageKeys()).all + [own], from: key,
-                                                    context: MessageCrypto.Context(sender: me, recipient: playerID, nonce: nonce), photo: photo)
+                                                    context: MessageCrypto.Context(sender: me, recipient: playerID, nonce: nonce), photo: photo,
+                                                    stamp: stamp ?? self.stamp(for: playerID))
                 } catch {
                     throw MessageRefusal(reason: "no_keys")
                 }

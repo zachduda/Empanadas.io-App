@@ -83,7 +83,8 @@ extension AccountAPI {
             let extra = try? JSONDecoder().decode(RefusalKeys.self, from: data)
             throw MessageRefusal(reason: reason, maxLength: intValue(object?["max_length"]) ?? MessageText.maxLength,
                                  keys: extra?.keys, e2ee: extra?.e2ee, sealed: extra?.sealed ?? false,
-                                 attemptsLeft: intValue(object?["attempts_left"]), status: status, kept: object?["kept"] as? Bool ?? false)
+                                 attemptsLeft: intValue(object?["attempts_left"]), status: status,
+                                 retryAfter: intValue(object?["retry_after"]), kept: object?["kept"] as? Bool ?? false)
         default:
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
             throw AccountError.unavailable(reason)

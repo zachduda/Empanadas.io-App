@@ -17,6 +17,7 @@ final class MessageDeliveryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        UnsentMessages.pauses = [5, 15, 45]
         MessageKeychain.inMemory = nil
         UserDefaults.standard.removeObject(forKey: Preferences.signedInKey)
         OfflineStore.clear()
@@ -192,7 +193,7 @@ final class MessageDeliveryTests: XCTestCase {
         LongSite.isOffline = true
         conversation.draft = "from the tunnel"
         conversation.send(app: app)
-        try await wait { conversation.pending.first?.waiting == true }
+        try await wait { conversation.pending.first?.waiting != nil }
         let nonce = try XCTUnwrap(conversation.pending.first?.nonce)
         LongSite.isOffline = false
 
@@ -240,11 +241,11 @@ final class MessageDeliveryTests: XCTestCase {
         LongSite.isOffline = true
         first.draft = "from the tunnel"
         first.send(app: app)
-        try await wait { first.pending.first?.waiting == true }
+        try await wait { first.pending.first?.waiting != nil }
 
         let conversation = ConversationModel(playerID: player, name: "Jeff")
         await conversation.load(app: app)
-        try await wait { conversation.pending.first?.waiting == true }
+        try await wait { conversation.pending.first?.waiting != nil }
         await conversation.load(app: app)
         XCTAssertEqual(conversation.pending.map(\.text), ["from the tunnel"])
         LongSite.isOffline = false
@@ -252,6 +253,111 @@ final class MessageDeliveryTests: XCTestCase {
         try await wait { conversation.pending.isEmpty }
         XCTAssertEqual(LongSite.sent.map(\.text), ["from the tunnel"])
         XCTAssertEqual(conversation.messages.last?.text, "from the tunnel")
+    }
+
+    private func send(_ texts: [String], in conversation: ConversationModel, _ app: AppModel) {
+        for text in texts {
+            conversation.draft = text
+            conversation.send(app: app)
+        }
+    }
+
+    func testLaterMessagesWaitForTheFirst() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.drops = 1
+        send(["one", "two", "three"], in: conversation, app)
+        try await wait { conversation.pending.filter { $0.waiting != nil }.count == 3 }
+        XCTAssertTrue(LongSite.sent.isEmpty, "the others weren't tried without it")
+        await conversation.poll(app: app)
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two", "three"])
+        XCTAssertEqual(conversation.messages.suffix(3).map(\.text), ["one", "two", "three"])
+    }
+
+    func testTooManyAtOnceGoByThemselvesInOrder() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        conversation.appeared(app: app)
+        LongSite.refusals = [(429, #"{"ok":false,"api":1,"reason":"rate_limited","retry_after":1}"#)]
+        send(["one", "two"], in: conversation, app)
+        try await wait { conversation.pending.first?.waiting != nil }
+        XCTAssertNil(conversation.pending.first?.failed)
+        await conversation.poll(app: app)
+        XCTAssertTrue(LongSite.sent.isEmpty, "not before the site said")
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two"])
+    }
+
+    func testTooManyForTheHourWaitsForThePlayer() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.refusals = [(429, #"{"ok":false,"api":1,"reason":"rate_limited","retry_after":2400}"#)]
+        send(["one", "two"], in: conversation, app)
+        try await wait { conversation.pending.map(\.text) == ["one"] && conversation.pending.first?.failed != nil }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["two"])
+        conversation.retry(try XCTUnwrap(conversation.pending.first), app: app)
+        try await wait { conversation.pending.isEmpty }
+    }
+
+    func testTheSitesTroubleIsWaitedOutThenLeftToThePlayer() async throws {
+        UnsentMessages.pauses = [0.05, 0.05]
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        conversation.appeared(app: app)
+        let trouble = (status: 500, body: "<html>Internal Server Error</html>")
+        LongSite.refusals = [trouble, trouble]
+        send(["one", "two"], in: conversation, app)
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two"])
+
+        LongSite.refusals = [trouble, trouble, trouble]
+        send(["three", "four"], in: conversation, app)
+        try await wait { conversation.pending.map(\.text) == ["three"] && conversation.pending.first?.failed != nil }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two", "four"])
+    }
+
+    func testOneRefusedForGoodHoldsNothing() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.refusals = [(422, #"{"ok":false,"api":1,"reason":"too_long","max_length":3}"#)]
+        send(["long", "ok"], in: conversation, app)
+        try await wait { conversation.pending.count == 1 }
+        XCTAssertEqual(conversation.pending.first?.refused, "too_long")
+        XCTAssertEqual(LongSite.sent.map(\.text), ["ok"])
+    }
+
+    func testUnsentOnesGoAheadOfWhatIsWrittenMeanwhile() async throws {
+        let app = makeApp()
+        let first = ConversationModel(playerID: player, name: "Jeff")
+        await first.load(app: app)
+        try await wait { self.keptIDs().last == 200 }
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-before12", text: "before", at: Date()), for: player)
+
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        LongSite.held = "newest"
+        let loading = Task { await conversation.load(app: app) }
+        try await wait { LongSite.isHolding }
+        send(["after"], in: conversation, app)
+        try await wait { LongSite.sent.count == 2 }
+        LongSite.release()
+        await loading.value
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(LongSite.sent.map(\.text), ["before", "after"])
+    }
+
+    func testAClosedConversationWaitsOutTooManyAtOnce() async throws {
+        let app = makeApp()
+        for text in ["one", "two"] { UnsentMessages.keep(PendingMessage(nonce: "nonce-closed-" + text, text: text, at: Date()), for: player) }
+        LongSite.refusals = [(429, #"{"ok":false,"api":1,"reason":"rate_limited","retry_after":1}"#)]
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["one", "two"])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
     }
 
     func testOneTheSiteHadAlreadyLeavesNoGap() async throws {
@@ -455,6 +561,9 @@ final class LongSite: URLProtocol {
     nonisolated(unsafe) static var sent: [(text: String, nonce: String)] = []
     /// The message a send is told it had made already.
     nonisolated(unsafe) static var already: Int?
+    /// What the next sends are answered, one each, and how many more never reach the site.
+    nonisolated(unsafe) static var refusals: [(status: Int, body: String)] = []
+    nonisolated(unsafe) static var drops = 0
     nonisolated(unsafe) static var dropsNextGrant = false
     /// The kind of request whose answer, made as it comes in, waits for release().
     nonisolated(unsafe) static var held: String?
@@ -473,6 +582,8 @@ final class LongSite: URLProtocol {
         marked = []
         sent = []
         already = nil
+        refusals = []
+        drops = 0
         dropsNextGrant = false
         held = nil
         waiting = []
@@ -497,6 +608,7 @@ final class LongSite: URLProtocol {
         }
         func value(_ name: String) -> Int? { SiteURLs.queryValue(name, in: url).flatMap { Int($0) } }
         let kind: String
+        var status = Self.status
         var body = #"{"ok":true,"api":1}"#
         if url.path().hasSuffix("/account.php") {
             kind = "account"
@@ -504,7 +616,13 @@ final class LongSite: URLProtocol {
         } else if request.httpMethod == "POST" {
             let form = request.form
             kind = form["action"] ?? ""
-            if kind == "send" {
+            if kind == "send", Self.drops > 0 {
+                Self.drops -= 1
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                return
+            } else if kind == "send", !Self.refusals.isEmpty {
+                (status, body) = Self.refusals.removeFirst()
+            } else if kind == "send" {
                 if Self.already == nil { Self.count += 1 }
                 Self.sent.append((form["text"] ?? "", form["nonce"] ?? ""))
                 body = #"{"ok":true,"api":1,"message":{"id":\#(Self.already ?? Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
@@ -556,7 +674,7 @@ final class LongSite: URLProtocol {
             body = #"{"ok":true,"api":1,"conversations":[\#(rows.joined(separator: ","))],"has_more":\#(rest.count > 2),"next":\#(rest.prefix(2).last?.last ?? 0),"unread":\#(Self.marked.count),"blocked":[],"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
         }
         if Self.status != 200 { body = "<html>Internal Server Error</html>" }
-        let response = HTTPURLResponse(url: url, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
         nonisolated(unsafe) let me = self
         let answer = {
             me.client?.urlProtocol(me, didReceive: response, cacheStoragePolicy: .notAllowed)
