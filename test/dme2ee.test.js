@@ -1,6 +1,6 @@
 'use strict';
 
-// lib/dme2ee.js history on a new device: grants, the recovery key under a PIN, and pairing codes.
+// lib/dme2ee.js: what a message says about when it was sent, codes friends compare, and history on a new device (grants, the recovery key under a PIN, pairing codes).
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -25,6 +25,9 @@ const withGrant = (cipher, device, g) => {
 	data.g = Object.assign({}, data.g || {}, { [device]: g });
 	return JSON.stringify(data);
 };
+
+// The shortest thing whose header reads as a JPEG of 640 by 480.
+const jpeg = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 17, 8, 1, 0xE0, 2, 0x80, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]), Buffer.alloc(3000, 'a'), Buffer.from([0xFF, 0xD9])]);
 
 async function setup() {
 	const old = await dme2ee.newDeviceKey(true);
@@ -166,11 +169,52 @@ check('what was granted can be granted on (through the recovery key)', async () 
 	assert.strictEqual(await dme2ee.open(onward, fresh, ctx), 'from before');
 });
 
+// The first second after the site stopped taking v1 and v2.
+const OLD_UNTIL = Date.UTC(2026, 11, 20, 12) / 1000;
+
 check('older envelopes take grants too', async () => {
 	const { old, theirs, fresh } = await setup();
 	const v1 = await dme2ee.seal('old style', [listed(old), listed(theirs)]);
 	const granted = withGrant(v1, fresh.device, await dme2ee.grant(v1, old, listed(fresh)));
-	assert.strictEqual(await dme2ee.open(granted, fresh, ctx), 'old style');
+	assert.strictEqual(await dme2ee.open(granted, fresh, { ...ctx, sent: OLD_UNTIL - 1 }), 'old style');
+});
+
+check('an older envelope opens only as sent before the site stopped taking them', async () => {
+	const { old, theirs, cipher } = await setup();
+	const v1 = await dme2ee.seal('old style', [listed(old), listed(theirs)]);
+	for (const sent of [OLD_UNTIL, undefined, null, 0, 'soon']) {
+		await assert.rejects(dme2ee.open(v1, theirs, { ...ctx, sent }), (e) => e.message === 'bad_payload', String(sent));
+		assert.strictEqual(await dme2ee.open(cipher, theirs, { ...ctx, sent }), 'from before', 'v3 says so itself');
+	}
+	assert.strictEqual(await dme2ee.open(v1, theirs, { ...ctx, sent: OLD_UNTIL - 1 }), 'old style');
+});
+
+check('a message says when it was sent and after which; one without says nothing', async () => {
+	const { old, theirs, cipher } = await setup();
+	assert.strictEqual((await dme2ee.opening(cipher, theirs, ctx)).stamp, null, 'as older apps make them');
+	const stamp = { time: 1798700000, own: await dme2ee.reference(ctx), other: 0 };
+	const made = await dme2ee.seal('now', [listed(old), listed(theirs)], { from: old, ...ctx, stamp });
+	assert.deepStrictEqual((await dme2ee.opening(made, theirs, ctx)).stamp, stamp);
+	const photo = await dme2ee.sealPhoto(jpeg);
+	const pictured = await dme2ee.seal('now', [listed(old), listed(theirs)], { from: old, ...ctx, stamp, photo: photo.info });
+	const got = await dme2ee.opening(pictured, theirs, ctx);
+	assert.deepStrictEqual([got.stamp, got.photo.width], [stamp, 640], 'with a photo too');
+	const other = await dme2ee.reference({ ...ctx, nonce: 'nonce-grant2' });
+	assert.ok(Number.isInteger(other) && other !== stamp.own);
+	assert.strictEqual(await dme2ee.reference({ ...ctx, sent: 5 }), stamp.own, 'whatever the site says of its time');
+});
+
+check('friends see one code, made of every device either has', async () => {
+	const { old, theirs, fresh } = await setup();
+	const mine = { player: ME, devices: [old.device, fresh.device] }, other = { player: THEM, devices: [theirs.device] };
+	const code = await dme2ee.verifyCode(mine, other);
+	assert.match(code, /^[0-9A-HJKMNP-TV-Z]{32}$/);
+	assert.strictEqual(await dme2ee.verifyCode({ player: 'AB12CD34-0000-1111-2222-333344445555', devices: other.devices }, { player: ME, devices: [fresh.device, old.device, old.device] }), code, 'on either side, in any order');
+	assert.notStrictEqual(await dme2ee.verifyCode({ player: ME, devices: [old.device] }, other), code);
+	assert.strictEqual(await dme2ee.verifyCode(mine, { player: THEM, devices: [] }), '', 'none without a device on both');
+	assert.strictEqual(dme2ee.verifyCodeFrom(dme2ee.verifyLink(code)), code);
+	assert.strictEqual(dme2ee.verifyCodeFrom(dme2ee.pairLink('ABCDEFGHJK')), null);
+	assert.strictEqual(dme2ee.verifyCodeFrom(dme2ee.verifyLink(code.slice(1))), null);
 });
 
 check('a PIN is digits, four or more', () => {

@@ -132,12 +132,12 @@ export function createPhotos({ scroller, them, onOpen, onReport }) {
 			paint(v);
 			return v.box;
 		},
-		// The same picture, now the site's: src, where it is from now on.
+		// The same picture, now the site's: src, where it is from now on. Without it, it is fetched as any other.
 		sent(pending, m, src) {
 			const v = views.get(keyOf(pending));
 			views.delete(keyOf(pending));
-			if (!v || !m.photo || m.photo.broken) return;
-			if (src) v.full = src;
+			if (!v || !src || !m.photo || m.photo.broken) return;
+			v.full = src;
 			views.set(keyOf(m), v);
 		},
 		// Whether Save and Copy can do anything with it.
@@ -159,10 +159,10 @@ export async function pngOf(src) {
 	return new Uint8Array(await blob.arrayBuffer());
 }
 
-// caption: nodes. onSave, onCopy, onMenu: left out for one not sent yet. onMenu(close): more to do with it; close() first for what needs the conversation.
+// caption: nodes. onSave, onCopy, onMenu: left out for one not sent yet. onMenu(close): more to do with it; close() first for what needs the conversation. Returns close(), or null under a dialog.
 export function viewPhoto({ src, name, caption, onSave, onCopy, onMenu, onClose }) {
 	const root = document.getElementById('modal-root');
-	if (root.firstChild) return;
+	if (root.firstChild) return null;
 	const close = () => {
 		document.removeEventListener('keydown', onKey, true);
 		if (!viewer.isConnected) return;
@@ -190,4 +190,5 @@ export function viewPhoto({ src, name, caption, onSave, onCopy, onMenu, onClose 
 	document.addEventListener('keydown', onKey, true);
 	replace(root, viewer);
 	done.focus();
+	return close;
 }

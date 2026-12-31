@@ -522,6 +522,14 @@ try {
 	failures.push('shell/js/format.js and shell/js/chart.js test suite failed');
 }
 
+console.log('unsent messages');
+
+try {
+	execFileSync(process.execPath, [path.join(root, 'test', 'outbox.test.js')], { stdio: 'inherit' });
+} catch (err) {
+	failures.push('shell/js/outbox.js and shell/js/messagechecks.js test suite failed');
+}
+
 console.log('links');
 
 try {

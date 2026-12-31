@@ -6,7 +6,9 @@ import { act, get, load, errorState, skeleton } from '../data.js';
 import { plural } from '../format.js';
 import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
-import { PAIR_LINK, pairCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
+import { PAIR_LINK, pairCodeFrom, verifyCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
+import { CONSENT, createOutbox } from '../outbox.js';
+import { noteText, notesOf } from '../messagechecks.js';
 import { openAboutMessages } from '../aboutmessages.js';
 import { createPhotos, photoName, photoWidth, pngOf, viewPhoto } from '../photos.js';
 import { PICTURES, attach, attachedTo, detach, drawAttached, forgetAttached, onAttached, picturesIn, takeAttached } from '../attachments.js';
@@ -16,7 +18,6 @@ const THREAD_POLL = 4000;
 const INBOX_POLL = 20000;
 // A gap this long between two messages gets the time written between them.
 const GAP = 15 * 60;
-const STALE_UNSENT = 600;
 
 function tidy(text) {
 	return String(text === undefined || text === null ? '' : text)
@@ -67,6 +68,8 @@ function reasonText(reason, name) {
 	case 'csrf': return 'Your session needs refreshing. Try again.';
 	case 'network': return "Couldn't reach Empanadas.io. Check your connection.";
 	case 'server_error': return 'Something went wrong on our end. Try again in a moment.';
+	case 'encryption_off': return 'Not sent: encryption was turned off.';
+	case 'devices_changed': return 'Not sent: a device was added since you verified ' + who + '.';
 	default: return 'Something went wrong. Try again.';
 	}
 }
@@ -82,8 +85,6 @@ export const DRAFTS_KEY = 'dm-drafts';
 
 // From the site's answers (me). Until known they are kept unscoped and move to the account once it is.
 let owner = null;
-// Moves on at sign-out, so nothing still on its way is kept for whoever signs in next.
-let epoch = 0;
 
 function noteOwner(data) {
 	const me = data && typeof data.me === 'string' && /^[0-9a-f]{32}$/.test(data.me) ? data.me : null;
@@ -174,8 +175,8 @@ function writeKept(base, all, now) {
 
 // The main process empties its file too.
 export function forgetKept() {
-	epoch++;
 	owner = null;
+	outbox.clear();
 	forgetAttached();
 	clearTimeout(store.timer);
 	store.data = {};
@@ -197,19 +198,25 @@ function unsentFor(id) {
 
 function setUnsent(id, list) {
 	const all = unsentAll();
-	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, reply_to: m.reply_to || 0, refused: m.refused || undefined,
+	if (list.length) all[id] = list.map((m) => ({ nonce: m.nonce, text: m.text, sent: m.sent, at: m.at, reply_to: m.reply_to || 0, refused: m.refused || undefined,
 		photo: m.photo ? { caption: m.photo.caption, width: m.photo.width, height: m.photo.height } : undefined }));
 	else delete all[id];
 	writeKept(UNSENT_KEY, all, true);
 }
 
-function keepUnsent(id, m) {
-	setUnsent(id, unsentFor(id).filter((x) => x.nonce !== m.nonce).concat([m]));
-}
-
-function dropUnsent(id, m) {
-	setUnsent(id, unsentFor(id).filter((x) => x.nonce !== m.nonce));
-}
+// Goes on sending after this screen is left.
+const outbox = createOutbox({
+	kept: unsentFor,
+	keep: setUnsent,
+	post: (q, m) => (m.photo ? act('sendPhoto', { id: q.raw, caption: m.photo.caption, nonce: m.nonce, replyTo: m.reply_to || undefined })
+		: act('sendMessage', { id: q.raw, text: m.text, nonce: m.nonce, replyTo: m.reply_to || undefined, plainOk: q.plainOk })),
+	words: (error, m, name) => (error.code === 'no_keys' && m.photo ? reasonText('no_keys_photo', name)
+		: CONSENT.includes(error.code) || !error.message ? reasonText(error.code, name) : error.message),
+	letGo: (m) => act('dropPhoto', { nonce: m.nonce })
+});
+window.addEventListener('online', () => outbox.resumeWaiting(Infinity));
+// The main process checks for new messages with this screen closed too.
+export const siteAnswered = () => outbox.resumeWaiting(Date.now());
 
 function draftsAll() {
 	return readKept(DRAFTS_KEY);
@@ -253,6 +260,8 @@ function seenWhen(seconds) {
 }
 
 const TYPING_EVERY = 3000;
+
+const NOTE_ICONS = { plain: 'unlock', time: 'clock', order: 'refresh' };
 
 function eventText(m, name) {
 	if (m.auto) return 'Messages here are end-to-end encrypted.';
@@ -414,7 +423,6 @@ function newestOwnCandidate(messages) {
 export function mount(container, { app, params, onClose }) {
 	// The site's answer for what it can read, plus encrypted conversations this computer opened (main.js searchMessages). null while nothing is typed.
 	let searching = null;
-	const mountedIn = epoch;
 	let searchField = null;
 	const list = h('div', { class: 'dm-list' });
 	const newButton = iconButton('pencil', 'New Message', () => startPicking(), { class: 'dm-new' });
@@ -647,6 +655,7 @@ export function mount(container, { app, params, onClose }) {
 		if (destroyed || !result) return;
 		const was = inboxSig;
 		const hadError = !!inboxError;
+		if (result.ok && result.fresh !== false) outbox.resumeWaiting(Date.now());
 		if (result.data) {
 			noteOwner(result.data);
 			keepPushedOff(result.data);
@@ -1364,11 +1373,9 @@ export function mount(container, { app, params, onClose }) {
 		if (destroyed) return;
 		if (!result.ok) { app.toast(errorText(result, "Couldn't erase them."), 'error'); return advancedPanel(); }
 		inboxChanged();
-		if (current) for (const m of current.pending) m.state = 'dropped';
 		for (const id of new Set([...Object.keys(unsentAll()), ...Object.keys(draftsAll()), ...(current ? [current.id] : [])])) {
 			for (const p of attachedTo(id)) detach(id, p);
-			for (const m of unsentFor(id)) if (m.photo) act('dropPhoto', { nonce: m.nonce });
-			setUnsent(id, []);
+			outbox.empty(id);
 			setDraft(id, '');
 		}
 		if (inbox) inbox.conversations = [];
@@ -1685,12 +1692,15 @@ export function mount(container, { app, params, onClose }) {
 		setTimeout(check, 5000);
 	}
 
-	async function scanPairCode() {
+	const scanPairCode = () => scanCode(pairCodeFrom, 'Point your camera at the QR code your new device shows.', 'type it instead', 'Type the code instead.');
+
+	// read: the code in what a QR code says, or null. orElse, instead: what to do without a camera.
+	async function scanCode(read, message, orElse, instead) {
 		let stream;
 		try {
 			stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
 		} catch (err) {
-			app.toast(err && err.name === 'NotAllowedError' ? 'Allow Empanadas.io to use the camera to scan the code, or type it instead.' : "Couldn't use the camera. Type the code instead.", 'error');
+			app.toast(err && err.name === 'NotAllowedError' ? 'Allow Empanadas.io to use the camera to scan the code, or ' + orElse + '.' : "Couldn't use the camera. " + instead, 'error');
 			return null;
 		}
 		const video = h('video', { class: 'dm-scan-video', autoplay: true, playsinline: true, 'aria-label': 'Camera' });
@@ -1698,21 +1708,21 @@ export function mount(container, { app, params, onClose }) {
 		video.srcObject = stream;
 		return new Promise((resolve) => {
 			let scanner = null, done = false;
-			const s = sheet('Scan the QR code', 'Point your camera at the QR code your new device shows.', { cancel: 'Cancel', body: video });
+			const s = sheet('Scan the QR code', message, { cancel: 'Cancel', body: video });
 			const finish = (text) => {
 				if (done) return;
 				done = true;
 				if (scanner) scanner.stop();
 				for (const track of stream.getTracks()) track.stop();
 				s.close();
-				resolve(text ? pairCodeFrom(text) : null);
+				resolve(text ? read(text) : null);
 			};
 			s.onCancel(() => finish(null));
 			video.play().catch(() => {});
-			startScan(video, (text) => !!pairCodeFrom(text), finish).then((started) => {
+			startScan(video, (text) => !!read(text), finish).then((started) => {
 				scanner = started;
 				if (done) started.stop();
-			}, () => { finish(null); app.toast("Couldn't scan here. Type the code instead.", 'error'); });
+			}, () => { finish(null); app.toast("Couldn't scan here. " + instead, 'error'); });
 		});
 	}
 
@@ -1946,9 +1956,9 @@ export function mount(container, { app, params, onClose }) {
 		stopTyping(current);
 		if (current) current.photos.close();
 		const convo = {
-			id: key(id), raw: String(id), with: preview || null, messages: [], pending: [], hasMore: false, hasNewer: false, seenUpTo: 0,
+			id: key(id), raw: String(id), with: preview || null, messages: [], queue: outbox.of(key(id)), hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
-			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), sending: Promise.resolve(), newDevices: null,
+			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), newDevices: null,
 			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map(), reacting: new Map()
 		};
 		current = convo;
@@ -1990,6 +2000,7 @@ export function mount(container, { app, params, onClose }) {
 			convo.cached = true;
 			convo.keptSince = Number(kept.data.since) || 0;
 			apply(kept.data, false);
+			outbox.gather(convo.queue);
 			for (const m of convo.messages) convo.drawn.set(mkey(m), version(m));
 			drawThread(true);
 			startThreadPoll();
@@ -2007,6 +2018,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!result.ok) {
 			if (convo.cached) {
 				setOffline(convo, true);
+				outbox.wait(convo.queue);
 				return;
 			}
 			convo.error = result;
@@ -2036,14 +2048,7 @@ export function mount(container, { app, params, onClose }) {
 			// What changed in those since they were kept comes with the next poll.
 			if (convo.keptSince) convo.since = Math.min(convo.since || convo.keptSince, convo.keptSince);
 		}
-		const stale = Date.now() / 1000 - STALE_UNSENT;
-		const waiting = unsentFor(convo.id).filter((m) => !convo.pending.some((p) => p.nonce === m.nonce))
-			.map((m) => Object.assign(m.refused
-				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: reasonText(m.refused, convo.with && convo.with.username), stale: true, refused: m.refused, reply_to: m.reply_to || null }
-				: (m.sent || 0) < stale
-				? { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'failed', error: 'Not sent yet.', stale: true, reply_to: m.reply_to || null }
-				: { id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, state: 'pending', reply_to: m.reply_to || null }, m.photo ? { photo: m.photo } : null));
-		convo.pending = convo.pending.concat(waiting);
+		outbox.gather(convo.queue);
 		// Marked until you leave.
 		if (convo.unreadFrom === undefined) {
 			const firstUnread = convo.messages.find((m) => !m.from_me && !m.read && !m.kind && !m.deleted);
@@ -2056,7 +2061,8 @@ export function mount(container, { app, params, onClose }) {
 		startThreadPoll();
 		if (convo.e2ee.on && convo.plainLeft > 0) sealHistory(convo);
 		if (convo.e2ee.on) setTimeout(offerBackup, 1500);
-		for (const m of waiting) if (m.state === 'pending') deliver(m);
+		outbox.start(convo.queue, convo.raw, convo.with && convo.with.username);
+		outbox.resumeWaiting(Date.now());
 		if (retry && convo.field) convo.field.focus();
 	}
 
@@ -2091,12 +2097,16 @@ export function mount(container, { app, params, onClose }) {
 			current.newDevices = data.new_devices;
 		}
 		if (data.known_devices && Array.isArray(data.known_devices.mine) && Array.isArray(data.known_devices.theirs)) current.known = data.known_devices;
+		// null: they aren't verified. Left out by an app from before that.
+		if ('verified' in data) current.verified = data.verified;
+		if ('was_encrypted' in data) current.wasEncrypted = !!data.was_encrypted;
 		if (typeof data.now === 'number') {
 			current.since = data.now;
 			skew = data.now - Date.now() / 1000;
 		}
-		for (const m of Array.isArray(data.changed) ? data.changed : []) replaceMessage(m);
 		const incoming = Array.isArray(data.messages) ? data.messages : [];
+		outbox.arrived(current.queue, incoming);
+		for (const m of Array.isArray(data.changed) ? data.changed : []) replaceMessage(m);
 		if (appendOnly) {
 			const have = new Set(current.messages.map((m) => m.id));
 			for (const m of incoming) if (!have.has(m.id)) current.messages.push(m);
@@ -2110,6 +2120,7 @@ export function mount(container, { app, params, onClose }) {
 		current.reached = incoming.reduce((most, m) => Math.max(most, m.id || 0), appendOnly ? current.reached || 0 : 0);
 		// Newer ones the site has that aren't here: below a jump back, or a poll past its most.
 		if (!appendOnly || data.has_newer !== undefined) current.hasNewer = !!data.has_newer;
+		closeDeleted();
 	}
 
 	function replaceMessage(m) {
@@ -2126,12 +2137,14 @@ export function mount(container, { app, params, onClose }) {
 
 	function drawHead() {
 		const p = current.with || {};
+		const verified = !!(current.verified && current.verified.ok);
+		const secure = verified ? 'End-to-end encrypted and verified' : 'End-to-end encrypted';
 		const openProfile = () => app.navigate({ screen: 'profile', id: p.id || current.raw });
 		const who = h('button', { type: 'button', class: 'dm-who', title: 'View profile' },
 			p.pfp ? avatar(p.pfp, null, p.state ? presenceOf(p.state) : null) : null,
 			h('div', { class: 'main' },
 				h('div', { class: 'name' }, p.username || '…', mutedIcon(current.muted),
-					current.loaded && current.e2ee.on ? h('span', { class: 'dm-head-lock', role: 'img', title: 'End-to-end encrypted', 'aria-label': 'End-to-end encrypted' }, icon('lock')) : null),
+					current.loaded && current.e2ee.on ? h('span', { class: 'dm-head-lock', role: 'img', title: secure, 'aria-label': secure }, icon(verified ? 'shield' : 'lock')) : null),
 				current.typing ? h('div', { class: 'sub' }, 'typing\u2026') : p.label ? h('div', { class: 'sub' }, p.label) : null));
 		who.addEventListener('click', openProfile);
 		// Neither can change encryption for the other once they can't message.
@@ -2142,12 +2155,14 @@ export function mount(container, { app, params, onClose }) {
 				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
 			{ type: 'separator' },
 			...(current.canMessage ? [{ id: 'e2ee', label: current.e2ee.on ? 'Turn Off Encryption…' : 'Turn On Encryption…' }] : []),
+			...(current.e2ee.on && current.verified !== undefined ? [{ id: 'verify', label: verified ? p.username + ' Is Verified…' : 'Verify ' + p.username + '…' }] : []),
 			{ id: 'delete', label: 'Delete Conversation…' },
 			{ id: 'block', label: current.blocked ? 'Unblock ' + p.username : 'Block ' + p.username + '…' }
 		], (choice) => {
 			if (choice === 'delete') deleteConversation(current.with || { id: current.raw, username: p.username });
 			if (choice === 'profile') openProfile();
 			if (choice === 'e2ee') setEncrypted(!current.e2ee.on);
+			if (choice === 'verify') verifyFriend(current);
 			if (choice === 'block') setBlocked(current.with, !current.blocked);
 			if (String(choice).startsWith('mute:')) muteConversation(current.with || { id: current.raw }, String(choice).slice(5));
 		})) : null;
@@ -2167,6 +2182,70 @@ export function mount(container, { app, params, onClose }) {
 		if (current && current.newDevices === n) { current.newDevices = null; drawMessages(false); }
 	}
 
+	// What both players compare, so neither takes the site's word for whose devices read their messages (lib/api.js friendCode()).
+	async function verifyFriend(convo) {
+		const name = (convo.with && convo.with.username) || 'them';
+		const found = await act('friendCode', { id: convo.raw });
+		if (destroyed || current !== convo) return;
+		if (!found.ok) { app.toast(found.error.code === 'no_keys' ? reasonText('no_keys', name) : found.error.message, 'error'); return; }
+		const verified = !!(convo.verified && convo.verified.ok);
+		let qr = null;
+		try { qr = qrCanvas(found.data.link, 180); } catch (err) { /* the code is enough */ }
+		const scan = !verified && await canScan();
+		if (destroyed || current !== convo) return;
+		const [first, second] = found.data.lines;
+		const choice = await app.confirm({
+			title: verified ? name + ' is verified' : 'Verify ' + name,
+			message: verified ? "You'll be asked before a message goes to a new device of " + name + "'s or yours."
+				: 'Open this same screen on ' + name + "'s device. If the codes match, nobody else can read your messages, not even Empanadas.io. Compare them in person or on a call, not in a message.",
+			body: h('div', { class: 'dm-verify' }, qr ? h('div', { class: 'dm-pair-qr' }, qr) : null, h('p', { class: 'dm-pair-code selectable' }, first, h('br'), second)),
+			confirm: verified ? 'Done' : 'The Codes Match', cancel: verified ? null : 'Cancel',
+			other: verified ? 'Remove Verification' : scan ? 'Scan Their Code' : null, otherDanger: verified
+		});
+		if (!choice || destroyed || (verified && choice !== 'other')) return;
+		let code = found.data.code;
+		if (!verified && choice === 'other') {
+			code = await scanCode(verifyCodeFrom, 'Point your camera at the QR code on ' + name + "'s screen.", 'compare it yourself', 'Compare the codes yourself.');
+			if (!code || destroyed) return;
+		}
+		const result = await act(verified ? 'unverifyFriend' : 'verifyFriend', { id: convo.raw, code });
+		if (destroyed) return;
+		if (!result.ok && result.error.code === 'codes_differ') {
+			await app.confirm({ title: "The codes don't match", confirm: 'OK', cancel: null,
+				message: 'Make sure ' + name + " has this same screen open for you, then try again. If they still don't match, don't send anything private here." });
+			return;
+		}
+		if (!result.ok) { app.toast(result.error.message, 'error'); return; }
+		convo.verified = result.data.verified;
+		if (!verified) app.toast('You verified ' + name + '.', 'success');
+		if (current === convo) drawThread(false);
+		if (!verified) outbox.release(convo.queue, 'devices_changed');
+	}
+
+	// Sent to new devices all the same: a friend with one is no longer verified; this player's own are taken as theirs.
+	async function takeDevices(convo) {
+		const result = await act('takeDevices', { id: convo.raw });
+		if (destroyed) return false;
+		if (!result.ok) { app.toast(result.error.message, 'error'); return false; }
+		convo.verified = result.data.verified;
+		if (current === convo) drawThread(false);
+		return true;
+	}
+
+	// reason: one of CONSENT. Not over another dialog.
+	async function agreed(convo, reason) {
+		if (destroyed || dialogUp()) return false;
+		const name = (convo.with && convo.with.username) || 'them';
+		if (reason === 'encryption_off') {
+			return app.confirm({ title: 'Send without encryption?', confirm: 'Send as Plain Text', danger: true,
+				message: 'End-to-end encryption was turned off in your conversation with ' + name + '. This message would be sent as plain text that Empanadas.io can read. If you didn\'t expect that, check with ' + name + ' first.' });
+		}
+		const choice = await app.confirm({ title: 'Send to a new device?', confirm: 'Verify Again', other: 'Send Anyway', otherDanger: true,
+			message: 'Since you verified ' + name + ', a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with ' + name + ' another way first.' });
+		if (choice === true) verifyFriend(convo);
+		return choice === 'other' && takeDevices(convo);
+	}
+
 	function drawMessages(toEnd) {
 		const box = current.scroller;
 		const fk = focusKeyIn(box);
@@ -2175,12 +2254,14 @@ export function mount(container, { app, params, onClose }) {
 		const rows = [];
 		if (current.hasMore) rows.push(h('div', { class: 'dm-older' }, withKey(button('Load Earlier Messages', loadOlder, { kind: 'small' }), 'older')));
 		let previous = null;
-		const all = current.messages.concat(current.pending);
+		const queue = current.queue;
+		const all = current.loaded ? current.messages.concat(queue.list) : [];
+		const waiting = outbox.waiting(queue);
+		const check = current.e2ee.on ? current.verified : null;
 		if (current.loaded) {
 			const name = (current.with && current.with.username) || 'they';
 			if (current.e2ee.on) rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'Encrypted. Only you and ' + name + ' can read new messages.'
 				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
-			// One notice at a time: an ask for this player's copy, their own ask, messages to restore, then devices that changed (a new device is said, not taken without a word).
 			const convo = current;
 			const ask = convo.restore && convo.restore.theirs;
 			const asked = convo.restore && convo.restore.mine;
@@ -2189,6 +2270,13 @@ export function mount(container, { app, params, onClose }) {
 				b.addEventListener('click', fn);
 				return b;
 			};
+			if (check && !check.ok) {
+				rows.push(h('div', { class: 'dm-devices' }, icon('shield'),
+					(check.theirs ? name + ' has a new device or backup since you verified them.' : 'You have a new device or backup since you verified ' + name + '.') + ' ',
+					link('Verify Again', 'verify-again', () => verifyFriend(convo)),
+					check.theirs ? null : [' ', link('I Added It', 'verify-mine', async () => { if (await takeDevices(convo)) outbox.release(queue, 'devices_changed'); })]));
+			}
+			// One notice at a time: an ask for this player's copy, their own ask, messages to restore, then devices that changed (a new device is said, not taken without a word).
 			if (ask && !copyLater.has(convo.id + ':' + ask.device)) {
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'),
 					name + (ask.started ? ' is still waiting for the rest of your copy of these messages. ' : ' is on a new device and asked for your copy of these messages. '),
@@ -2212,7 +2300,7 @@ export function mount(container, { app, params, onClose }) {
 				const later = h('button', { type: 'button', class: 'link', 'data-fk': 'history-later' }, 'Not Now');
 				later.addEventListener('click', () => { historyHintSeen = true; drawMessages(false); });
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), "Some messages here can't be read on this computer yet. ", restore, ' ', later));
-			} else if (current.e2ee.on && current.newDevices) {
+			} else if (current.e2ee.on && current.newDevices && (!check || check.ok)) {
 				const n = current.newDevices;
 				const details = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-details' }, 'Details');
 				details.addEventListener('click', () => deviceDetails(n, name));
@@ -2226,6 +2314,9 @@ export function mount(container, { app, params, onClose }) {
 			}
 		}
 		let nextExpiry = Infinity;
+		const notes = notesOf(current.messages, current.e2ee.on || !!current.wasEncrypted);
+		// One that says the same as the next leaves it to that one.
+		const covers = (a, b) => (notes.get(a.id) || []).every((kind) => (notes.get(b.id) || []).includes(kind));
 		const first = !current.primed;
 		const cascadeFrom = all.length - 14;
 		let arrivedTheirs = false;
@@ -2253,7 +2344,8 @@ export function mount(container, { app, params, onClose }) {
 			}
 		};
 		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && a.sent && b.sent && b.sent - a.sent < 120
-			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !b.reply_to
+			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !waiting.includes(a) && !b.reply_to
+			&& !untraced(a) && covers(a, b)
 			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs)) && !(b.id && b.id === current.unreadFrom));
 		let i = -1;
 		for (const m of all) {
@@ -2278,7 +2370,8 @@ export function mount(container, { app, params, onClose }) {
 			const bubble = h('div', { id: said, class: 'dm-bubble' + (big ? ' emoji' : '') + (photo ? ' photo' + (photo.caption ? ' captioned' : '') : ''), title: stamp(m.sent),
 				style: photo ? { width: photoWidth(photo) + 'px' } : null },
 				m.deleted || m.sealed ? m.text : photo ? [current.photos.view(m), photo.caption ? h('div', { class: 'dm-caption' }, linked(photo.caption)) : null] : linked(m.text));
-			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (m.deleted ? ' deleted' : '')
+			const waits = waiting.indexOf(m);
+			const classes = 'dm-row' + (m.from_me ? ' me' : '') + (m.state ? ' ' + m.state : '') + (waits >= 0 ? ' held' : '') + (m.deleted ? ' deleted' : '')
 				+ (m.sealed ? ' sealed' : '') + (current.editing && current.editing.id === m.id ? ' editing' : '')
 				+ (joins(all[i - 1], m) ? ' cont' : '') + (joins(m, all[i + 1]) ? ' cont-next' : '');
 			const live = m.id && !m.deleted && current.canMessage;
@@ -2286,7 +2379,7 @@ export function mount(container, { app, params, onClose }) {
 			const reportable = !!(!m.from_me && m.id && m.deleted);
 			const from = m.from_me ? 'You' : (current.with && current.with.username) || 'Them';
 			const row = h('div', { class: classes, 'data-id': m.id || null, role: 'group', tabindex: '-1', 'data-fk': 'row-' + mkey(m), 'aria-describedby': said,
-				'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') + (m.state === 'failed' ? ', not sent' : m.edited && !m.deleted ? ', edited' : '') },
+				'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') + (m.state === 'failed' ? ', not sent' : waits >= 0 ? ', waiting to send' : m.edited && !m.deleted ? ', edited' : '') },
 				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
@@ -2305,13 +2398,20 @@ export function mount(container, { app, params, onClose }) {
 				rows.push(h('div', { class: 'dm-untraced' + (m.from_me ? ' me' : '') }, icon('alert'),
 					m.from_me ? "Can't be traced to one of your devices." : "Can't be traced to one of " + who + "'s devices. If that's unexpected, check with " + who + '.'));
 			}
+			if (!joins(m, all[i + 1])) {
+				for (const kind of notes.get(m.id) || []) {
+					rows.push(h('div', { class: 'dm-note' + (m.from_me ? ' me' : '') }, icon(NOTE_ICONS[kind]), noteText(kind, m, current.with && current.with.username, stamp(m.stamp && m.stamp.time))));
+				}
+			}
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
-			if (m.state === 'failed') {
+			if (m.state === 'failed' || waits >= 0) {
 				const retryButton = h('button', { type: 'button', class: 'link', 'data-fk': 'retry-' + mkey(m) }, m.stale ? 'Send' : 'Try Again');
 				retryButton.addEventListener('click', () => retry(m));
 				const discardButton = h('button', { type: 'button', class: 'link', 'data-fk': 'discard-' + mkey(m) }, 'Delete');
 				discardButton.addEventListener('click', () => discard(m));
-				rows.push(h('div', { class: 'dm-status ' + (m.waiting ? 'waiting' : 'error') }, (m.error || 'Not sent.') + ' ', retryButton, ' · ', discardButton));
+				// Of those waiting, the first says why for them all.
+				rows.push(h('div', { class: 'dm-status ' + (waits >= 0 ? 'waiting' : 'error') }, (waits < 0 ? m.error || 'Not sent.' : waits ? 'Waiting to send.' : queue.held) + ' ',
+					waits > 0 ? null : [retryButton, ' · '], discardButton));
 			}
 			previous = m;
 		}
@@ -2320,7 +2420,7 @@ export function mount(container, { app, params, onClose }) {
 			rows.push(h('div', { class: 'dm-older' }, withKey(button('Show Latest Messages', () => showLatest(convo), { kind: 'small' }), 'newer')));
 		}
 		const newest = newestOwnCandidate(current.messages);
-		if (newest && newest.from_me && current.seenUpTo >= newest.id && !current.pending.length && !current.hasNewer) {
+		if (newest && newest.from_me && current.seenUpTo >= newest.id && !queue.list.length && !current.hasNewer) {
 			const fresh = current.seenShown !== newest.id && !first;
 			current.seenShown = newest.id;
 			rows.push(h('div', { class: 'dm-status dm-seen' + (fresh ? ' fresh' : ''), title: current.seenAt ? stamp(current.seenAt) : null },
@@ -2615,6 +2715,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		if (result.data && result.data.e2ee) convo.e2ee = result.data.e2ee;
+		convo.wasEncrypted = !!convo.e2ee.on;
 		if (result.data && typeof result.data.plain_left === 'number') convo.plainLeft = result.data.plain_left;
 		app.toast(on ? 'End-to-end encryption is on.' : 'End-to-end encryption is off.', 'success');
 		drawThread(false);
@@ -2685,7 +2786,10 @@ export function mount(container, { app, params, onClose }) {
 		const before = m.text;
 		m.text = text;
 		drawMessages(false);
-		const result = await plainAsked(convo, (plainOk) => act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk }));
+		const save = (plainOk) => act('editMessage', { id: convo.raw, message: m.id, text, encrypted: !!m.encrypted, nonce: m.nonce || '', plainOk });
+		let result = await save(false);
+		const asks = !result.ok && result.error ? result.error.code : null;
+		if (CONSENT.includes(asks) && current === convo && await agreed(convo, asks)) result = await save(asks === 'encryption_off');
 		if (destroyed || current !== convo) {
 			if (!result.ok) app.toast("Your edit wasn't saved. " + ((result.error && result.error.message) || ''), 'error');
 			if (!destroyed) loadInbox();
@@ -2695,7 +2799,8 @@ export function mount(container, { app, params, onClose }) {
 			replaceMessage(result.data.message);
 		} else {
 			m.text = before;
-			app.toast((result.error && result.error.message) || 'Not edited.', 'error');
+			const error = result.error || {};
+			app.toast(CONSENT.includes(error.code) ? reasonText(error.code, convo.with && convo.with.username) : error.message || 'Not edited.', 'error');
 			// Back in the box, to edit again while it still can be, or send as a new one.
 			if (current.field && !current.field.value.trim()) {
 				const fresh = current.messages.find((x) => x.id === m.id);
@@ -2876,11 +2981,11 @@ export function mount(container, { app, params, onClose }) {
 		field.value = '';
 		takeAttached(current.id);
 		showAttached();
-		const sent = Math.floor(Date.now() / 1000);
+		const at = Date.now(), sent = Math.floor(at / 1000);
 		const reply = current.replying ? current.replying.id : null;
 		// The words go with the first photo.
-		const going = !attached.length ? [{ id: 0, nonce: nonce(), from_me: true, text, sent, state: 'pending', reply_to: reply }]
-			: attached.map((p, i) => ({ id: 0, nonce: p.nonce, from_me: true, text: '\u{1F4F7} ' + ((!i && said) || 'Photo'), sent, state: 'pending', reply_to: i ? null : reply,
+		const going = !attached.length ? [{ id: 0, nonce: nonce(), from_me: true, text, sent, at, state: 'pending', reply_to: reply }]
+			: attached.map((p, i) => ({ id: 0, nonce: p.nonce, from_me: true, text: '\u{1F4F7} ' + ((!i && said) || 'Photo'), sent, at: at + i, state: 'pending', reply_to: i ? null : reply,
 				photo: { caption: i ? '' : said, width: p.width, height: p.height, src: p.src } }));
 		stopReplying();
 		setDraft(current.id, '');
@@ -2888,9 +2993,8 @@ export function mount(container, { app, params, onClose }) {
 		current.unreadFrom = 0;
 		noteActivity();
 		for (const pending of going) {
-			current.pending.push(pending);
 			if (pending.photo) act('keepPhoto', { nonce: pending.nonce });
-			keepUnsent(current.id, pending);
+			outbox.add(current.queue, pending);
 		}
 		const send = current.send;
 		if (send) {
@@ -2902,84 +3006,44 @@ export function mount(container, { app, params, onClose }) {
 		field.focus();
 		const convo = current;
 		// After a jump back, the newest page first, so it lands after what came before.
-		if (convo.hasNewer) showLatest(convo).then(() => { for (const pending of going) deliver(pending, convo); });
-		else for (const pending of going) deliver(pending, convo);
+		const start = () => outbox.start(convo.queue, convo.raw, convo.with && convo.with.username);
+		if (convo.hasNewer) showLatest(convo).then(start);
+		else start();
 	}
 
-	// This computer saw the conversation encrypted and the site now says it is off: plain text goes only once the player says so.
-	async function plainAsked(convo, post) {
-		const result = await post(false);
-		if (result.ok || !result.error || result.error.code !== 'encryption_off' || destroyed) return result;
-		const name = (convo.with && convo.with.username) || 'them';
-		const sure = await app.confirm({ title: 'Send without encryption?', confirm: 'Send as Plain Text', danger: true,
-			message: 'End-to-end encryption was turned off in your conversation with ' + name + '. This message would be sent as plain text that Empanadas.io can read. If you didn\'t expect that, check with ' + name + ' first.' });
-		return sure ? post(true) : { ok: false, error: { code: 'encryption_off', message: 'Not sent: encryption was turned off.' } };
-	}
-
-	// One conversation's messages go in order, so the site stores them as written (each waits for the one before).
-	function deliver(pending, convo = current) {
-		convo.sending = convo.sending.then(() => deliverNow(convo, pending)).catch(() => {});
-		return convo.sending;
-	}
-
-	async function deliverNow(convo, pending) {
-		if (mountedIn !== epoch || pending.state !== 'pending') return;
-		const result = pending.photo
-			? await act('sendPhoto', { id: convo.raw, caption: pending.photo.caption, nonce: pending.nonce, replyTo: pending.reply_to || undefined })
-			: await plainAsked(convo, (plainOk) => act('sendMessage', { id: convo.raw, text: pending.text, nonce: pending.nonce, replyTo: pending.reply_to || undefined, plainOk }));
-		if (mountedIn !== epoch) return;
-		// Kept until the site has it or it is deleted; network trouble keeps it to resend. One the site refuses for good (a 400, or a 403 that closes the box) is kept to read or delete but not resent by itself.
-		if (result.ok && result.data && result.data.message) dropUnsent(convo.id, pending);
-		else if (pending.state === 'dropped') return;
-		else {
-			const error = (result && result.error) || {};
-			const final = error.status === 400 || (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code));
-			pending.refused = final ? error.code : undefined;
-			keepUnsent(convo.id, pending);
-		}
-		if (destroyed) return;
-		if (result.ok && result.data && result.data.message) {
-			convo.pending = convo.pending.filter((m) => m !== pending);
-			if (pending.photo) convo.photos.sent(pending, result.data.message, result.data.src);
-			// The same bubble, now sent: it doesn't come in again.
-			const k = mkey(result.data.message);
-			if (!convo.drawn.has(k)) {
-				convo.drawn.set(k, version(result.data.message));
-				convo.landed.add(k);
-			}
-			if (!convo.messages.some((m) => m.id === result.data.message.id)) convo.messages.push(result.data.message);
-			convo.messages.sort((a, b) => a.id - b.id);
-		} else {
-			const error = (result && result.error) || {};
-			pending.state = 'failed';
-			// Goes by itself once there is a connection (sendWaiting).
-			pending.waiting = error.code === 'network';
-			pending.error = pending.waiting ? "Waiting for a connection. It sends once you're back online."
-				: pending.photo && error.code === 'no_keys' ? reasonText('no_keys_photo', convo.with && convo.with.username) : (error.message || 'Not sent.');
-			say(pending.waiting ? pending.error : 'Not sent. ' + pending.error);
-			// Only the site saying no (403) closes the box; its own trouble is a retry away.
-			if (error.status === 403 && ['not_friends', 'blocked', 'unavailable', 'unverified'].includes(error.code)) {
-				convo.canMessage = false;
-				convo.reason = error.code;
-			}
-		}
-		if (current === convo) drawThread(false);
-		loadInbox();
-	}
+	// What the outbox tells of the conversation that shows.
+	const inOutbox = {
+		showing: (q) => !destroyed && !!current && current.loaded && current.queue === q,
+		redraw: () => drawThread(false),
+		say,
+		closed(reason) {
+			current.canMessage = false;
+			current.reason = reason;
+		},
+		// The same bubble, now sent: it doesn't come in again.
+		sent(pending, m, src) {
+			if (pending.photo) current.photos.sent(pending, m, src);
+			const k = mkey(m);
+			if (!current.primed || current.drawn.has(k)) return;
+			current.drawn.set(k, version(m));
+			current.landed.add(k);
+		},
+		add(m) {
+			if (!current.messages.some((x) => x.id === m.id)) current.messages.push(m);
+			current.messages.sort((a, b) => a.id - b.id);
+		},
+		ask: (reason) => agreed(current, reason),
+		done: () => { if (!destroyed) loadInbox(); }
+	};
+	outbox.enter(inOutbox);
 
 	function discard(m) {
-		current.pending = current.pending.filter((x) => x !== m);
-		dropUnsent(current.id, m);
-		if (m.photo) act('dropPhoto', { nonce: m.nonce });
+		outbox.discard(current.queue, m);
 		drawMessages(false);
 	}
 
 	function retry(m) {
-		m.state = 'pending';
-		m.stale = false;
-		m.waiting = false;
-		drawMessages(true);
-		deliver(m);
+		outbox.retry(current.queue, m);
 	}
 
 	// Replaces what shows; the rest of the conversation is still above it and, unless it reaches the newest, below it (hasNewer). False when it couldn't, having said why.
@@ -3041,6 +3105,7 @@ export function mount(container, { app, params, onClose }) {
 		const box = convo.scroller;
 		const fromEnd = box.scrollHeight - box.scrollTop;
 		const older = result.data.messages || [];
+		outbox.arrived(convo.queue, older);
 		for (const m of older) convo.drawn.set(mkey(m), version(m));
 		convo.messages = older.concat(convo.messages);
 		convo.hasMore = !!result.data.has_more;
@@ -3081,9 +3146,9 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		setOffline(convo, false);
-		sendWaiting(convo);
-		const state = () => [convo.messages.length, convo.hasNewer, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
-			convo.with && convo.with.label, convo.e2ee.on, convo.newDevices, JSON.stringify(convo.muted || null), JSON.stringify(convo.restore || null)];
+		outbox.resumeWaiting(Date.now());
+		const state = () => [convo.messages.length, convo.queue.list.length, convo.hasNewer, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
+			convo.with && convo.with.label, convo.e2ee.on, convo.wasEncrypted, convo.newDevices, JSON.stringify([convo.verified, convo.muted, convo.restore])];
 		const before = state();
 		const changed = (Array.isArray(result.data.changed) ? result.data.changed : []).some((m) => {
 			const had = convo.messages.find((x) => x.id === m.id);
@@ -3114,13 +3179,6 @@ export function mount(container, { app, params, onClose }) {
 		}
 		markRead();
 	}
-
-	function sendWaiting(convo) {
-		if (!convo || convo !== current) return;
-		for (const m of convo.pending) if (m.state === 'failed' && m.waiting) retry(m);
-	}
-	const onOnline = () => sendWaiting(current);
-	window.addEventListener('online', onOnline);
 
 	function setOffline(convo, on) {
 		if (convo.offline && convo.offline.hidden === on) convo.offline.hidden = !on;
@@ -3183,10 +3241,16 @@ export function mount(container, { app, params, onClose }) {
 		app.toast(result.ok ? 'Copied.' : result.error.message, result.ok ? 'success' : 'error');
 	}
 
+	// The photo open over the window, which goes once its message is deleted.
+	let viewing = null;
+	function closeDeleted() {
+		if (viewing && current.messages.some((m) => m.deleted && (m.id === viewing.m.id || (m.nonce && m.nonce === viewing.m.nonce)))) viewing.close();
+	}
 	function openPhoto(convo, m, src) {
-		viewPhoto(Object.assign({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
-			onClose: () => { if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + (m.id || 'n' + m.nonce)); } },
-		m.id ? { onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (close) => messageMenu(m, close) } : null));
+		const close = viewPhoto(Object.assign({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
+			onClose: () => { viewing = null; if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + (m.id || 'n' + m.nonce)); } },
+		m.id ? { onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (away) => messageMenu(m, away) } : null));
+		if (close) viewing = { m, close };
 	}
 
 	async function copyMessage(m) {
@@ -3227,7 +3291,7 @@ export function mount(container, { app, params, onClose }) {
 
 	function unsentMenu(m) {
 		const items = !m.photo ? [{ id: 'copy', label: 'Copy' }] : m.photo.caption ? [{ id: 'copy', label: 'Copy Caption' }] : [];
-		if (m.state === 'failed') items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
+		if (m.state === 'failed' || outbox.waiting(current.queue).includes(m)) items.push({ id: 'retry', label: m.stale ? 'Send' : 'Try Again' }, { type: 'separator' }, { id: 'discard', label: 'Delete' });
 		app.contextMenu(items, (choice) => {
 			if (choice === 'copy') copyMessage(m);
 			else if (choice === 'retry') retry(m);
@@ -3304,9 +3368,7 @@ export function mount(container, { app, params, onClose }) {
 		inboxChanged();
 		const id = key(person.id);
 		for (const p of attachedTo(id)) detach(id, p);
-		for (const m of unsentFor(id)) if (m.photo) act('dropPhoto', { nonce: m.nonce });
-		if (current && current.id === id) for (const m of current.pending) m.state = 'dropped';
-		setUnsent(id, []);
+		outbox.empty(id);
 		setDraft(id, '');
 		const gone = (c) => key(c.with && c.with.id) !== id;
 		if (inbox && Array.isArray(inbox.conversations)) inbox.conversations = inbox.conversations.filter(gone);
@@ -3412,7 +3474,7 @@ export function mount(container, { app, params, onClose }) {
 			stopTyping(current);
 			document.removeEventListener('visibilitychange', onVisible);
 			window.removeEventListener('focus', onFocus);
-			window.removeEventListener('online', onOnline);
+			outbox.leave(inOutbox);
 			document.removeEventListener('mousedown', onPointer);
 			document.removeEventListener('keydown', onKey, true);
 			document.removeEventListener('selectionchange', onSelection);

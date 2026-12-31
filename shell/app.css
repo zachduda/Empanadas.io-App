@@ -1227,6 +1227,7 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .modal .dm-pair-links { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; }
 .modal .dm-pair-links .link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .modal .dm-pair-code { font: 700 28px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; user-select: all; text-align: center; color: var(--text); }
+.modal .dm-verify .dm-pair-code { font-size: 19px; line-height: 1.5; letter-spacing: .04em; }
 .modal .dm-scan-video { display: block; width: 100%; transform: scaleX(-1); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #000; margin: 4px 0 10px; }
 @keyframes fade { from { opacity: 0; } }
 
@@ -1556,6 +1557,9 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-untraced { display: flex; align-items: flex-start; gap: 5px; max-width: 420px; margin: 3px 8px 0; font-size: 12px; font-weight: 600; color: var(--untraced); }
 .dm-untraced svg { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 1px; }
 .dm-untraced.me { align-self: flex-end; text-align: right; }
+.dm-note { display: flex; align-items: flex-start; gap: 5px; max-width: 420px; margin: 3px 8px 0; font-size: 11.5px; color: var(--muted); }
+.dm-note svg { flex: 0 0 auto; width: 12px; height: 12px; margin-top: 2px; }
+.dm-note.me { align-self: flex-end; text-align: right; }
 .dm-lock { align-self: center; display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 11.5px; color: var(--muted); }
 .dm-lock .icon { width: 13px; height: 13px; }
 .dm-devices { align-self: center; max-width: 520px; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; font-size: 12px; text-align: center;
@@ -1596,6 +1600,7 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-row.flash .dm-bubble { animation: dm-landed .9s ease-out 2; }
 .dm-draft { color: var(--danger); font-weight: 650; }
 .dm-status .link { border: 0; background: none; padding: 0; color: var(--danger); font: inherit; font-weight: 700; text-decoration: underline; }
+.dm-status.waiting .link { color: inherit; }
 .dm-hello { margin: auto; padding: 30px; text-align: center; }
 
 .dm-foot { background: var(--surface); }
@@ -1754,6 +1759,7 @@ body:has(.dm-viewer) .toasts { left: 0; right: 0; bottom: 84px; }
 	background-image: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .28) 50%, transparent 70%), linear-gradient(var(--accent-fill), var(--accent-fill));
 	animation: dm-shimmer 1.2s linear infinite; }
 .dm-row.pending.arrive-me .dm-bubble { animation: dm-send .5s var(--spring) both, dm-shimmer 1.2s linear .5s infinite; }
+.dm-row.pending.held .dm-bubble { background-image: none; animation: none; }
 .dm-row.me.failed .dm-bubble { background: var(--danger-soft); color: var(--text); box-shadow: none; }
 .dm-row.me.deleted .dm-bubble, .dm-row.me.sealed .dm-bubble { background: transparent; color: var(--muted); box-shadow: none; }
 @keyframes dm-shimmer { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }

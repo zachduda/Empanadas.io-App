@@ -11,6 +11,12 @@ export function pairCodeFrom(text) {
 	return code.length === 10 && [...code].every((ch) => ALPHABET.includes(ch)) ? code : null;
 }
 
+// As lib/dme2ee.js reads it back.
+export function verifyCodeFrom(text) {
+	const found = /[#?&]verify=([0-9A-Z]+)/.exec(String(text || ''));
+	return found && found[1].length === 32 ? found[1] : null;
+}
+
 export function qrCanvas(text, size) {
 	const qr = qrcode(0, 'M');
 	qr.addData(text);
