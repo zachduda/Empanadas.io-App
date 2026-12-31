@@ -100,7 +100,7 @@ struct BoardsSnapshot: SocialSnapshot {
         func shown(_ count: Int) -> [Row] {
             guard let mine = rows.firstIndex(where: \.isYou), mine >= count else { return Array(rows.prefix(count)) }
             let last = min(rows.count - 1, count > 4 ? mine + 1 : mine)
-            let near = rows[max(0, mine - 1)...last].filter { abs($0.rank - rows[mine].rank) < 2 }
+            let near = rows[max(0, mine - 1)...last].filter { ($0.rank &- rows[mine].rank).magnitude < 2 }
             return (rows.prefix(max(0, count - near.count)) + near).suffix(count)
         }
     }
