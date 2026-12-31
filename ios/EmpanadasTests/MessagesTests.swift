@@ -1177,6 +1177,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageText.cleaned("<b>x</b> & y"), "<b>x</b> & y", "markup is text, kept as typed")
         XCTAssertEqual(MessageText.cleaned(" \n\t "), "")
         XCTAssertEqual(MessageText.cleaned("a\u{2028}b\u{2029}\u{2029}c"), "a\nb\n\nc", "line and paragraph separators are line breaks")
+        XCTAssertEqual(MessageText.cleaned("a\r\u{0301}b\t\u{0301}c\u{2028}\u{0301}d"), "a\n\u{0301}b \u{0301}c\n\u{0301}d", "before a mark too")
         XCTAssertEqual(MessageText.cleaned("e\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}\u{0306}x").unicodeScalars.count, 6,
                        "a pile of combining marks is cut to four")
         XCTAssertEqual(MessageText.cleaned("1\u{FE0F}\u{20E3} \u{2764}\u{FE0F}"), "1\u{FE0F}\u{20E3} \u{2764}\u{FE0F}", "emoji keep theirs")

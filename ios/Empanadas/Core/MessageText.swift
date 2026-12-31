@@ -58,11 +58,12 @@ enum MessageText {
     }
 
     static func cleaned(_ text: String) -> String {
-        var out = text.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .replacingOccurrences(of: "\t", with: " ")
-            .replacingOccurrences(of: "\u{2028}", with: "\n")
-            .replacingOccurrences(of: "\u{2029}", with: "\n")
+        // Literal: any other search passes over one that a combining mark follows.
+        var out = text.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
+            .replacingOccurrences(of: "\r", with: "\n", options: .literal)
+            .replacingOccurrences(of: "\t", with: " ", options: .literal)
+            .replacingOccurrences(of: "\u{2028}", with: "\n", options: .literal)
+            .replacingOccurrences(of: "\u{2029}", with: "\n", options: .literal)
         out = withoutControls(out)
         out = out.replacingOccurrences(of: "(\\p{M}{4})\\p{M}+", with: "$1", options: .regularExpression)
         out = out.replacingOccurrences(of: "[ \u{00A0}]+\n", with: "\n", options: .regularExpression)
