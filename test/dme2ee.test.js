@@ -310,7 +310,7 @@ check('a typed code finds the device showing it, and no other', async () => {
 	assert.strictEqual(await dme2ee.pairMatch(code, [{ ...ask, device: other.device }]), null);
 });
 
-check('a slow tag, which apps will switch to, finds the device too', async () => {
+check('a slow tag, which is asked with from March 1, 2027, finds the device too', async () => {
 	const fresh = await dme2ee.newDeviceKey(true);
 	const tag = await dme2ee.pairTag('ABCDE12345', fresh.publicKey, true);
 	assert.notStrictEqual(tag, await dme2ee.pairTag('ABCDE12345', fresh.publicKey, false));
@@ -318,7 +318,14 @@ check('a slow tag, which apps will switch to, finds the device too', async () =>
 	const ask = { device: fresh.device, key: fresh.publicKey, tag };
 	assert.strictEqual((await dme2ee.pairMatch('abcde-12345', [ask])).device, fresh.device);
 	assert.strictEqual(await dme2ee.pairMatch('ABCDE12346', [ask]), null);
-	assert.strictEqual(await dme2ee.pairTag('ABCDE12345', fresh.publicKey), await dme2ee.pairTag('ABCDE12345', fresh.publicKey, false), 'the quick one is still what is asked with');
+	const { now } = Date;
+	const from = Date.UTC(2027, 2, 1);
+	try {
+		for (const [at, slow] of [[from - 1, false], [from, true]]) {
+			Date.now = () => at;
+			assert.strictEqual(await dme2ee.pairTag('ABCDE12345', fresh.publicKey), await dme2ee.pairTag('ABCDE12345', fresh.publicKey, slow), new Date(at).toISOString());
+		}
+	} finally { Date.now = now; }
 });
 
 check('the other player\'s device can send its copy, which opens as sealed and names that device', async () => {

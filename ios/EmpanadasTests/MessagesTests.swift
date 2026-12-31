@@ -864,7 +864,7 @@ final class MessagesTests: XCTestCase {
     }
 
     func testAPairingCodeAndItsTagMatchTheWebsites() {
-        XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE"), "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI")
+        XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", slow: false), "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI")
         XCTAssertTrue(MessageCrypto.pairMatches("ABCDE 12345", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
         XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12346", device: "40af3336d8bcbedff74727cdc356a2c0", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
         XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12345", device: "3af8b9933db5e94d1647d01c7444be5a", key: "BOEYuW5HUmxO7di4xqzWDxYGzG1wagTskHizoyu3BChVgzkXoSNK0QNsiRPTLwQVEz616K8j9vFVhByxvO5beXE", tag: "_k92VrwT7Ygd7YTwAqQ3cO8BEZvcVfc3nUZXg_9rKvI"))
@@ -880,6 +880,9 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageCrypto.pairTag("abcde-12345", publicKey: key, slow: true), "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM")
         XCTAssertTrue(MessageCrypto.pairMatches("ABCDE12345", device: device, key: key, tag: "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM"))
         XCTAssertFalse(MessageCrypto.pairMatches("ABCDE12346", device: device, key: key, tag: "W8JAzPhFFjhp_XVXrEolQZ2ee1Nrpgw3YcQkO5Y6NGM"))
+        // PAIR_SLOW_FROM in dm_e2ee.js.
+        XCTAssertFalse(MessageCrypto.pairAsksSlow(at: Date(timeIntervalSince1970: 1_803_859_199)))
+        XCTAssertTrue(MessageCrypto.pairAsksSlow(at: Date(timeIntervalSince1970: 1_803_859_200)))
     }
 
     func testAPairingQRCodeHoldsTheCodeAfterTheHash() throws {

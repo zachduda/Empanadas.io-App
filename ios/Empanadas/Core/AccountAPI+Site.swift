@@ -326,6 +326,15 @@ extension AccountAPI {
 
     @discardableResult
     func redeemSignIn(code: String, verifier: String) async throws -> String? {
+        do {
+            return try await redeem(code: code, verifier: verifier)
+        } catch let error as SignInError where error.reason == "attestation_required" {
+            // Asked before the code is spent: once more, with a new key.
+            return try await redeem(code: code, verifier: verifier)
+        }
+    }
+
+    private func redeem(code: String, verifier: String) async throws -> String? {
         var request = URLRequest(url: SiteURLs.appSignIn)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")

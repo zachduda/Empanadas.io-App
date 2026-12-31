@@ -42,6 +42,26 @@ final class AppSignInTests: XCTestCase {
         XCTAssertFalse(SignInError(reason: "attestation_required").errorDescription!.contains("attestation_required"))
     }
 
+    @MainActor
+    func testARefusedAttestationIsTriedOnceMoreWithTheSameCode() async throws {
+        let api = AccountAPI(protocolClasses: [AttestSite.self])
+        AttestSite.refusals = 1
+        AttestSite.asked = 0
+        let username = try await api.redeemSignIn(code: "abc", verifier: "v")
+        XCTAssertEqual(username, "ana")
+        XCTAssertEqual(AttestSite.asked, 2)
+
+        AttestSite.refusals = 5
+        AttestSite.asked = 0
+        do {
+            _ = try await api.redeemSignIn(code: "abc", verifier: "v")
+            XCTFail("signed in without the site agreeing")
+        } catch let error as SignInError {
+            XCTAssertEqual(error.reason, "attestation_required")
+        }
+        XCTAssertEqual(AttestSite.asked, 2, "not over and over")
+    }
+
     func testARequestSendsTheChallengeOfTheVerifierItKeeps() throws {
         let request = SignInRequest(mode: .create)
         XCTAssertEqual(request.challenge, SignInRequest.challenge(for: request.verifier))
@@ -78,4 +98,30 @@ final class AppSignInTests: XCTestCase {
         XCTAssertFalse(AccountAPI.isAccountCookie(cookie("PHPSESSID", "notempanadas.io")))
         XCTAssertFalse(AccountAPI.isAccountCookie(cookie("SID", ".google.com")))
     }
+}
+
+/// Refuses the first `refusals` sign-ins as one without a good App Attest proof.
+private final class AttestSite: URLProtocol {
+    nonisolated(unsafe) static var refusals = 0
+    nonisolated(unsafe) static var asked = 0
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        var status = 503, body = #"{"ok":false,"api":1,"reason":"off"}"#
+        if url.path().hasSuffix("/signin.php") {
+            Self.asked += 1
+            let refused = Self.asked <= Self.refusals
+            status = refused ? 403 : 200
+            body = refused ? #"{"ok":false,"api":1,"reason":"attestation_required"}"# : #"{"ok":true,"api":1,"account":{"username":"ana"},"attest":"valid"}"#
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

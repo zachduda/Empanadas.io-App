@@ -17,8 +17,8 @@ enum MessageCrypto {
     static let newPinMin = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
-    /// Clients from before pairSlowTag only match the quick one, so askers switch once those are gone.
-    static let pairAskSlow = false
+    /// March 1, 2027: askers use pairSlowTag from then on, once clients that only match the quick one are gone.
+    static let pairSlowFrom = Date(timeIntervalSince1970: 1_803_859_200)
     static let pairIterations = 600_000
     /// A device's code (80 bits): too long to find another key that shows the same.
     static let deviceCodeLength = 16
@@ -612,7 +612,9 @@ enum MessageCrypto {
         return status == Int32(kCCSuccess) ? out : nil
     }
 
-    static func pairTag(_ code: String, publicKey: String, slow: Bool = pairAskSlow) -> String? {
+    static func pairAsksSlow(at now: Date = Date()) -> Bool { now >= pairSlowFrom }
+
+    static func pairTag(_ code: String, publicKey: String, slow: Bool = pairAsksSlow()) -> String? {
         guard let typed = pairCode(code) else { return nil }
         if slow { return pairSlowTag(typed, publicKey: publicKey).map(base64URL) }
         return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))

@@ -416,8 +416,10 @@ extension AccountAPI {
     /// A code to type on another device of the player's.
     func pairRequest() async throws -> (code: String, seconds: Int) {
         let key = try await ownMessageKey()
-        let code = MessageCrypto.newPairCode()
-        guard let tag = MessageCrypto.pairTag(code, publicKey: key.publicKey) else { throw MessageRefusal(reason: "invalid") }
+        let code = MessageCrypto.newPairCode(), publicKey = key.publicKey
+        // The slow one takes a moment.
+        let made = await Task.detached(priority: .userInitiated) { MessageCrypto.pairTag(code, publicKey: publicKey) }.value
+        guard let tag = made else { throw MessageRefusal(reason: "invalid") }
         // An earlier ask's cancel arriving after this would take this one back.
         await pairCancelling?.value
         pairAsked += 1
