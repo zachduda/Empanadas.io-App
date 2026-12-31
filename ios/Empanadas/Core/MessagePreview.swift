@@ -29,13 +29,15 @@ enum MessagePreview {
         guard let store, let sender = sender(userInfo), let dm = userInfo["dm"] as? [String: Any] else { return nil }
         if store.hidesText { return hidden }
         guard let cipher = dm["cipher"] as? String, let key,
-              let own = try? P256.KeyAgreement.PrivateKey(rawRepresentation: key) else { return nil }
+              let own = (try? P256.KeyAgreement.PrivateKey(rawRepresentation: key)).map(MessageCrypto.DeviceKey.init) else { return nil }
+        // A notification's is always sealed for this device: one that reaches it through a grant could be the site's own.
+        guard MessageCrypto.granter(cipher, device: own.device) == nil else { return nil }
         // As the inbox: words said to be theirs but sealed on a device not seen before aren't shown until the conversation is opened.
         if let known = store.known[sender.id], !known.isEmpty {
             guard let sealer = MessageCrypto.sealedBy(cipher), known.contains(sealer) else { return nil }
         }
         let context = MessageCrypto.Context(sender: sender.id, recipient: store.me, nonce: dm["nonce"] as? String)
-        guard let text = try? MessageCrypto.open(cipher, with: MessageCrypto.DeviceKey(privateKey: own), context: context) else { return nil }
+        guard let text = try? MessageCrypto.open(cipher, with: own, context: context) else { return nil }
         return line(text)
     }
 

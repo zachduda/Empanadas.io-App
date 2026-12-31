@@ -293,8 +293,13 @@ enum MessageCrypto {
         return (e, s, k)
     }
 
+    /// The message key sealed for it, which is used before a grant. Asked the same way by whatever opens one and whatever says who granted it.
+    private static func sealedKey(of object: [String: Any], _ device: String) -> String? {
+        (object["k"] as? [String: Any])?[device] as? String
+    }
+
     private static func reaches(_ object: [String: Any], _ device: String) -> Bool {
-        (object["k"] as? [String: Any])?[device] is String || grant(of: object, device) != nil
+        sealedKey(of: object, device) != nil || grant(of: object, device) != nil
     }
 
     static func reaches(_ cipher: String, device: String) -> Bool {
@@ -305,7 +310,7 @@ enum MessageCrypto {
     /// `sure`: it vouches for spk (every way but a grant from before grantNonce).
     private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> (bytes: Data, sure: Bool) {
         let bound = Data(SHA256.hash(data: body))
-        if let sealedKey = (object["k"] as? [String: Any])?[key.device] as? String {
+        if let sealedKey = sealedKey(of: object, key.device) {
             guard let epk = data(base64URL: object["epk"] as? String), let wrapped = data(base64URL: sealedKey) else { throw Failure.badPayload }
             let other = try P256.KeyAgreement.PublicKey(x963Representation: epk)
             if version >= 2 {
@@ -346,7 +351,7 @@ enum MessageCrypto {
 
     /// When that is how it opens there (not sealed for it in k): one of the player's own, or the site could have made it.
     static func granter(_ cipher: String, device: String) -> String? {
-        guard let parsed = try? envelope(cipher), (parsed.0["k"] as? [String: Any])?[device] == nil,
+        guard let parsed = try? envelope(cipher), sealedKey(of: parsed.0, device) == nil,
               let g = grant(of: parsed.0, device), let raw = data(base64URL: g.s) else { return nil }
         return deviceID(raw)
     }
@@ -576,7 +581,7 @@ enum MessageCrypto {
             out.sealer = deviceID(raw)
         }
         // As granter(), which only reads envelopes envelope() accepts.
-        if let device, (object["k"] as? [String: Any])?[device] == nil, (try? envelope(object)) != nil,
+        if let device, sealedKey(of: object, device) == nil, (try? envelope(object)) != nil,
            let g = grant(of: object, device), let raw = data(base64URL: g.s) {
             out.granter = deviceID(raw)
         }

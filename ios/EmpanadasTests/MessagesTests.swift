@@ -512,6 +512,16 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageCrypto.sealedBy(granted), old.device)
         XCTAssertEqual(MessageCrypto.granter(granted, device: fresh.device), old.device, "traced to the device that granted it")
         XCTAssertNil(MessageCrypto.granter(granted, device: old.device), "sealed for it, not granted")
+        // Anything but a key where its own would be: a grant still opens it, so it is still traced to who made that.
+        for odd in [0, NSNull(), ["key": "x"]] as [Any] {
+            var changed = object, keys = try XCTUnwrap(object["k"] as? [String: Any])
+            keys[fresh.device] = odd
+            changed["k"] = keys
+            let text = String(decoding: try JSONSerialization.data(withJSONObject: changed), as: UTF8.self)
+            XCTAssertEqual(try MessageCrypto.open(text, with: fresh, context: context), "from before")
+            XCTAssertEqual(MessageCrypto.granter(text, device: fresh.device), old.device)
+            XCTAssertEqual(MessageCrypto.signers(text, device: fresh.device), MessageCrypto.Signers(sealer: old.device, granter: old.device))
+        }
         XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: fresh, to: target)) { XCTAssertEqual($0 as? MessageCrypto.Failure, .notForDevice) }
         XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: old, to: MessageKeys.Device(device: fresh.device, key: theirs.publicKey))) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badKey)

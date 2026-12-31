@@ -87,8 +87,15 @@ final class AppModel {
     var showingStatusPage = false
     /// Bumped to close the sheets the screens put up themselves (closesOnNavigation).
     private(set) var sheetsClosed = 0
-    /// Work a sheet must finish (sending message history): it stays up.
-    @ObservationIgnored var sheetIsBusy = false
+    /// Work a sheet must finish (sending message history): it stays up, and a lock on Messages waits until it is done.
+    @ObservationIgnored var sheetIsBusy = false {
+        didSet {
+            guard !sheetIsBusy, lockWaits else { return }
+            lockWaits = false
+            messagesLock.lock()
+        }
+    }
+    @ObservationIgnored private var lockWaits = false
     @ObservationIgnored private var gameAfterSheets: Task<Void, Never>?
     /// A link or notification opened while signed out, for after the sign-in.
     @ObservationIgnored private var heldRoute: (route: NativeRoute, at: Date)?
@@ -238,6 +245,10 @@ final class AppModel {
         if lastStaleReload?.isFresh(for: 60) == true { return }
         lastStaleReload = Date()
         page.reload()
+    }
+
+    func wentToBackground() {
+        if sheetIsBusy { lockWaits = true } else { messagesLock.lock() }
     }
 
     /// Runs a session check put off in the background.
