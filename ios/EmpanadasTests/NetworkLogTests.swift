@@ -44,6 +44,14 @@ final class NetworkLogTests: XCTestCase {
         XCTAssertFalse(rendered.contains("1234"))
     }
 
+    func testJSONInsideAFormFieldIsRedacted() throws {
+        let secret = "q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA"
+        let form = AccountAPI.formBody([("action", "seal_history"), ("items", #"[{"id":7,"key":"\#(secret)","cipher":"{}"}]"#)])
+        let shown = try XCTUnwrap(NetworkLog.body(form, contentType: "application/x-www-form-urlencoded"))
+        XCTAssertFalse(shown.contains(secret))
+        XCTAssertTrue(shown.contains("\"id\" : 7"), shown)
+    }
+
     func testNonJSONBodyIsNotShown() {
         let rendered = NetworkLog.body(Data("<html>hi</html>".utf8), contentType: "text/html; charset=utf-8")
         XCTAssertEqual(rendered?.hasSuffix("text/html, not shown>"), true)

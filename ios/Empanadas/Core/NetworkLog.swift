@@ -125,6 +125,8 @@ final class NetworkLog {
         case let array as [Any]:
             return array.map { redact($0, key: key) }
         case let string as String:
+            // JSON as text, as a form carries it.
+            if let first = string.first, "[{".contains(first), let inside = try? JSONSerialization.jsonObject(with: Data(string.utf8)) { return redact(inside, key: key) }
             if looksLikeSecret(string, minimum: 32) { return "[redacted \(string.count) chars]" }
             return string.count > stringLimit ? String(string.prefix(stringLimit)) + "… (\(string.count) chars)" : string
         default:
