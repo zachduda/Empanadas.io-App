@@ -697,6 +697,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(MessageCrypto.pin("123"))
         XCTAssertNil(MessageCrypto.pin("12a4"))
         XCTAssertNil(MessageCrypto.pin("１２３４"))
+        XCTAssertNil(MessageCrypto.pin("1\u{FE0F}\u{20E3}23456"), "a keycap can be pasted, but no other device could type it")
         XCTAssertNil(MessageCrypto.pin(String(repeating: "1", count: 33)))
     }
 

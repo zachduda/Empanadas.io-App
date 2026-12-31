@@ -382,7 +382,7 @@ enum MessageCrypto {
 
     static func pin(_ text: String) -> String? {
         let out = text.filter { !$0.isWhitespace && $0 != "-" }
-        guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+        guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return out
     }
 
