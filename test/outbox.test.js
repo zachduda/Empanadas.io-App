@@ -23,7 +23,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 (async () => {
 	const { createOutbox } = await load('outbox.js');
-	const { noteText, notesOf } = await load('messagechecks.js');
+	const { covers, noteText, notesOf } = await load('messagechecks.js');
 
 	// A conversation that shows, a site that answers as `site` says, and a clock moved by tick().
 	function setup({ kept = {}, open = true } = {}) {
@@ -265,6 +265,9 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 		assert.deepStrictEqual(notes([m(1, { stamp: { time: at + 601, own: 0, other: 0 } }), m(2, { stamp: { time: at + 603, own: 0, other: 0 } })]), [[2, ['time']]], 'only past a clock\'s drift');
 		assert.deepStrictEqual(notes([m(1, { stamp: { time: at, own: 0, other: 1002 } }), m(2)]), [[1, ['order']]]);
 		assert.deepStrictEqual(notes([m(1, { kind: 'e2ee_on', encrypted: undefined }), m(2, { deleted: true, encrypted: undefined })]), []);
+		const [late, soon, other] = [3000, 2950, 9000].map((ago, i) => m(i + 1, { stamp: { time: at - ago, own: 0, other: 0 } }));
+		const said = notesOf([late, soon, other], true);
+		assert.deepStrictEqual([covers(said, late, soon), covers(said, soon, other)], [true, false], 'the same time is said once, another one too');
 		assert.strictEqual(noteText('time', m(1), 'Ana', 'Friday'), "Ana's device says this was sent Friday.");
 		assert.strictEqual(noteText('time', m(1, { from_me: true }), 'Ana', 'Friday'), 'Your device says this was sent Friday.');
 	});

@@ -507,6 +507,7 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	const gets = [];
 	let mine = null;
 	const ctx = { sender: THEM, recipient: ME, nonce: 'nonce-copy01' };
+	const elsewhere = { sender: 'f'.repeat(32), recipient: ME, nonce: 'nonce-copy02' };
 	let cipher = null;
 	const ask = { device: asking.device, key: asking.publicKey, label: 'New phone', created: 990, started: false };
 	const site = fakeFetch([
@@ -517,7 +518,9 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 				gets.push(q);
 				if (q.restore_grants) {
 					cipher = cipher || await dme2ee.seal('hello from before', [{ device: mine.device, key: mine.key }, listedKey(theirs)], { from: theirs, ...ctx });
-					return json({ ok: true, api: 1, items: [{ id: 5, cipher }], next: 5, done: true, read: 1, unopenable: 0, total: 1, me: ME, csrf: 'token1' });
+					const other = await dme2ee.seal('not theirs', [{ device: mine.device, key: mine.key }, listedKey(theirs)], { from: theirs, ...elsewhere });
+					return json({ ok: true, api: 1, items: [{ id: 5, cipher, from_me: false, nonce: ctx.nonce, sent: 900 }, { id: 4, cipher: other, from_me: false, nonce: elsewhere.nonce, sent: 800 }],
+						next: 4, done: true, read: 2, unopenable: 0, total: 2, me: ME, csrf: 'token1' });
 				}
 				return json({ ok: true, api: 1, messages: [], keys: { mine: [], theirs: [listedKey(theirs)] }, e2ee: { on: true, by: null }, now: 1000, me: ME,
 					restore: { mine: null, theirs: ask }, csrf: 'token1' });
@@ -548,10 +551,12 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_approve').map((p) => [p.with, p.device]), [[THEM, asking.device]]);
 	const step = await client.historyStep();
 	assert.deepStrictEqual([step.done, step.granted, step.received], [true, 1, false]);
+	assert.strictEqual(step.unopenable, 1, 'one of another conversation isn\'t sent, whatever the site lists');
 	const walk = gets.find((q) => q.restore_grants);
 	assert.deepStrictEqual([walk.with, walk.for, walk.from, walk.grants], [THEM, asking.device, mine.device, undefined], 'only this conversation');
 	const sent = posted.find((p) => p.action === 'restore_grant');
-	assert.deepStrictEqual([sent.with, sent.for, sent.progress, sent.total], [THEM, asking.device, '1', '1']);
+	assert.deepStrictEqual([sent.with, sent.for, sent.progress, sent.total], [THEM, asking.device, '2', '2']);
+	assert.deepStrictEqual(JSON.parse(sent.items).map((i) => i.id), [5]);
 	const grant = JSON.parse(sent.items)[0].grant;
 	const data = JSON.parse(cipher);
 	data.g = { [asking.device]: grant };

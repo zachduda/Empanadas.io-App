@@ -339,6 +339,27 @@ check('the other player\'s device can send its copy, which opens as sealed and n
 	await assert.rejects(dme2ee.open(granted, fresh, { ...ctx, sender: THEM, recipient: ME }), (e) => e.message === 'bad_payload');
 });
 
+check('an envelope of another shape opens nowhere, granted or not', async () => {
+	const { old, fresh, cipher } = await setup();
+	const granted = JSON.parse(withGrant(cipher, fresh.device, await dme2ee.grant(cipher, old, listed(fresh))));
+	for (const k of [[1], [], null, 'k', undefined]) {
+		await assert.rejects(dme2ee.open(JSON.stringify({ ...granted, k }), fresh, ctx), (e) => e.message === 'bad_payload', JSON.stringify(k));
+	}
+});
+
+check('a friend\'s copy holds only what was sealed as that conversation\'s', async () => {
+	const { old, theirs, fresh, cipher } = await setup();
+	assert.strictEqual(await dme2ee.open(withGrant(cipher, fresh.device, await dme2ee.grant(cipher, old, listed(fresh), ctx)), fresh, ctx), 'from before');
+	const stranger = 'f'.repeat(32);
+	for (const said of [{ ...ctx, recipient: stranger }, { ...ctx, sender: THEM, recipient: ME }, { ...ctx, nonce: 'nonce-other' }, { ...ctx, nonce: '' }, {}]) {
+		await assert.rejects(dme2ee.grant(cipher, old, listed(fresh), said), (e) => e.message === 'bad_payload', JSON.stringify(said));
+	}
+	const v1 = await dme2ee.seal('old style', [listed(old), listed(theirs)]);
+	await assert.rejects(dme2ee.grant(v1, old, listed(fresh), { ...ctx, sent: OLD_UNTIL - 1 }), (e) => e.message === 'bad_payload', 'one that names nobody');
+	const made = await dme2ee.reseal('earlier', [listed(old), listed(theirs)], { from: old, ...ctx });
+	assert.ok((await dme2ee.grant(made.cipher, old, listed(fresh), ctx)).k, 'nor is one sealed later left out');
+});
+
 check('a device code is the first 50 bits of its id, the same on every app', async () => {
 	assert.strictEqual(dme2ee.deviceCode('0123456789abcdef0123456789abcdef'), '04HMASW9NF6YY093');
 	assert.strictEqual(dme2ee.deviceCode('ffffffffffffffffffffffffffffffff'), 'ZZZZZZZZZZZZZZZZ');

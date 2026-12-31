@@ -18,6 +18,11 @@ export function notesOf(messages, encrypted) {
 	return out;
 }
 
+// Whether b's notes say what a's do too, and so for both. Two times within two minutes count as one.
+export function covers(notes, a, b) {
+	return (notes.get(a.id) || []).every((kind) => (notes.get(b.id) || []).includes(kind) && (kind !== 'time' || Math.abs(a.stamp.time - b.stamp.time) <= 120));
+}
+
 // when: the time its device says, written out.
 export function noteText(kind, m, name, when) {
 	if (kind === 'plain') return 'Not encrypted';

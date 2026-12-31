@@ -8,7 +8,7 @@ import { presenceOf } from '../components.js';
 import { forgetProfiles } from './profile.js';
 import { PAIR_LINK, pairCodeFrom, verifyCodeFrom, qrCanvas, canScan, startScan } from '../qr.js';
 import { CONSENT, createOutbox } from '../outbox.js';
-import { noteText, notesOf } from '../messagechecks.js';
+import { covers, noteText, notesOf } from '../messagechecks.js';
 import { openAboutMessages } from '../aboutmessages.js';
 import { createPhotos, photoName, photoWidth, pngOf, viewPhoto } from '../photos.js';
 import { PICTURES, attach, attachedTo, detach, drawAttached, forgetAttached, onAttached, picturesIn, takeAttached } from '../attachments.js';
@@ -2315,8 +2315,6 @@ export function mount(container, { app, params, onClose }) {
 		}
 		let nextExpiry = Infinity;
 		const notes = notesOf(current.messages, current.e2ee.on || !!current.wasEncrypted);
-		// One that says the same as the next leaves it to that one.
-		const covers = (a, b) => (notes.get(a.id) || []).every((kind) => (notes.get(b.id) || []).includes(kind));
 		const first = !current.primed;
 		const cascadeFrom = all.length - 14;
 		let arrivedTheirs = false;
@@ -2345,7 +2343,7 @@ export function mount(container, { app, params, onClose }) {
 		};
 		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && a.sent && b.sent && b.sent - a.sent < 120
 			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !waiting.includes(a) && !b.reply_to
-			&& !untraced(a) && covers(a, b)
+			&& !untraced(a) && covers(notes, a, b)
 			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs)) && !(b.id && b.id === current.unreadFrom));
 		let i = -1;
 		for (const m of all) {

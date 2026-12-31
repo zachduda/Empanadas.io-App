@@ -762,10 +762,11 @@ async function main() {
 		await win.click('.modal button:has-text("The Codes Match")');
 		await win.waitForSelector('.toast.success:has-text("You verified SpinQueen.")');
 		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted and verified"]');
+		const before = withFriend().length + 1;
 		await write('to the devices we compared');
-		await until('it to go', () => withFriend().at(-1).from_me && Object.keys(JSON.parse(withFriend().at(-1).cipher).k).length === 2);
+		await until('it to go', () => withFriend().length === before);
+		assert.strictEqual(Object.keys(JSON.parse(withFriend().at(-1).cipher).k).length, 2);
 
-		const before = withFriend().length;
 		const added = await require('../../lib/dme2ee').newDeviceKey(true);
 		site.state.theirMore = [added];
 		await win.waitForSelector('.dm-devices:has-text("SpinQueen has a new device or backup since you verified them.")', { timeout: 15000 });
