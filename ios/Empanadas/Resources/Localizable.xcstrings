@@ -9216,6 +9216,16 @@
         }
       }
     },
+    "Scan It From Your Conversation" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanéalo desde tu conversación"
+          }
+        }
+      }
+    },
     "Scan QR Code" : {
       "localizations" : {
         "es" : {
@@ -11706,6 +11716,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para activarlo, inicia sesión en Game Center en la app Configuración."
+          }
+        }
+      }
+    },
+    "To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para verificar a alguien, abre tu conversación con esa persona, elige Verificar en su menú y escanea su código desde ahí."
           }
         }
       }

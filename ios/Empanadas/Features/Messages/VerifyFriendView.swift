@@ -9,6 +9,7 @@ struct VerifyFriendView: View {
     @State private var found: FriendCode?
     @State private var problem: String?
     @State private var scanning = false
+    @State private var scanned: String?
     @State private var mismatch = false
 
     var body: some View {
@@ -43,8 +44,9 @@ struct VerifyFriendView: View {
             }
             .task { await load() }
             .closesOnNavigation($scanning)
-            .sheet(isPresented: $scanning) {
-                PairScannerSheet(friend: name) { code in Task { await compare(code) } }
+            // An alert asked for while the scanner is still closing may never show.
+            .sheet(isPresented: $scanning, onDismiss: { compare() }) {
+                PairScannerSheet(friend: name) { scanned = $0 }
             }
             .alert("The Codes Don't Match", isPresented: $mismatch) {
                 Button("OK", role: .cancel) {}
@@ -108,9 +110,13 @@ struct VerifyFriendView: View {
     }
 
     /// Against the devices listed now: one may have come or gone since this opened.
-    private func compare(_ code: String) async {
-        await load()
-        if let found, found.code == code { verify(found) } else { mismatch = true }
+    private func compare() {
+        guard let code = scanned else { return }
+        scanned = nil
+        Task {
+            await load()
+            if let found, found.code == code { verify(found) } else { mismatch = true }
+        }
     }
 
     private func verify(_ found: FriendCode) {

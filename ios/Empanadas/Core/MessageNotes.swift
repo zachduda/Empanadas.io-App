@@ -11,6 +11,8 @@ enum MessageNote: Hashable {
 
     /// How far apart two clocks can be.
     static let drift: TimeInterval = 600
+    /// Two said times this close are said once.
+    private static let close: TimeInterval = 120
 
     static func all(in messages: [DirectMessage], encrypted: Bool, me: String?, partner: String) -> [Int: [MessageNote]] {
         var places: [UInt32: Int] = [:]
@@ -39,7 +41,8 @@ enum MessageNote: Hashable {
         notes.allSatisfy { note in
             next.contains {
                 switch ($0, note) {
-                case (.plain, .plain), (.time, .time), (.order, .order): true
+                case (.plain, .plain), (.order, .order): true
+                case (.time(let next), .time(let own)): abs(next.timeIntervalSince(own)) <= close
                 default: false
                 }
             }

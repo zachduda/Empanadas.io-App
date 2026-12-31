@@ -547,6 +547,15 @@ enum UnsentMessages {
         if message.photo != nil { UnsentPhotos.drop(message.nonce) }
     }
 
+    private static func uploaded(_ message: PendingMessage, for playerID: String) -> String? {
+        load(playerID).first { $0.nonce == message.nonce }?.uploaded
+    }
+
+    /// Its photo is still to go up.
+    static func isLarge(_ message: PendingMessage, for playerID: String) -> Bool {
+        message.photo != nil && uploaded(message, for: playerID) == nil
+    }
+
     private static func note(upload: String?, of message: PendingMessage, for playerID: String) {
         var list = load(playerID)
         guard let index = list.firstIndex(where: { $0.nonce == message.nonce }) else { return }
@@ -554,16 +563,29 @@ enum UnsentMessages {
         save(list, for: playerID)
     }
 
-    /// A photo goes up first, once: after a lost connection only its message goes again. The site lets go of one it has waited a day for, and then it goes up again.
+    /// Photos on their way, by nonce: a conversation left or opened meanwhile waits for the same one rather than sending it again.
+    private static var going: [String: Task<SentMessage, Error>] = [:]
+
     static func send(_ message: PendingMessage, to playerID: String, plainOk: Bool = false, app: AppModel) async throws -> SentMessage {
         guard let photo = message.photo else {
             return try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo, plainOk: plainOk)
         }
+        if let already = going[message.nonce] { return try await already.value }
+        let task = Task {
+            defer { going[message.nonce] = nil }
+            return try await send(message, photo, to: playerID, app: app)
+        }
+        going[message.nonce] = task
+        return try await task.value
+    }
+
+    /// It goes up first, once: after a lost connection only its message goes again. The site lets go of one it has waited a day for, and then it goes up again.
+    private static func send(_ message: PendingMessage, _ photo: MessageCrypto.Photo, to playerID: String, app: AppModel) async throws -> SentMessage {
         let time = BackgroundTime()
         defer { time.end() }
         let generation = OfflineStore.generation
         guard let sealed = await UnsentPhotos.data(message.nonce) else { throw MessageRefusal(reason: "photo_lost") }
-        var upload = load(playerID).first { $0.nonce == message.nonce }?.uploaded
+        var upload = uploaded(message, for: playerID)
         var again = true
         while true {
             do {
@@ -645,6 +667,24 @@ enum UnsentMessages {
                         return
                     }
                 }
+            }
+        }
+    }
+
+    /// What waits for a friend, ahead of a reply typed on a notification. Throws at one that would hold the reply back too. A photo still to go up stays, with what follows it: a reply has only seconds.
+    static func sendFirst(to playerID: String, app: AppModel) async throws {
+        let generation = OfflineStore.generation
+        for message in load(playerID) where message.refused == nil && message.at.timeIntervalSinceNow > -ConversationModel.staleUnsent {
+            if isLarge(message, for: playerID) { return }
+            do {
+                _ = try await send(message, to: playerID, app: app)
+                guard generation == OfflineStore.generation else { throw CancellationError() }
+                drop(message, for: playerID)
+            } catch let refusal as MessageRefusal where pause(after: refusal, message, tries: 0) == nil {
+                guard refusal.isFinal else { continue }
+                var refused = message
+                refused.refused = refusal.reason
+                keep(refused, for: playerID)
             }
         }
     }
@@ -833,6 +873,8 @@ final class ConversationModel {
     @ObservationIgnored private var resuming: Task<Void, Never>?
     /// Of the first in line, while the site is in trouble.
     @ObservationIgnored private var tries = 0
+    /// Times in a row its photo was lost on the way though there is a connection.
+    @ObservationIgnored private var lost = 0
     /// Sent from further up: the latest messages show first.
     @ObservationIgnored private var latestFirst = false
     @ObservationIgnored private var skew: TimeInterval = 0
@@ -1307,6 +1349,12 @@ final class ConversationModel {
         }
     }
 
+    func backOnline(app: AppModel) {
+        lost = 0
+        if held?.words == Self.offlineNote { held = nil }
+        sendWaiting(app: app)
+    }
+
     private static var offlineNote: String { String(localized: "Waiting for a connection. It sends once you're back online.") }
 
     private func noteWaiting() {
@@ -1373,11 +1421,16 @@ final class ConversationModel {
 
     func attach(_ pictures: [PhotoDraft.Picture]) {
         guard takesPhotos else { return }
-        guard hasTheirKeys else {
-            actionError = MessageRefusal.text("no_photo_keys", name: with?.username ?? "")
-            return
+        guard hasTheirKeys else { return photoProblem(MessageRefusal.text("no_photo_keys", name: with?.username ?? "")) }
+        photos.add(pictures, maxBytes: photoBytes, webp: photosWebP) { [weak self] in self?.photoProblem($0) }
+    }
+
+    /// Once the picker or camera has closed: an alert asked for before then may never show.
+    private func photoProblem(_ words: String) {
+        Task {
+            await Dialogs.closed()
+            actionError = words
         }
-        photos.add(pictures, maxBytes: photoBytes, webp: photosWebP) { [weak self] in self?.actionError = $0 }
     }
 
     func retry(_ message: PendingMessage, app: AppModel) {
@@ -1612,6 +1665,7 @@ final class ConversationModel {
             let sent = try await UnsentMessages.send(message, to: playerID, plainOk: message.plainOk == true, app: app)
             guard isCurrent else { return }
             tries = 0
+            lost = 0
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
             // One the site had already may be older than what shows, and comes with its page.
@@ -1624,7 +1678,10 @@ final class ConversationModel {
             // Deleted while its photo went up.
             guard isCurrent, pending.contains(where: { $0.id == message.id }) else { return }
             if (error as? AccountError) == .network {
-                hold(for: nil, Self.offlineNote, app: app)
+                // A photo doesn't go up again with every answer from the site.
+                let waits = app.isOnline && UnsentMessages.isLarge(message, for: playerID)
+                hold(for: waits ? UnsentMessages.pauses[min(lost, UnsentMessages.pauses.count - 1)] : nil, Self.offlineNote, app: app)
+                lost += 1
                 return
             }
             let refusal = error as? MessageRefusal

@@ -587,6 +587,15 @@ final class MessagesTests: XCTestCase {
         XCTAssertThrowsError(try MessageCrypto.grant(cipher, from: old, to: MessageKeys.Device(device: fresh.device, key: theirs.publicKey))) {
             XCTAssertEqual($0 as? MessageCrypto.Failure, .badKey)
         }
+        XCTAssertNoThrow(try MessageCrypto.grant(cipher, from: old, to: target, context: context))
+        let v1 = try MessageCrypto.seal("old style", for: devices)
+        let before = MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "n1", sent: Date(timeIntervalSince1970: 1_797_000_000))
+        for (sealed, said) in [(cipher, MessageCrypto.Context(sender: context.recipient, recipient: context.sender, nonce: "n1")),
+                               (cipher, MessageCrypto.Context(sender: context.sender, recipient: context.recipient, nonce: "n2")), (v1, before)] {
+            XCTAssertThrowsError(try MessageCrypto.grant(sealed, from: old, to: target, context: said)) {
+                XCTAssertEqual($0 as? MessageCrypto.Failure, .badPayload, "a friend gets only what was sealed as their conversation's")
+            }
+        }
         object["g"] = [theirs.device: grant]
         let moved = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
         let elsewhere = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
@@ -786,6 +795,7 @@ final class MessagesTests: XCTestCase {
         gone.deleted = true
         XCTAssertEqual(notes([gone]), [:])
         XCTAssertTrue(MessageNote.covers([.plain, .time(noon)], [.time(noon.addingTimeInterval(5))]))
+        XCTAssertFalse(MessageNote.covers([.time(noon)], [.time(noon.addingTimeInterval(-3600))]), "another time is said too")
         XCTAssertFalse(MessageNote.covers([], [.plain]))
     }
 
@@ -1349,6 +1359,9 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(NativeRoute.of(pairing), .messages(nil), "not from a link in a message")
         XCTAssertEqual(NativeRoute.of(universalLink: url("https://empanadas.io/v2/messages#pair=nope")), .messages(nil))
         XCTAssertNil(NativeRoute.of(universalLink: url("https://example.com/v2/messages#pair=ABCDE12345")))
+        let friend = url(MessageCrypto.verifyLink("ABCDEFGH12345678ABCDEFGH12345678"))
+        XCTAssertEqual(NativeRoute.of(universalLink: friend), .verifying)
+        XCTAssertEqual(NativeRoute.of(friend), .messages(nil), "not from a link in a message")
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://messages")), .messages(nil))
         XCTAssertEqual(NativeRoute.of(deepLink: url("empanadas-io://messages/" + player.uppercased())), .messages(player))
         XCTAssertNil(NativeRoute.of(deepLink: url("empanadas-io://messages/nobody")))
@@ -1393,6 +1406,47 @@ final class MessagesTests: XCTestCase {
         } catch let refusal as MessageRefusal {
             XCTAssertEqual(refusal.reason, "not_friends")
         }
+    }
+}
+
+@MainActor
+final class MessageCopyTests: XCTestCase {
+    func testAFriendsCopyHoldsOnlyTheirConversation() async throws {
+        let friend = "ab12cd34000011112222333344445555"
+        let asking = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        MessagesSite.posted = []
+        MessagesSite.asking = asking
+        MessageKeychain.inMemory = [:]
+        defer {
+            MessageKeychain.inMemory = nil
+            (MessagesSite.asking, MessagesSite.copies) = (nil, [])
+        }
+        let api = AccountAPI(protocolClasses: [MessagesSite.self])
+        let own = try await api.ownMessageKey()
+        _ = try await api.thread(with: friend)
+        let devices = [own, MessagesSite.theirs].map { MessageKeys.Device(device: $0.device, key: $0.publicKey) }
+        func copy(_ id: Int, from sender: String, to recipient: String) throws -> [String: Any] {
+            let context = MessageCrypto.Context(sender: sender, recipient: recipient, nonce: "copy-\(id)")
+            return ["id": id, "cipher": try MessageCrypto.seal("copy \(id)", for: devices, from: own, context: context),
+                    "from_me": sender == MessagesSite.me, "nonce": context.nonce, "sent": 1_798_800_000]
+        }
+        MessagesSite.copies = [try copy(5, from: MessagesSite.me, to: friend), try copy(4, from: friend, to: MessagesSite.me),
+                               try copy(3, from: "ffffffff000011112222333344445555", to: MessagesSite.me)]
+        do {
+            try await api.restoreStart(friend, device: asking.device, code: "0000-0000-0000-0000")
+            XCTFail("sent without the code")
+        } catch let refusal as MessageRefusal {
+            XCTAssertEqual(refusal.reason, "wrong_code")
+        }
+        try await api.restoreStart(friend, device: asking.device, code: MessageCrypto.deviceCode(asking.device))
+        let step = try await api.historyStep()
+        XCTAssertTrue(step.done)
+        XCTAssertEqual(step.unopenable, 1)
+        let sent = try XCTUnwrap(MessagesSite.posted.first { $0["action"] == "restore_grant" })
+        XCTAssertEqual(sent["for"], asking.device)
+        let items = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try XCTUnwrap(sent["items"]).utf8)) as? [[String: Any]])
+        XCTAssertEqual(items.compactMap { $0["id"] as? Int }, [5, 4], "not another conversation's, whatever the site lists")
+        XCTAssertTrue(MessagesSite.posted.contains { $0["action"] == "restore_done" })
     }
 }
 
@@ -1569,6 +1623,9 @@ private final class MessagesSite: URLProtocol {
     nonisolated(unsafe) static var gets: [String] = []
     static let theirs = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
     static let me = "0123456789abcdef0123456789abcdef"
+    /// The other player's new device, asking for this one's copy, and what the site lists for it.
+    nonisolated(unsafe) static var asking: MessageCrypto.DeviceKey?
+    nonisolated(unsafe) static var copies: [[String: Any]] = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -1593,9 +1650,14 @@ private final class MessagesSite: URLProtocol {
                 let message: [String: Any] = ["id": 9, "from_me": true, "cipher": form["cipher"] ?? "{}", "nonce": form["nonce"] ?? "", "sent": 1_764_147_600]
                 body = (try? JSONSerialization.data(withJSONObject: ["ok": true, "api": 1, "message": message])).map { String(decoding: $0, as: UTF8.self) } ?? ""
             }
+        } else if SiteURLs.queryValue("restore_grants", in: url) != nil {
+            let answer: [String: Any] = ["ok": true, "api": 1, "items": Self.copies, "next": 3, "done": true, "read": Self.copies.count, "unopenable": 0,
+                                         "total": Self.copies.count, "me": Self.me, "csrf": "inbox-token"]
+            body = (try? JSONSerialization.data(withJSONObject: answer)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         } else if SiteURLs.queryValue("with", in: url) != nil {
             Self.gets.append(url.absoluteString)
-            body = #"{"ok":true,"api":1,"with":{"id":"ab12","username":"Jeff"},"messages":[],"keys":{"mine":[],"theirs":[{"device":""# + Self.theirs.device + #"","key":""# + Self.theirs.publicKey + #""}]},"e2ee":{"on":true,"by":"them"},"now":1764147600,"me":""# + Self.me + #"","csrf":"inbox-token"}"#
+            let ask = Self.asking.map { #""restore":{"mine":null,"theirs":{"device":""# + $0.device + #"","key":""# + $0.publicKey + #"","label":"New phone"}},"# } ?? ""
+            body = #"{"ok":true,"api":1,"with":{"id":"ab12","username":"Jeff"},"messages":[],"keys":{"mine":[],"theirs":[{"device":""# + Self.theirs.device + #"","key":""# + Self.theirs.publicKey + #""}]},"e2ee":{"on":true,"by":"them"},"now":1764147600,"# + ask + #""me":""# + Self.me + #"","csrf":"inbox-token"}"#
         } else {
             Self.gets.append(url.absoluteString)
             body = #"{"ok":true,"api":1,"conversations":[],"unread":0,"blocked":[],"max_length":1000,"me":""# + Self.me + #"","csrf":"inbox-token"}"#

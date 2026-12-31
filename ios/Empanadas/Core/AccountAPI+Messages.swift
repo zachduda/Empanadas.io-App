@@ -153,8 +153,8 @@ extension AccountAPI {
     /// Whose device book to ask: known before the key is loaded (a reply from a notification).
     var bookAccount: Int? { messageKey?.account ?? MessageKeychain.sessionAccount }
 
-    /// Which a v2 envelope must have been sealed as.
-    private func context(fromMe: Bool, partner: String, nonce: String?, sent: Date?) -> MessageCrypto.Context? {
+    /// Which a v2 or v3 envelope must have been sealed as.
+    func context(fromMe: Bool, partner: String, nonce: String?, sent: Date?) -> MessageCrypto.Context? {
         guard let me, !partner.isEmpty else { return nil }
         return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce, sent: sent)
     }

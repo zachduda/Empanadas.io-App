@@ -843,6 +843,7 @@ app.f950d0c9,,Saving to iCloud Keychain…,Guardando en el llavero de iCloud…
 app.23e39291,,Saving…,Guardando…
 app.f3330a99,,Say Hi to {text},Saluda a {text}
 app.b86939e3,,Scan {text}'s Code,Escanear el código de {text}
+app.07a29b98,,Scan It From Your Conversation,Escanéalo desde tu conversación
 app.0aa01285,,Scan QR Code,Escanear código QR
 app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this {text}. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device.","Escanéalo con tu teléfono o abre Mensajes en un dispositivo que pueda leer tus mensajes. Te pedirá que apruebes este {text}. Si no lo hace, abre ahí Configuración de mensajes, luego Seguridad (“Encrypted Messages” en una computadora), Avanzado y Aprobar un dispositivo."
 app.1dc262fe,,Scorpio,Escorpio
@@ -1087,6 +1088,7 @@ app.33b93476,,Time,Hora
 app.6387820f,,"To restore with a passkey instead of a PIN, first add one in Settings under Passkeys.","Para restaurar con una llave de acceso en lugar de un PIN, primero agrega una en Configuración, en Llaves de acceso."
 app.496a00d4,,"To sign out this device, use Sign Out in Settings.","Para cerrar la sesión de este dispositivo, usa Cerrar sesión en Configuración."
 app.a59a3199,,"To turn it on, sign in to Game Center in the Settings app.","Para activarlo, inicia sesión en Game Center en la app Configuración."
+app.ca4c70fd,,"To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there.","Para verificar a alguien, abre tu conversación con esa persona, elige Verificar en su menú y escanea su código desde ahí."
 app.e0f4f767,,today,hoy
 app.2b065c7c,,Today,Hoy
 app.81331df9,,Today's {text1} peppers are yours. Tomorrow pays {text2}.,Los {text1} chiles de hoy son tuyos. Mañana ganas {text2}.

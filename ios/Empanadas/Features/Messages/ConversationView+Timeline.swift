@@ -250,7 +250,7 @@ extension ConversationView {
             if model.openConversationScreen == screenID { model.openConversation = nil }
         }
         .onChange(of: model.isOnline) { _, online in
-            if online { conversation.sendWaiting(app: model) }
+            if online { conversation.backOnline(app: model) }
         }
         .onChange(of: conversation.messages.last?.id) { _, _ in model.conversationChanges += 1 }
         .onChange(of: conversation.messages.count) { _, _ in

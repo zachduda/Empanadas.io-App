@@ -360,6 +360,30 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertTrue(UnsentMessages.load(player).isEmpty)
     }
 
+    func testWhatWaitsForAFriendGoesAheadOfAReplyFromANotification() async throws {
+        let app = makeApp()
+        func keep(_ text: String) {
+            UnsentMessages.keep(PendingMessage(nonce: "nonce-first-" + text, text: text, at: Date()), for: player)
+        }
+        for text in ["one", "two"] { keep(text) }
+        LongSite.refusals = [(422, #"{"ok":false,"api":1,"reason":"too_long","max_length":3}"#)]
+        try await UnsentMessages.sendFirst(to: player, app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["two"], "one refused for good holds nothing")
+        XCTAssertEqual(UnsentMessages.load(player).map(\.refused), ["too_long"])
+
+        for text in ["three", "four"] { keep(text) }
+        LongSite.drops = 1
+        do {
+            try await UnsentMessages.sendFirst(to: player, app: app)
+            XCTFail("the reply waits too")
+        } catch {
+            XCTAssertEqual(error as? AccountError, .network)
+        }
+        XCTAssertEqual(UnsentMessages.load(player).map(\.text), ["one", "three", "four"])
+        try await UnsentMessages.sendFirst(to: player, app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["two", "three", "four"])
+    }
+
     func testOneTheSiteHadAlreadyLeavesNoGap() async throws {
         let app = makeApp()
         LongSite.already = 20

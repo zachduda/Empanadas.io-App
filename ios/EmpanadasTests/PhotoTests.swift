@@ -531,6 +531,46 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(PhotoSite.posts("send").map { $0["photo"] }, [PhotoSite.uploads[0].id, PhotoSite.uploads[0].id])
     }
 
+    func testAPhotoStillGoingUpWhenItsConversationIsLeftOrOpenedGoesUpOnce() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.held = "photo"
+        conversation.send(app: app)
+        try await wait { PhotoSite.isHolding }
+        let inbox = Task { await UnsentMessages.sendWaiting(app: app) }
+        let again = await opened(app)
+        XCTAssertEqual(again.pending.count, 1)
+        try await Task.sleep(for: .milliseconds(200))
+        PhotoSite.release()
+        await inbox.value
+        try await wait { conversation.pending.isEmpty && again.pending.isEmpty }
+        XCTAssertEqual(PhotoSite.uploads.count, 1)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+        XCTAssertEqual(again.messages.count, 1)
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testAPhotoLostOnTheWayIsNotSentUpWithEveryAnswer() async throws {
+        UnsentMessages.pauses = [60]
+        defer { UnsentMessages.pauses = [5, 15, 45] }
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.drops = ["photo"]
+        conversation.send(app: app)
+        try await wait { conversation.pending.first?.waiting != nil }
+        await conversation.poll(app: app)
+        try await UnsentMessages.sendFirst(to: player, app: app)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(PhotoSite.uploads.count, 1, "nor does it hold a reply typed on a notification")
+        XCTAssertNotNil(conversation.pending.first?.waiting)
+        conversation.backOnline(app: app)
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(PhotoSite.uploads.count, 2)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+    }
+
     func testAMessageWhoseAnswerWasLostIsShownOnce() async throws {
         let app = makeApp()
         let conversation = await opened(app)
@@ -626,7 +666,7 @@ final class PhotoTests: XCTestCase {
         let small = picture(20, 20)
         conversation.attach(Array(repeating: { small }, count: 12))
         XCTAssertEqual(conversation.photos.items.count, 10)
-        XCTAssertNotNil(conversation.actionError)
+        try await wait { conversation.actionError != nil }
         try await wait { conversation.photos.isReady }
         conversation.photos.remove(conversation.photos.items[0])
         XCTAssertEqual(conversation.photos.room, 1)
@@ -719,6 +759,7 @@ final class PhotoTests: XCTestCase {
         let small = picture()
         conversation.attach([{ small }])
         XCTAssertTrue(conversation.photos.items.isEmpty)
+        try await wait { conversation.actionError != nil }
         XCTAssertEqual(conversation.actionError, MessageRefusal.text("no_photo_keys", name: "Jeff"))
 
         // Theirs went meanwhile.

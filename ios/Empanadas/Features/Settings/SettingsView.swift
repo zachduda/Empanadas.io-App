@@ -638,6 +638,8 @@ private struct DeleteAccountView: View {
             .onChange(of: deleting) { _, deleting in model.sheetIsBusy = deleting }
             .onDisappear { model.sheetIsBusy = false }
             .onAppear { phraseFocused = true }
+            // The check is on the screen under this.
+            .onChange(of: settings.needsCaptcha) { _, needed in if needed { dismiss() } }
             .navigationDestination(isPresented: $settings.needsConfirmation) {
                 WebDestination(url: SiteURLs.confirmIdentity, title: String(localized: "Confirm It's You"))
             }

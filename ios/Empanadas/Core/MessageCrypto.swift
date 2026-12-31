@@ -405,10 +405,14 @@ enum MessageCrypto {
         return deviceID(raw)
     }
 
-    /// `granter` (this device's key or the recovery key) opens the message key and seals it again for `target`, checked against its id.
-    static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device) throws -> [String: String] {
+    /// `granter` (this device's key or the recovery key) opens the message key and seals it again for `target`, checked against its id. With `context`, for a friend's device, only one sealed as that, whatever the site says (v1 names nobody).
+    static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device, context: Context? = nil) throws -> [String: String] {
         let (object, version) = try envelope(cipher)
         guard reaches(object, granter.device) else { throw Failure.notForDevice }
+        if let context {
+            guard version > 1 else { throw Failure.badPayload }
+            _ = try opening(cipher, with: granter, context: context)
+        }
         guard let raw = data(base64URL: target.key), raw.count == 65, raw.first == 4, deviceID(raw) == target.device,
               let to = try? P256.KeyAgreement.PublicKey(x963Representation: raw) else { throw Failure.badKey }
         guard let body = data(base64URL: object["c"] as? String),

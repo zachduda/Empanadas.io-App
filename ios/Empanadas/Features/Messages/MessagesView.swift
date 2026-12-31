@@ -38,6 +38,7 @@ struct MessagesView: View {
     @State private var approvalCode = ""
     @State private var confirmingNotMe: AccountAPI.PairAsk?
     @State private var showingAbout = false
+    @State private var explainingVerify = false
     @State private var unreadOnly = false
 
     private var listContent: some View {
@@ -108,6 +109,10 @@ struct MessagesView: View {
                 case .approve(let code):
                     inboxHistoryStart = .approve(code)
                     showingHistory = true
+                case .verify:
+                    // An alert asked for while a sheet is still closing may never show.
+                    await Dialogs.closed()
+                    explainingVerify = true
                 }
             }
         }
@@ -223,6 +228,11 @@ struct MessagesView: View {
             Button("Remove It", role: .destructive) { Task { await inbox.notMe(ask, app: model) } }
         } message: { _ in
             Text("It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it.")
+        }
+        .alert("Scan It From Your Conversation", isPresented: $explainingVerify) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there.")
         }
         .alert("Removed", isPresented: Binding(get: { inbox.removedNote != nil }, set: { if !$0 { inbox.removedNote = nil } })) {
             Button("OK", role: .cancel) {}

@@ -81,6 +81,8 @@ struct BioEditor: View {
                 ).post()
             }
             .onAppear { focused = true }
+            // The check is on the screen under this.
+            .onChange(of: profile.needsCaptcha) { _, needed in if needed { dismiss() } }
             .alert("Couldn't Save", isPresented: Binding(
                 get: { profile.actionError != nil },
                 set: { if !$0 { profile.actionError = nil } }

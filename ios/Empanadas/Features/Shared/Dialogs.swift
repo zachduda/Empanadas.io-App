@@ -46,6 +46,11 @@ enum Dialogs {
     /// A sheet, cover or alert is up over the app, or on its way off.
     static var isPresenting: Bool { root?.presentedViewController != nil }
 
+    /// Waits for what is up to close: the app's own sheets by themselves, an alert once answered (for 10 seconds).
+    static func closed() async {
+        for _ in 0..<100 where isPresenting { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
     static var window: UIWindow? {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }

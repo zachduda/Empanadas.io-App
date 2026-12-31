@@ -711,6 +711,7 @@ final class PushNotifications: NSObject {
         var failure: Error?
         for _ in 0..<2 {
             do {
+                try await UnsentMessages.sendFirst(to: message.from, app: app)
                 _ = try await app.account.sendMessage(to: message.from, text: text, nonce: nonce)
                 failure = nil
                 break
