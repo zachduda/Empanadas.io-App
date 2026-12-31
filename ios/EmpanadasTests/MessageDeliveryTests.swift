@@ -665,7 +665,7 @@ final class LongSite: URLProtocol {
                 page = all.suffix(50)
             }
             let cleared = kind == "newest" && Self.marked.remove(SiteURLs.queryValue("with", in: url) ?? "") != nil
-            let messages = page.map { #"{"id":\#($0),"from_me":\#($0 % 2 == 0),"text":"message \#($0)","sent":1764147600,"read":true}"# }
+            let messages = page.map(Self.message)
             body = #"{"ok":true,"api":1,\#(cleared ? "\"unread\":\(Self.marked.count)," : "")"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":false},"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
         } else {
             kind = value("before") == nil ? "inbox" : "older"
@@ -686,6 +686,15 @@ final class LongSite: URLProtocol {
 
     private static func id(_ name: String) -> String {
         String(repeating: name, count: 32)
+    }
+
+    /// Those sent here as they were, after what there was before.
+    private static func message(_ id: Int) -> String {
+        let index = id - 1 - (count - sent.count)
+        guard already == nil, sent.indices.contains(index) else {
+            return #"{"id":\#(id),"from_me":\#(id % 2 == 0),"text":"message \#(id)","sent":1764147600,"read":true}"#
+        }
+        return #"{"id":\#(id),"from_me":true,"text":"\#(sent[index].text)","nonce":"\#(sent[index].nonce)","sent":1764147600}"#
     }
 }
 
