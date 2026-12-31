@@ -465,7 +465,7 @@ enum PostHTML {
         private mutating func nextMarker() -> String {
             guard let depth = lists.indices.last else { return "•" }
             guard lists[depth].ordered else { return ["•", "◦", "–"][depth % 3] }
-            defer { lists[depth].next += 1 }
+            defer { lists[depth].next &+= 1 }
             return "\(lists[depth].next)."
         }
 

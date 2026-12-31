@@ -156,6 +156,7 @@ final class UpdatesTests: XCTestCase {
                        ["li0 • Spin", "li0 • Flappy", "p: After"])
         XCTAssertEqual(outline(blocks("<ol start=\"3\"><li>Three<li>Four</ol>")), ["li0 3. Three", "li0 4. Four"],
                        "an <li> left open closes at the next")
+        XCTAssertEqual(blocks("<ol start=\"9223372036854775807\"><li>Last<li>Next</ol>").count, 2, "past the largest number")
         XCTAssertEqual(outline(blocks("<ul><li>Top<ul><li>Inner</li></ul></li><li>Next</li></ul>")),
                        ["li0 • Top", "li1 ◦ Inner", "li0 • Next"])
         XCTAssertEqual(outline(blocks("<ol><li><p>First</p><p>more</p></li></ol>")), ["li0 1. First", "li0  more"],
