@@ -5,6 +5,8 @@ import UIKit
 /// A gift from Jeff over the whole app (RootView). As rewards.js on the site and shell/js/gifts.js on desktop.
 struct JeffGiftView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dynamicTypeSize) private var textSize
     let gift: JeffGift?
     let phase: JeffGifts.Phase
     let claim: () -> Void
@@ -45,12 +47,36 @@ struct JeffGiftView: View {
     }
 
     private var isClaimed: Bool { phase == .claimed }
+    /// A phone on its side: Jeff goes beside the words.
+    private var isWide: Bool { height == .compact && !textSize.isAccessibilitySize }
 
     private func card(_ gift: JeffGift) -> some View {
-        VStack(spacing: 14) {
+        let layout = isWide ? AnyLayout(HStackLayout(spacing: 18)) : AnyLayout(VStackLayout(spacing: 14))
+        return layout {
             JeffPicture(name: isClaimed ? "JeffHearts" : "JeffHat")
                 .frame(width: 128, height: 128)
+            words(gift)
+        }
+        .padding(isWide ? 18 : 22)
+        .frame(maxWidth: isWide ? 600 : 360)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
+    }
 
+    private func words(_ gift: JeffGift) -> some View {
+        VStack(spacing: isWide ? 10 : 14) {
             VStack(spacing: 6) {
                 Text(isClaimed ? String(localized: "It's all yours!") : gift.heading)
                     .font(.brand(.title2, .bold))
@@ -65,7 +91,7 @@ struct JeffGiftView: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
 
-            BalancedGrid(minItemWidth: 84, spacing: 10) {
+            BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 200 : 84, spacing: 10) {
                 ForEach(gift.items, id: \.kind) { item in
                     JeffGiftTile(item: item, bounces: isClaimed && !reduceMotion)
                 }
@@ -83,19 +109,6 @@ struct JeffGiftView: View {
                 .controlSize(.large)
                 .padding(.top, 2)
         }
-        .padding(22)
-        .frame(maxWidth: 360)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 28, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08))
-        }
-        .shadow(color: .black.opacity(0.22), radius: 24, y: 8)
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
     }
 
     private func note(_ gift: JeffGift) -> String? {
@@ -117,7 +130,8 @@ struct JeffGiftView: View {
             }
             .buttonStyle(.readableProminent)
         case .offered, .claiming, .failed:
-            VStack(spacing: 10) {
+            let layout = isWide ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 10))
+            layout {
                 Button(action: claim) {
                     Text(claimTitle)
                         .font(.body.weight(.semibold))
