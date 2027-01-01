@@ -317,6 +317,67 @@ final class PhotoTests: XCTestCase {
         for (index, data) in refused.enumerated() { XCTAssertNil(MessagePhoto.size(of: Data(data)), "\(index)") }
     }
 
+    private func film(_ frame: MessagePhoto.Frame, count: Int) -> Data {
+        MessagePhoto.joined(MessagePhoto.Film(size: frame.size, plays: 0, frames: Array(repeating: frame, count: count)))
+    }
+
+    func testAFilmLongerThanAnyIsMadeIsRefused() throws {
+        let webp = try XCTUnwrap(Data(base64Encoded: Self.webp))
+        let frame = MessagePhoto.Frame(x: 0, y: 0, size: try XCTUnwrap(MessagePhoto.size(of: webp)), delay: 40, webp: webp)
+        XCTAssertEqual(MessagePhoto.film(film(frame, count: MessagePhoto.mostFrames))?.frames.count, 300)
+        XCTAssertNil(MessagePhoto.size(of: film(frame, count: MessagePhoto.mostFrames + 1)))
+        XCTAssertNotNil(OpenedPhoto(film(frame, count: 2), side: 100)?.moving)
+        let one = try XCTUnwrap(OpenedPhoto(film(frame, count: 1), side: 100))
+        XCTAssertNil(one.moving, "nothing to play")
+    }
+
+    private func block(_ width: Int, _ height: Int, _ color: CGColor) throws -> Data {
+        let canvas = try XCTUnwrap(PhotoEncoder.canvas(MessagePhoto.Size(width: width, height: height)))
+        canvas.setFillColor(color)
+        canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return try XCTUnwrap(PhotoEncoder.webp(canvas, quality: 0.8))
+    }
+
+    func testAFilmIsDrawnNoLargerThanOneIsSent() async throws {
+        let red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), blue = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let size = MessagePhoto.Size(width: 3840, height: 128), small = MessagePhoto.Size(width: 64, height: 64)
+        let picture = MessagePhoto.joined(MessagePhoto.Film(size: size, frames: [
+            MessagePhoto.Frame(x: 0, y: 0, size: size, delay: 40, webp: try block(3840, 128, red)),
+            MessagePhoto.Frame(x: 3776, y: 64, size: small, delay: 40, webp: try block(64, 64, blue)),
+        ]))
+        let player = try XCTUnwrap(FilmPlayer(picture))
+        await player.draw(0)
+        let shown = await player.frame(1)
+        let frame = try XCTUnwrap(shown?.cgImage)
+        XCTAssertEqual([frame.width, frame.height], [1920, 64])
+        for (x, y, isBlue) in [(1892, 36, true), (1892, 4, false), (4, 36, false)] {
+            let colour = try pixel(UIImage(cgImage: try XCTUnwrap(frame.cropping(to: CGRect(x: x, y: y, width: 24, height: 24)))))
+            XCTAssertEqual(colour[2] > 128, isBlue, "\(x), \(y): \(colour)")
+            XCTAssertEqual(colour[0] > 128, !isBlue, "\(x), \(y): \(colour)")
+        }
+
+        // Shared, all of a long one are in memory at once.
+        let full = MessagePhoto.Frame(x: 0, y: 0, size: MessagePhoto.Size(width: 1920, height: 1080), delay: 40, webp: try block(1920, 1080, red))
+        let long = try XCTUnwrap(FilmPlayer(film(full, count: MessagePhoto.mostFrames), keepsFrames: true))
+        let kept = await long.frame(0)
+        let first = try XCTUnwrap(kept?.cgImage)
+        XCTAssertLessThan(first.width * first.height * 4 * MessagePhoto.mostFrames, 260 << 20)
+        XCTAssertEqual(Double(first.width) / Double(first.height), 16 / 9, accuracy: 0.01)
+        let whole = await FilmPlayer(film(full, count: MessagePhoto.mostFrames))?.frame(0)
+        XCTAssertEqual(whole?.cgImage?.width, 1920, "as it was sent where each is let go of")
+    }
+
+    func testAPictureOfSeveralIsSentAsTheOneItStandsFor() throws {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 2, nil) else { throw XCTSkip("no HEIC encoder here") }
+        CGImageDestinationSetProperties(destination, [kCGImagePropertyPrimaryImage: 1] as CFDictionary)
+        for color in [UIColor.red, .blue] { CGImageDestinationAddImage(destination, try XCTUnwrap(UIImage(data: picture(200, 160, color))?.cgImage), nil) }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        let primary = CGImageSourceGetPrimaryImageIndex(try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil)))
+        let colour = try pixel(PhotoEncoder.prepare(data as Data, maxBytes: nil, webp: true).preview.still)
+        XCTAssertGreaterThan(colour[primary == 0 ? 0 : 2], 200, "\(primary): \(colour)")
+    }
+
     func testAPhotoTakenOutIsNoLongerCompressed() async throws {
         let app = makeApp()
         let conversation = await opened(app)
@@ -459,7 +520,7 @@ final class PhotoTests: XCTestCase {
         try await attach([picture()], to: conversation)
         PhotoSite.drops = ["send"]
         conversation.send(app: app)
-        try await wait { conversation.pending.first?.waiting == true }
+        try await wait { conversation.pending.first?.waiting != nil }
         let nonce = try XCTUnwrap(conversation.pending.first?.nonce)
         XCTAssertNotNil(UnsentMessages.load(player).first?.uploaded)
 
@@ -468,6 +529,102 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(PhotoSite.uploads.count, 1)
         XCTAssertEqual(PhotoSite.posts("send").map { $0["nonce"] }, [nonce, nonce])
         XCTAssertEqual(PhotoSite.posts("send").map { $0["photo"] }, [PhotoSite.uploads[0].id, PhotoSite.uploads[0].id])
+    }
+
+    func testAPhotoStillGoingUpWhenItsConversationIsLeftOrOpenedGoesUpOnce() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.held = "photo"
+        conversation.send(app: app)
+        try await wait { PhotoSite.isHolding }
+        let inbox = Task { await UnsentMessages.sendWaiting(app: app) }
+        let again = await opened(app)
+        XCTAssertEqual(again.pending.count, 1)
+        try await Task.sleep(for: .milliseconds(200))
+        PhotoSite.release()
+        await inbox.value
+        try await wait { conversation.pending.isEmpty && again.pending.isEmpty }
+        XCTAssertEqual(PhotoSite.uploads.count, 1)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+        XCTAssertEqual(again.messages.count, 1)
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testAPhotoLostOnTheWayIsNotSentUpWithEveryAnswer() async throws {
+        UnsentMessages.pauses = [60]
+        defer { UnsentMessages.pauses = [5, 15, 45] }
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.drops = ["photo"]
+        conversation.send(app: app)
+        try await wait { conversation.pending.first?.waiting != nil }
+        await conversation.poll(app: app)
+        try await UnsentMessages.sendFirst(to: player, app: app)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(PhotoSite.uploads.count, 1, "nor does it hold a reply typed on a notification")
+        XCTAssertNotNil(conversation.pending.first?.waiting)
+        conversation.backOnline(app: app)
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertEqual(PhotoSite.uploads.count, 2)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+    }
+
+    func testAMessageWhoseAnswerWasLostIsShownOnce() async throws {
+        let app = makeApp()
+        let conversation = await opened(app)
+        try await attach([picture()], to: conversation)
+        PhotoSite.drops = ["send"]
+        conversation.send(app: app)
+        try await wait { conversation.pending.first?.waiting != nil }
+        let lost = try XCTUnwrap(UnsentMessages.load(player).first)
+
+        await conversation.poll(app: app)
+        XCTAssertTrue(conversation.pending.isEmpty)
+        XCTAssertEqual(conversation.messages.map(\.nonce), [lost.nonce])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+        XCTAssertEqual(PhotoSite.posts("send").count, 1, "the site has it")
+
+        UnsentMessages.keep(PendingMessage(nonce: lost.nonce, text: lost.text, at: Date().addingTimeInterval(-700)), for: player)
+        let again = await opened(app)
+        XCTAssertTrue(again.pending.isEmpty, "not one to send by hand")
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
+    }
+
+    func testADeviceAddedSinceTheFriendWasVerifiedIsAskedAbout() async throws {
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey)
+        defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey) }
+        PhotoSite.encrypted = true
+        let app = makeApp()
+        let conversation = await opened(app)
+        func say(_ words: String) {
+            conversation.draft = words
+            conversation.send(app: app)
+        }
+        conversation.setVerified(try await app.account.friendCode(player).devices, app: app)
+        XCTAssertEqual(conversation.check, .verified)
+        say("one")
+        try await wait { conversation.pending.isEmpty }
+
+        PhotoSite.another = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        await conversation.poll(app: app)
+        XCTAssertEqual(conversation.check, .changed(theirs: true, mine: false))
+        say("two")
+        say("three")
+        try await wait { conversation.pending.filter { $0.failed != nil }.count == 2 }
+        XCTAssertEqual(PhotoSite.posts("send").count, 1)
+        let ask = try XCTUnwrap(conversation.consent)
+        XCTAssertEqual(ask.reason, "devices_changed")
+        await conversation.agree(to: ask, app: app)
+        XCTAssertTrue(conversation.pending.isEmpty)
+        XCTAssertEqual(conversation.check, .none)
+        XCTAssertEqual(conversation.messages.map(\.text), ["one", "two", "three"])
+
+        conversation.setVerified(try await app.account.friendCode(player).devices, app: app)
+        say("four")
+        try await wait { conversation.pending.isEmpty }
+        XCTAssertNil(conversation.consent)
     }
 
     func testAPhotoTheSiteLetGoOfGoesUpAgainOnce() async throws {
@@ -509,7 +666,7 @@ final class PhotoTests: XCTestCase {
         let small = picture(20, 20)
         conversation.attach(Array(repeating: { small }, count: 12))
         XCTAssertEqual(conversation.photos.items.count, 10)
-        XCTAssertNotNil(conversation.actionError)
+        try await wait { conversation.actionError != nil }
         try await wait { conversation.photos.isReady }
         conversation.photos.remove(conversation.photos.items[0])
         XCTAssertEqual(conversation.photos.room, 1)
@@ -542,7 +699,7 @@ final class PhotoTests: XCTestCase {
         try await attach([picture()], to: try XCTUnwrap(conversation))
         PhotoSite.isOffline = true
         conversation?.send(app: app)
-        try await wait { conversation?.pending.first?.waiting == true }
+        try await wait { conversation?.pending.first?.waiting != nil }
         conversation = nil
         UnsentPhotos.reread()
         MessageKeptFile.reread()
@@ -602,6 +759,7 @@ final class PhotoTests: XCTestCase {
         let small = picture()
         conversation.attach([{ small }])
         XCTAssertTrue(conversation.photos.items.isEmpty)
+        try await wait { conversation.actionError != nil }
         XCTAssertEqual(conversation.actionError, MessageRefusal.text("no_photo_keys", name: "Jeff"))
 
         // Theirs went meanwhile.
@@ -811,6 +969,9 @@ private final class PhotoSite: URLProtocol {
     nonisolated(unsafe) static var isOffline = false
     nonisolated(unsafe) static var theyHaveKeys = true
     nonisolated(unsafe) static var photos: String?
+    nonisolated(unsafe) static var encrypted = false
+    /// A second device of theirs.
+    nonisolated(unsafe) static var another: MessageCrypto.DeviceKey?
     /// Reasons to refuse the next ones with, by action.
     nonisolated(unsafe) static var refusals: [String: [String]] = [:]
     /// Actions whose next answer is lost.
@@ -831,6 +992,8 @@ private final class PhotoSite: URLProtocol {
         isOffline = false
         theyHaveKeys = true
         photos = #"{"max_bytes":1884188,"webp":true}"#
+        encrypted = false
+        another = nil
         refusals = [:]
         drops = []
         held = nil
@@ -939,11 +1102,11 @@ private final class PhotoSite: URLProtocol {
             }
         } else if SiteURLs.queryValue("with", in: url) != nil {
             let after = SiteURLs.queryValue("after", in: url).flatMap { Int($0) } ?? 0
-            let theirs = Self.theyHaveKeys ? [["device": Self.theirs.device, "key": Self.theirs.publicKey]] : []
+            let theirs = Self.theyHaveKeys ? [Self.theirs, Self.another].compactMap { $0.map { ["device": $0.device, "key": $0.publicKey] } } : []
             var reply: [String: Any] = [
                 "with": ["id": Self.them, "username": "Jeff", "relation": "friends"], "can_message": true, "me": Self.me, "csrf": "token", "now": 1_764_147_700,
                 "messages": Self.messages.filter { $0.id > after }.map(\.body), "has_more": false,
-                "changed": Self.messages.filter { Self.changed.contains($0.id) }.map(\.body),
+                "changed": Self.messages.filter { Self.changed.contains($0.id) }.map(\.body), "e2ee": ["on": Self.encrypted],
                 "keys": ["mine": Self.myDevice.map { [["device": $0.device, "key": $0.key]] } ?? [], "theirs": theirs]]
             if let photos = Self.photos {
                 reply["photos"] = (try? JSONSerialization.jsonObject(with: Data(photos.utf8), options: .fragmentsAllowed)) ?? NSNull()

@@ -38,6 +38,31 @@ final class MessagePreviewTests: XCTestCase {
         XCTAssertNil(MessagePreview.body(["dm": ["from": friend, "message": 7] as [String: Any]], store: store, key: key), "not encrypted: the site wrote it")
     }
 
+    func testPlainWordsInAnEncryptedConversationAreSaidToBe() throws {
+        let store = MessagePreviewStore(me: me, known: [friend: [theirs.device]], encrypted: [friend])
+        let plain: [AnyHashable: Any] = ["dm": ["from": friend, "message": 7] as [String: Any]]
+        XCTAssertEqual(MessagePreview.body(plain, said: "hey", store: store, key: key), "Not encrypted: hey")
+        XCTAssertNil(MessagePreview.body(plain, said: "Sent you a message.", store: store, key: key), "too long to come with it")
+        XCTAssertNil(MessagePreview.body(plain, said: "Te envió una foto.", store: store, key: key))
+        XCTAssertNil(MessagePreview.body(plain, said: "hey", store: MessagePreviewStore(me: me), key: key), "nor is the conversation")
+        var broken = try push("hey")
+        broken["dm"] = ["from": friend, "message": 7, "cipher": "{}", "nonce": "nonce-1"] as [String: Any]
+        XCTAssertEqual(MessagePreview.body(broken, said: "not theirs", store: store, key: key), "Not encrypted: not theirs")
+        XCTAssertEqual(MessagePreview.body(try push("hey"), said: "Sent you a message.", store: store, key: key), "hey")
+    }
+
+    func testWhatOnlyAGrantOpensKeepsTheSitesWords() throws {
+        let other = MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey())
+        let context = MessageCrypto.Context(sender: friend, recipient: me, nonce: "nonce-1")
+        let cipher = try MessageCrypto.seal("hey", for: [MessageKeys.Device(device: other.device, key: other.publicKey)], from: theirs, context: context)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(cipher.utf8)) as? [String: Any])
+        object["g"] = [mine.device: try MessageCrypto.grant(cipher, from: other, to: MessageKeys.Device(device: mine.device, key: mine.publicKey))]
+        let granted = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        XCTAssertEqual(try MessageCrypto.open(granted, with: mine, context: context), "hey")
+        let store = MessagePreviewStore(me: me, known: [friend: [theirs.device]])
+        XCTAssertNil(MessagePreview.body(["dm": ["from": friend, "message": 7, "cipher": granted, "nonce": "nonce-1"] as [String: Any]], store: store, key: key))
+    }
+
     func testHiddenIsHiddenForEveryMessage() throws {
         let store = MessagePreviewStore(me: me, hidesText: true)
         XCTAssertEqual(MessagePreview.body(try push("hey"), store: store, key: key), MessagePreview.hidden)
@@ -174,6 +199,27 @@ final class MessagesLockTests: XCTestCase {
         await lock.unlock(byItself: true)
         XCTAssertEqual(asks, 3)
         XCTAssertFalse(lock.isLocked)
+    }
+
+    @MainActor
+    func testALockPutOffByABusySheetComesOnceItIsDone() async {
+        UserDefaults.standard.removeObject(forKey: MessagesLock.key)
+        let app = AppModel(account: AccountAPI(protocolClasses: [LongSite.self]))
+        let lock = app.messagesLock
+        lock.authenticate = { _ in true }
+        lock.isAvailable = { true }
+        await lock.setOn(true)
+        app.sheetIsBusy = true
+        app.wentToBackground()
+        XCTAssertFalse(lock.isLocked, "it would stop what the sheet is doing")
+        app.sheetIsBusy = false
+        XCTAssertTrue(lock.isLocked)
+        await lock.unlock()
+        app.sheetIsBusy = true
+        app.sheetIsBusy = false
+        XCTAssertFalse(lock.isLocked, "not left since")
+        app.wentToBackground()
+        XCTAssertTrue(lock.isLocked)
     }
 
     @MainActor

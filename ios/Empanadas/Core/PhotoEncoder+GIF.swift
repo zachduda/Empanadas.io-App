@@ -4,8 +4,7 @@ import UniformTypeIdentifiers
 
 /// A GIF that moves, as a WebP that does: each frame no more than changed, over those before it. The website's is the same (dm_photo.js).
 extension PhotoEncoder {
-    /// The most frames, the smallest its longer side gets before frames go instead, and how often it is tried.
-    private static let mostFrames = 300
+    /// The smallest its longer side gets before frames go instead, and how often it is tried.
     private static let least = 240.0
     private static let tries = 8
 
@@ -21,7 +20,7 @@ extension PhotoEncoder {
         guard count > 1, (CGImageSourceGetType(source) as String?) == UTType.gif.identifier, let first = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let full = fit(first.width, first.height), longest = Double(max(full.width, full.height))
         let delays = (0..<count).map { delay(source, $0) }
-        var scale = 1.0, quality = steps[0].quality, every = (count + mostFrames - 1) / mostFrames, done = 0.1
+        var scale = 1.0, quality = steps[0].quality, every = (count + MessagePhoto.mostFrames - 1) / MessagePhoto.mostFrames, done = 0.1
         for _ in 0..<tries {
             let size = MessagePhoto.Size(width: max(1, Int((Double(full.width) * scale).rounded())), height: max(1, Int((Double(full.height) * scale).rounded())))
             let from = done

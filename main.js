@@ -45,6 +45,10 @@ function createDeviceBook(file) {
 			all[key] = value;
 			jsonfile.write(file, all);
 		},
+		players(account) {
+			const start = String(account) + ':';
+			return Object.keys(book()).filter((key) => key.startsWith(start)).map((key) => key.slice(start.length));
+		},
 		forgetAccount(account) {
 			all = Object.fromEntries(Object.entries(book()).filter(([key]) => !key.startsWith(String(account) + ':')));
 			jsonfile.write(file, all);
@@ -761,7 +765,7 @@ function forgetNotices() {
 function errorOf(err) {
 	if (err instanceof ApiError) {
 		return Object.assign({ code: err.code, message: err.message }, Number.isInteger(err.status) ? { status: err.status } : {},
-			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {}, err.kept ? { kept: true } : {});
+			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {}, err.kept ? { kept: true } : {}, err.retryAfter ? { retryAfter: err.retryAfter } : {});
 	}
 	return { code: 'unknown', message: (err && err.message) || 'Something went wrong.' };
 }
@@ -794,6 +798,12 @@ function keptAccountId() {
 	return id ? String(id) : null;
 }
 
+// Who the kept messages are to and from is part of what opens them, so it can't wait for the site.
+function knowKeptAccount(account) {
+	const inbox = answers.load('conversations');
+	api.knowAccount(account, inbox && inbox.body && inbox.body.me);
+}
+
 // Only the Settings screen loads the account otherwise, and nothing is kept or searched without its id.
 async function ownAccountId() {
 	if (!keptAccountId() && isSignedIn()) {
@@ -813,7 +823,7 @@ async function loadThread({ id, before, after, since, around }) {
 	if (before && account) {
 		const page = dmCache.older(account, id, before);
 		if (page) {
-			api.knowAccount(account);
+			knowKeptAccount(account);
 			return api.revealCached(id, page);
 		}
 	}
@@ -838,7 +848,7 @@ let lastSiteSearch = null;
 async function searchMessages({ q, id, before, refresh }) {
 	if (!searchTerms(q)) throw new ApiError('invalid', 'Type something to search for.');
 	const account = await ownAccountId();
-	if (account) api.knowAccount(account);
+	if (account) knowKeptAccount(account);
 	let site = null;
 	let failed = null;
 	const asked = JSON.stringify([account, q, id || null, before || null]);
@@ -946,7 +956,7 @@ async function cachedThread(params) {
 	if (!account || !params || !params.id || params.before || params.after) return null;
 	const page = dmCache.thread(account, params.id);
 	if (!page) return null;
-	api.knowAccount(account);
+	knowKeptAccount(account);
 	try {
 		return { ok: true, data: forShell(await api.revealCached(params.id, page)), savedAt: null, fresh: false };
 	} catch (err) {
@@ -1166,6 +1176,10 @@ const ACTIONS = {
 	copyPhoto: (p) => copyPhoto(p.message, p.png),
 	prepareMessages: () => api.prepareMessages(),
 	setEncrypted: (p) => api.setEncrypted(p.id, p.on === true),
+	friendCode: (p) => api.friendCode(p.id),
+	verifyFriend: (p) => api.verifyFriend(p.id, String(p.code || '')),
+	unverifyFriend: (p) => api.unverifyFriend(p.id),
+	takeDevices: (p) => api.takeDevices(p.id),
 	reportMessage: (p) => api.reportMessage(p.message, p.reason, p.note, p.text),
 	deleteAccount: (p) => api.deleteAccount(p.confirmation)
 };

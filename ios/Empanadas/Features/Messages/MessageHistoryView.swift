@@ -14,6 +14,7 @@ struct MessageHistoryView: View {
     @State var removingPasskey: AccountAPI.BackupPasskey?
     @State var removing: AccountAPI.MessageDevice?
     @State var scanning = false
+    @State private var scanned = false
     @State var askingPhotoDays: Int?
     @State var confirmingClear = false
     @State var confirmingErase = false
@@ -72,10 +73,15 @@ struct MessageHistoryView: View {
     private var sheet: some View {
         pages
             .closesOnNavigation($scanning)
-            .sheet(isPresented: $scanning) {
+            // What it finds is asked about in a dialog, which may never show while the scanner is still closing.
+            .sheet(isPresented: $scanning, onDismiss: {
+                guard scanned else { return }
+                scanned = false
+                Task { await history.find(app: app) }
+            }) {
                 PairScannerSheet { code in
                     history.code = MessageCrypto.formatPairCode(code)
-                    Task { await history.find(app: app) }
+                    scanned = true
                 }
             }
             .interactiveDismissDisabled(isWorking)

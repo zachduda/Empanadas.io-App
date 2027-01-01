@@ -17,6 +17,16 @@
         }
       }
     },
+    "%@ has a new device or backup since you verified them." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde tu verificación, %@ tiene un dispositivo o respaldo nuevo."
+          }
+        }
+      }
+    },
     "%@ is from deleted photos, and frees up within 30 days." : {
       "localizations" : {
         "es" : {
@@ -39,6 +49,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ de %2$@ usados"
+          }
+        }
+      }
+    },
+    "%@'s device says this was sent %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@'s device says this was sent %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El dispositivo de %1$@ dice que se envió el %2$@."
           }
         }
       }
@@ -1967,6 +1993,16 @@
         }
       }
     },
+    "Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite que Empanadas.io use la cámara en Configuración para escanear el código, o comparen los códigos a simple vista."
+          }
+        }
+      }
+    },
     "Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead." : {
       "localizations" : {
         "es" : {
@@ -3337,6 +3373,16 @@
         }
       }
     },
+    "Couldn't Get the Code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo obtener el código"
+          }
+        }
+      }
+    },
     "Couldn't Load Earlier Messages. Try Again" : {
       "localizations" : {
         "es" : {
@@ -4284,6 +4330,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cifrado de extremo a extremo"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted and verified" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado de extremo a extremo y verificado"
           }
         }
       }
@@ -5256,6 +5312,16 @@
         }
       }
     },
+    "I Added It" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo agregué yo"
+          }
+        }
+      }
+    },
     "I Forgot It" : {
       "localizations" : {
         "es" : {
@@ -5933,6 +5999,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hazlo tuyo."
+          }
+        }
+      }
+    },
+    "Make sure %@ has this same screen open for you, then scan again. If they still don't match, don't send anything private here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asegúrate de que %@ tenga abierta esta misma pantalla para ti y escanea de nuevo. Si siguen sin coincidir, no envíes nada privado aquí."
           }
         }
       }
@@ -7020,6 +7096,26 @@
         }
       }
     },
+    "Not encrypted" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cifrar"
+          }
+        }
+      }
+    },
+    "Not encrypted: %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cifrar: %@"
+          }
+        }
+      }
+    },
     "Not Finished" : {
       "localizations" : {
         "es" : {
@@ -7116,6 +7212,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aún no enviado."
+          }
+        }
+      }
+    },
+    "Not sent: a device was added since you verified %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No enviado: se agregó un dispositivo desde que verificaste a %@."
           }
         }
       }
@@ -7504,6 +7610,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir Configuración"
+          }
+        }
+      }
+    },
+    "Open this same screen on %@'s device. If the codes match, nobody else can read your messages, not even Empanadas.io. Compare them in person or on a call, not in a message." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre esta misma pantalla en el dispositivo de %@. Si los códigos coinciden, nadie más puede leer sus mensajes, ni siquiera Empanadas.io. Compárenlos en persona o en una llamada, no en un mensaje."
           }
         }
       }
@@ -8087,6 +8203,16 @@
         }
       }
     },
+    "Point your camera at the QR code on %@'s screen." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apunta la cámara al código QR en la pantalla de %@."
+          }
+        }
+      }
+    },
     "Point your camera at the QR code your new device shows." : {
       "localizations" : {
         "es" : {
@@ -8493,16 +8619,6 @@
         }
       }
     },
-    "Reconnecting…" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconectando…"
-          }
-        }
-      }
-    },
     "Record Network Requests" : {
       "localizations" : {
         "es" : {
@@ -8599,6 +8715,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitarlo"
+          }
+        }
+      }
+    },
+    "Remove Verification" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar verificación"
           }
         }
       }
@@ -9080,6 +9206,26 @@
         }
       }
     },
+    "Scan %@'s Code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear el código de %@"
+          }
+        }
+      }
+    },
+    "Scan It From Your Conversation" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanéalo desde tu conversación"
+          }
+        }
+      }
+    },
     "Scan QR Code" : {
       "localizations" : {
         "es" : {
@@ -9283,6 +9429,16 @@
         }
       }
     },
+    "Send Anyway" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar de todos modos"
+          }
+        }
+      }
+    },
     "Send as Plain Text" : {
       "localizations" : {
         "es" : {
@@ -9319,6 +9475,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviar mi copia"
+          }
+        }
+      }
+    },
+    "Send to a New Device?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar a un dispositivo nuevo?"
           }
         }
       }
@@ -9392,6 +9558,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enviadas"
+          }
+        }
+      }
+    },
+    "Sent after a message that shows below it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se envió después de un mensaje que aparece más abajo."
           }
         }
       }
@@ -9902,6 +10078,22 @@
         }
       }
     },
+    "Since you verified %@, a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with %@ another way first." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Since you verified %1$@, a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with %2$@ another way first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde que verificaste a %1$@, se agregó un dispositivo o respaldo que puede leer estos mensajes. Si ninguno de los dos lo agregó, fue alguien más. Primero confírmalo con %2$@ por otro medio."
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "es" : {
@@ -9988,6 +10180,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Algo salió mal de nuestro lado. ¡Inténtalo de nuevo!"
+          }
+        }
+      }
+    },
+    "Something went wrong on our end. Trying again soon." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algo salió mal de nuestro lado. Se intentará de nuevo pronto."
           }
         }
       }
@@ -10844,6 +11046,16 @@
         }
       }
     },
+    "The camera can't be used beside another app. Make Empanadas.io full screen, or compare the codes yourselves." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cámara no se puede usar junto a otra app. Pon Empanadas.io en pantalla completa o comparen los códigos a simple vista."
+          }
+        }
+      }
+    },
     "The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead." : {
       "localizations" : {
         "es" : {
@@ -10854,12 +11066,42 @@
         }
       }
     },
+    "The camera couldn't be started. Compare the codes yourselves instead." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar la cámara. Comparen los códigos a simple vista."
+          }
+        }
+      }
+    },
     "The camera couldn't be started. Type the code instead." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo iniciar la cámara. Escribe el código."
+          }
+        }
+      }
+    },
+    "The Codes Don't Match" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los códigos no coinciden"
+          }
+        }
+      }
+    },
+    "The Codes Match" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los códigos coinciden"
           }
         }
       }
@@ -11474,6 +11716,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para activarlo, inicia sesión en Game Center en la app Configuración."
+          }
+        }
+      }
+    },
+    "To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para verificar a alguien, abre tu conversación con esa persona, elige Verificar en su menú y escanea su código desde ahí."
           }
         }
       }
@@ -12376,6 +12628,36 @@
         }
       }
     },
+    "Verified" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificado"
+          }
+        }
+      }
+    },
+    "Verify %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar a %@"
+          }
+        }
+      }
+    },
+    "Verify Again" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificar de nuevo"
+          }
+        }
+      }
+    },
     "Verify Email" : {
       "localizations" : {
         "es" : {
@@ -12574,6 +12856,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esperando a que %@ acepte tu solicitud de amistad."
+          }
+        }
+      }
+    },
+    "Waiting to Send" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En espera de enviarse"
           }
         }
       }
@@ -13021,6 +13313,16 @@
         }
       }
     },
+    "You have a new device or backup since you verified %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienes un dispositivo o respaldo nuevo desde que verificaste a %@."
+          }
+        }
+      }
+    },
     "You have a new device." : {
       "localizations" : {
         "es" : {
@@ -13157,6 +13459,16 @@
         }
       }
     },
+    "You verified %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificaste a %@."
+          }
+        }
+      }
+    },
     "You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told." : {
       "localizations" : {
         "es" : {
@@ -13173,6 +13485,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No recibirás avisos de mensajes nuevos. Seguirán apareciendo aquí, y no se le avisará."
+          }
+        }
+      }
+    },
+    "You'll be asked before a message goes to a new device of %@'s or yours." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se te preguntará antes de que un mensaje vaya a un dispositivo nuevo de %@ o tuyo."
+          }
+        }
+      }
+    },
+    "You're sending messages too quickly. It sends by itself in a moment." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estás enviando mensajes demasiado rápido. Se enviará solo en un momento."
           }
         }
       }
@@ -13724,6 +14056,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tu panel aparecerá aquí cuando vuelvas a tener conexión. Los juegos que ya jugaste funcionan sin conexión."
+          }
+        }
+      }
+    },
+    "Your device says this was sent %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu dispositivo dice que se envió el %@."
           }
         }
       }

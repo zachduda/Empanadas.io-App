@@ -107,7 +107,7 @@ struct Dashboard: Decodable, Equatable {
             icon = c.lenient(.icon, "")
             next = try? c.decodeIfPresent(Int.self, forKey: .next)
             nextRank = (try? c.decodeIfPresent(String.self, forKey: .nextRank)).map(SiteNames.localized)
-            progress = c.lenient(.progress, 0.0)
+            progress = min(100, max(0, c.lenient(.progress, 0.0)))
         }
     }
 
@@ -390,7 +390,7 @@ struct GameStat: Equatable {
 
     /// Whole up to 9,999, short past that ("280K"), so three fit side by side on a phone.
     static func format(_ value: Int, locale: Locale = .autoupdatingCurrent) -> String {
-        if abs(value) < 10_000 { return value.formatted(.number.locale(locale)) }
+        if value.magnitude < 10_000 { return value.formatted(.number.locale(locale)) }
         return value.formatted(.number.notation(.compactName).locale(locale))
     }
 }
@@ -740,7 +740,7 @@ struct Leaderboard: Decodable, Equatable {
 
     /// Kept between 15 seconds and 2 minutes, as leaderboard.js paces itself.
     var pollInterval: TimeInterval {
-        min(120, max(15, TimeInterval(ttl - age + 2)))
+        min(120, max(15, TimeInterval(ttl) - TimeInterval(age) + 2))
     }
 
     static func unit(for board: Board, count: Int = 0) -> String {

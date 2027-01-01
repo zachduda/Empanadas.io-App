@@ -22,6 +22,8 @@ enum MessageCache {
         /// What opens each photo, by message, and the messages whose photo is broken.
         var photos: [Int: MessageCrypto.Photo]?
         var brokenPhotos: [Int]?
+        /// When and after what each says it was sent, by message.
+        var stamps: [Int: MessageCrypto.Stamp]?
         var photoBytes: Int?
         var photosWebP: Bool?
 
@@ -33,6 +35,7 @@ enum MessageCache {
                 message.untraced = untracedIDs.contains(message.id)
                 message.photo = photos?[message.id]
                 message.photoBroken = broken.contains(message.id)
+                message.stamp = stamps?[message.id]
                 return message
             }
         }
@@ -77,6 +80,7 @@ enum MessageCache {
         thread.untraced = thread.untraced.filter(ids.contains)
         thread.photos = thread.photos?.filter { ids.contains($0.key) }
         thread.brokenPhotos = thread.brokenPhotos?.filter(ids.contains)
+        thread.stamps = thread.stamps?.filter { ids.contains($0.key) }
         write(thread, conversation(playerID), generation: generation)
     }
 

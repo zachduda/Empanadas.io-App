@@ -37,12 +37,12 @@ extension ConversationView {
             .joined(separator: "\n\n")
     }
 
-    func joins(_ a: DirectMessage?, _ b: DirectMessage?) -> Bool {
+    func joins(_ a: DirectMessage?, _ b: DirectMessage?, _ notes: [Int: [MessageNote]]) -> Bool {
         guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, let first = a.sent, let second = b.sent,
               second.timeIntervalSince(first) < 120, Calendar.current.isDate(first, inSameDayAs: second),
               a.edited == nil, !a.deleted, !b.deleted, !a.untraced, b.replyTo == nil, a.reactions.isEmpty,
               b.id != conversation.unreadFrom, revealed != a.id else { return false }
-        return true
+        return MessageNote.covers(notes[b.id] ?? [], notes[a.id] ?? [])
     }
 
     var hasSealed: Bool {
@@ -56,7 +56,11 @@ extension ConversationView {
         let restore = !copy && conversation.loaded && !historyHintSeen && hasSealed
         if conversation.loaded && conversation.e2ee.on {
             out.append(.encrypted)
-            if !copy && !restore, let fresh = conversation.newDevices { out.append(.devices(fresh)) }
+            if case .changed(let theirs, _) = conversation.check {
+                out.append(.unverified(theirs: theirs))
+            } else if !copy && !restore, let fresh = conversation.newDevices {
+                out.append(.devices(fresh))
+            }
         }
         if copy { out.append(.copy) } else if restore { out.append(.history) }
         let (messageRows, previous) = timeline()
@@ -77,9 +81,10 @@ extension ConversationView {
         // Read every time, so the screen goes on following the messages whether or not the cache is used.
         let all = conversation.messages
         let key = TimelineCache.Key(conversation: ObjectIdentifier(conversation), revision: conversation.revision,
-                                    unreadFrom: conversation.unreadFrom, revealed: revealed)
+                                    unreadFrom: conversation.unreadFrom, revealed: revealed, encrypted: conversation.expectsEncryption)
         if timelineCache.key == key { return (timelineCache.rows, timelineCache.lastSent) }
         var out: [Row] = []
+        let notes = MessageNote.all(in: all, encrypted: conversation.expectsEncryption, me: MessageStore.owner, partner: conversation.playerID)
         let calendar = Calendar.current
         var previous: Date?
         for (index, message) in all.enumerated() {
@@ -94,7 +99,9 @@ extension ConversationView {
             if message.kind == nil {
                 let before = index > 0 ? all[index - 1] : nil
                 let after = index + 1 < all.count ? all[index + 1] : nil
-                out.append(.message(message, Grouping(joinsPrevious: joins(before, message), joinsNext: joins(message, after))))
+                let joinsNext = joins(message, after, notes)
+                out.append(.message(message, Grouping(joinsPrevious: joins(before, message, notes), joinsNext: joinsNext,
+                                                      notes: joinsNext ? [] : notes[message.id] ?? [])))
             } else {
                 out.append(.event(message))
             }
@@ -243,7 +250,7 @@ extension ConversationView {
             if model.openConversationScreen == screenID { model.openConversation = nil }
         }
         .onChange(of: model.isOnline) { _, online in
-            if online { conversation.sendWaiting(app: model) }
+            if online { conversation.backOnline(app: model) }
         }
         .onChange(of: conversation.messages.last?.id) { _, _ in model.conversationChanges += 1 }
         .onChange(of: conversation.messages.count) { _, _ in

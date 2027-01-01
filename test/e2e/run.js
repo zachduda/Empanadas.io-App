@@ -683,6 +683,147 @@ async function main() {
 		}
 	});
 
+	const FRIEND = 'ab12cd34-1111-4111-8111-111111111111';
+	const withFriend = () => site.state.messages.get(FRIEND);
+	const write = async (words) => {
+		await win.fill('.dm-field', words);
+		await win.keyboard.press('Enter');
+	};
+
+	await step('Messages: after one sent too quickly the next wait, and all go by themselves in order', async () => {
+		const before = withFriend().length;
+		site.state.refuse = [{ reason: 'rate_limited', retry_after: 5 }];
+		for (const words of ['first of three', 'second of three', 'third of three']) await write(words);
+		await win.waitForSelector('.dm-status.waiting:has-text("You\'re sending messages too quickly. It sends by itself in a moment.")');
+		assert.strictEqual(await win.locator('.dm-status.waiting:has-text("Waiting to send.")').count(), 2);
+		assert.strictEqual(await win.locator('.dm-row.held').count(), 3);
+		await shot('06-messages-held');
+		await until('all three to go', () => withFriend().length === before + 3);
+		assert.deepStrictEqual(withFriend().slice(before).map((m) => m.text), ['first of three', 'second of three', 'third of three']);
+		await until('none to be left waiting', async () => !(await win.$('.dm-row.pending')));
+	});
+
+	await step('Messages: one written without a connection goes with Messages closed, and only once', async () => {
+		const before = withFriend().length;
+		site.state.down = true;
+		await write('from the tunnel');
+		await win.waitForSelector('.dm-status.waiting:has-text("Waiting for a connection. It sends once you\'re back online.")');
+		await win.click('.dm-close');
+		await win.waitForSelector('.dm-sheet', { state: 'detached' });
+		site.state.down = false;
+		// As the app's own check for new messages says.
+		await until('it to go', async () => {
+			await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).webContents
+				.send('native:data', { key: 'conversations', result: { ok: true, data: { conversations: [], unread: 0 } } }));
+			return withFriend().length > before;
+		});
+		await nav('Messages');
+		await win.click('.dm-conv:has-text("SpinQueen")');
+		await win.waitForSelector('.dm-row.me:not(.pending) .dm-bubble:has-text("from the tunnel")');
+		await wait(1000);
+		assert.deepStrictEqual([withFriend().length, await win.locator('.dm-bubble:has-text("from the tunnel")').count()], [before + 1, 1]);
+	});
+
+	await step('Messages: encrypted, what came as plain text or says another time or order is marked', async () => {
+		const note = (words, says) => win.waitForSelector('.dm-row:has-text("' + words + '") + .dm-note:has-text("' + says + '")', { timeout: 15000 });
+		const now = Math.floor(Date.now() / 1000);
+		await site.state.encrypt(FRIEND);
+		await site.state.sendSealed(FRIEND, 'all as it should be', { stamp: { time: now, own: 0, other: 0 } });
+		await win.waitForSelector('.dm-bubble:has-text("all as it should be")', { timeout: 15000 });
+		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted"]');
+		site.state.reply(FRIEND, 'this one came as plain text');
+		await note('this one came as plain text', 'Not encrypted');
+		await site.state.sendSealed(FRIEND, 'from an hour ago', { stamp: { time: now - 3600, own: 0, other: 0 } });
+		await note('from an hour ago', "SpinQueen's device says this was sent");
+		const later = 'e2e-nonce-of-the-later-one';
+		await site.state.sendSealed(FRIEND, 'this answers what is below', { stamp: { time: now, own: await site.state.reference(FRIEND, later), other: 0 } });
+		await site.state.sendSealed(FRIEND, 'and this was first', { nonce: later, stamp: { time: now, own: 0, other: 0 } });
+		await note('this answers what is below', 'Sent after a message that shows below it.');
+		assert.strictEqual(await win.locator('.dm-row:has-text("all as it should be") + .dm-note').count(), 0);
+		await shot('06-messages-notes');
+
+		await write('sealed, with its time');
+		await until('it to go', () => withFriend().at(-1).cipher && withFriend().at(-1).from_me);
+		const got = await site.state.openWords(FRIEND, withFriend().at(-1));
+		assert.deepStrictEqual([got.text, got.stamp.other], ['sealed, with its time', await site.state.reference(FRIEND, later)]);
+		assert.ok(Math.abs(got.stamp.time - Date.now() / 1000) < 20);
+	});
+
+	await step('Messages: friends compare a code, and nothing goes to a device added since until the player says so', async () => {
+		const menu = async (label) => {
+			await pickFromMenu(label);
+			await win.click('.dm-head button[aria-label="More"]');
+		};
+		await menu('Verify SpinQueen');
+		await win.waitForSelector('.modal:has-text("Verify SpinQueen") .dm-pair-qr canvas');
+		const code = await win.$eval('.modal .dm-pair-code', (e) => e.innerText.replace(/[^0-9A-Z]/g, ''));
+		assert.strictEqual(code, await site.state.friendCode(FRIEND), 'not the code the friend sees');
+		await shot('06-messages-verify');
+		await win.click('.modal button:has-text("The Codes Match")');
+		await win.waitForSelector('.toast.success:has-text("You verified SpinQueen.")');
+		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted and verified"]');
+		const before = withFriend().length + 1;
+		await write('to the devices we compared');
+		await until('it to go', () => withFriend().length === before);
+		assert.strictEqual(Object.keys(JSON.parse(withFriend().at(-1).cipher).k).length, 2);
+
+		const added = await require('../../lib/dme2ee').newDeviceKey(true);
+		site.state.theirMore = [added];
+		await win.waitForSelector('.dm-devices:has-text("SpinQueen has a new device or backup since you verified them.")', { timeout: 15000 });
+		await write('is this still you?');
+		await win.waitForSelector('.modal:has-text("Send to a new device?")');
+		await shot('06-messages-new-device');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-status.error:has-text("Not sent: a device was added since you verified SpinQueen.")');
+		await shot('06-messages-new-device-refused');
+		assert.strictEqual(withFriend().length, before, 'sent before it was agreed to');
+		await win.click('.dm-status.error .link:has-text("Try Again")');
+		await win.click('.modal button:has-text("Send Anyway")');
+		await until('it to go', () => withFriend().length === before + 1);
+		assert.strictEqual((await site.state.openWords(FRIEND, withFriend().at(-1), added)).text, 'is this still you?');
+		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted"]');
+		assert.strictEqual(await win.locator('.dm-devices:has-text("since you verified")').count(), 0);
+
+		await menu('Verify SpinQueen');
+		await win.click('.modal button:has-text("The Codes Match")');
+		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted and verified"]');
+		await menu('SpinQueen Is Verified');
+		await win.waitForSelector('.modal:has-text("SpinQueen is verified")');
+		await shot('06-messages-verified');
+		await win.click('.modal button:has-text("Remove Verification")');
+		await win.waitForSelector('.dm-head-lock[title="End-to-end encrypted"]');
+	});
+
+	await step('Messages: a photo open full size closes when its sender deletes it', async () => {
+		const id = await site.state.sendPhoto(FRIEND, execFileSync('convert', ['-size', '900x700', 'gradient:#f5b301-#361cc1', '-quality', '85', 'jpg:-'], { maxBuffer: 8 << 20 }), 'look');
+		const row = '.dm-row[data-id="' + id + '"]';
+		await win.waitForSelector(row + ' .dm-photo img', { timeout: 15000 });
+		await win.click(row + ' .dm-photo');
+		await win.waitForSelector('.dm-viewer img');
+		site.state.unsend(FRIEND, id);
+		await win.waitForSelector('.dm-viewer', { state: 'detached', timeout: 15000 });
+		await win.waitForSelector(row + '.deleted');
+		assert.strictEqual(await win.evaluate(() => document.getElementById('app').inert), false);
+	});
+
+	await step('Messages: encryption turned off elsewhere, plain text goes only as agreed to', async () => {
+		const before = withFriend().length;
+		await site.state.encrypt(FRIEND, false);
+		await win.waitForSelector('.dm-head-lock', { state: 'detached', timeout: 15000 });
+		await write('plain one');
+		await win.waitForSelector('.modal:has-text("Send without encryption?")');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.dm-status.error:has-text("Not sent: encryption was turned off.")');
+		assert.strictEqual(withFriend().length, before);
+		await win.click('.dm-status.error .link:has-text("Try Again")');
+		await win.click('.modal button:has-text("Send as Plain Text")');
+		await until('it to go', () => withFriend().length === before + 1);
+		await write('plain two');
+		await until('the next to go without asking', () => withFriend().length === before + 2);
+		assert.deepStrictEqual(withFriend().slice(before).map((m) => [m.text, !!m.cipher]), [['plain one', false], ['plain two', false]]);
+		await until('none to be left', async () => !(await win.$('.dm-row.pending, .dm-row.failed')));
+	});
+
 	await step('Messages: Advanced shows the photo storage, and clears photos or everything sent', async () => {
 		const kept = [new Map([...site.state.messages].map(([id, list]) => [id, list.slice()])), new Map(site.state.photos)];
 		const mine = () => [...site.state.messages.values()].flat().filter((m) => m.from_me);

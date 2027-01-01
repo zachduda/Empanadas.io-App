@@ -5,6 +5,8 @@ import Foundation
 enum MessagePhoto {
     /// At once, each in a message of its own.
     static let most = 10
+    /// In one that moves, as every client makes them: one with more is refused, as drawing it could take minutes.
+    static let mostFrames = 300
 
     private static let bound = Data("empanadas-dm/photo".utf8)
 
@@ -85,7 +87,7 @@ enum MessagePhoto {
             var film = Film(size: Size(width: three(24) + 1, height: three(27) + 1), plays: short(42))
             var at = 44
             while at < bytes.count {
-                guard bytes.count - at >= 42, named(at, "ANMF"), bytes[at + 23] == 2 else { return nil }
+                guard film.frames.count < mostFrames, bytes.count - at >= 42, named(at, "ANMF"), bytes[at + 23] == 2 else { return nil }
                 let end = at + 8 + long(at + 4), x = three(at + 8) * 2, y = three(at + 11) * 2
                 guard end <= bytes.count, let size = frame(at + 24, end), size == Size(width: three(at + 14) + 1, height: three(at + 17) + 1),
                       x + size.width <= film.size.width, y + size.height <= film.size.height, at > 44 || size == film.size else { return nil }

@@ -9,6 +9,8 @@ struct MessagePreviewStore: Codable, Equatable {
     var hidesText = false
     /// The devices seen for each friend, by id: words sealed on another aren't shown.
     var known: [String: [String]] = [:]
+    /// Friends whose conversation is encrypted: words the site could read are said to be. Nil from an app before it.
+    var encrypted: [String]?
 
     static let key = "messages.preview"
 

@@ -290,10 +290,10 @@ extension MessageHistoryView {
         let turningOn = history.state?.pinOff == true && history.keeping
         Section {
             SecureField("New Backup PIN (\(MessageCrypto.newPinMin) or more digits)", text: $history.pin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
             SecureField("Confirm PIN", text: $history.pinAgain)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
         } header: {
             Text(turningOn ? String(localized: "Turn On Backup PIN") : history.keeping ? String(localized: "New Backup PIN") : String(localized: "Set a Backup PIN")).foregroundStyle(Palette.secondaryText)
@@ -322,7 +322,7 @@ extension MessageHistoryView {
         @Bindable var history = history
         Section {
             SecureField("Current Backup PIN", text: $history.oldPin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
         } header: {
             Text("Change Backup PIN").foregroundStyle(Palette.secondaryText)
@@ -348,7 +348,7 @@ extension MessageHistoryView {
         @Bindable var history = history
         Section {
             SecureField("Backup PIN", text: $history.pin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
         } header: {
             Text("Restore Your Messages").foregroundStyle(Palette.secondaryText)
@@ -383,7 +383,7 @@ extension MessageHistoryView {
         @Bindable var history = history
         Section {
             SecureField("Backup PIN", text: $history.pin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
         } header: {
             Text("Save to iCloud Keychain").foregroundStyle(Palette.secondaryText)
@@ -401,7 +401,7 @@ extension MessageHistoryView {
         let first = history.state?.passkeys.isEmpty != false
         Section {
             SecureField("Backup PIN", text: $history.pin)
-                .keyboardType(.numberPad)
+                .keyboardType(.asciiCapableNumberPad)
                 .textContentType(.oneTimeCode)
         } header: {
             Text(first ? String(localized: "Use a Passkey Instead") : String(localized: "Add a Passkey")).foregroundStyle(Palette.secondaryText)

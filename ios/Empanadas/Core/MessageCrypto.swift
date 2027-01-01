@@ -17,8 +17,8 @@ enum MessageCrypto {
     static let newPinMin = 6
     static let pairAlphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
     static let pairLength = 10
-    /// Clients from before pairSlowTag only match the quick one, so askers switch once those are gone.
-    static let pairAskSlow = false
+    /// March 1, 2027: askers use pairSlowTag from then on, once clients that only match the quick one are gone.
+    static let pairSlowFrom = Date(timeIntervalSince1970: 1_803_859_200)
     static let pairIterations = 600_000
     /// A device's code (80 bits): too long to find another key that shows the same.
     static let deviceCodeLength = 16
@@ -29,17 +29,22 @@ enum MessageCrypto {
     static let photoMax = 115 * photoPad
     /// Pixels a side: a bigger one is refused, as every client does.
     static let photoSide = 4096
+    /// December 19, 2026, when the site stopped taking v1 and v2, was over everywhere.
+    static let oldUntil = Date(timeIntervalSince1970: 1_797_768_000)
 
     /// What a v2 envelope is bound to.
     struct Context: Equatable, Sendable {
         let sender: String
         let recipient: String
         let nonce: String
+        /// v1 and v2 open only for a message from before the site stopped taking them.
+        let takesOld: Bool
 
-        init(sender: String, recipient: String, nonce: String?) {
+        init(sender: String, recipient: String, nonce: String?, sent: Date? = nil) {
             self.sender = Self.player(sender)
             self.recipient = Self.player(recipient)
             self.nonce = nonce ?? ""
+            takesOld = sent.map { $0.timeIntervalSince1970 > 0 && $0 < oldUntil } ?? false
         }
 
         static func player(_ id: String) -> String {
@@ -118,6 +123,15 @@ enum MessageCrypto {
         }
     }
 
+    /// Sealed in with the words, so the site can change neither (dm_e2ee.js's stamped()): when it was sent, by the sending device's clock, and `reference` of the newest message that device had from each of the two, 0 for none.
+    struct Stamp: Codable, Equatable, Hashable, Sendable {
+        var time: UInt32
+        var own: UInt32 = 0
+        var other: UInt32 = 0
+
+        var date: Date { Date(timeIntervalSince1970: TimeInterval(time)) }
+    }
+
     /// `words` exactly as sealed and `franking` (v3), for a report the site can check.
     struct Opened: Equatable, Sendable {
         let text: String
@@ -128,6 +142,8 @@ enum MessageCrypto {
         var photo: Photo?
         /// It came with one that isn't what m commits to.
         var photoBroken = false
+        /// Nil from an older client.
+        var stamp: Stamp?
     }
 
     struct DeviceKey: @unchecked Sendable {
@@ -148,13 +164,13 @@ enum MessageCrypto {
     }
 
     static func deviceID(_ rawPublicKey: Data) -> String {
-        SHA256.hash(data: rawPublicKey).prefix(16).map { String(format: "%02x", $0) }.joined()
+        hex(SHA256.hash(data: rawPublicKey).prefix(16))
     }
 
     /// A key whose id doesn't match is left out. With `sender` (this device's key) and `context`, a v3 envelope, which the app always makes; without, v1 (tests only).
-    static func seal(_ text: String, for recipients: [MessageKeys.Device],
-                     from sender: DeviceKey? = nil, context: Context? = nil, photo: Photo? = nil) throws -> String {
-        try sealing(text, for: recipients, from: sender, context: context, reseal: false, photo: photo).cipher
+    static func seal(_ text: String, for recipients: [MessageKeys.Device], from sender: DeviceKey? = nil,
+                     context: Context? = nil, photo: Photo? = nil, stamp: Stamp? = nil) throws -> String {
+        try sealing(text, for: recipients, from: sender, context: context, reseal: false, photo: photo, stamp: stamp).cipher
     }
 
     /// An earlier plain-text message of this player's, sealed now (r: 1), and its message key, which the site checks it against.
@@ -165,7 +181,7 @@ enum MessageCrypto {
     }
 
     private static func sealing(_ text: String, for recipients: [MessageKeys.Device], from sender: DeviceKey?,
-                                context: Context?, reseal: Bool, photo: Photo? = nil) throws -> (cipher: String, key: Data) {
+                                context: Context?, reseal: Bool, photo: Photo? = nil, stamp: Stamp? = nil) throws -> (cipher: String, key: Data) {
         var targets: [(id: String, raw: Data, key: P256.KeyAgreement.PublicKey)] = []
         var seen = Set<String>()
         for recipient in recipients {
@@ -187,7 +203,7 @@ enum MessageCrypto {
         var sealedPhoto: Data?
         if let context, sender != nil {
             let bytes = Data(words.utf8)
-            let seed = SymmetricKey(size: .bits256)
+            let seed = stamp.map(stamped) ?? SymmetricKey(size: .bits256)
             let info = photo.map { Data($0.info.utf8) }
             let franking = info.map { SymmetricKey(data: HMAC<SHA256>.authenticationCode(for: context.photoCommitted($0), using: seed)) } ?? seed
             let m = Data(HMAC<SHA256>.authenticationCode(for: context.committed(bytes, reseal: reseal), using: franking))
@@ -228,9 +244,10 @@ enum MessageCrypto {
         try opening(cipher, with: key, context: context).text
     }
 
-    /// A v2 or v3 one needs `context` (what the site says it is) and opens only if sealed as that; v3 also only if its words are what m commits to.
+    /// `context` is what the site says it is: v2 or v3 opens only if sealed as that, v3 only if its words are what m commits to, and v1 or v2 only if it `takesOld`.
     static func opening(_ cipher: String, with key: DeviceKey, context: Context? = nil) throws -> Opened {
         let (object, version) = try envelope(cipher)
+        guard version == 3 || context?.takesOld == true else { throw Failure.badPayload }
         guard reaches(object, key.device) else { throw Failure.notForDevice }
         do {
             guard let body = data(base64URL: object["c"] as? String) else { throw Failure.badPayload }
@@ -254,6 +271,7 @@ enum MessageCrypto {
                     opened.photo = try? photo(p, key: SymmetricKey(data: keyBytes), commitment: m, franking: franking, context: context)
                     opened.photoBroken = opened.photo == nil
                 }
+                if !reseal { opened.stamp = stamp(in: opened.photo.flatMap { data(base64URL: $0.seed) } ?? franking) }
                 return opened
             }
             let plain = try AES.GCM.open(AES.GCM.SealedBox(combined: body), using: SymmetricKey(data: keyBytes))
@@ -271,6 +289,37 @@ enum MessageCrypto {
               var photo = try? JSONDecoder().decode(Photo.self, from: info), photo.isValid, Data(photo.info.utf8) == info else { throw Failure.badPayload }
         photo.seed = base64URL(seed)
         return photo
+    }
+
+    /// A message as a later one names it.
+    static func reference(_ context: Context) -> UInt32 {
+        number(SHA256.hash(data: Data(("empanadas-dm/v3/reference\n" + context.sender + "\n" + context.recipient + "\n" + context.nonce).utf8)).prefix(4))
+    }
+
+    private static func number(_ bytes: some Sequence<UInt8>) -> UInt32 {
+        bytes.reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    private static func stampMark(_ bytes: Data) -> Data {
+        Data(SHA256.hash(data: Data("empanadas-dm/v3/stamp\n".utf8) + bytes).prefix(4))
+    }
+
+    /// 16 random bytes | time | own | other | mark, 4 bytes each.
+    private static func stamped(_ stamp: Stamp) -> SymmetricKey {
+        var bytes = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0.prefix(16)) }
+        for number in [stamp.time, stamp.own, stamp.other] { withUnsafeBytes(of: number.bigEndian) { bytes.append(contentsOf: $0) } }
+        return SymmetricKey(data: bytes + stampMark(bytes))
+    }
+
+    /// Nil for bytes that are only random.
+    private static func stamp(in seed: Data) -> Stamp? {
+        let bytes = [UInt8](seed)
+        guard bytes.count == 32, Data(bytes[28...]) == stampMark(Data(bytes[..<28])) else { return nil }
+        return Stamp(time: number(bytes[16..<20]), own: number(bytes[20..<24]), other: number(bytes[24..<28]))
+    }
+
+    private static func hex(_ bytes: some Sequence<UInt8>) -> String {
+        bytes.map { String(format: "%02x", $0) }.joined()
     }
 
     private static func envelope(_ cipher: String) throws -> ([String: Any], Int) {
@@ -293,8 +342,13 @@ enum MessageCrypto {
         return (e, s, k)
     }
 
+    /// The message key sealed for it, which is used before a grant. Asked the same way by whatever opens one and whatever says who granted it.
+    private static func sealedKey(of object: [String: Any], _ device: String) -> String? {
+        (object["k"] as? [String: Any])?[device] as? String
+    }
+
     private static func reaches(_ object: [String: Any], _ device: String) -> Bool {
-        (object["k"] as? [String: Any])?[device] is String || grant(of: object, device) != nil
+        sealedKey(of: object, device) != nil || grant(of: object, device) != nil
     }
 
     static func reaches(_ cipher: String, device: String) -> Bool {
@@ -305,7 +359,7 @@ enum MessageCrypto {
     /// `sure`: it vouches for spk (every way but a grant from before grantNonce).
     private static func messageKey(_ object: [String: Any], version: Int, key: DeviceKey, body: Data) throws -> (bytes: Data, sure: Bool) {
         let bound = Data(SHA256.hash(data: body))
-        if let sealedKey = (object["k"] as? [String: Any])?[key.device] as? String {
+        if let sealedKey = sealedKey(of: object, key.device) {
             guard let epk = data(base64URL: object["epk"] as? String), let wrapped = data(base64URL: sealedKey) else { throw Failure.badPayload }
             let other = try P256.KeyAgreement.PublicKey(x963Representation: epk)
             if version >= 2 {
@@ -346,15 +400,19 @@ enum MessageCrypto {
 
     /// When that is how it opens there (not sealed for it in k): one of the player's own, or the site could have made it.
     static func granter(_ cipher: String, device: String) -> String? {
-        guard let parsed = try? envelope(cipher), (parsed.0["k"] as? [String: Any])?[device] == nil,
+        guard let parsed = try? envelope(cipher), sealedKey(of: parsed.0, device) == nil,
               let g = grant(of: parsed.0, device), let raw = data(base64URL: g.s) else { return nil }
         return deviceID(raw)
     }
 
-    /// `granter` (this device's key or the recovery key) opens the message key and seals it again for `target`, checked against its id.
-    static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device) throws -> [String: String] {
+    /// `granter` (this device's key or the recovery key) opens the message key and seals it again for `target`, checked against its id. With `context`, for a friend's device, only one sealed as that, whatever the site says (v1 names nobody).
+    static func grant(_ cipher: String, from granter: DeviceKey, to target: MessageKeys.Device, context: Context? = nil) throws -> [String: String] {
         let (object, version) = try envelope(cipher)
         guard reaches(object, granter.device) else { throw Failure.notForDevice }
+        if let context {
+            guard version > 1 else { throw Failure.badPayload }
+            _ = try opening(cipher, with: granter, context: context)
+        }
         guard let raw = data(base64URL: target.key), raw.count == 65, raw.first == 4, deviceID(raw) == target.device,
               let to = try? P256.KeyAgreement.PublicKey(x963Representation: raw) else { throw Failure.badKey }
         guard let body = data(base64URL: object["c"] as? String),
@@ -377,7 +435,7 @@ enum MessageCrypto {
 
     static func pin(_ text: String) -> String? {
         let out = text.filter { !$0.isWhitespace && $0 != "-" }
-        guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+        guard (pinMin...pinMax).contains(out.count), out.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return out
     }
 
@@ -516,6 +574,24 @@ enum MessageCrypto {
         return !code.isEmpty && typed == code
     }
 
+    /// What two friends compare so neither takes the site's word for the other's devices: a deviceCode for each player, over every device messages are sealed for, the lower uuid's first, so both see the same. "" without devices for both.
+    static func verifyCode(_ a: (player: String, devices: [String]), _ b: (player: String, devices: [String])) -> String {
+        let sides = [a, b].map { side in
+            (player: Context.player(side.player),
+             devices: Set(side.devices).filter { $0.count == 32 && $0.allSatisfy { $0.isASCII && $0.isHexDigit && !$0.isUppercase } }.sorted())
+        }
+        guard sides.allSatisfy({ $0.player.count == 32 && !$0.devices.isEmpty }) else { return "" }
+        return sides.sorted { $0.player < $1.player }.map { side in
+            deviceCode(hex(SHA256.hash(data: Data((["empanadas-dm/verify", side.player] + side.devices).joined(separator: "\n").utf8)).prefix(16)))
+        }.joined()
+    }
+
+    static func verifyCode(scanned text: String) -> String? {
+        guard let range = text.range(of: "[#?&]verify=[0-9A-Z]+", options: .regularExpression) else { return nil }
+        let code = text[range].drop { $0 != "=" }.dropFirst()
+        return code.count == 2 * deviceCodeLength ? String(code) : nil
+    }
+
     static func pairCode(scanned text: String) -> String? {
         if let range = text.range(of: #"[#?&]pair=[0-9A-Za-z-]+"#, options: .regularExpression) {
             return pairCode(String(text[range].drop(while: { $0 != "=" }).dropFirst()))
@@ -540,7 +616,9 @@ enum MessageCrypto {
         return status == Int32(kCCSuccess) ? out : nil
     }
 
-    static func pairTag(_ code: String, publicKey: String, slow: Bool = pairAskSlow) -> String? {
+    static func pairAsksSlow(at now: Date = Date()) -> Bool { now >= pairSlowFrom }
+
+    static func pairTag(_ code: String, publicKey: String, slow: Bool = pairAsksSlow()) -> String? {
         guard let typed = pairCode(code) else { return nil }
         if slow { return pairSlowTag(typed, publicKey: publicKey).map(base64URL) }
         return base64URL(Data(HMAC<SHA256>.authenticationCode(for: Data(("empanadas-dm/pair\n" + publicKey).utf8), using: SymmetricKey(data: Data(typed.utf8)))))
@@ -576,7 +654,7 @@ enum MessageCrypto {
             out.sealer = deviceID(raw)
         }
         // As granter(), which only reads envelopes envelope() accepts.
-        if let device, (object["k"] as? [String: Any])?[device] == nil, (try? envelope(object)) != nil,
+        if let device, sealedKey(of: object, device) == nil, (try? envelope(object)) != nil,
            let g = grant(of: object, device), let raw = data(base64URL: g.s) {
             out.granter = deviceID(raw)
         }

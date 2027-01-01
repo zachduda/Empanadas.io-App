@@ -12,6 +12,8 @@ enum MessagesAsk: Equatable {
     case compose
     case search
     case approve(String)
+    /// Says where a friend's code is scanned from.
+    case verify
 }
 
 enum SessionState: Equatable {
@@ -87,8 +89,15 @@ final class AppModel {
     var showingStatusPage = false
     /// Bumped to close the sheets the screens put up themselves (closesOnNavigation).
     private(set) var sheetsClosed = 0
-    /// Work a sheet must finish (sending message history): it stays up.
-    @ObservationIgnored var sheetIsBusy = false
+    /// Work a sheet must finish (sending message history): it stays up, and a lock on Messages waits until it is done.
+    @ObservationIgnored var sheetIsBusy = false {
+        didSet {
+            guard !sheetIsBusy, lockWaits else { return }
+            lockWaits = false
+            messagesLock.lock()
+        }
+    }
+    @ObservationIgnored private var lockWaits = false
     @ObservationIgnored private var gameAfterSheets: Task<Void, Never>?
     /// A link or notification opened while signed out, for after the sign-in.
     @ObservationIgnored private var heldRoute: (route: NativeRoute, at: Date)?
@@ -238,6 +247,10 @@ final class AppModel {
         if lastStaleReload?.isFresh(for: 60) == true { return }
         lastStaleReload = Date()
         page.reload()
+    }
+
+    func wentToBackground() {
+        if sheetIsBusy { lockWaits = true } else { messagesLock.lock() }
     }
 
     /// Runs a session check put off in the background.
@@ -480,6 +493,9 @@ final class AppModel {
         case .pairing(let code):
             activeGame = nil
             askMessages(.approve(code))
+        case .verifying:
+            activeGame = nil
+            askMessages(.verify)
         }
     }
 
@@ -498,10 +514,7 @@ final class AppModel {
             return
         }
         gameAfterSheets = Task {
-            // Long enough to answer an alert that was up: only the app's sheets close by themselves.
-            for _ in 0..<100 where Dialogs.isPresenting {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+            await Dialogs.closed()
             guard !Task.isCancelled, !Dialogs.isPresenting, session == .signedIn else { return }
             showGame(game, query: query)
         }

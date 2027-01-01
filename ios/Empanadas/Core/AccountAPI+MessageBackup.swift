@@ -208,6 +208,7 @@ extension AccountAPI {
         _ = try await messagesPost([("action", "recovery_set")] + made.2)
         if secret == nil { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(made.0)
+        trustOwn([made.0])
         startBackup(key, MessageKeys.Device(device: made.0, key: made.1))
         return secret != nil || !iCloud
     }
@@ -317,6 +318,7 @@ extension AccountAPI {
                                     ("passkey_auth", sealed["auth"] ?? ""), ("passkey_sealed", sealed["sealed"] ?? "")])
         if let account = try? await accountID() { MessageCloudKeychain.forget(account) }
         ownRecovery.insert(key.device)
+        trustOwn([key.device])
         startBackup(own, MessageKeys.Device(device: key.device, key: key.publicKey))
     }
 
@@ -414,8 +416,10 @@ extension AccountAPI {
     /// A code to type on another device of the player's.
     func pairRequest() async throws -> (code: String, seconds: Int) {
         let key = try await ownMessageKey()
-        let code = MessageCrypto.newPairCode()
-        guard let tag = MessageCrypto.pairTag(code, publicKey: key.publicKey) else { throw MessageRefusal(reason: "invalid") }
+        let code = MessageCrypto.newPairCode(), publicKey = key.publicKey
+        // The slow one takes a moment.
+        let made = await Task.detached(priority: .userInitiated) { MessageCrypto.pairTag(code, publicKey: publicKey) }.value
+        guard let tag = made else { throw MessageRefusal(reason: "invalid") }
         // An earlier ask's cancel arriving after this would take this one back.
         await pairCancelling?.value
         pairAsked += 1
@@ -478,6 +482,7 @@ extension AccountAPI {
         let key = try await ownMessageKey()
         try Task.checkCancellation()
         try notRestoring()
+        trustOwn([ask.device])
         historyJob = HistoryJob(granter: key, target: MessageKeys.Device(device: ask.device, key: ask.key), pair: ask.device)
     }
 
@@ -531,14 +536,19 @@ extension AccountAPI {
         job.walked += Self.intValue(todo["read"]) ?? 0
         job.unopenable += Self.intValue(todo["unopenable"]) ?? 0
         let listed = todo["items"] as? [[String: Any]] ?? []
-        let sealed = listed.compactMap { item -> (id: Int, cipher: String)? in
+        let sealed = listed.compactMap { item -> (id: Int, cipher: String, context: MessageCrypto.Context?)? in
             guard let id = Self.intValue(item["id"]), let cipher = item["cipher"] as? String else { return nil }
-            return (id, cipher)
+            guard let other = job.restore else { return (id, cipher, nil) }
+            // For a friend, only what was sealed as this conversation's, whatever the site lists.
+            guard let fromMe = item["from_me"] as? Bool,
+                  let context = context(fromMe: fromMe, partner: other, nonce: item["nonce"] as? String,
+                                        sent: Self.intValue(item["sent"]).map { Date(timeIntervalSince1970: TimeInterval($0)) }) else { return nil }
+            return (id, cipher, context)
         }
         let granter = job.granter, target = job.target
         let grants = await Task.detached(priority: .userInitiated) {
             sealed.compactMap { item -> (id: Int, grant: [String: String])? in
-                guard let grant = try? MessageCrypto.grant(item.cipher, from: granter, to: target) else { return nil }
+                guard let grant = try? MessageCrypto.grant(item.cipher, from: granter, to: target, context: item.context) else { return nil }
                 return (item.id, grant)
             }
         }.value

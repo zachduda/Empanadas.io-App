@@ -30,6 +30,27 @@ extension ConversationView {
             .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.bottom, 6)
             .accessibilityElement(children: .contain)
+        case .unverified(let theirs):
+            VStack(spacing: 12) {
+                Label(theirs ? String(localized: "\(name) has a new device or backup since you verified them.")
+                        : String(localized: "You have a new device or backup since you verified \(name)."),
+                      systemImage: "exclamationmark.shield")
+                    .font(.caption)
+                    .multilineTextAlignment(.center)
+                HStack {
+                    Button("Verify Again") { verifyingFriend = true }
+                    if !theirs { Button("I Added It") { conversation.takeOwnDevices(app: model) } }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.readableBordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .contain)
         case .history:
             VStack(spacing: 12) {
                 Label("Some messages here can't be read on this \(AccountAPI.deviceLabel) yet.",
@@ -153,6 +174,14 @@ extension ConversationView {
                         .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
                         .padding(.horizontal, 8)
                 }
+                ForEach(grouping.notes, id: \.self) { note in
+                    Label(noteText(note, message), systemImage: noteIcon(note))
+                        .font(.caption2)
+                        .foregroundStyle(Palette.secondaryText)
+                        .multilineTextAlignment(message.fromMe ? .trailing : .leading)
+                        .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
+                        .padding(.horizontal, 8)
+                }
                 if message.edited != nil && !message.deleted {
                     Text("Edited")
                         .font(.caption2)
@@ -177,17 +206,18 @@ extension ConversationView {
                 if let replyTo = message.replyTo {
                     quote(replyTo, fromMe: true)
                 }
-                Bubble(text: message.photo == nil ? message.text : MessageText.photoCaption(message.text), fromMe: true, sent: message.at, faded: message.failed == nil || message.waiting == true, sender: name,
-                       status: message.waiting == true ? String(localized: "Reconnecting…") : message.failed == nil ? String(localized: "Sending") : String(localized: "Not Sent"),
-                       failed: message.failed != nil && message.waiting != true,
-                       photo: message.photo == nil ? nil : .unsent(message), sending: message.failed == nil)
+                Bubble(text: message.photo == nil ? message.text : MessageText.photoCaption(message.text), fromMe: true, sent: message.at, faded: message.failed == nil, sender: name,
+                       status: message.failed != nil ? String(localized: "Not Sent") : message.waiting != nil ? String(localized: "Waiting to Send") : String(localized: "Sending"),
+                       failed: message.failed != nil,
+                       photo: message.photo == nil ? nil : .unsent(message), sending: message.failed == nil && message.waiting == nil)
                     .contextMenu { pendingActions(message) }
                     .accessibilityActions { pendingActions(message) }
-                if let failed = message.failed {
+                // Of those waiting, the first says why for them all.
+                if let note = message.failed ?? (conversation.pending.first { $0.waiting != nil }?.id == message.id ? message.waiting : nil) {
                     VStack(alignment: .trailing, spacing: 8) {
-                        Label(failed, systemImage: message.waiting == true ? "wifi.slash" : "exclamationmark.circle.fill")
+                        Label(note, systemImage: message.failed == nil ? "clock" : "exclamationmark.circle.fill")
                             .font(.caption)
-                            .foregroundStyle(message.waiting == true ? Palette.secondaryText : Palette.dangerText)
+                            .foregroundStyle(message.failed == nil ? Palette.secondaryText : Palette.dangerText)
                             .multilineTextAlignment(.trailing)
                         HStack(spacing: 10) {
                             Button("Delete", role: .destructive) { conversation.discard(message) }
@@ -375,12 +405,13 @@ extension ConversationView {
                 Label("Copy", systemImage: "doc.on.doc")
             }
         }
-        if message.failed == nil, message.photo != nil {
+        let stuck = message.failed != nil || message.waiting != nil
+        if !stuck, message.photo != nil {
             Button(role: .destructive) { conversation.discard(message) } label: {
                 Label("Don't Send", systemImage: "xmark.circle")
             }
         }
-        if message.failed != nil {
+        if stuck {
             Button { conversation.retry(message, app: model) } label: {
                 Label(message.stale == true ? String(localized: "Send") : String(localized: "Try Again"), systemImage: "arrow.clockwise")
             }
@@ -393,6 +424,24 @@ extension ConversationView {
     func untracedNote(_ message: DirectMessage) -> String {
         if message.fromMe { return String(localized: "Can't be traced to one of your devices.") }
         return String(localized: "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).")
+    }
+
+    func noteText(_ note: MessageNote, _ message: DirectMessage) -> String {
+        switch note {
+        case .plain: return String(localized: "Not encrypted")
+        case .time(let date):
+            let when = date.formatted(date: .abbreviated, time: .shortened)
+            return message.fromMe ? String(localized: "Your device says this was sent \(when).") : String(localized: "\(name)'s device says this was sent \(when).")
+        case .order: return String(localized: "Sent after a message that shows below it.")
+        }
+    }
+
+    func noteIcon(_ note: MessageNote) -> String {
+        switch note {
+        case .plain: "lock.open"
+        case .time: "clock"
+        case .order: "arrow.up.arrow.down"
+        }
     }
 
     @ViewBuilder
@@ -554,6 +603,7 @@ extension ConversationView {
         }
         let left = conversation.plainLeft
         let progress = left > 0 ? String(localized: "Encrypting earlier messages (\(left) left)…") : left < 0 ? String(localized: "Encrypting earlier messages…") : ""
-        return [state, String(localized: "New messages can only be read by you and \(name)."), progress].filter { !$0.isEmpty }.joined(separator: " ")
+        let verified = conversation.check == .verified ? String(localized: "You verified \(name).") : ""
+        return [state, String(localized: "New messages can only be read by you and \(name)."), verified, progress].filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

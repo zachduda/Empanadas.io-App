@@ -1,7 +1,9 @@
 ﻿id,form,en,es
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them.","Faltó respaldar {text1}, porque este {text2} no tiene acceso. Para incluir todo, activa el respaldo desde un dispositivo que pueda leerlo."
+app.05356367,,{text} has a new device or backup since you verified them.,"Desde tu verificación, {text} tiene un dispositivo o respaldo nuevo."
 app.f8ba345a,,"{text} is from deleted photos, and frees up within 30 days.",{text} es de fotos eliminadas y se libera en un plazo de 30 días.
 app.4de3c701,,{text1} of {text2} used,{text1} de {text2} usados
+app.d8a9b162,,{text1}'s device says this was sent {text2}.,El dispositivo de {text1} dice que se envió el {text2}.
 app.3f438b3a,one,{number} Days,{number} día
 app.3f438b3a,other,{number} Days,{number} días
 app.92aed100,one,{number}-Day Streak,Racha de {number} día
@@ -142,6 +144,7 @@ app.6932c7a0,,All square,Empate
 app.c79ddf2b,,all time,desde el principio
 app.476adfac,,All Time,Histórico
 app.8fc70083,,All Time,En total
+app.084845da,,"Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves.","Permite que Empanadas.io use la cámara en Configuración para escanear el código, o comparen los códigos a simple vista."
 app.9c4a03e2,,"Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead.","Permite que Empanadas.io use la cámara en Configuración para escanear el código, o escríbelo."
 app.2d9fc11e,,Allow Empanadas.io to use the camera in Settings to take photos here.,Permite que Empanadas.io use la cámara en Configuración para tomar fotos aquí.
 app.3e0d881d,,Allow Friend Requests,Permitir solicitudes de amistad
@@ -273,6 +276,7 @@ app.ccf02143,,Couldn't decline their friend request,No se pudo rechazar su solic
 app.6cbcd56a,,Couldn't Delete,No se pudo eliminar
 app.00178d0b,,Couldn't Do That,No se pudo hacer eso
 app.c7adcc07,,Couldn't Forget This {text},No se pudo olvidar este {text}
+app.cbef2ff6,,Couldn't Get the Code,No se pudo obtener el código
 app.1a493adc,,Couldn't Load Earlier Messages. Try Again,No se pudieron cargar los mensajes anteriores. Intentar de nuevo
 app.22cd4802,,Couldn't Load It,No se pudo cargar
 app.9974a99b,,Couldn't Load Messages,No se pudieron cargar los mensajes
@@ -366,6 +370,7 @@ app.1e7573c4,,Encrypting earlier messages ({number} left)…,Cifrando mensajes a
 app.70714d1e,,Encrypting earlier messages…,Cifrando mensajes anteriores…
 app.82f4e719,,Encryption,Cifrado
 app.f01afb7a,,End-to-end encrypted,Cifrado de extremo a extremo
+app.bfd11c49,,End-to-end encrypted and verified,Cifrado de extremo a extremo y verificado
 app.b15c0947,,End-to-end encryption is on ({text} turned it on).,El cifrado de extremo a extremo está activado (lo activó {text}).
 app.5aa117e7,,End-to-end encryption is on (you turned it on).,El cifrado de extremo a extremo está activado (lo activaste tú).
 app.9391a2f0,,End-to-end encryption is on.,El cifrado de extremo a extremo está activado.
@@ -461,6 +466,7 @@ app.1bc05b68,,Hide Time,Ocultar hora
 app.2d4b8eda,,higher than now,más que ahora
 app.5226f99e,,Highest Score,Puntuación más alta
 app.3a786953,,Home,Inicio
+app.cb46b2f8,,I Added It,Lo agregué yo
 app.b3371127,,I Forgot It,Lo olvidé
 app.a8e08f87,,I have {text1} {text2} in {text3} on Empanadas.io. Can you beat me? {text4},"Tengo {text1} {text2} en {text3}, en Empanadas.io. ¿Puedes superarme? {text4}"
 app.b17ae0ff,,I'd Like a Reply,Quiero una respuesta
@@ -525,6 +531,7 @@ app.a035cd56,,Low Power Mode,Modo de bajo consumo
 app.09f55adc,,lower than now,menos que ahora
 app.2ac17afc,,Made with {text1} by {text2},Hecho con {text1} por {text2}
 app.ddd1f0a0,,Make it yours.,Hazlo tuyo.
+app.3916c23e,,"Make sure {text} has this same screen open for you, then scan again. If they still don't match, don't send anything private here.","Asegúrate de que {text} tenga abierta esta misma pantalla para ti y escanea de nuevo. Si siguen sin coincidir, no envíes nada privado aquí."
 app.dafeb66d,,Manage Game Data,Administrar datos de juego
 app.7bdcab82,,Manual Spins,Giros manuales
 app.75c4ef28,,Mark as Read,Marcar como leído
@@ -630,6 +637,8 @@ app.51d64ed8,,None of your friends are online right now.,Ninguno de tus amigos e
 app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!,Ninguno de tus amigos ha jugado aún la Tower del día. ¡Empieza tú!
 app.764fde06,,Nope. Create One,No. Crear una
 app.dd310e6d,,Not a Friend Yet,Aún no son amigos
+app.9ba1b2d1,,Not encrypted,Sin cifrar
+app.1f32f262,,Not encrypted: {text},Sin cifrar: {text}
 app.2b68ad5b,,Not Finished,Sin terminar
 app.0019dfc4,,Not Found,No se encontró
 app.2be6fa87,,"Not in this save point, so restoring it leaves this as it is","No está en este punto de guardado, así que al restaurarlo esto queda como está"
@@ -640,6 +649,7 @@ app.1455c41a,,Not Saved,No guardado
 app.719beac3,,Not Saved for Offline Yet,Aún no guardado para jugar sin conexión
 app.103c704d,,Not Sent,No enviado
 app.7cfee5ee,,Not sent yet.,Aún no enviado.
+app.b806b813,,Not sent: a device was added since you verified {text}.,No enviado: se agregó un dispositivo desde que verificaste a {text}.
 app.bef1a9a2,,Not sent: encryption was turned off.,No enviado: se desactivó el cifrado.
 app.bd91e221,,Not Synced,Sin sincronizar
 app.18d81593,,Not taking friend requests,No acepta solicitudes de amistad
@@ -677,6 +687,7 @@ app.318a441e,,Open {text},Abrir {text}
 app.18595724,,Open Empanadas.io to claim your reward.,Abre Empanadas.io para reclamar tu recompensa.
 app.7ff38532,,Open Messages,Abrir Mensajes
 app.3f940108,,Open Settings,Abrir Configuración
+app.a9513664,,"Open this same screen on {text}'s device. If the codes match, nobody else can read your messages, not even Empanadas.io. Compare them in person or on a call, not in a message.","Abre esta misma pantalla en el dispositivo de {text}. Si los códigos coinciden, nadie más puede leer sus mensajes, ni siquiera Empanadas.io. Compárenlos en persona o en una llamada, no en un mensaje."
 app.bc347fe9,,"Open Two-Factor Authentication in Settings and enter your code, then try again.","Abre Autenticación de dos factores en Configuración, escribe tu código e inténtalo de nuevo."
 app.13ab7bcf,,Opening your backup from iCloud Keychain…,Abriendo tu respaldo desde el llavero de iCloud…
 app.695ba16b,,Opening your backup with your passkey…,Abriendo tu respaldo con tu llave de acceso…
@@ -734,6 +745,7 @@ app.7aab6016,,Players can be searched for once you're back online.,Podrás busca
 app.872561a9,,Plays {text},Abre {text}
 app.6820f8ad,,Please complete a quick check first.,Primero completa una verificación rápida.
 app.2fc0c524,,Point,Punto
+app.dfa73186,,Point your camera at the QR code on {text}'s screen.,Apunta la cámara al código QR en la pantalla de {text}.
 app.4cbfaf64,,Point your camera at the QR code your new device shows.,Apunta la cámara al código QR que muestra tu dispositivo nuevo.
 app.77deabe2,,Points,Puntos
 app.1a16897a,,Poof! They're Gone.,¡Puf! Ya no están.
@@ -774,7 +786,6 @@ app.4c717958,,"Read receipts and the typing indicator are on to start. Change th
 app.44bdb0ae,,Read the Latest,Leer lo último
 app.49f19bee,,Received,Recibido
 app.9ef7d438,,Recent Activity,Actividad reciente
-app.27b80374,,Reconnecting…,Reconectando…
 app.466e203a,,Record Network Requests,Registrar solicitudes de red
 app.0e916101,,Refresh,Actualizar
 app.ca5bb68b,,Refresh Ping,Actualizar ping
@@ -785,6 +796,7 @@ app.1d2bfa13,,Remove From iCloud Keychain?,¿Quitar del llavero de iCloud?
 app.778341ed,,Remove from My Messages,Quitar de mis mensajes
 app.43b5dfe0,,Remove from My Messages hides it for you only. It comes back if you message {text} again or they message you.,“Quitar de mis mensajes” la oculta solo para ti. Vuelve a aparecer si le escribes a {text} o si te escribe.
 app.85f43534,,Remove It,Quitarlo
+app.6d98871b,,Remove Verification,Quitar verificación
 app.4118fb4f,,Removed,Quitado
 app.c253f451,,Reply,Responder
 app.d1e251db,,Reply,Respuesta
@@ -830,6 +842,8 @@ app.5fec329d,,"Saved, Not on This {text}","Guardado, no en este {text}"
 app.f950d0c9,,Saving to iCloud Keychain…,Guardando en el llavero de iCloud…
 app.23e39291,,Saving…,Guardando…
 app.f3330a99,,Say Hi to {text},Saluda a {text}
+app.b86939e3,,Scan {text}'s Code,Escanear el código de {text}
+app.07a29b98,,Scan It From Your Conversation,Escanéalo desde tu conversación
 app.0aa01285,,Scan QR Code,Escanear código QR
 app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this {text}. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device.","Escanéalo con tu teléfono o abre Mensajes en un dispositivo que pueda leer tus mensajes. Te pedirá que apruebes este {text}. Si no lo hace, abre ahí Configuración de mensajes, luego Seguridad (“Encrypted Messages” en una computadora), Avanzado y Aprobar un dispositivo."
 app.1dc262fe,,Scorpio,Escorpio
@@ -850,16 +864,19 @@ app.ef2bcaa4,,Seen {text},Visto {text}
 app.7bc8918c,,Seen just now,Visto hace un momento
 app.b705e499,,Seen yesterday,Visto ayer
 app.f6f4688f,,Send,Enviar
+app.cd5ca8d0,,Send Anyway,Enviar de todos modos
 app.8d4a66a1,,Send as Plain Text,Enviar sin cifrar
 app.84195de9,,Send Feedback,Enviar comentarios
 app.76b716ce,,Send messages and photos to any player you're friends with. Chats stay between the two of you.,Envía mensajes y fotos a cualquiera de tus amigos. Los chats quedan entre ustedes dos.
 app.fa20f043,,Send My Copy,Enviar mi copia
+app.80d33c9f,,Send to a New Device?,¿Enviar a un dispositivo nuevo?
 app.f37afc29,,Send Without Encryption?,¿Enviar sin cifrar?
 app.fe25f37f,,Send Your Copy to {text}?,¿Enviar tu copia a {text}?
 app.e595f17f,,Sending,Enviando
 app.2cc8f4b7,,Sending your copy to {text1}: {text2},Enviando tu copia a {text1}. {text2}
 app.c16bc82b,,Sent,Enviado
 app.f688d132,,Sent,Enviadas
+app.d8c5e9a4,,Sent after a message that shows below it.,Se envió después de un mensaje que aparece más abajo.
 app.542ed804,,Sent you a message.,Te envió un mensaje.
 app.1e2a5d69,,Server Error,Error del servidor
 app.54ab8912,,Server error {text},Error del servidor {text}
@@ -910,6 +927,7 @@ app.0858dd52,,Signed Out Everywhere,Sesión cerrada en todas partes
 app.acb5e780,,Signing Out…,Cerrando sesión…
 app.afc99407,,Signing you in…,Iniciando sesión…
 app.4c44cdd6,,Signs out every device except this one. It can take up to 30 minutes to reach them all.,Cierra la sesión en todos los dispositivos menos este. Puede tardar hasta 30 minutos en llegar a todos.
+app.7e441394,,"Since you verified {text1}, a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with {text2} another way first.","Desde que verificaste a {text1}, se agregó un dispositivo o respaldo que puede leer estos mensajes. Si ninguno de los dos lo agregó, fue alguien más. Primero confírmalo con {text2} por otro medio."
 app.1af85190,,Size,Tamaño
 app.56e14968,,Skip This Step Next Time?,¿Omitir este paso la próxima vez?
 app.6e561c97,,Some messages here can't be read on this {text} yet.,Algunos mensajes de aquí aún no se pueden leer en este {text}.
@@ -919,6 +937,7 @@ app.2a9291ac,,Something went wrong ({text}). Try again.,Algo salió mal ({text})
 app.c3ae8e56,,Something went wrong on our end ({text}). Try again!,Algo salió mal de nuestro lado ({text}). ¡Inténtalo de nuevo!
 app.84ab63ef,,Something went wrong on our end. Try again in a moment.,Algo salió mal de nuestro lado. Inténtalo de nuevo en un momento.
 app.bec5597c,,Something went wrong on our end. Try again!,Algo salió mal de nuestro lado. ¡Inténtalo de nuevo!
+app.b67e3f53,,Something went wrong on our end. Trying again soon.,Algo salió mal de nuestro lado. Se intentará de nuevo pronto.
 app.d22592e2,,Something went wrong. Try again!,Algo salió mal. ¡Inténtalo de nuevo!
 app.7c6ed845,,Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!,A veces aparece una calabaza por el sitio. ¡Tócala rápido y gana aún más!
 app.bec69036,,Sort,Ordenar
@@ -1003,8 +1022,12 @@ app.e5084670,,That's a lot at once. Try again in a minute.,Vas muy rápido. Int�
 app.892d1b38,,That's a lot of tries. Wait a minute and try again.,Son muchos intentos. Espera un minuto e inténtalo de nuevo.
 app.e4f014f1,,That's not your Backup PIN.,Ese no es tu PIN de respaldo.
 app.07a37d9b,,"The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have.","Se elimina el respaldo, con sus llaves de acceso y la copia del llavero de iCloud. Un dispositivo nuevo solo podrá restaurar tus mensajes desde otro que aún tengas."
+app.28a9ea26,,"The camera can't be used beside another app. Make Empanadas.io full screen, or compare the codes yourselves.",La cámara no se puede usar junto a otra app. Pon Empanadas.io en pantalla completa o comparen los códigos a simple vista.
 app.d4dab418,,"The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead.",La cámara no se puede usar junto a otra app. Pon Empanadas.io en pantalla completa o escribe el código.
+app.46c4a2a3,,The camera couldn't be started. Compare the codes yourselves instead.,No se pudo iniciar la cámara. Comparen los códigos a simple vista.
 app.809f638f,,The camera couldn't be started. Type the code instead.,No se pudo iniciar la cámara. Escribe el código.
+app.7fae2fa3,,The Codes Don't Match,Los códigos no coinciden
+app.9c6dabee,,The Codes Match,Los códigos coinciden
 app.5975ec6d,,The copy in iCloud Keychain is out of date.,La copia del llavero de iCloud está desactualizada.
 app.1d7773b0,,"The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most.","El recordatorio diario llega a las 8 p. m. si no has reclamado tus chiles, y se pausa tras tres días sin reclamar. Te avisamos como máximo una vez al día por juego cuando alguien supera tu récord."
 app.e84ad649,,The friends board isn't available yet. Try again later.,La clasificación de amigos aún no está disponible. Inténtalo más tarde.
@@ -1065,6 +1088,7 @@ app.33b93476,,Time,Hora
 app.6387820f,,"To restore with a passkey instead of a PIN, first add one in Settings under Passkeys.","Para restaurar con una llave de acceso en lugar de un PIN, primero agrega una en Configuración, en Llaves de acceso."
 app.496a00d4,,"To sign out this device, use Sign Out in Settings.","Para cerrar la sesión de este dispositivo, usa Cerrar sesión en Configuración."
 app.a59a3199,,"To turn it on, sign in to Game Center in the Settings app.","Para activarlo, inicia sesión en Game Center en la app Configuración."
+app.ca4c70fd,,"To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there.","Para verificar a alguien, abre tu conversación con esa persona, elige Verificar en su menú y escanea su código desde ahí."
 app.e0f4f767,,today,hoy
 app.2b065c7c,,Today,Hoy
 app.81331df9,,Today's {text1} peppers are yours. Tomorrow pays {text2}.,Los {text1} chiles de hoy son tuyos. Mañana ganas {text2}.
@@ -1153,6 +1177,9 @@ app.4837d684,,Use your passkey to restore your encrypted messages on this {text}
 app.299c4cb5,,"Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember.",Usa tu llave de acceso y podrás restaurar con ella tus mensajes cifrados en un teléfono o una computadora nuevos. No hay nada más que recordar.
 app.f5c58b79,,"Use your passkey, then choose the one to add…",Usa tu llave de acceso y luego elige la que quieres agregar…
 app.e3b89e9d,,Username,Nombre de usuario
+app.4f783840,,Verified,Verificado
+app.c789c2ba,,Verify {text},Verificar a {text}
+app.be9badb2,,Verify Again,Verificar de nuevo
 app.9ae9fbbc,,Verify Email,Verificar correo
 app.d71e67dd,,Verify that address so our reply reaches you.,Verifica esa dirección para que te llegue nuestra respuesta.
 app.2b85b0f1,,Verify your email address to send messages.,Verifica tu correo para enviar mensajes.
@@ -1173,6 +1200,7 @@ app.28ee7605,,Waiting for connection…,Esperando conexión…
 app.f18c2e34,,Waiting for Download…,Esperando descarga…
 app.75ed901f,,Waiting for your other device…,Esperando a tu otro dispositivo…
 app.437060a3,,Waiting on {text} to accept your friend request.,Esperando a que {text} acepte tu solicitud de amistad.
+app.78fcef40,,Waiting to Send,En espera de enviarse
 app.c0c8fa51,,Wants to be friends,Quiere que sean amigos
 app.d304f6df,,Wants to be your friend,Quiere que sean amigos
 app.e981ddae,,Warning,Advertencia
@@ -1214,6 +1242,7 @@ app.201264cd,,You can't message this person while they are blocked.,No puedes en
 app.dc3a4d90,,You can't message yourself.,No puedes enviarte mensajes a ti.
 app.37b839a2,one,You have {number} pepper,Tienes {number} chile
 app.37b839a2,other,You have {number} peppers,Tienes {number} chiles
+app.ff722f9f,,You have a new device or backup since you verified {text}.,Tienes un dispositivo o respaldo nuevo desde que verificaste a {text}.
 app.8a3e67e9,,You have a new device.,Tienes un dispositivo nuevo.
 app.d6717952,,You have new devices.,Tienes dispositivos nuevos.
 app.abf8e46c,,"You haven't played any games, yet!",¡Todavía no has jugado a nada!
@@ -1225,8 +1254,11 @@ app.6436a228,,"You missed a day, so your streak slipped back. Claim today's pepp
 app.eb88b216,,You reacted {text},Reaccionaste con {text}
 app.01c29046,,You turned off end-to-end encryption.,Desactivaste el cifrado de extremo a extremo.
 app.35601ad7,,You turned on end-to-end encryption.,Activaste el cifrado de extremo a extremo.
+app.1c1b66af,,You verified {text}.,Verificaste a {text}.
 app.2c347281,,"You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told.","No podrán enviarse mensajes ni solicitudes de amistad, y dejarán de ser amigos. No se le avisará."
 app.0adf6394,,"You won't be notified of new messages. They still show here, and they're not told.","No recibirás avisos de mensajes nuevos. Seguirán apareciendo aquí, y no se le avisará."
+app.9ee2cf29,,You'll be asked before a message goes to a new device of {text}'s or yours.,Se te preguntará antes de que un mensaje vaya a un dispositivo nuevo de {text} o tuyo.
+app.900ef8b7,,You're sending messages too quickly. It sends by itself in a moment.,Estás enviando mensajes demasiado rápido. Se enviará solo en un momento.
 app.657c4c01,,You've sent a lot of photos today. Try again tomorrow.,Hoy enviaste muchas fotos. Inténtalo de nuevo mañana.
 app.7b1aab93,,"You: ","Tú: "
 app.06cfa1a0,,You: {text},Tú: {text}
@@ -1276,6 +1308,7 @@ app.b8fb4485,other,Your best streak: {number} days.,Tu mejor racha: {number} dí
 app.1dcbc5a0,,"Your current progress is kept as a new save point first, so you can undo this.","Antes se guarda tu progreso actual como un punto de guardado nuevo, para que puedas deshacerlo."
 app.f09fdce2,,Your Current Save,Tu partida actual
 app.3d8ad7c4,,Your dashboard shows up here once you're back online. Games you've played before still work offline.,Tu panel aparecerá aquí cuando vuelvas a tener conexión. Los juegos que ya jugaste funcionan sin conexión.
+app.6a799101,,Your device says this was sent {text}.,Tu dispositivo dice que se envió el {text}.
 app.7e70a184,,Your Devices,Tus dispositivos
 app.33ce08e7,,Your devices and {text}'s changed.,Cambiaron tus dispositivos y los de {text}.
 app.02a84dfa,,Your devices changed.,Cambiaron tus dispositivos.
@@ -1387,6 +1420,7 @@ widget.b6669a0c,,You're number {number},Estás en el puesto {number}
 widget.e596e8e3,,"Your place on a game's leaderboard, against everyone or just your friends.","Tu puesto en la clasificación de un juego, frente a todos o solo a tus amigos."
 widget.fed359d5,,"Your streak, and whether today's reward is claimed.","Tu racha, y si ya reclamaste la recompensa de hoy."
 notifications.1b13ff98,,📷 Photo,📷 Foto
+notifications.1f32f262,,Not encrypted: {text},Sin cifrar: {text}
 notifications.eaa60e11,,Played {text},Jugado {text}
 notifications.85a8d257,,Played just now,Jugado hace un momento
 notifications.542ed804,,Sent you a message.,Te envió un mensaje.

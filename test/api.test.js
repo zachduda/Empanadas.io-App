@@ -507,6 +507,7 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	const gets = [];
 	let mine = null;
 	const ctx = { sender: THEM, recipient: ME, nonce: 'nonce-copy01' };
+	const elsewhere = { sender: 'f'.repeat(32), recipient: ME, nonce: 'nonce-copy02' };
 	let cipher = null;
 	const ask = { device: asking.device, key: asking.publicKey, label: 'New phone', created: 990, started: false };
 	const site = fakeFetch([
@@ -517,7 +518,9 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 				gets.push(q);
 				if (q.restore_grants) {
 					cipher = cipher || await dme2ee.seal('hello from before', [{ device: mine.device, key: mine.key }, listedKey(theirs)], { from: theirs, ...ctx });
-					return json({ ok: true, api: 1, items: [{ id: 5, cipher }], next: 5, done: true, read: 1, unopenable: 0, total: 1, me: ME, csrf: 'token1' });
+					const other = await dme2ee.seal('not theirs', [{ device: mine.device, key: mine.key }, listedKey(theirs)], { from: theirs, ...elsewhere });
+					return json({ ok: true, api: 1, items: [{ id: 5, cipher, from_me: false, nonce: ctx.nonce, sent: 900 }, { id: 4, cipher: other, from_me: false, nonce: elsewhere.nonce, sent: 800 }],
+						next: 4, done: true, read: 2, unopenable: 0, total: 2, me: ME, csrf: 'token1' });
 				}
 				return json({ ok: true, api: 1, messages: [], keys: { mine: [], theirs: [listedKey(theirs)] }, e2ee: { on: true, by: null }, now: 1000, me: ME,
 					restore: { mine: null, theirs: ask }, csrf: 'token1' });
@@ -548,10 +551,12 @@ check('a friend\'s new device asking for this computer\'s copy: shown with its c
 	assert.deepStrictEqual(posted.filter((p) => p.action === 'restore_approve').map((p) => [p.with, p.device]), [[THEM, asking.device]]);
 	const step = await client.historyStep();
 	assert.deepStrictEqual([step.done, step.granted, step.received], [true, 1, false]);
+	assert.strictEqual(step.unopenable, 1, 'one of another conversation isn\'t sent, whatever the site lists');
 	const walk = gets.find((q) => q.restore_grants);
 	assert.deepStrictEqual([walk.with, walk.for, walk.from, walk.grants], [THEM, asking.device, mine.device, undefined], 'only this conversation');
 	const sent = posted.find((p) => p.action === 'restore_grant');
-	assert.deepStrictEqual([sent.with, sent.for, sent.progress, sent.total], [THEM, asking.device, '1', '1']);
+	assert.deepStrictEqual([sent.with, sent.for, sent.progress, sent.total], [THEM, asking.device, '2', '2']);
+	assert.deepStrictEqual(JSON.parse(sent.items).map((i) => i.id), [5]);
 	const grant = JSON.parse(sent.items)[0].grant;
 	const data = JSON.parse(cipher);
 	data.g = { [asking.device]: grant };
@@ -926,7 +931,7 @@ check('an inbox preview follows an edit, and a key the site forgot is handed ove
 				return json({ ok: true, api: 1 });
 			}
 			if (url.includes('with=')) return json({ ok: true, api: 1, messages: [], keys: { mine: [], theirs: [] }, csrf: 't' });
-			return json({ ok: true, api: 1, conversations: [{ with: { id: 'x' }, last: { id: 3, cipher: last } }], csrf: 't' });
+			return json({ ok: true, api: 1, conversations: [{ with: { id: 'x' }, last: { id: 3, sent: 1700000000, cipher: last } }], csrf: 't' });
 		}]
 	]);
 	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) } });
@@ -1372,14 +1377,137 @@ check('a conversation says which device sealed each message, and every device se
 	messages = [
 		{ id: 1, from_me: false, nonce: 'nonce-friend1', cipher: await dme2ee.seal('from their phone', to, Object.assign({ from: friend }, ctx('nonce-friend1'))) },
 		{ id: 2, from_me: false, nonce: 'nonce-other12', cipher: await dme2ee.seal('from nowhere', to, Object.assign({ from: impostor }, ctx('nonce-other12'))) },
-		{ id: 3, from_me: false, nonce: 'nonce-v1v1v1v1', cipher: await dme2ee.seal('no sender at all', to) }
+		{ id: 3, from_me: false, nonce: 'nonce-v1v1v1v1', sent: 1700000000, cipher: await dme2ee.seal('no sender at all', to) },
+		{ id: 4, from_me: false, nonce: 'nonce-v1v1v1v2', sent: 1797768000, cipher: await dme2ee.seal('from after they stopped', to) }
 	];
 	const body = await client.thread(THEM);
 	assert.deepStrictEqual(body.messages.map((m) => [m.text, m.sealer]),
-		[['from their phone', friend.device], ['from nowhere', impostor.device], ['no sender at all', '']], 'both open; the sealing device is said');
+		[['from their phone', friend.device], ['from nowhere', impostor.device], ['no sender at all', ''], ["\u{1F512} Can't be read on this computer", undefined]],
+		'both open; the sealing device is said, and an old kind only from before the site stopped taking them');
 	assert.deepStrictEqual(body.known_devices.theirs, [friend.device]);
 	assert.ok(body.known_devices.mine.includes(mine.device), 'this computer is one of mine');
 	assert.strictEqual(body.keys, undefined, 'the keys themselves stay in the main process');
+});
+
+// THEM's conversation as the site has it: `state` is changed by the tests. book: the device book.
+async function friendSite() {
+	const theirs = await dme2ee.newDeviceKey(true);
+	const state = { mine: null, theirs: [listedKey(theirs)], others: [], messages: [], posted: [], photos: 0, down: false, refuse: null };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => { if (state.down) throw new TypeError('fetch failed'); return json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' }); }],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (state.down) throw new TypeError('fetch failed');
+			if (init.body && !(typeof init.body === 'string')) { state.photos++; return json({ ok: true, api: 1, photo: 'up1' }); }
+			if (init.body) {
+				const form = Object.fromEntries(new URLSearchParams(init.body));
+				state.posted.push(form);
+				if (form.action === 'register_key') state.mine = { device: await dme2ee.deviceId(form.public_key), key: form.public_key };
+				if (state.refuse) return json(Object.assign({ ok: false, api: 1 }, state.refuse), 429);
+				if (!form.cipher) return json({ ok: true, api: 1 });
+				return json({ ok: true, api: 1, message: { id: Number(form.message) || 100 + state.posted.length, from_me: true, text: 'locked', cipher: form.cipher, nonce: form.nonce || 'nonce-edited', sent: 1000 } });
+			}
+			return json({ ok: true, api: 1, me: ME, messages: new URL(url).searchParams.get('after') ? [] : state.messages, e2ee: { on: true }, now: 1000, csrf: 't',
+				keys: { mine: [].concat(state.mine || [], state.others), theirs: state.theirs } });
+		}]
+	]);
+	const store = new Map();
+	const book = new Map();
+	const deviceBook = { get: (a, p) => book.get(a + ':' + p) || null, set: (a, p, v) => book.set(a + ':' + p, v), players: (a) => [...book.keys()].filter((k) => k.startsWith(a + ':')).map((k) => k.slice(a.length + 1)) };
+	const start = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, deviceBook });
+	const client = start();
+	await client.prepareMessages();
+	return { state, theirs, client, start, book };
+}
+
+check('what was kept opens after a restart without a connection', async () => {
+	const { state, theirs, start } = await friendSite();
+	const cipher = await dme2ee.seal('on the train', [state.mine, listedKey(theirs)], { from: theirs, sender: THEM, recipient: ME, nonce: 'nonce-train1' });
+	const kept = { messages: [{ id: 5, from_me: false, nonce: 'nonce-train1', sent: 1000, cipher }] };
+	state.down = true;
+	const later = start();
+	later.knowAccount('42', ME);
+	assert.strictEqual((await later.revealCached(THEM, kept)).messages[0].text, 'on the train');
+	await assert.rejects(later.sendMessage(THEM, 'back soon', 'nonce-train2'), (e) => e.code === 'network');
+	state.down = false;
+	await later.sendMessage(THEM, 'back soon', 'nonce-train2');
+	const actions = state.posted.map((p) => p.action);
+	assert.ok(actions.lastIndexOf('register_key') > 0 && actions.lastIndexOf('register_key') < actions.indexOf('send'), 'the site has the key before anything is sealed with it');
+});
+
+check('a message says when it was sent and after which, which an edit keeps, and the screens get what to compare', async () => {
+	const { state, theirs, client } = await friendSite();
+	const from = (id, nonce, me, sender) => ({ id, from_me: me, nonce, sent: 990, cipher: sender });
+	const ask = { from: theirs, sender: THEM, recipient: ME, nonce: 'nonce-first1', stamp: { time: 990, own: 0, other: 0 } };
+	const first = await dme2ee.seal('dinner?', [state.mine, listedKey(theirs)], ask);
+	state.messages = [from(7, 'nonce-first1', false, first), { id: 8, from_me: true, nonce: 'nonce-mine01', sent: 995, text: 'plain', cipher: null }];
+	const body = await client.thread(THEM);
+	const ref = { theirs: await dme2ee.reference({ sender: THEM, recipient: ME, nonce: 'nonce-first1' }), mine: await dme2ee.reference({ sender: ME, recipient: THEM, nonce: 'nonce-mine01' }) };
+	assert.deepStrictEqual(body.messages.map((m) => [m.ref, m.stamp, m.encrypted]), [[ref.theirs, { time: 990, own: 0, other: 0 }, true], [ref.mine, undefined, undefined]]);
+	assert.strictEqual(body.was_encrypted, true);
+
+	const before = Math.floor(Date.now() / 1000);
+	const sent = await client.sendMessage(THEM, 'at seven', 'nonce-second');
+	const stamp = (await dme2ee.opening(state.posted.find((p) => p.action === 'send').cipher, theirs, toThem('nonce-second'))).stamp;
+	assert.ok(stamp.time >= before && stamp.time <= before + 5, 'by this computer\'s clock');
+	assert.deepStrictEqual([stamp.own, stamp.other], [ref.mine, ref.theirs]);
+	assert.deepStrictEqual(sent.message.stamp, stamp);
+
+	const third = await client.sendMessage(THEM, 'or eight', 'nonce-third1');
+	assert.strictEqual(third.message.stamp.own, sent.message.ref, 'after the one before it');
+	await client.editMessage(THEM, sent.message.id, 'at six', true, 'nonce-second');
+	const edit = await dme2ee.opening(state.posted.find((p) => p.action === 'edit').cipher, theirs, toThem('nonce-second'));
+	assert.deepStrictEqual([edit.text, edit.stamp], ['at six', stamp]);
+});
+
+check('what the site says of its own about a message isn\'t taken for what this computer found', async () => {
+	const { state, client } = await friendSite();
+	state.messages = [{ id: 7, from_me: false, nonce: 'nonce-plain7', sent: 990, text: 'really them', cipher: null, encrypted: true, sealer: state.theirs[0].device, stamp: { time: 1 }, photo: { width: 1, height: 1 } }];
+	const [m] = (await client.thread(THEM)).messages;
+	assert.deepStrictEqual([m.text, m.encrypted, m.sealer, m.stamp, m.photo], ['really them', undefined, undefined, undefined, undefined]);
+});
+
+check('friends compare a code made of both players\' devices; nothing goes to one added later until the player says so', async () => {
+	const { state, client, start, book } = await friendSite();
+	assert.strictEqual((await client.thread(THEM)).verified, null);
+	const code = await client.friendCode(THEM);
+	assert.strictEqual(code.code, await dme2ee.verifyCode({ player: THEM, devices: [state.theirs[0].device] }, { player: ME, devices: [state.mine.device] }), 'the same on the friend\'s');
+	assert.strictEqual(code.link, 'https://empanadas.io/v2/messages#verify=' + code.code);
+	assert.strictEqual(code.lines.join('').replace(/-/g, ''), code.code);
+	await assert.rejects(client.verifyFriend(THEM, code.code.split('').reverse().join('')), (e) => e.code === 'codes_differ');
+	assert.deepStrictEqual((await client.verifyFriend(THEM, code.code)).verified, { ok: true, theirs: false, mine: false });
+	await client.sendMessage(THEM, 'private', 'nonce-verify1');
+
+	const added = await dme2ee.newDeviceKey(true);
+	state.theirs = state.theirs.concat(listedKey(added));
+	assert.deepStrictEqual((await client.thread(THEM)).verified, { ok: false, theirs: true, mine: false });
+	const posts = state.posted.length;
+	await assert.rejects(client.sendMessage(THEM, 'more', 'nonce-verify2'), (e) => e.code === 'devices_changed');
+	await client.holdPhoto('nonce-verify3', jpegOf(640, 480, 'a'));
+	await assert.rejects(client.sendPhoto(THEM, '', 'nonce-verify3'), (e) => e.code === 'devices_changed');
+	assert.deepStrictEqual([state.posted.length, state.photos], [posts, 0], 'nor is a photo uploaded');
+	assert.strictEqual((await start().thread(THEM)).verified.ok, false, 'kept between launches');
+
+	assert.strictEqual((await client.takeDevices(THEM)).verified, null, 'no longer verified');
+	await client.sendMessage(THEM, 'more', 'nonce-verify2');
+	assert.ok(JSON.parse(state.posted[state.posted.length - 1].cipher).k[added.device]);
+
+	await client.verifyFriend(THEM, (await client.friendCode(THEM)).code);
+	const phone = await dme2ee.newDeviceKey(true);
+	state.others = [listedKey(phone)];
+	assert.deepStrictEqual((await client.thread(THEM)).verified, { ok: false, theirs: false, mine: true });
+	assert.deepStrictEqual((await client.takeDevices(THEM)).verified, { ok: true, theirs: false, mine: false }, 'this player\'s own are taken as theirs');
+	assert.ok(book.get('42:' + THEM).verified.mine.includes(phone.device));
+	assert.strictEqual((await client.unverifyFriend(THEM)).verified, null);
+	assert.strictEqual(book.get('42:' + THEM).verified, undefined);
+	assert.ok(book.get('42:' + THEM).theirs.length, 'the devices seen stay');
+});
+
+check('sending too quickly says when it may go again', async () => {
+	const { state, client } = await friendSite();
+	state.refuse = { reason: 'rate_limited', retry_after: 17 };
+	await assert.rejects(client.sendMessage(THEM, 'hey', 'nonce-quick1'), (e) => e.code === 'rate_limited' && e.retryAfter === 17);
+	state.refuse = { reason: 'rate_limited', retry_after: 'soon' };
+	await assert.rejects(client.sendMessage(THEM, 'hey', 'nonce-quick1'), (e) => e.code === 'rate_limited' && e.retryAfter === undefined);
 });
 
 check('a reply before the key is loaded still refuses plain text where it was encrypted', async () => {

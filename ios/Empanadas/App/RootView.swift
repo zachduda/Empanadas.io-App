@@ -5,8 +5,6 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var launch: LaunchPhase
     @State private var showingAboutMessages = false
-    /// Messages should have locked while a sheet of its was busy.
-    @State private var lockWaits = false
 
     init() {
         _launch = State(initialValue: LaunchAnimation.hasPlayed ? .done : .playing)
@@ -85,17 +83,8 @@ struct RootView: View {
             guard scenePhase == .active, !DemoLaunch.isActive else { return }
             await model.watchServerStatus(every: 300)
         }
-        // Not while it is sending message history, which its going would stop: once back, if that is done.
         .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .background:
-                lockWaits = model.sheetIsBusy
-                if !lockWaits { model.messagesLock.lock() }
-            case .active:
-                if lockWaits, !model.sheetIsBusy { model.messagesLock.lock() }
-                lockWaits = false
-            default: break
-            }
+            if phase == .background { model.wentToBackground() }
         }
         .onChange(of: serverStatusAlert) { old, new in
             if old == nil, new != nil { Haptics.play("warning") }

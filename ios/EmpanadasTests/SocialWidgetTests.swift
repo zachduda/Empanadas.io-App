@@ -62,6 +62,7 @@ final class SocialWidgetTests: XCTestCase {
         let none = BoardsSnapshot.Board(rows(1...10))
         XCTAssertNil(none.place)
         XCTAssertEqual(none.shown(3).map(\.rank), [1, 2, 3])
+        XCTAssertEqual(BoardsSnapshot.Board(rows(-2...7), own: rows(.max ... .max, you: .max)[0]).shown(3).map(\.rank), [-2, -1, .max])
     }
 
     func testEveryGameHasABoardAndTowerHasTwo() {

@@ -39,6 +39,8 @@ enum PairScanner {
 }
 
 struct PairScannerSheet: View {
+    /// Whose code to verify, rather than a new device's.
+    var friend: String?
     let found: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -52,18 +54,17 @@ struct PairScannerSheet: View {
                 switch access {
                 case .authorized where failed:
                     ContentUnavailableView("Camera Not Working", systemImage: "camera",
-                                           description: Text("The camera couldn't be started. Type the code instead."))
+                                           description: Text(friend == nil ? String(localized: "The camera couldn't be started. Type the code instead.")
+                                                             : String(localized: "The camera couldn't be started. Compare the codes yourselves instead.")))
                 case .authorized:
-                    QRScannerView(accept: { MessageCrypto.pairCode(scanned: $0) != nil }, found: { text in
-                        guard let code = MessageCrypto.pairCode(scanned: text) else { return }
+                    QRScannerView(accept: { read($0) != nil }, found: { text in
+                        guard let code = read(text) else { return }
                         dismiss()
                         found(code)
                     }, failed: { failed = true }, interrupted: { interrupted = $0 })
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
-                        Text(interrupted
-                             ? String(localized: "The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead.")
-                             : String(localized: "Point your camera at the QR code your new device shows."))
+                        Text(hint)
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
@@ -77,7 +78,8 @@ struct PairScannerSheet: View {
                     ContentUnavailableView {
                         Label("Camera Not Allowed", systemImage: "camera")
                     } description: {
-                        Text("Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead.")
+                        Text(friend == nil ? String(localized: "Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead.")
+                             : String(localized: "Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves."))
                     } actions: {
                         Button("Open Settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -98,6 +100,19 @@ struct PairScannerSheet: View {
                 access = AVCaptureDevice.authorizationStatus(for: .video)
             }
         }
+    }
+
+    private func read(_ text: String) -> String? {
+        friend == nil ? MessageCrypto.pairCode(scanned: text) : MessageCrypto.verifyCode(scanned: text)
+    }
+
+    private var hint: String {
+        guard let friend else {
+            return interrupted ? String(localized: "The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead.")
+                : String(localized: "Point your camera at the QR code your new device shows.")
+        }
+        return interrupted ? String(localized: "The camera can't be used beside another app. Make Empanadas.io full screen, or compare the codes yourselves.")
+            : String(localized: "Point your camera at the QR code on \(friend)'s screen.")
     }
 }
 
@@ -239,5 +254,9 @@ extension MessageCrypto {
     static func pairLink(_ code: String) -> String? {
         guard let typed = pairCode(code) else { return nil }
         return SiteURLs.site.absoluteString + "/v2/messages#pair=" + typed
+    }
+
+    static func verifyLink(_ code: String) -> String {
+        SiteURLs.site.absoluteString + "/v2/messages#verify=" + code
     }
 }

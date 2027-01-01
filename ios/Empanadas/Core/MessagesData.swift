@@ -114,6 +114,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     /// From its envelope alone, never the site's word (nor decoded: MessageCache keeps them apart).
     var photo: MessageCrypto.Photo?
     var photoBroken = false
+    var stamp: MessageCrypto.Stamp?
 
     /// The same envelope keeps its untraced mark: a reaction's answer isn't checked against the devices.
     func keepingMark(of shown: DirectMessage) -> DirectMessage {
@@ -616,6 +617,8 @@ struct MessageThread: Decodable, Equatable {
     var deviceKnown: Bool?
     /// Devices of either player this device hadn't seen (AccountAPI), while encrypted; said in the conversation since the site hands out the keys.
     var newDevices: NewDevices?
+    /// With encryption on (VerifyFriendView).
+    var check = MessageDeviceBook.Check.none
     /// Encrypted: earlier messages the site still has in plain text, for a device to seal (AccountAPI.sealHistory). Not on a poll.
     var plainLeft: Int?
     var muted: ConversationMute?
@@ -770,6 +773,8 @@ struct MessageRefusal: LocalizedError, Equatable {
     /// With wrong_pin: tries left before the backup is deleted.
     var attemptsLeft: Int?
     var status: Int?
+    /// With rate_limited: seconds until there is room for one more.
+    var retryAfter: Int?
     /// With locked: a passkey or iCloud Keychain still opens the backup, so only the PIN stopped working.
     var kept = false
 
@@ -836,6 +841,7 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "deleted": return String(localized: "That message was deleted.")
         case "encryption_required": return String(localized: "This conversation is end-to-end encrypted now. Try again.")
         case "encryption_off": return String(localized: "Not sent: encryption was turned off.")
+        case "devices_changed": return String(localized: "Not sent: a device was added since you verified \(who).")
         case "wrong_code": return String(localized: "That isn't the code on the device that asked. Don't send your copy unless it matches.")
         case "wrong_pin": return String(localized: "That's not your Backup PIN.")
         case "locked": return String(localized: "That was the last try, so your message backup was deleted.")

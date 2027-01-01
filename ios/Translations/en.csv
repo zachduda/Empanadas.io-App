@@ -1,7 +1,9 @@
 ﻿id,form,en
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them."
+app.05356367,,{text} has a new device or backup since you verified them.
 app.f8ba345a,,"{text} is from deleted photos, and frees up within 30 days."
 app.4de3c701,,{text1} of {text2} used
+app.d8a9b162,,{text1}'s device says this was sent {text2}.
 app.3f438b3a,,{number} Days
 app.92aed100,,{number}-Day Streak
 app.d963f3fa,,", private profile"
@@ -139,6 +141,7 @@ app.6932c7a0,,All square
 app.c79ddf2b,,all time
 app.476adfac,,All Time
 app.8fc70083,,All Time
+app.084845da,,"Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves."
 app.9c4a03e2,,"Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead."
 app.2d9fc11e,,Allow Empanadas.io to use the camera in Settings to take photos here.
 app.3e0d881d,,Allow Friend Requests
@@ -268,6 +271,7 @@ app.ccf02143,,Couldn't decline their friend request
 app.6cbcd56a,,Couldn't Delete
 app.00178d0b,,Couldn't Do That
 app.c7adcc07,,Couldn't Forget This {text}
+app.cbef2ff6,,Couldn't Get the Code
 app.1a493adc,,Couldn't Load Earlier Messages. Try Again
 app.22cd4802,,Couldn't Load It
 app.9974a99b,,Couldn't Load Messages
@@ -361,6 +365,7 @@ app.1e7573c4,,Encrypting earlier messages ({number} left)…
 app.70714d1e,,Encrypting earlier messages…
 app.82f4e719,,Encryption
 app.f01afb7a,,End-to-end encrypted
+app.bfd11c49,,End-to-end encrypted and verified
 app.b15c0947,,End-to-end encryption is on ({text} turned it on).
 app.5aa117e7,,End-to-end encryption is on (you turned it on).
 app.9391a2f0,,End-to-end encryption is on.
@@ -456,6 +461,7 @@ app.1bc05b68,,Hide Time
 app.2d4b8eda,,higher than now
 app.5226f99e,,Highest Score
 app.3a786953,,Home
+app.cb46b2f8,,I Added It
 app.b3371127,,I Forgot It
 app.a8e08f87,,I have {text1} {text2} in {text3} on Empanadas.io. Can you beat me? {text4}
 app.b17ae0ff,,I'd Like a Reply
@@ -520,6 +526,7 @@ app.a035cd56,,Low Power Mode
 app.09f55adc,,lower than now
 app.2ac17afc,,Made with {text1} by {text2}
 app.ddd1f0a0,,Make it yours.
+app.3916c23e,,"Make sure {text} has this same screen open for you, then scan again. If they still don't match, don't send anything private here."
 app.dafeb66d,,Manage Game Data
 app.7bdcab82,,Manual Spins
 app.75c4ef28,,Mark as Read
@@ -625,6 +632,8 @@ app.51d64ed8,,None of your friends are online right now.
 app.bfc3d629,,None of your friends have climbed today's Daily Tower yet. Be the first!
 app.764fde06,,Nope. Create One
 app.dd310e6d,,Not a Friend Yet
+app.9ba1b2d1,,Not encrypted
+app.1f32f262,,Not encrypted: {text}
 app.2b68ad5b,,Not Finished
 app.0019dfc4,,Not Found
 app.2be6fa87,,"Not in this save point, so restoring it leaves this as it is"
@@ -635,6 +644,7 @@ app.1455c41a,,Not Saved
 app.719beac3,,Not Saved for Offline Yet
 app.103c704d,,Not Sent
 app.7cfee5ee,,Not sent yet.
+app.b806b813,,Not sent: a device was added since you verified {text}.
 app.bef1a9a2,,Not sent: encryption was turned off.
 app.bd91e221,,Not Synced
 app.18d81593,,Not taking friend requests
@@ -672,6 +682,7 @@ app.318a441e,,Open {text}
 app.18595724,,Open Empanadas.io to claim your reward.
 app.7ff38532,,Open Messages
 app.3f940108,,Open Settings
+app.a9513664,,"Open this same screen on {text}'s device. If the codes match, nobody else can read your messages, not even Empanadas.io. Compare them in person or on a call, not in a message."
 app.bc347fe9,,"Open Two-Factor Authentication in Settings and enter your code, then try again."
 app.13ab7bcf,,Opening your backup from iCloud Keychain…
 app.695ba16b,,Opening your backup with your passkey…
@@ -729,6 +740,7 @@ app.7aab6016,,Players can be searched for once you're back online.
 app.872561a9,,Plays {text}
 app.6820f8ad,,Please complete a quick check first.
 app.2fc0c524,,Point
+app.dfa73186,,Point your camera at the QR code on {text}'s screen.
 app.4cbfaf64,,Point your camera at the QR code your new device shows.
 app.77deabe2,,Points
 app.1a16897a,,Poof! They're Gone.
@@ -769,7 +781,6 @@ app.4c717958,,"Read receipts and the typing indicator are on to start. Change th
 app.44bdb0ae,,Read the Latest
 app.49f19bee,,Received
 app.9ef7d438,,Recent Activity
-app.27b80374,,Reconnecting…
 app.466e203a,,Record Network Requests
 app.0e916101,,Refresh
 app.ca5bb68b,,Refresh Ping
@@ -780,6 +791,7 @@ app.1d2bfa13,,Remove From iCloud Keychain?
 app.778341ed,,Remove from My Messages
 app.43b5dfe0,,Remove from My Messages hides it for you only. It comes back if you message {text} again or they message you.
 app.85f43534,,Remove It
+app.6d98871b,,Remove Verification
 app.4118fb4f,,Removed
 app.c253f451,,Reply
 app.d1e251db,,Reply
@@ -825,6 +837,8 @@ app.5fec329d,,"Saved, Not on This {text}"
 app.f950d0c9,,Saving to iCloud Keychain…
 app.23e39291,,Saving…
 app.f3330a99,,Say Hi to {text}
+app.b86939e3,,Scan {text}'s Code
+app.07a29b98,,Scan It From Your Conversation
 app.0aa01285,,Scan QR Code
 app.a9202ab9,,"Scan this with your phone, or open Messages on a device that can read your messages. It will ask you to approve this {text}. If it doesn't, open Message Settings there, then Security (Encrypted Messages on a computer), Advanced, and Approve a Device."
 app.1dc262fe,,Scorpio
@@ -845,16 +859,19 @@ app.ef2bcaa4,,Seen {text}
 app.7bc8918c,,Seen just now
 app.b705e499,,Seen yesterday
 app.f6f4688f,,Send
+app.cd5ca8d0,,Send Anyway
 app.8d4a66a1,,Send as Plain Text
 app.84195de9,,Send Feedback
 app.76b716ce,,Send messages and photos to any player you're friends with. Chats stay between the two of you.
 app.fa20f043,,Send My Copy
+app.80d33c9f,,Send to a New Device?
 app.f37afc29,,Send Without Encryption?
 app.fe25f37f,,Send Your Copy to {text}?
 app.e595f17f,,Sending
 app.2cc8f4b7,,Sending your copy to {text1}: {text2}
 app.c16bc82b,,Sent
 app.f688d132,,Sent
+app.d8c5e9a4,,Sent after a message that shows below it.
 app.542ed804,,Sent you a message.
 app.1e2a5d69,,Server Error
 app.54ab8912,,Server error {text}
@@ -905,6 +922,7 @@ app.0858dd52,,Signed Out Everywhere
 app.acb5e780,,Signing Out…
 app.afc99407,,Signing you in…
 app.4c44cdd6,,Signs out every device except this one. It can take up to 30 minutes to reach them all.
+app.7e441394,,"Since you verified {text1}, a device or backup that can read these messages was added. If neither of you added it, someone else did. Check with {text2} another way first."
 app.1af85190,,Size
 app.56e14968,,Skip This Step Next Time?
 app.6e561c97,,Some messages here can't be read on this {text} yet.
@@ -914,6 +932,7 @@ app.2a9291ac,,Something went wrong ({text}). Try again.
 app.c3ae8e56,,Something went wrong on our end ({text}). Try again!
 app.84ab63ef,,Something went wrong on our end. Try again in a moment.
 app.bec5597c,,Something went wrong on our end. Try again!
+app.b67e3f53,,Something went wrong on our end. Trying again soon.
 app.d22592e2,,Something went wrong. Try again!
 app.7c6ed845,,Sometimes a pumpkin appears around the site. Tap it quickly and earn even more!
 app.bec69036,,Sort
@@ -998,8 +1017,12 @@ app.e5084670,,That's a lot at once. Try again in a minute.
 app.892d1b38,,That's a lot of tries. Wait a minute and try again.
 app.e4f014f1,,That's not your Backup PIN.
 app.07a37d9b,,"The backup is deleted, with its passkeys and iCloud Keychain copy. A new device will only be able to restore your messages from a device you still have."
+app.28a9ea26,,"The camera can't be used beside another app. Make Empanadas.io full screen, or compare the codes yourselves."
 app.d4dab418,,"The camera can't be used beside another app. Make Empanadas.io full screen, or type the code instead."
+app.46c4a2a3,,The camera couldn't be started. Compare the codes yourselves instead.
 app.809f638f,,The camera couldn't be started. Type the code instead.
+app.7fae2fa3,,The Codes Don't Match
+app.9c6dabee,,The Codes Match
 app.5975ec6d,,The copy in iCloud Keychain is out of date.
 app.1d7773b0,,"The daily reminder comes at 8 PM if you haven't claimed your peppers, and pauses after three days without a claim. You're told of a beaten best once a day per game at most."
 app.e84ad649,,The friends board isn't available yet. Try again later.
@@ -1060,6 +1083,7 @@ app.33b93476,,Time
 app.6387820f,,"To restore with a passkey instead of a PIN, first add one in Settings under Passkeys."
 app.496a00d4,,"To sign out this device, use Sign Out in Settings."
 app.a59a3199,,"To turn it on, sign in to Game Center in the Settings app."
+app.ca4c70fd,,"To verify a friend, open your conversation with them, choose Verify in its menu, and scan their code from there."
 app.e0f4f767,,today
 app.2b065c7c,,Today
 app.81331df9,,Today's {text1} peppers are yours. Tomorrow pays {text2}.
@@ -1148,6 +1172,9 @@ app.4837d684,,Use your passkey to restore your encrypted messages on this {text}
 app.299c4cb5,,"Use your passkey, and a new phone or computer can restore your encrypted messages with it. There's nothing else to remember."
 app.f5c58b79,,"Use your passkey, then choose the one to add…"
 app.e3b89e9d,,Username
+app.4f783840,,Verified
+app.c789c2ba,,Verify {text}
+app.be9badb2,,Verify Again
 app.9ae9fbbc,,Verify Email
 app.d71e67dd,,Verify that address so our reply reaches you.
 app.2b85b0f1,,Verify your email address to send messages.
@@ -1168,6 +1195,7 @@ app.28ee7605,,Waiting for connection…
 app.f18c2e34,,Waiting for Download…
 app.75ed901f,,Waiting for your other device…
 app.437060a3,,Waiting on {text} to accept your friend request.
+app.78fcef40,,Waiting to Send
 app.c0c8fa51,,Wants to be friends
 app.d304f6df,,Wants to be your friend
 app.e981ddae,,Warning
@@ -1209,6 +1237,7 @@ app.201264cd,,You can't message this person while they are blocked.
 app.dc3a4d90,,You can't message yourself.
 app.37b839a2,one,You have {number} pepper
 app.37b839a2,other,You have {number} peppers
+app.ff722f9f,,You have a new device or backup since you verified {text}.
 app.8a3e67e9,,You have a new device.
 app.d6717952,,You have new devices.
 app.abf8e46c,,"You haven't played any games, yet!"
@@ -1220,8 +1249,11 @@ app.6436a228,,"You missed a day, so your streak slipped back. Claim today's pepp
 app.eb88b216,,You reacted {text}
 app.01c29046,,You turned off end-to-end encryption.
 app.35601ad7,,You turned on end-to-end encryption.
+app.1c1b66af,,You verified {text}.
 app.2c347281,,"You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told."
 app.0adf6394,,"You won't be notified of new messages. They still show here, and they're not told."
+app.9ee2cf29,,You'll be asked before a message goes to a new device of {text}'s or yours.
+app.900ef8b7,,You're sending messages too quickly. It sends by itself in a moment.
 app.657c4c01,,You've sent a lot of photos today. Try again tomorrow.
 app.7b1aab93,,"You: "
 app.06cfa1a0,,You: {text}
@@ -1271,6 +1303,7 @@ app.b8fb4485,other,Your best streak: {number} days.
 app.1dcbc5a0,,"Your current progress is kept as a new save point first, so you can undo this."
 app.f09fdce2,,Your Current Save
 app.3d8ad7c4,,Your dashboard shows up here once you're back online. Games you've played before still work offline.
+app.6a799101,,Your device says this was sent {text}.
 app.7e70a184,,Your Devices
 app.33ce08e7,,Your devices and {text}'s changed.
 app.02a84dfa,,Your devices changed.
@@ -1371,6 +1404,7 @@ widget.b6669a0c,,You're number {number}
 widget.e596e8e3,,"Your place on a game's leaderboard, against everyone or just your friends."
 widget.fed359d5,,"Your streak, and whether today's reward is claimed."
 notifications.1b13ff98,,📷 Photo
+notifications.1f32f262,,Not encrypted: {text}
 notifications.eaa60e11,,Played {text}
 notifications.85a8d257,,Played just now
 notifications.542ed804,,Sent you a message.

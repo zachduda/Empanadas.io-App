@@ -667,7 +667,10 @@ async function start() {
 			app.setPendingFriends(result.data.friends && result.data.friends.pending);
 			if (result.data.messages) app.setUnreadMessages(result.data.messages.unread);
 		}
-		if (key === 'conversations' && result && result.ok && result.data) app.setUnreadMessages(result.data.unread);
+		if (key === 'conversations' && result && result.ok && result.data) {
+			app.setUnreadMessages(result.data.unread);
+			messages.siteAnswered();
+		}
 		if (key === 'replyUnsent' && result) messages.keepReply(result.id, result.text);
 		app.emit(key, result);
 	});

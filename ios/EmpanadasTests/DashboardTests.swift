@@ -258,6 +258,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(GameStat.format(9_999, locale: english), "9,999", "whole while it fits")
         XCTAssertEqual(GameStat.format(280_412, locale: english), "280K")
         XCTAssertEqual(GameStat.format(1_234_567, locale: english), "1.2M")
+        XCTAssertFalse(GameStat.format(.min, locale: english).isEmpty)
     }
 
     // MARK: - Spin Progress chart
@@ -355,6 +356,7 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(try decode(Leaderboard.self, boardJSON).pollInterval, 37, "45 - 10, and a little")
         XCTAssertEqual(try decode(Leaderboard.self, #"{"ttl":45,"age":44}"#).pollInterval, 15, "never sooner")
         XCTAssertEqual(try decode(Leaderboard.self, #"{"ttl":600,"age":0}"#).pollInterval, 120, "never later")
+        XCTAssertEqual(try decode(Leaderboard.self, #"{"ttl":9223372036854775807,"age":-1}"#).pollInterval, 120)
     }
 
     func testTheBannerHasThePlayersPlaceBelowTheTopTen() throws {

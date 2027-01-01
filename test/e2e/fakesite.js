@@ -62,6 +62,10 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		photos: new Map(),
 		uploads: new Map(),
 		photoLimit: false,
+		// Conversations with encryption on, the friend's devices besides theirKey, and what the next sends are refused with.
+		e2ee: new Set(),
+		theirMore: [],
+		refuse: [],
 		messages: new Map([[FRIENDS[0][0], [
 			{ id: 1, from_me: true, text: 'gg on that last prestige!', sent: Math.floor(Date.now() / 1000) - 7200, read: true },
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
@@ -230,9 +234,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const list = state.messages.get(other) || [];
 			const after = Number(url.searchParams.get('after')) || 0;
 			const opened = !after && !url.searchParams.get('peek') && state.marked.delete(other) ? { unread: allWaiting() } : {};
-			const keys = state.theirKey ? { keys: { mine: [], theirs: [{ device: state.theirKey.device, key: state.theirKey.publicKey }] } } : {};
+			const since = Number(url.searchParams.get('since')) || 0;
+			const listed = (k) => ({ device: k.device, key: k.publicKey });
+			const keys = state.theirKey ? { keys: { mine: state.deviceId ? [{ device: state.deviceId, key: state.deviceKey }] : [], theirs: [state.theirKey, ...state.theirMore].map(listed) } } : {};
 			return { ...me, ...keys, ...opened, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
-				messages: list.filter((m) => m.id > after), has_more: false,
+				e2ee: { on: state.e2ee.has(other), by: null }, now: Math.floor(Date.now() / 1000),
+				messages: list.filter((m) => m.id > after), changed: list.filter((m) => after && since && m.id <= after && m.changed >= since), has_more: false,
 				seen_up_to: list.filter((m) => m.from_me && m.read).reduce((n, m) => Math.max(n, m.id), 0), max_length: 1000, photos: PHOTOS, csrf };
 		}
 		if (form.get('csrf') !== csrf) return { status: 403, body: { ok: false, api: 1, reason: 'csrf' } };
@@ -246,6 +253,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		}
 		if (action === 'send') {
 			if (canMessage(other)) return { status: 403, body: { ok: false, api: 1, reason: canMessage(other) } };
+			if (state.refuse.length) return { status: 429, body: Object.assign({ ok: false, api: 1 }, state.refuse.shift()) };
 			const list = state.messages.get(other) || [];
 			const again = list.find((m) => m.nonce && m.nonce === form.get('nonce'));
 			if (again) return { ok: true, api: 1, message: again, duplicate: true };
@@ -290,6 +298,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		}
 		if (action === 'register_key') {
 			state.deviceKey = form.get('public_key');
+			dme2ee.deviceId(state.deviceKey).then((id) => { state.deviceId = id; });
 			return { ok: true, api: 1 };
 		}
 		return { status: 400, body: { ok: false, api: 1, reason: 'unknown_action' } };
@@ -302,23 +311,41 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		for (const m of list) if (m.from_me) m.read = true;
 	};
 
-	// Sealed for the app's key, as another player's app sends it. Its id.
-	state.sendPhoto = async (id, jpeg, caption) => {
+	state.encrypt = async (id, on = true) => {
+		state.theirKey = state.theirKey || await dme2ee.newDeviceKey(true);
+		if (on) state.e2ee.add(id);
+		else state.e2ee.delete(id);
+	};
+
+	// Sealed for the app's key, as another player's app sends it. stamp: when it says it was sent, and after which. Its id.
+	state.sendSealed = async (id, text, { stamp = null, photo = null, nonce = crypto.randomBytes(16).toString('hex') } = {}) => {
 		const theirs = state.theirKey = state.theirKey || await dme2ee.newDeviceKey(true);
-		const { sealed, info } = await dme2ee.sealPhoto(jpeg);
-		const message = { id: ++state.messageId, from_me: false, text: 'Encrypted message', sent: Math.floor(Date.now() / 1000), read: false, nonce: crypto.randomBytes(16).toString('hex') };
-		message.cipher = await dme2ee.seal(dme2ee.photoWords(caption), [{ device: await dme2ee.deviceId(state.deviceKey), key: state.deviceKey }],
-			{ from: theirs, sender: raw(id), recipient: raw(ME), nonce: message.nonce, photo: info });
-		state.photos.set(message.id, Buffer.from(sealed));
+		const message = { id: ++state.messageId, from_me: false, text: 'Encrypted message', sent: Math.floor(Date.now() / 1000), read: false, nonce };
+		message.cipher = await dme2ee.seal(text, [{ device: await dme2ee.deviceId(state.deviceKey), key: state.deviceKey }],
+			{ from: theirs, sender: raw(id), recipient: raw(ME), nonce, photo: photo && photo.info, stamp });
+		if (photo) state.photos.set(message.id, Buffer.from(photo.sealed));
 		state.messages.set(id, (state.messages.get(id) || []).concat(message));
 		return message.id;
 	};
+	state.sendPhoto = async (id, jpeg, caption) => state.sendSealed(id, dme2ee.photoWords(caption), { photo: await dme2ee.sealPhoto(jpeg) });
+	// As that friend's other messages name it.
+	state.reference = (id, nonce) => dme2ee.reference({ sender: raw(id), recipient: raw(ME), nonce });
 
-	// The words and photo of a message sent from the app, as the other player's app opens them.
+	// The friend deletes one of theirs.
+	state.unsend = (id, message) => {
+		const m = state.messages.get(id).find((x) => x.id === message);
+		delete m.cipher;
+		Object.assign(m, { deleted: true, text: '', changed: Math.floor(Date.now() / 1000) + 1 });
+	};
+
+	// A message sent from the app, as the other player's app opens it.
+	state.openWords = (id, message, key = state.theirKey) => dme2ee.opening(message.cipher, key, { sender: raw(ME), recipient: raw(id), nonce: message.nonce });
 	state.openSent = async (id, message) => {
-		const got = await dme2ee.opening(message.cipher, state.theirKey, { sender: raw(ME), recipient: raw(id), nonce: message.nonce });
+		const got = await state.openWords(id, message);
 		return { text: got.text, picture: Buffer.from(await dme2ee.openPhoto(state.photos.get(message.id), got.photo)) };
 	};
+	// The code the friend's own app shows.
+	state.friendCode = (id) => dme2ee.verifyCode({ player: raw(id), devices: [state.theirKey, ...state.theirMore].map((k) => k.device) }, { player: raw(ME), devices: [state.deviceId] });
 
 	// Its fields, and its one file as `file`.
 	function multipart(body, boundary) {
