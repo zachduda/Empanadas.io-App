@@ -206,6 +206,34 @@ extension AccountAPI {
         }
     }
 
+    // MARK: - Gifts from Jeff
+
+    /// One already claimed (website, another device) or taken back is not an error: it gives nothing.
+    func claimGift(_ id: Int) async throws -> JeffGiftClaim {
+        try await withToken { csrf in
+            var request = URLRequest(url: SiteURLs.appRewards)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Self.formBody([("csrf", csrf), ("id", String(id))])
+            let (data, response) = try await self.sendNative(request)
+            return try Self.giftClaimReply(data, status: response.statusCode)
+        }
+    }
+
+    nonisolated static func giftClaimReply(_ data: Data, status: Int) throws -> JeffGiftClaim {
+        let reply = nativeReply(data)
+        switch reply?.reason {
+        case "csrf": throw AccountError.staleToken
+        case "review": throw AccountError.server(String(localized: "This is a demo account for App Review, so rewards aren't saved."))
+        case "claimed": return JeffGiftClaim(outcome: .taken)
+        case "gone": return JeffGiftClaim(outcome: .gone)
+        default:
+            let body = try nativeBody(data, reply: reply, status: status)
+            let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            return JeffGiftClaim(outcome: .claimed, peppers: (object?["peppers"] as? NSNumber)?.intValue)
+        }
+    }
+
     // MARK: - Updates
 
     /// Public, so it goes without the session's cookies (SiteURLs.updatesAPI).

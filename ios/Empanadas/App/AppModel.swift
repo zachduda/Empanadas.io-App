@@ -86,6 +86,8 @@ final class AppModel {
     let serverStatus: ServerStatus
     /// Which of the dashboard's alert banners were dismissed here (AlertBanners).
     let alerts: AlertCenter
+    /// What Jeff sent, put up by RootView.
+    let gifts = JeffGifts()
     var showingStatusPage = false
     /// Bumped to close the sheets the screens put up themselves (closesOnNavigation).
     private(set) var sheetsClosed = 0
@@ -315,6 +317,7 @@ final class AppModel {
             MessageSettings.known = MessageSettings()
             // The next account must not open on this one's saved data.
             dashboard.reset()
+            gifts.reset()
             leaderboard.reset()
             friendsLeaderboard.reset()
             settings.reset()
@@ -869,6 +872,7 @@ final class AppModel {
         }
         if !openGames.contains(leaderboardGame) { leaderboardGame = .spin }
         if let unread = dashboard.data?.messagesUnread { unreadMessages = max(0, unread) }
+        gifts.offer(dashboard.data?.gifts ?? [])
         updateBadge()
     }
 

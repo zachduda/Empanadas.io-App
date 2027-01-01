@@ -1083,6 +1083,7 @@ const ACTIONS = {
 	sendFeedback: (p) => api.sendFeedback(p),
 	restoreSavePoint: (p) => api.restoreSavePoint(p.id),
 	claimDaily: () => api.claimDailyReward(),
+	claimReward: (p) => api.claimReward(p.id),
 	sendMessage: (p) => api.sendMessage(p.id, p.text, p.nonce, p.replyTo, p.plainOk === true),
 	reactMessage: (p) => api.reactMessage(p.message, p.emoji, p.id),
 	typingMessage: (p) => api.typingMessage(p.id, p.on === true),

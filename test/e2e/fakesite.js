@@ -41,6 +41,8 @@ function history(days) {
 function createFakeSite({ siteDir, certDir, sign = null }) {
 	const state = {
 		daily: { streak: 3, claimed: false },
+		rewards: [],
+		claimedRewards: [],
 		sessions: new Set(),
 		codes: new Map(),
 		requests: [],
@@ -123,6 +125,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			spin_history: h,
 			daily: daily(),
 			alerts: state.alerts,
+			rewards: state.rewards,
 			generated: Math.floor(Date.now() / 1000)
 		};
 	}
@@ -571,6 +574,17 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 				state.daily = { streak: state.daily.streak + 1, claimed: true };
 				const now = daily();
 				return send(res, 200, { ok: true, api: 1, granted: now.reward, peppers: 1287 + now.reward, daily: now });
+			}
+			case '/v2/app/rewards.php': {
+				if (req.method !== 'POST') return send(res, 405, { ok: false, api: 1, reason: 'wrong_method' });
+				if (form.get('csrf') !== csrf) return send(res, 403, { ok: false, api: 1, reason: 'csrf' });
+				const id = Number(form.get('id'));
+				if (state.claimedRewards.includes(id)) return send(res, 409, { ok: false, api: 1, reason: 'claimed' });
+				const reward = state.rewards.find((r) => r.id === id);
+				if (!reward) return send(res, 410, { ok: false, api: 1, reason: 'gone' });
+				state.claimedRewards.push(id);
+				state.rewards = state.rewards.filter((r) => r !== reward);
+				return send(res, 200, { ok: true, api: 1, reward, peppers: 1787 });
 			}
 			case '/v2/gamehistory.php':
 				return send(res, 200, { result: true, current: { prestige: 23, ascensions: 4, manual_spins: 1500000, peppers: 1287, flappy_best: 87, tower_best: 142, goop_best: 48250 }, points: [

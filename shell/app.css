@@ -1231,6 +1231,23 @@ button.sp-point:active { transform: scale(.985); opacity: .85; }
 .modal .dm-scan-video { display: block; width: 100%; transform: scaleX(-1); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #000; margin: 4px 0 10px; }
 @keyframes fade { from { opacity: 0; } }
 
+/* A reward from Jeff (js/gifts.js). */
+.modal.gift { text-align: center; }
+.gift-jeff { display: block; width: 140px; height: 140px; margin: 0 auto 10px; object-fit: contain; image-rendering: pixelated; }
+.modal.gift h2, .modal.gift p { overflow-wrap: anywhere; }
+.modal.gift #gift-message { white-space: pre-line; }
+.gift-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
+.gift-items li { display: flex; flex: 1 1 104px; flex-direction: column; align-items: center; max-width: 170px; padding: 14px 8px 12px; border-radius: 16px; background: var(--fill); }
+.gift-items b { margin-top: 8px; font-family: var(--font-brand); font-size: 20px; font-weight: 700; line-height: 1.2; }
+.gift-items span:last-child { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.modal .gift-note { min-height: 1.4em; margin-top: 10px; font-size: 13.5px; }
+.modal.gift .actions { margin-top: 8px; }
+.gift.is-claimed .gift-items li { animation: pop-in .5s var(--spring) both; }
+.gift.is-claimed .gift-items li:nth-child(2) { animation-delay: .08s; }
+.gift.is-claimed .gift-items li:nth-child(3) { animation-delay: .16s; }
+.gift.is-claimed .gift-items li:nth-child(4) { animation-delay: .24s; }
+@media (max-height: 600px) { .gift-jeff { width: 84px; height: 84px; } }
+
 /* --- Server status ------------------------------------------------------- */
 /* As the iOS app's StatusDot: a dot in the status colour with a ring pulsing out of it while the answer is live. One ring every two seconds: 1.5s out (quick, slowing as it fades), then a pause. */
 

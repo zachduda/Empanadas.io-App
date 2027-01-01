@@ -76,6 +76,7 @@ enum SiteURLs {
     static let appFriends = page(nativeAPIPath + "friends.php")
     static let appFeedback = page(nativeAPIPath + "feedback.php")
     static let appDaily = page(nativeAPIPath + "daily.php")
+    static let appRewards = page(nativeAPIPath + "rewards.php")
     static let appMessages = page(nativeAPIPath + "messages.php")
     static let appPush = page(nativeAPIPath + "push.php")
     static let appSessions = page(nativeAPIPath + "sessions.php")

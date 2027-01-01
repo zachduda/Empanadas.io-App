@@ -152,6 +152,7 @@ export function mount(container, { app }) {
 		const d = result.data;
 		app.state.dashboard = d;
 		app.setPendingFriends(d.friends && d.friends.pending);
+		app.offerGifts(result);
 		alerts.draw();
 
 		if (!entered) {
