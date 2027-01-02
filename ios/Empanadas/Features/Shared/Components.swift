@@ -409,11 +409,30 @@ struct Meter: View {
     }
 }
 
+/// The games' pepper in its own colours, on a pale tile as on desktop: a red pepper is lost on solid red. Fills its frame.
+struct PepperTile: View {
+    var radius: CGFloat = 10
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Palette.peppers.opacity(0.16))
+            .overlay {
+                Image("Pepper")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .scaleEffect(0.68)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 struct StatTile: View {
     let title: String
     let value: Int
     var suffix: String?
-    let systemImage: String
+    /// None: the pepper.
+    var systemImage: String?
 
     var emoji: String?
     let tint: Color
@@ -421,18 +440,23 @@ struct StatTile: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let emoji {
-                    Text(emoji)
-                } else {
-                    Image(systemName: systemImage)
+            if emoji == nil, systemImage == nil {
+                PepperTile()
+                    .scaledSquare(36)
+            } else {
+                Group {
+                    if let emoji {
+                        Text(emoji)
+                    } else if let systemImage {
+                        Image(systemName: systemImage)
+                    }
                 }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .scaledSquare(36)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
             }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .scaledSquare(36)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 0) {
                     Text(value, format: .number)
@@ -1193,7 +1217,7 @@ extension View {
             Card("Experience", systemImage: "star.fill", tint: Palette.experience, aside: "1,240 XP") {
                 Meter(value: 64, tint: Palette.experience)
             }
-            StatTile(title: "Peppers", value: 1234, suffix: "k", systemImage: "flame.fill", tint: Palette.peppers)
+            StatTile(title: "Peppers", value: 1234, suffix: "k", tint: Palette.peppers)
             OfflineNotice(isOnline: false, updatedAt: .now.addingTimeInterval(-600), refreshFailed: false)
             OfflineNotice(isOnline: true, updatedAt: .now, refreshFailed: true, retry: {})
             OfflineNotice(isOnline: true, updatedAt: .now.addingTimeInterval(-300), refreshFailed: false, connecting: true)

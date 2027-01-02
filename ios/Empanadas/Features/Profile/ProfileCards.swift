@@ -202,7 +202,7 @@ struct ProfileStatsCard: View {
                     if let cat = stats.goop {
                         game(.goop, goopRows(cat))
                     }
-                    section(String(localized: "Peppers"), systemImage: "flame.fill", tint: Palette.peppers, rows: [
+                    section(String(localized: "Peppers"), systemImage: nil, tint: Palette.peppers, rows: [
                         Row(label: String(localized: "Current Peppers"), value: stats.peppers.current),
                         Row(label: String(localized: "Lifetime Peppers"), value: stats.peppers.lifetime),
                     ])
@@ -230,16 +230,22 @@ struct ProfileStatsCard: View {
                 empty: String(localized: "No \(game.title) progress yet"))
     }
 
-    private func section(_ title: String, systemImage: String, tint: Color, rows: [Row]?,
+    /// The pepper when there is no symbol.
+    private func section(_ title: String, systemImage: String?, tint: Color, rows: [Row]?,
                          empty: String = "") -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: tileSize, height: tileSize)
-                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: tileSize * 0.3, style: .continuous))
-                    .accessibilityHidden(true)
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: tileSize, height: tileSize)
+                        .background(tint.gradient, in: RoundedRectangle(cornerRadius: tileSize * 0.3, style: .continuous))
+                        .accessibilityHidden(true)
+                } else {
+                    PepperTile(radius: tileSize * 0.3)
+                        .frame(width: tileSize, height: tileSize)
+                }
                 Text(title)
                     .font(.brand(.subheadline, .semibold))
             }

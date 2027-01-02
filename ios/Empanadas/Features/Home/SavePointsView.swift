@@ -194,12 +194,13 @@ struct SavePointsView: View {
 // MARK: - Look
 
 private extension SaveStat {
-    var systemImage: String {
+    /// None: the pepper.
+    var systemImage: String? {
         switch self {
         case .prestige: "crown.fill"
         case .ascensions: "sparkles"
         case .manualSpins: Game.spin.systemImage
-        case .peppers: "flame.fill"
+        case .peppers: nil
         case .flappyBest: Game.flappy.systemImage
         case .towerBest: Game.tower.systemImage
         case .goopBest: Game.goop.systemImage
@@ -460,13 +461,19 @@ private struct SaveStatsGrid: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Image(systemName: stat.systemImage)
-                    .font(.system(size: iconSize * 0.56, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: iconSize, height: iconSize)
-                    .background((kept ? Color.gray : stat.tint).gradient,
-                                in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .accessibilityHidden(true)
+                if let symbol = stat.systemImage {
+                    Image(systemName: symbol)
+                        .font(.system(size: iconSize * 0.56, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: iconSize, height: iconSize)
+                        .background((kept ? Color.gray : stat.tint).gradient,
+                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .accessibilityHidden(true)
+                } else {
+                    PepperTile(radius: 5)
+                        .saturation(kept ? 0 : 1)
+                        .frame(width: iconSize, height: iconSize)
+                }
                 Text(stat.label)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Palette.secondaryText)

@@ -163,13 +163,11 @@ struct JeffGiftView: View {
 private struct JeffGiftTile: View {
     let item: JeffGift.Item
     let bounces: Bool
+    @ScaledMetric(relativeTo: .title3) private var pepper: CGFloat = 26
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(tint)
-                .symbolEffect(.bounce, value: bounces)
+            picture
                 .accessibilityHidden(true)
             Text(verbatim: "+" + item.amount.formatted())
                 .font(.brand(.title3, .bold))
@@ -189,9 +187,27 @@ private struct JeffGiftTile: View {
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder
+    private var picture: some View {
+        if item.kind == "peppers" {
+            Image("Pepper")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: pepper, height: pepper)
+                .phaseAnimator([CGFloat(1), 1.25], trigger: bounces) { image, scale in
+                    image.scaleEffect(scale)
+                } animation: { _ in .spring(duration: 0.25) }
+        } else {
+            Image(systemName: symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(tint)
+                .symbolEffect(.bounce, value: bounces)
+        }
+    }
+
     private var symbol: String {
         switch item.kind {
-        case "peppers": "flame.fill"
         case "spins": Game.spin.systemImage
         case "auto_spinners": "bolt.fill"
         default: "gift.fill"
