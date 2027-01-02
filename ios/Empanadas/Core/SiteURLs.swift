@@ -70,7 +70,7 @@ enum SiteURLs {
     /// The site still answers there; AccountAPI only asks it of a site from before the move (oldNativeAPI(_:)).
     static let oldNativeAPIPath = "/v2/ios/"
     static let appAccount = page(nativeAPIPath + "account.php")
-    static let appDashboard = page(nativeAPIPath + "dashboard.php")
+    static let appDashboard = page(nativeAPIPath + "dashboard.php").appending(queryItems: [groups])
     static let appLeaderboard = page(nativeAPIPath + "leaderboard.php")
     static let appSearch = page(nativeAPIPath + "search.php")
     static let appFriends = page(nativeAPIPath + "friends.php")
@@ -78,6 +78,8 @@ enum SiteURLs {
     static let appDaily = page(nativeAPIPath + "daily.php")
     static let appRewards = page(nativeAPIPath + "rewards.php")
     static let appMessages = page(nativeAPIPath + "messages.php")
+    /// Said with everything asked about messages, and by push.php's registration: this app shows groups. Without it the site leaves them (and their unread messages) out.
+    static let groups = URLQueryItem(name: "groups", value: "1")
     static let appPush = page(nativeAPIPath + "push.php")
     static let appSessions = page(nativeAPIPath + "sessions.php")
     /// Tower Versus. Only ever here, never at the old address.
@@ -126,11 +128,12 @@ enum SiteURLs {
         return components.url!
     }
 
-    /// Newest page, the page older than `before`, or only what is newer than `after`. `device`: this device's key id, which keeps it fresh on the site (answered with whether the site has it). `around`: the page with that message in the middle. `peek`: walked back to search, not opened, so a conversation taken out of the inbox stays out.
+    /// Newest page, the page older than `before`, or only what is newer than `after`. `device`: this device's key id, which keeps it fresh on the site (answered with whether the site has it). `around`: the page with that message in the middle. `peek`: walked back to search, not opened, so a conversation taken out of the inbox stays out. `tag`: of the group's members and keys in hand (MessageGroup.tag).
     static func appMessages(with id: String, before: Int? = nil, after: Int? = nil, since: Date? = nil, around: Int? = nil,
-                            peek: Bool = false, device: String? = nil, changedBefore: Int? = nil) -> URL {
+                            peek: Bool = false, device: String? = nil, changedBefore: Int? = nil, tag: String? = nil) -> URL {
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
-        var items = [URLQueryItem(name: "with", value: PlayerID.raw(id) ?? id.lowercased())]
+        var items = [URLQueryItem(name: "with", value: PlayerID.raw(id) ?? id.lowercased()), groups]
+        if let tag { items.append(URLQueryItem(name: "tag", value: tag)) }
         if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
         if let after, after > 0 { items.append(URLQueryItem(name: "after", value: String(after))) }
         if let after, after > 0, let since, since.timeIntervalSince1970 >= 1 {
@@ -146,13 +149,13 @@ enum SiteURLs {
 
     /// Sealed, for either player.
     static func appMessages(photoIn messageID: Int) -> URL {
-        appMessages.appending(queryItems: [URLQueryItem(name: "photo", value: String(messageID))])
+        appMessages.appending(queryItems: [URLQueryItem(name: "photo", value: String(messageID)), groups])
     }
 
     /// `before`: the page after the last one's `next`.
     static func appMessages(search: String, with id: String? = nil, before: Int? = nil, device: String? = nil) -> URL {
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
-        var items = [URLQueryItem(name: "search", value: search)]
+        var items = [URLQueryItem(name: "search", value: search), groups]
         if let id { items.append(URLQueryItem(name: "with", value: PlayerID.raw(id) ?? id.lowercased())) }
         if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
         if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
@@ -163,10 +166,9 @@ enum SiteURLs {
 
     /// Names this device's key when there is one; `before` is the last page's `next`.
     static func appMessages(device: String?, before: Int? = nil) -> URL {
-        var items: [URLQueryItem] = []
+        var items = [groups]
         if let device, !device.isEmpty { items.append(URLQueryItem(name: "device", value: device)) }
         if let before, before > 0 { items.append(URLQueryItem(name: "before", value: String(before))) }
-        guard !items.isEmpty else { return appMessages }
         var components = URLComponents(url: appMessages, resolvingAgainstBaseURL: false)!
         components.queryItems = items
         return components.url!

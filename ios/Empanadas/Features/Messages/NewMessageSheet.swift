@@ -31,6 +31,29 @@ struct NewMessageSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if term.isEmpty, MessageGroup.Limits.known != nil, (friends?.count ?? 0) >= MessageGroup.fewest {
+                    Section {
+                        NavigationLink {
+                            NewGroupView(made: pick)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.2.fill")
+                                    .foregroundStyle(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(Palette.accentFill, in: Circle())
+                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("New Group").font(.body.weight(.semibold))
+                                    Text("Message several friends at once")
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.secondaryText)
+                                }
+                            }
+                        }
+                        .disabled(!model.isOnline)
+                    }
+                }
                 Section {
                     ForEach(shown) { friend in
                         Button {
@@ -176,7 +199,7 @@ struct NewMessageSheet: View {
         searchedFor = term
     }
 
-    private static func sorted(_ friends: [PlayerProfile.Friend]) -> [PlayerProfile.Friend] {
+    static func sorted(_ friends: [PlayerProfile.Friend]) -> [PlayerProfile.Friend] {
         friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
     }
 

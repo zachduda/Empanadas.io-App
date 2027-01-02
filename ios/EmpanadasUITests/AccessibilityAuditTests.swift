@@ -13,6 +13,7 @@ final class AccessibilityAuditTests: XCTestCase {
     @MainActor func testSavePoints() throws { try audit("save-points") }
     @MainActor func testWelcome() throws { try audit("welcome") }
     @MainActor func testConversation() throws { try audit("conversation") }
+    @MainActor func testGroup() throws { try audit("group") }
     @MainActor func testFindFriends() throws { try audit("find-friends") }
     @MainActor func testFeedback() throws { try audit("feedback") }
     @MainActor func testPlayer() throws { try audit("player") }

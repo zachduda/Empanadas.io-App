@@ -26,6 +26,7 @@ enum MessageCache {
         var stamps: [Int: MessageCrypto.Stamp]?
         var photoBytes: Int?
         var photosWebP: Bool?
+        var group: MessageGroup?
 
         func restored() -> [DirectMessage] {
             let unopened = Set(self.sealed), untracedIDs = Set(self.untraced), broken = Set(brokenPhotos ?? [])
@@ -276,6 +277,7 @@ extension MessageReactions: Encodable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(mine, forKey: .mine)
         try c.encodeIfPresent(theirs, forKey: .theirs)
+        try c.encodeIfPresent(everyone, forKey: .everyone)
     }
 }
 
@@ -298,6 +300,10 @@ extension DirectMessage: Encodable {
         try c.encodeIfPresent(nonce, forKey: .nonce)
         if resealed { try c.encode(resealed, forKey: .resealed) }
         if late { try c.encode(late, forKey: .late) }
+        try c.encodeIfPresent(sender, forKey: .sender)
+        if blocked { try c.encode(blocked, forKey: .blocked) }
+        if !who.isEmpty { try c.encode(who, forKey: .who) }
+        try c.encodeIfPresent(name, forKey: .name)
     }
 }
 
@@ -311,6 +317,13 @@ extension Conversation.Last: Encodable {
         try c.encode(read, forKey: .read)
         try c.encode(deleted, forKey: .deleted)
         try c.encodeIfPresent(nonce, forKey: .nonce)
+        try c.encodeIfPresent(sender, forKey: .sender)
+        try c.encodeIfPresent(senderName, forKey: .senderName)
+        if blocked { try c.encode(blocked, forKey: .blocked) }
+        try c.encodeIfPresent(kind, forKey: .kind)
+        if !who.isEmpty { try c.encode(who, forKey: .who) }
+        if !whoNames.isEmpty { try c.encode(whoNames, forKey: .whoNames) }
+        try c.encodeIfPresent(name, forKey: .name)
     }
 }
 
@@ -324,6 +337,34 @@ extension Conversation: Encodable {
         try c.encode(canMessage, forKey: .canMessage)
         try c.encodeIfPresent(reason, forKey: .reason)
         try c.encodeIfPresent(muted, forKey: .muted)
+        try c.encodeIfPresent(group, forKey: .group)
+    }
+}
+
+/// Without `tag` and `keys`: nothing is sent from a copy, and the next answer brings them.
+extension MessageGroup: Encodable {
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(state, forKey: .state)
+        try c.encodeIfPresent(owner, forKey: .owner)
+        try c.encode(count, forKey: .count)
+        try c.encode(max, forKey: .max)
+        try c.encode(members, forKey: .members)
+        let listed = Set(members.map(\.id))
+        try c.encode(people.filter { !listed.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value.withoutPresence), forKey: .people)
+    }
+}
+
+extension MessageGroup.Member: Encodable {
+    func encode(to encoder: Encoder) throws {
+        try person.withoutPresence.encode(to: encoder)
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(isMe, forKey: .me)
+        try c.encode(isOwner, forKey: .owner)
+        try c.encode(isBlocked, forKey: .blocked)
+        try c.encode(hasKeys, forKey: .hasKeys)
     }
 }
 

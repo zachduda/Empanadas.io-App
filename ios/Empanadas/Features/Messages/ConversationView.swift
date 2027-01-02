@@ -10,8 +10,17 @@ struct ReplySwipe: Equatable {
 // MARK: - A conversation
 
 enum DeleteConversationText {
-    static func message(_ name: String) -> String {
-        String(localized: "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.") + "\n\n"
+    static func title(_ name: String, group: Bool) -> String {
+        group ? String(localized: "Delete \u{201C}\(name)\u{201D}?") : String(localized: "Delete Conversation with \(name)?")
+    }
+
+    static func message(_ name: String, group: MessageGroup? = nil) -> String {
+        if let group {
+            return (group.isMember ? String(localized: "Remove from My Messages hides it for you only. You stay in the group, and it comes back when someone writes.")
+                    : String(localized: "Remove from My Messages hides it for you only.")) + "\n\n"
+                + String(localized: "Delete My Messages Too also deletes everything you sent, for everyone. This can't be undone.")
+        }
+        return String(localized: "Remove from My Messages hides it for you only. It comes back if you message \(name) again or they message you.") + "\n\n"
             + String(localized: "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.")
     }
 }
@@ -30,6 +39,14 @@ struct ConversationView: View {
     @State var confirmingBlock = false
     @State var confirmingDelete = false
     @State var showingProfile = false
+    /// Someone in the group.
+    @State var profile: MessageGroup.Member?
+    @State var groupSheet: GroupSheet?
+    @State var leaving = false
+    /// Messages of someone blocked that were asked for (folded until then).
+    @State var unfolded: Set<Int> = []
+    /// After a report: who the message was from, in a group.
+    @State var reported: MessagePerson?
     @State var deleting: DirectMessage?
     @State var confirmingEncryption = false
     @State var verifyingFriend = false
@@ -71,7 +88,13 @@ struct ConversationView: View {
         _focus = State(initialValue: focus)
     }
 
+    enum GroupSheet: String, Identifiable {
+        case info, add
+        var id: String { rawValue }
+    }
+
     var name: String { conversation.with?.username ?? String(localized: "them") }
+    var group: MessageGroup? { conversation.group }
 
     /// What timeline() last built, and what it was built from.
     final class TimelineCache {
@@ -82,6 +105,8 @@ struct ConversationView: View {
             var unreadFrom: Int?
             var revealed: Int?
             var encrypted: Bool
+            var unfolded: Set<Int>
+            var blocked: Set<String>
         }
         var key: Key?
         var rows: [Row] = []
@@ -92,6 +117,9 @@ struct ConversationView: View {
     struct Grouping: Equatable {
         var joinsPrevious = false
         var joinsNext = false
+        /// In a group: who wrote it, over the first of several and beside the last.
+        var named = false
+        var faced = false
         /// A run's are under its last.
         var notes: [MessageNote] = []
     }
@@ -107,6 +135,8 @@ struct ConversationView: View {
         case unread
         case event(DirectMessage)
         case message(DirectMessage, Grouping)
+        /// From someone blocked, one after another.
+        case folded([DirectMessage])
         case pending(PendingMessage)
         case newer
         case seen
@@ -124,6 +154,7 @@ struct ConversationView: View {
             case .unread: "unread"
             case .event(let message): "e-\(message.id)"
             case .message(let message, _): "m-\(message.id)"
+            case .folded(let messages): "f-\(messages.first?.id ?? 0)"
             case .pending(let message): "p-\(message.id)"
             case .newer: "newer"
             case .seen: "seen"
@@ -170,6 +201,16 @@ struct ConversationView: View {
         photoScreens
         .closesOnNavigation($verifyingFriend)
         .sheet(isPresented: $verifyingFriend) { VerifyFriendView(conversation: conversation, name: name).messagesCover() }
+        .closesOnNavigation(Binding(get: { groupSheet != nil }, set: { if !$0 { groupSheet = nil } }))
+        .sheet(item: $groupSheet) { sheet in
+            GroupInfoView(conversation: conversation, adding: sheet == .add) {
+                groupSheet = nil
+                dismiss()
+            }
+            // A conversation opened from a profile in here is in the sheet's own stack, and needs its Back.
+            .environment(\.openMessages, nil)
+            .messagesCover()
+        }
         .closesOnNavigation(Binding(get: { reactingTo != nil }, set: { if !$0 { reactingTo = nil } }))
         .sheet(item: $reactingTo) { message in
             ReactionPicker(mine: message.reactions.mine) { emoji in
@@ -185,7 +226,8 @@ struct ConversationView: View {
     }
 
     var titleView: some View {
-        let sub = conversation.theyAreTyping ? String(localized: "typing\u{2026}") : PresenceWords.seen(person.label, state: person.state)
+        let sub = conversation.theyAreTyping ? (group == nil ? String(localized: "typing\u{2026}") : typingText)
+            : group.map { $0.isMember ? $0.countText : "" } ?? PresenceWords.seen(person.label, state: person.state)
         return VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Text(conversation.title)
@@ -216,14 +258,27 @@ struct ConversationView: View {
         .animation(.smooth, value: sub)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .onTapGesture { if group != nil { groupSheet = .info } }
     }
 
     var moreMenu: some View {
         Menu {
-            Button { showingProfile = true } label: {
-                Label("View Profile", systemImage: "person.crop.circle")
+            if let group {
+                Button { groupSheet = .info } label: {
+                    Label("Group Info", systemImage: "info.circle")
+                }
+                if group.isMember, !group.isFull {
+                    Button { groupSheet = .add } label: {
+                        Label("Add People…", systemImage: "person.badge.plus")
+                    }
+                    .disabled(!model.isOnline)
+                }
+            } else {
+                Button { showingProfile = true } label: {
+                    Label("View Profile", systemImage: "person.crop.circle")
+                }
+                if conversation.canMessage { ChallengeButton(playerID: conversation.playerID) }
             }
-            if conversation.canMessage { ChallengeButton(playerID: conversation.playerID) }
             if conversation.loaded {
                 if conversation.isMuted {
                     Button { Task { await conversation.setMuted(nil, app: model) } } label: {
@@ -240,7 +295,7 @@ struct ConversationView: View {
                     }
                 }
                 // Neither can change it for the other once they can't message.
-                if conversation.canMessage {
+                if conversation.canMessage, group == nil {
                     Button { confirmingEncryption = true } label: {
                         Label(conversation.e2ee.on ? String(localized: "Turn Off Encryption") : String(localized: "Turn On Encryption"),
                               systemImage: conversation.e2ee.on ? "lock.open" : "lock")
@@ -252,21 +307,33 @@ struct ConversationView: View {
                         }
                     }
                 }
+                if group?.isMember == true {
+                    Button(role: .destructive) { leaving = true } label: {
+                        Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                    .disabled(!model.isOnline)
+                }
                 Button(role: .destructive) { confirmingDelete = true } label: {
                     Label("Delete Conversation", systemImage: "trash")
                 }
-                if conversation.blocked {
-                    Button { Task { await conversation.setBlocked(false, app: model) } } label: {
-                        Label("Unblock \(name)", systemImage: "hand.raised.slash")
-                    }
-                } else {
-                    Button(role: .destructive) { confirmingBlock = true } label: {
-                        Label("Block \(name)", systemImage: "hand.raised")
+                if group == nil {
+                    if conversation.blocked {
+                        Button { Task { await conversation.setBlocked(false, app: model) } } label: {
+                            Label("Unblock \(name)", systemImage: "hand.raised.slash")
+                        }
+                    } else {
+                        Button(role: .destructive) { confirmingBlock = true } label: {
+                            Label("Block \(name)", systemImage: "hand.raised")
+                        }
                     }
                 }
             }
         } label: {
-            PresenceAvatar(person: person, size: 30)
+            if let group {
+                GroupAvatar(group: group, size: 30)
+            } else {
+                PresenceAvatar(person: person, size: 30)
+            }
         }
         .accessibilityLabel("\(name), more")
         .disabled(conversation.working)

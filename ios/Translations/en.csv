@@ -1,10 +1,31 @@
 ﻿id,form,en
+app.6ed25208,,{text1} added {text2}.
+app.5358f3bb,,{text1} added you and {text2}.
+app.de3db2a6,,{text} added you.
+app.fe3e4fe9,,{text} are typing…
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them."
 app.05356367,,{text} has a new device or backup since you verified them.
+app.e012caa1,,{text} have new devices.
 app.f8ba345a,,"{text} is from deleted photos, and frees up within 30 days."
+app.3876291f,,{text} is typing…
+app.61d7c447,,{text} left.
+app.4ed2fd56,,{text} made this group.
+app.d27f4d7a,,{text1} named the group “{text2}”.
 app.4de3c701,,{text1} of {text2} used
+app.37b84bba,,{text1} removed {text2}.
+app.501f33a0,,{text} removed you.
+app.44eac28c,,{text} runs this group now.
+app.6fd03030,,{text} took off the group's name.
 app.d8a9b162,,{text1}'s device says this was sent {text2}.
 app.3f438b3a,,{number} Days
+app.05bcbe73,text,"{messages} from {text2}, who you blocked"
+app.05bcbe73,messages.one,A message
+app.05bcbe73,messages.other,{count} messages
+app.881b4da6,,{number1} of up to {number2} people
+app.6850b8d1,one,{number} other
+app.6850b8d1,other,{number} others
+app.b2346d4a,one,{number} person
+app.b2346d4a,other,{number} people
 app.92aed100,,{number}-Day Streak
 app.d963f3fa,,", private profile"
 app.3ebd0e90,,", you"
@@ -130,6 +151,8 @@ app.35e2767f,,"Add a passkey first, so something still restores your messages."
 app.b28cc749,,Add a profile picture so your friends know it's you.
 app.7ab386ff,,Add Another Passkey
 app.0967ca7c,,Add Friend
+app.2d936c05,,Add People
+app.8f87dad1,,Add People…
 app.aa07436c,,Add Photos
 app.4faf1b34,,Added {text}
 app.5c0f381e,,Adds {text} peppers to your account
@@ -142,16 +165,20 @@ app.6932c7a0,,All square
 app.c79ddf2b,,all time
 app.476adfac,,All Time
 app.8fc70083,,All Time
+app.e0cfbc59,,All your friends are already in this group.
 app.084845da,,"Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves."
 app.9c4a03e2,,"Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead."
 app.2d9fc11e,,Allow Empanadas.io to use the camera in Settings to take photos here.
 app.3e0d881d,,Allow Friend Requests
 app.6006d127,,Almost there!
+app.26c84a5a,,Already in as many groups as anyone can be: {text}.
 app.0d343919,,Also Save to iCloud Keychain
 app.202bc997,,An account saves your progress on your devices and is free. We also don't share or sell your data.
 app.d64b2b67,,An earlier message
 app.028cd1c8,,Announcement
 app.fe02680f,,Announcements
+app.e73f1b40,,"Anyone here can add their friends, who are in right away."
+app.3ae3b7af,,"Anyone here can add their friends, who are in right away. Swipe a name to remove someone."
 app.21c31ca4,,Anything to add? (optional)
 app.71d28d0a,,API Related
 app.0d04bfeb,,App
@@ -212,6 +239,7 @@ app.732432b5,,Can't be restored
 app.7da0af31,,"Can't be traced to one of {text1}'s devices. If that's unexpected, check with {text2}."
 app.35f7e593,,Can't be traced to one of your devices.
 app.0d251396,,Can't Reach Empanadas.io
+app.09e0ce57,,Can't read messages here yet
 app.19766ed6,,Cancel
 app.fddcfdf8,,Cancel Edit
 app.f2d04313,,Cancel Reply
@@ -307,6 +335,7 @@ app.3e959c9b,,Couldn't Search
 app.feaf2f45,,Couldn't search on Empanadas.io. Showing encrypted messages found on this {text}.
 app.3c50a065,,Couldn't Send Feedback
 app.081944e9,,Couldn't Sign Out
+app.4759498a,,Create
 app.8ae047f9,,Current Backup PIN
 app.321cab5c,,Current Peppers
 app.aa0dee52,,Current Prestige
@@ -323,6 +352,7 @@ app.a2d285b3,,Decline
 app.1e598a03,,Decline {text}
 app.b1c4a2f6,,Declined. {text} can ask again tomorrow.
 app.e2d0a549,,Delete
+app.cff1e1fd,,Delete “{text}”?
 app.c4e34f9e,,DELETE
 app.c031bf99,,Delete Account
 app.9747f9fb,,Delete All Photos
@@ -333,6 +363,7 @@ app.343f3b9c,,Delete for Everyone
 app.c0d7e516,,Delete My Account
 app.9bba1406,,Delete My Messages Too
 app.2c7e32bc,,"Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone."
+app.c4de50db,,"Delete My Messages Too also deletes everything you sent, for everyone. This can't be undone."
 app.85f049bf,,Delete Photos After
 app.29e8b69d,,Delete Photos After {text}?
 app.601d8847,,Delete This Message?
@@ -372,6 +403,7 @@ app.70714d1e,,Encrypting earlier messages…
 app.82f4e719,,Encryption
 app.f01afb7a,,End-to-end encrypted
 app.bfd11c49,,End-to-end encrypted and verified
+app.ae83472d,,End-to-end encrypted. Only people in this group can read new messages.
 app.b15c0947,,End-to-end encryption is on ({text} turned it on).
 app.5aa117e7,,End-to-end encryption is on (you turned it on).
 app.9391a2f0,,End-to-end encryption is on.
@@ -392,6 +424,7 @@ app.e8bed11b,,"Every photo you've sent is deleted, with its caption, for both of
 app.6ad41664,,Every request went through.
 app.09843330,,"Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then."
 app.da2e5dc5,,Everyone
+app.c43a2b1c,,Everyone in it sees the name. Empanadas.io can read it too.
 app.f76b7332,,Everything can still be changed under Account below.
 app.6c37f21a,,Everything Else
 app.241cff7f,,"Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone."
@@ -454,6 +487,10 @@ app.aac59529,,Got an account?
 app.89f53543,,Got an account? 🤔
 app.8a10cd72,,Got It
 app.8893b9ae,,Grand Empanada
+app.027a5e92,,Group Info
+app.8e7526fd,,Group Name
+app.185206cd,,Group Name (Optional)
+app.b90fd2a1,,Groups need a moment to update. Try again later.
 app.049566b6,,Halloween
 app.fd4705a3,,Haptics
 app.2868436e,,Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.
@@ -487,6 +524,7 @@ app.76d2c7f5,,"It closed unexpectedly, more than once. Try again."
 app.c6a15e61,,It looks like {text} has turned off new friend requests for now. Bummer!
 app.5795dfd3,,It stopped before all your earlier messages were backed up.
 app.f4b11cca,,It will be able to read every encrypted message this {text} can. Only approve a device that's yours.
+app.6e47f664,,It will be deleted for everyone in the group.
 app.971a79e3,,It will be deleted for you and {text}.
 app.85e1ca8e,,It won't restore your messages any more. It still signs you in.
 app.c86120e4,,It's all yours!
@@ -517,6 +555,9 @@ app.a6168786,,Latest Messages
 app.31b47121,,Leaderboard
 app.ec19ab6a,,Leaderboards
 app.8d8cd546,,Learn More
+app.bd1f5c3b,,Leave {text}?
+app.0099d046,,Leave Group
+app.dc0a3a10,,Left this group less than a day ago: {text}. Try again tomorrow.
 app.5bc426e8,,Leo
 app.28fb1f3f,,Libra
 app.7574ad67,,"Libra is an air sign represented by the scales (interestingly, the only inanimate object of the zodiac), an association that reflects Libra's fixation on balance and harmony. Libra is obsessed with symmetry and strives to create equilibrium in all areas of life."
@@ -553,10 +594,12 @@ app.c666dc77,,Message Backup is off.
 app.7c6a9023,,Message Backup isn't available right now.
 app.8ecffc53,,"Message Backup was turned on for your account, so new messages are also encrypted for that backup."
 app.7e94d4b9,,Message deleted
+app.d7941d17,,Message from someone you blocked
 app.6602ae42,,Message not sent
 app.62dd17a8,,Message Security
 app.fa2192f6,,Message Settings
 app.4887ae5e,,Message settings aren't available yet. Try again later.
+app.bc003a76,,Message several friends at once
 app.04d7b483,,Messages
 app.8dbad29e,,Messages Are Locked
 app.c42054a2,,Messages can only be edited for a minute after they're sent.
@@ -582,6 +625,7 @@ app.824abbfc,,Muted until {text}
 app.c0aa87aa,,My best in {text}
 app.991bfa01,,My Profile
 app.dcd1d522,,Name
+app.fc179bd0,,Name This Group
 app.3cb8a39b,,Needs a connection
 app.1744b964,,Network
 app.d4bf2c13,,Network details are hidden while your screen is recorded or shared.
@@ -594,10 +638,12 @@ app.59a49785,,"New conversations are end-to-end encrypted when you and your frie
 app.19d5b149,,New Device
 app.741f7be3,,New Device Wants Your Messages
 app.6c3d141f,,New Empanada
+app.3726836b,,New Group
 app.702a9e4b,,New here? Bring over your earlier messages.
 app.78f5975a,,New message
 app.8e51a80a,,New Message
 app.e168e17a,,New Messages
+app.3522be92,,"New messages are also encrypted for a new device or backup of {text}. If that's unexpected, check with them before sending anything private."
 app.b3734af0,,New messages are backed up as they arrive.
 app.cf993ef6,,"New messages between you and {text} will be sent without encryption, for both of you. Messages already encrypted stay that way."
 app.2023820b,,New messages can only be read by you and {text}.
@@ -632,6 +678,9 @@ app.4c2b7bd0,,No unread messages in your latest conversations.
 app.51952353,,No unread messages.
 app.41cda2f9,,No Updates Yet
 app.6b60e5e1,,No XP earned yet. Play games to earn XP!
+app.ad024320,,Nobody by that name.
+app.ac6d55ea,,Nobody else in this group has a device set up for encrypted messages yet. They need to open Messages on the website or an updated app.
+app.03bce50b,,Nobody else is in this group. Add someone to write here.
 app.9b8af02f,,Nobody has climbed today's Daily Tower yet. Be the first!
 app.7d2109f7,,Nobody has made it onto this board yet. Be the first!
 app.68f00238,,"Nobody is here, yet! 😭"
@@ -657,6 +706,7 @@ app.b806b813,,Not sent: a device was added since you verified {text}.
 app.bef1a9a2,,Not sent: encryption was turned off.
 app.bd91e221,,Not Synced
 app.18d81593,,Not taking friend requests
+app.2b893ce8,,Not yet: {text}. They need to open Messages on the website or an updated app.
 app.568b8d5f,,Nothing could be sent. This {text1} can't read the {text2} either: they were sent before it had its key.
 app.46ee52f1,,"Nothing to restore. Your backup doesn't have your older messages: {text1} were sent before it was set up, and the device that set it up couldn't read them. Approve this {text2} from another device of yours instead."
 app.2f01bd58,,"Nothing was sent. Your other device can't read your {text} either: they were sent before it had its key. Try a device you've had longer, or Message Backup."
@@ -686,6 +736,9 @@ app.39abe2a6,,Online Only
 app.3ddc34c1,,Only {text}'s friends can see the rest of this profile.
 app.cf7f0032,,Only {text}'s friends can view their stats.
 app.e381a512,,Only send it if you know {text} got a new device. Anyone signed in to their account can ask.
+app.9beef9c1,,Only the group's owner can add {text} back.
+app.ce5ff7d5,,Only the group's owner can add back someone they removed.
+app.ad74a857,,Only the group's owner can remove people.
 app.291983f4,,"Only you and {text} will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you."
 app.318a441e,,Open {text}
 app.18595724,,Open Empanadas.io to claim your reward.
@@ -712,6 +765,7 @@ app.da745b93,,"Over 5,000 XP"
 app.dc7b601c,,Over the {number} character limit
 app.8b4ac03b,,Overwrite My Saves
 app.0ce47bbd,,Overwrite Save?
+app.4b1b8aa3,,Owner
 app.a43002e0,,Partial Outage
 app.56c37125,,Passcode
 app.904c9aa9,,Passkey
@@ -733,6 +787,8 @@ app.8dc706bb,,Photos You've Sent
 app.94d20fef,,Photos you've sent are deleted for both of you.
 app.56cf2c17,,"Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone."
 app.42d1ae26,,Pick one to read it here.
+app.ca4b6d73,,Pick two or more friends
+app.c8ca014b,,Pick two or more friends.
 app.ff1cee74,,Pin
 app.f20c8794,,Pinned
 app.30961ce2,,Pisces
@@ -786,6 +842,7 @@ app.db40147d,,Reach day {number1} for {text2} peppers every day. {number3} days 
 app.600ea6ea,,Reached level {text}
 app.01fad993,,React
 app.ac760833,,React {text}
+app.fbb7ff25,,Reacted {text}
 app.1b7befdf,,Read Receipts
 app.4c717958,,"Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'."
 app.44bdb0ae,,Read the Latest
@@ -799,7 +856,9 @@ app.8ff29599,,Remove {text}?
 app.58476b68,,Remove From iCloud Keychain
 app.1d2bfa13,,Remove From iCloud Keychain?
 app.778341ed,,Remove from My Messages
+app.6e7426e6,,Remove from My Messages hides it for you only.
 app.43b5dfe0,,Remove from My Messages hides it for you only. It comes back if you message {text} again or they message you.
+app.d6bcc7a4,,"Remove from My Messages hides it for you only. You stay in the group, and it comes back when someone writes."
 app.85f43534,,Remove It
 app.6d98871b,,Remove Verification
 app.4118fb4f,,Removed
@@ -866,6 +925,8 @@ app.f9900be9,,See All {text} Friends
 app.a2b7a8e9,,See All Updates
 app.8894cf30,,Seen
 app.ef2bcaa4,,Seen {text}
+app.95fa8045,,Seen by {text}
+app.6658f51b,,Seen by everyone
 app.7bc8918c,,Seen just now
 app.b705e499,,Seen yesterday
 app.f6f4688f,,Send
@@ -937,6 +998,7 @@ app.1af85190,,Size
 app.56e14968,,Skip This Step Next Time?
 app.6e561c97,,Some messages here can't be read on this {text} yet.
 app.864c855e,,Someone
+app.adf4ee1f,,Someone's devices changed. Try again.
 app.e8a57d98,,Something Else
 app.2a9291ac,,Something went wrong ({text}). Try again.
 app.c3ae8e56,,Something went wrong on our end ({text}). Try again!
@@ -995,6 +1057,7 @@ app.a8664849,,That account was deleted. Contact us if you'd like it back.
 app.d10b8b42,,That announcement isn't around anymore.
 app.7a686a96,,That code expired. Try again.
 app.d76e4553,,That couldn't be found.
+app.7dc19a23,,That couldn't be found. Someone may have changed this group just now.
 app.ea16af80,,That doesn't look like a link. It should start with https://
 app.73ea2bb7,,That isn't the code on the device that asked. Don't send your copy unless it matches.
 app.adfefab1,,That message couldn't be sent. Try again.
@@ -1054,7 +1117,9 @@ app.c2c83bea,,There's no activity to show yet.
 app.9accad81,,There's no room for more of your photos. Deleting some you've sent makes room after 30 days.
 app.8d098725,,These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account.
 app.e36a6802,,"They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off."
+app.4dd5af13,,They keep the messages they have and get no new ones. Only you can add them back.
 app.f4f80654,,They lead {number1} to {number2}
+app.bb3905b7,,They left this group less than a day ago. Try again tomorrow.
 app.5ba91c7b,,"They pick up from there the next time you play. What you had before is the newest save point, if you change your mind."
 app.40e7de69,,They said no to sending their copy. You can ask again tomorrow.
 app.efd1bd8e,,"They're recorded as you play the Spin Game, about once a day. Check back after your next session."
@@ -1070,6 +1135,7 @@ app.1543f4bf,,This deletes the analytics collected for your account. You can opt
 app.7a0686d7,,This Device
 app.1a254339,,This Device
 app.07bf9213,,This device can already read everything here.
+app.5ee2d103,,This group has no room for that many people.
 app.22384674,,"This is a demo account for App Review, so rewards aren't saved."
 app.8bb2b6f2,,"This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup."
 app.d4359069,,This makes a new backup from the messages this {text} can read. Anything only your other devices could read isn't in it.
@@ -1192,6 +1258,7 @@ app.be9badb2,,Verify Again
 app.9ae9fbbc,,Verify Email
 app.d71e67dd,,Verify that address so our reply reaches you.
 app.2b85b0f1,,Verify your email address to send messages.
+app.f7767c1a,,Verify your email address to use groups.
 app.7b03722b,,Verify your email to secure the account and unlock everything.
 app.58179c4c,,Verify your email to set a status.
 app.efd814c4,,Versus
@@ -1228,12 +1295,15 @@ app.bd95b437,,What Earned It
 app.a3e9a84f,,What's on your mind?
 app.c17a7a88,,"When a new device of yours shows a code, approve it here."
 app.3228d439,,Who's online shows up here once you're back online.
+app.f6829fa8,,Whoever has been in it longest runs it from then on.
 app.eb1ca940,,Wise Empanada
 app.67df0b78,,"With Messages off, the app icon still counts them, and you're still told when a new device asks for them."
 app.be16a319,,Within the character limit
+app.4818e8a9,,"Without a name, it's called after who is in it."
 app.a92f0449,,Working
 app.56618125,,Yesterday
 app.08b04193,,You
+app.cbd72111,,You added {text}.
 app.ba9699a7,,You already have this one.
 app.40e9fa01,,You and {text}
 app.4ebe2340,,You and {text1} reacted {text2}
@@ -1242,9 +1312,12 @@ app.18a7b421,,You aren't able to view {text}'s profile until you're friends.
 app.a74dbded,,You aren't signed in anywhere else.
 app.06fdfd0f,,You blocked {text}. Unblock them to send a message.
 app.8c49d58e,,You can message players once you're friends.
+app.d92f9f9a,,You can only add friends.
+app.de497686,,You can only add friends. Not a friend now: {text}.
 app.0c5889c0,,You can only message friends. Add {text} as a friend to message them.
 app.3d870752,,"You can read your newest messages now, and the rest keep arriving."
 app.94cdd732,,You can send another one later.
+app.145d4ab4,,You can still read what you had.
 app.c9c40e18,,You can't message {text} right now.
 app.6f7abf21,,You can't message {text}.
 app.796f7c93,,You can't message these people while they are blocked.
@@ -1259,14 +1332,25 @@ app.abf8e46c,,"You haven't played any games, yet!"
 app.346f20ef,one,You just restored a save. Give it {number} more second and try again.
 app.346f20ef,other,You just restored a save. Give it {number} more seconds and try again.
 app.b2ba9daf,,You lead {number1} to {number2}
+app.b4d42394,,You left this group.
+app.e894cfe6,,You left.
+app.925e212c,,You made this group.
 app.8c4bd9fa,,You might run into interruptions or issues: We're working on it!
 app.6436a228,,"You missed a day, so your streak slipped back. Claim today's peppers to build it up again."
+app.e80d800f,,You named the group “{text}”.
+app.0c75b8a3,,You need at least two friends to make a group.
+app.2e7bd7e5,,You or someone you picked is in as many groups as anyone can be.
 app.eb88b216,,You reacted {text}
+app.27159240,,You removed {text}.
+app.2a105a1a,,You run this group now.
+app.62bad0d7,,You took off the group's name.
 app.01c29046,,You turned off end-to-end encryption.
 app.35601ad7,,You turned on end-to-end encryption.
 app.1c1b66af,,You verified {text}.
+app.d4b58c8e,,You were removed from this group.
 app.2c347281,,"You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told."
 app.0adf6394,,"You won't be notified of new messages. They still show here, and they're not told."
+app.7a8fc5d8,,"You won't get its new messages, and nobody can add you back for a day."
 app.9ee2cf29,,You'll be asked before a message goes to a new device of {text}'s or yours.
 app.900ef8b7,,You're sending messages too quickly. It sends by itself in a moment.
 app.657c4c01,,You've sent a lot of photos today. Try again tomorrow.

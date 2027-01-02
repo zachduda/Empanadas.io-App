@@ -19,7 +19,9 @@ final class AccountAPI {
     var lastUnlistedRegister = Date.distantPast
     var conversationKeys: [String: MessageKeys] = [:]
     var conversationE2ee: [String: Bool] = [:]
-    /// The newest message this device has from each side of a conversation (theirs under false): what the next one sealed here says it follows.
+    /// The groups among them: who is in each, whose keys its messages are sealed for, and who was.
+    var conversationGroups: [String: MessageGroup] = [:]
+    /// The newest message this device has from each side of a conversation (theirs, or anyone else's in a group, under false): what the next one sealed here says it follows.
     var newest: [String: [Bool: (id: Int, reference: UInt32)]] = [:]
 
     /// By envelope and what it was opened as (openMessage).

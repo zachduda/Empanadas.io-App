@@ -19,6 +19,7 @@ final class NotificationService: UNNotificationServiceExtension {
         if let body = MessagePreview.body(content.userInfo, said: content.body, store: store, key: MessagePreviewKeychain.key()) {
             content.body = body
         }
+        delivery.group = MessagePreview.group(content.userInfo)?.name
         delivery.begin(content, handler: contentHandler)
         guard let picture = sender.picture else {
             delivery.finish(from: sender.id, name: sender.name, picture: nil)
@@ -52,6 +53,8 @@ private final class Delivery: @unchecked Sendable {
     private var waiting: (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)?
     /// Set before begin(), read after it.
     var donates = false
+    /// What the group it was sent in is called.
+    var group: String?
 
     func begin(_ content: UNMutableNotificationContent, handler: @escaping (UNNotificationContent) -> Void) {
         lock.withLock { waiting = (content, handler) }
@@ -64,7 +67,7 @@ private final class Delivery: @unchecked Sendable {
 
     func finish(from id: String, name: String, picture: Data?) {
         guard let (content, handler) = take() else { return }
-        handler(Self.fromPerson(content, id: id, name: name.isEmpty ? content.title : name, picture: picture, donates: donates))
+        handler(Self.fromPerson(content, id: id, name: name.isEmpty ? content.title : name, picture: picture, group: group, donates: donates))
     }
 
     private func take() -> (content: UNMutableNotificationContent, handler: (UNNotificationContent) -> Void)? {
@@ -75,11 +78,18 @@ private final class Delivery: @unchecked Sendable {
     }
 
     /// The system is told who wrote, never what.
-    private static func fromPerson(_ content: UNMutableNotificationContent, id: String, name: String, picture: Data?, donates: Bool) -> UNNotificationContent {
+    private static func fromPerson(_ content: UNMutableNotificationContent, id: String, name: String, picture: Data?, group: String?, donates: Bool) -> UNNotificationContent {
         let person = INPerson(personHandle: INPersonHandle(value: id, type: .unknown), nameComponents: nil, displayName: name,
                               image: picture.map { INImage(imageData: $0) }, contactIdentifier: nil, customIdentifier: id)
-        let intent = INSendMessageIntent(recipients: nil, outgoingMessageType: .outgoingMessageText, content: nil, speakableGroupName: nil,
+        let me = group.map { _ in
+            [INPerson(personHandle: INPersonHandle(value: nil, type: .unknown), nameComponents: nil, displayName: nil, image: nil,
+                      contactIdentifier: nil, customIdentifier: nil, isMe: true, suggestionType: .none)]
+        }
+        let intent = INSendMessageIntent(recipients: me, outgoingMessageType: .outgoingMessageText, content: nil,
+                                         speakableGroupName: group.map { INSpeakableString(spokenPhrase: $0) },
                                          conversationIdentifier: content.threadIdentifier, serviceName: nil, sender: person, attachments: nil)
+        // A group's notification draws the group's picture, which would be none.
+        if group != nil, let picture { intent.setImage(INImage(imageData: picture), forParameterNamed: \.speakableGroupName) }
         if donates {
             let interaction = INInteraction(intent: intent, response: nil)
             interaction.direction = .incoming

@@ -36,6 +36,7 @@ struct MessagePerson: Decodable, Equatable, Hashable {
     }
 
     var pictureURL: URL? { SiteURLs.resolve(pfp) }
+    var raw: String { PlayerID.raw(playerID) ?? playerID.lowercased() }
     var isOnline: Bool { state == "online" }
 
     /// How long who is online is worth showing: the site counts a player as online for ten minutes.
@@ -50,8 +51,27 @@ struct MessagePerson: Decodable, Equatable, Hashable {
 }
 
 struct MessageReactions: Decodable, Equatable, Hashable {
+    struct Shared: Codable, Equatable, Hashable {
+        var emoji: String
+        /// Raw uuids.
+        var who: [String]
+
+        init(emoji: String, who: [String]) {
+            self.emoji = emoji
+            self.who = who
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            emoji = try c.decode(String.self, forKey: .emoji)
+            who = c.lenient(.who, [Lenient<String>]()).compactMap { $0.value.flatMap(PlayerID.raw) }
+        }
+    }
+
     var mine: String?
     var theirs: String?
+    /// In a group, everyone's: `theirs` is nil there. Nil between two players.
+    var everyone: [Shared]?
 
     /// Until the site says otherwise.
     static let all = ["\u{1F44D}", "\u{2764}\u{FE0F}", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F525}"]
@@ -67,20 +87,38 @@ struct MessageReactions: Decodable, Equatable, Hashable {
         return String(last)
     }
 
-    enum CodingKeys: String, CodingKey { case mine, theirs }
+    enum CodingKeys: String, CodingKey {
+        case mine, theirs
+        case everyone = "all"
+    }
 
-    init(mine: String? = nil, theirs: String? = nil) {
+    init(mine: String? = nil, theirs: String? = nil, everyone: [Shared]? = nil) {
         self.mine = mine
         self.theirs = theirs
+        self.everyone = everyone
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mine = (try? c.decodeIfPresent(String.self, forKey: .mine)) ?? nil
         theirs = (try? c.decodeIfPresent(String.self, forKey: .theirs)) ?? nil
+        everyone = ((try? c.decodeIfPresent([Lenient<Shared>].self, forKey: .everyone)) ?? nil)?.compactMap(\.value).filter { !$0.who.isEmpty }
     }
 
-    var isEmpty: Bool { mine == nil && theirs == nil }
+    var isEmpty: Bool { mine == nil && theirs == nil && (everyone ?? []).isEmpty }
+
+    /// Nil takes it off. `me`: the viewer's raw uuid.
+    func reacting(_ emoji: String?, me: String?) -> MessageReactions {
+        var out = self
+        out.mine = emoji
+        guard var all = everyone, let me else { return out }
+        for index in all.indices { all[index].who.removeAll { $0 == me } }
+        if let emoji {
+            if let at = all.firstIndex(where: { $0.emoji == emoji }) { all[at].who.append(me) } else { all.append(Shared(emoji: emoji, who: [me])) }
+        }
+        out.everyone = all.filter { !$0.who.isEmpty }
+        return out
+    }
 }
 
 /// dmMessage(). `read`: the recipient has read it. An encrypted one comes with its envelope in `cipher`, which AccountAPI opens into `text` (or marks `sealed` when this device can't).
@@ -97,7 +135,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var editableUntil: Date?
     /// Encrypted, and not for this device (sent before it had a key).
     var sealed = false
-    /// A note in the conversation, not a message: "e2ee_on" or "e2ee_off".
+    /// A note in the conversation, not a message: "e2ee_on", "e2ee_off", or what happened in a group ("group_added", MessageGroup.note).
     var kind: String?
     /// An "e2ee_on" note for encryption turned on by default, by neither player.
     var auto = false
@@ -105,6 +143,13 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var reactions = MessageReactions()
     /// The sending device's id for it, which its envelope (and any edit) is bound to.
     var nonce: String?
+    /// In a group: who wrote it (the viewer too), as a raw uuid. Nil between two players.
+    var sender: String?
+    /// In a group: from someone the viewer blocked.
+    var blocked = false
+    /// Of a group's note: whom it is about, and the name given.
+    var who: [String] = []
+    var name: String?
     /// Opened, but sealed on a device that isn't one of the sender's that this device has seen listed (AccountAPI.thread): the site could have made it.
     var untraced = false
     /// Sent as plain text and sealed later, once encryption was on (the site checked it holds the words it had).
@@ -127,7 +172,7 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
     var hasPhoto: Bool { (photo != nil || photoBroken) && !deleted && !sealed }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed, late
+        case id, text, sent, read, cipher, edited, deleted, kind, auto, reactions, nonce, resealed, late, sender, blocked, who, name
         case fromMe = "from_me"
         case editableUntil = "editable_until"
         case replyTo = "reply_to"
@@ -159,6 +204,10 @@ struct DirectMessage: Decodable, Equatable, Identifiable, Hashable {
         nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
         resealed = c.lenient(.resealed, false)
         late = c.lenient(.late, false)
+        sender = ((try? c.decodeIfPresent(String.self, forKey: .sender)) ?? nil).flatMap(PlayerID.raw)
+        blocked = c.lenient(.blocked, false)
+        who = c.lenient(.who, [String]()).compactMap(PlayerID.raw)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil
     }
 
     private static func date(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Date? {
@@ -349,10 +398,20 @@ struct Conversation: Decodable, Equatable, Identifiable {
         var deleted = false
         /// Sealed later than it was sent.
         var resealed = false
+        /// In a group, as a message's.
+        var sender: String?
+        var senderName: String?
+        var blocked = false
+        var kind: String?
+        var who: [String] = []
+        var whoNames: [String] = []
+        var name: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, preview, sent, read, cipher, deleted, nonce, resealed
+            case id, preview, sent, read, cipher, deleted, nonce, resealed, sender, blocked, kind, who, name
             case fromMe = "from_me"
+            case senderName = "sender_name"
+            case whoNames = "who_names"
         }
 
         init() {}
@@ -368,6 +427,13 @@ struct Conversation: Decodable, Equatable, Identifiable {
             nonce = (try? c.decodeIfPresent(String.self, forKey: .nonce)) ?? nil
             deleted = c.lenient(.deleted, false)
             resealed = c.lenient(.resealed, false)
+            sender = ((try? c.decodeIfPresent(String.self, forKey: .sender)) ?? nil).flatMap(PlayerID.raw)
+            senderName = (try? c.decodeIfPresent(String.self, forKey: .senderName)) ?? nil
+            blocked = c.lenient(.blocked, false)
+            kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+            who = c.lenient(.who, [String]()).compactMap(PlayerID.raw)
+            whoNames = c.lenient(.whoNames, [String]())
+            name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil
             if deleted { preview = String(localized: "Message deleted") }
         }
     }
@@ -381,6 +447,8 @@ struct Conversation: Decodable, Equatable, Identifiable {
     var reason: String?
     /// No notifications, though it still counts as unread.
     var muted: ConversationMute?
+    /// When it is one: `with` is then the group itself.
+    var group: MessageGroup?
 
     var id: String { with.playerID.isEmpty ? with.username : with.playerID }
 
@@ -393,7 +461,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case with, last, unread, reason, muted
+        case with, last, unread, reason, muted, group
         case markedUnread = "marked_unread"
         case canMessage = "can_message"
     }
@@ -407,6 +475,7 @@ struct Conversation: Decodable, Equatable, Identifiable {
         canMessage = c.lenient(.canMessage, false)
         reason = try? c.decodeIfPresent(String.self, forKey: .reason)
         muted = (try? c.decodeIfPresent(ConversationMute.self, forKey: .muted)) ?? nil
+        group = (try? c.decodeIfPresent(MessageGroup.self, forKey: .group)) ?? nil
     }
 }
 
@@ -430,9 +499,11 @@ struct Inbox: Decodable, Equatable {
     var pairingWaiting = 0
     /// Players (raw uuids) asking for this player's copy of their conversation.
     var restoreAsks: Set<String> = []
+    /// Nil from a site without groups.
+    var groups: MessageGroup.Limits?
 
     enum CodingKeys: String, CodingKey {
-        case conversations, unread, blocked, csrf, me, next, settings
+        case conversations, unread, blocked, csrf, me, next, settings, groups
         case restoreAsks = "restore_asks"
         case pairingWaiting = "pairing_waiting"
         case maxLength = "max_length"
@@ -456,6 +527,7 @@ struct Inbox: Decodable, Equatable {
         settings = (try? c.decodeIfPresent(MessageSettings.self, forKey: .settings)) ?? nil
         pairingWaiting = max(0, c.lenient(.pairingWaiting, 0))
         restoreAsks = Set(c.lenient(.restoreAsks, [String]()).compactMap(PlayerID.raw))
+        groups = (try? c.decodeIfPresent(MessageGroup.Limits.self, forKey: .groups)) ?? nil
     }
 
     /// The site can list a conversation twice, and SwiftUI shows rows with the same id twice. The first (newest) wins.
@@ -520,6 +592,8 @@ struct NewDevices: Equatable, Sendable {
     /// One this device set up isn't said.
     var theirsRecovery = false
     var mineRecovery = false
+    /// In a group: whose, by raw uuid (`theirs` is how many they are).
+    var who: [String] = []
 }
 
 /// Asks for a player's copy of a conversation (restore on the site): `mine` from this device, `theirs` from the other player's device for this player to answer.
@@ -630,6 +704,11 @@ struct MessageThread: Decodable, Equatable {
     var photoBytes: Int?
     /// Photos can be WebP, else JPEG alone.
     var photosWebP = false
+    /// When it is one: `with` is then the group itself.
+    var group: MessageGroup?
+    /// In a group: how far each has read, and who is typing.
+    var seen: [GroupSeen] = []
+    var typingWho: [String] = []
 
     private struct Photos: Decodable {
         var maxBytes: Int
@@ -638,7 +717,8 @@ struct MessageThread: Decodable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore, photos, unread
+        case with, reason, blocked, messages, csrf, keys, now, changed, e2ee, typing, reactions, me, muted, restore, photos, unread, group, seen
+        case typingWho = "typing_who"
         case plainLeft = "plain_left"
         case anyReaction = "any_reaction"
         case canMessage = "can_message"
@@ -682,6 +762,9 @@ struct MessageThread: Decodable, Equatable {
         photoBytes = c.contains(.photos) ? photos?.maxBytes ?? 0 : nil
         photosWebP = photos?.webp ?? false
         unread = (try? c.decodeIfPresent(Int.self, forKey: .unread)) ?? nil
+        group = (try? c.decodeIfPresent(MessageGroup.self, forKey: .group)) ?? nil
+        seen = c.lenient(.seen, [Lenient<GroupSeen>]()).compactMap(\.value)
+        typingWho = c.lenient(.typingWho, [String]()).compactMap(PlayerID.raw)
     }
 }
 
@@ -777,6 +860,12 @@ struct MessageRefusal: LocalizedError, Equatable {
     var retryAfter: Int?
     /// With locked: a passkey or iCloud Keychain still opens the backup, so only the PIN stopped working.
     var kept = false
+    /// About a group: said in its words (groupText).
+    var inGroup = false
+    /// The group as it is now.
+    var group: MessageGroup?
+    /// Whom it was about, by raw uuid.
+    var who: [String] = []
 
     static let reasons: Set<String> = [
         "not_friends", "blocked", "unavailable", "unverified", "rate_limited", "too_long", "empty", "not_found", "self",
@@ -784,11 +873,12 @@ struct MessageRefusal: LocalizedError, Equatable {
         "wrong_pin", "locked", "recovery_unavailable", "nothing", "declined", "answered", "encryption_off", "wrong_code", "wrong_key", "not_passkey",
         "last_copy", "no_other_copy",
         "photos_off", "too_large", "photo_limit", "photos_full", "photo_gone", "not_editable",
+        "left", "removed", "alone", "not_owner", "too_few", "group_full", "groups_full", "left_recently", "was_removed",
     ]
 
     /// The box goes. Only the site saying no (403): "unavailable" with a 5xx (a site from before server_error) is its own trouble and a retry away.
     var closesConversation: Bool {
-        ["not_friends", "blocked", "unavailable", "unverified"].contains(reason) && (status ?? 403) == 403
+        ["not_friends", "blocked", "unavailable", "unverified", "left", "removed", "alone"].contains(reason) && (status ?? 403) == 403
     }
 
     /// The site won't take this message as it is, so it isn't resent by itself: the box went, or the words were refused.
@@ -802,7 +892,7 @@ struct MessageRefusal: LocalizedError, Equatable {
 
     var errorDescription: String? {
         if reason == "locked" && kept { return String(localized: "Too many wrong PINs, so your PIN no longer opens the backup. A passkey or iCloud Keychain still does.") }
-        return Self.text(reason, name: name, maxLength: maxLength)
+        return inGroup ? Self.groupText(reason, maxLength: maxLength) : Self.text(reason, name: name, maxLength: maxLength)
     }
 
     /// Muting or marking a conversation: the same reasons, but nothing was being sent.
@@ -858,6 +948,7 @@ struct MessageRefusal: LocalizedError, Equatable {
         case "no_other_copy": return String(localized: "Add a passkey first, so something still restores your messages.")
         case "not_synced": return String(localized: "That passkey is saved only on this device, so it couldn't restore your messages on a new one.")
         case "invalid": return String(localized: "That message couldn't be sent. Try again.")
+        case "left", "removed", "alone", "not_owner": return groupText(reason)
         default: return String(localized: "You can't message \(who).")
         }
     }

@@ -49,6 +49,9 @@ final class ScreenshotTests: XCTestCase {
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
         Screen(name: "conversation-closed", tab: .messages,
                route: MessagesRoute.conversation(id: DemoData.strangerID, name: "jellybean")),
+        Screen(name: "group", tab: .messages, route: MessagesRoute.conversation(id: DemoData.groupID, name: nil)),
+        Screen(name: "group-info", view: { AnyView(GroupInfoDemo()) }),
+        Screen(name: "new-group", view: { AnyView(NavigationStack { NewGroupView { _ in } }) }),
         Screen(name: "photos", view: { AnyView(photos) }),
         Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "photo-veiled", view: { AnyView(veil) }),
@@ -403,5 +406,15 @@ final class ScreenshotTests: XCTestCase {
 
     private static func scrollViews(in view: UIView) -> [UIScrollView] {
         [view as? UIScrollView].compactMap { $0 } + view.subviews.flatMap { scrollViews(in: $0) }
+    }
+}
+
+private struct GroupInfoDemo: View {
+    @Environment(AppModel.self) private var model
+    @State private var conversation = ConversationModel(playerID: DemoData.groupID, name: nil)
+
+    var body: some View {
+        GroupInfoView(conversation: conversation) {}
+            .task { await conversation.load(app: model) }
     }
 }

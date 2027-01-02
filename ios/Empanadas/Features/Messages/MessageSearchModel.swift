@@ -10,6 +10,9 @@ final class MessageSearchModel {
         let person: MessagePerson
         let message: DirectMessage
         let onDevice: Bool
+        var group: MessageGroup?
+        /// In a group, by name.
+        var writer: String?
     }
 
     private(set) var searched = "" {
@@ -118,7 +121,8 @@ final class MessageSearchModel {
         for hit in found.hits where !seen.contains(hit.id) {
             seen.insert(hit.id)
             all.append(Hit(person: person(hit.player), message: DirectMessage(id: hit.id, fromMe: hit.fromMe, text: hit.text, sent: hit.sent),
-                           onDevice: true))
+                           onDevice: true, group: hit.sender.map { _ in group(hit.player) },
+                           writer: hit.sender.flatMap { MessageSearchIndex.person(player: $0)?.username }))
         }
         all.sort { $0.id > $1.id }
         if all != hits { hits = all }
@@ -128,6 +132,10 @@ final class MessageSearchModel {
         if let shown = people.first(where: { PlayerID.raw($0.with.playerID) == player }) { return shown.with }
         if let kept = MessageSearchIndex.person(player: player) { return MessagePerson(playerID: player, username: kept.username, pfp: kept.pfp) }
         return MessagePerson(playerID: player, username: String(localized: "Player"))
+    }
+
+    private func group(_ id: String) -> MessageGroup {
+        people.first { PlayerID.raw($0.with.playerID) == id }?.group ?? MessageGroup(id: id)
     }
 
     private func walk(_ players: [String], app: AppModel) {

@@ -14,6 +14,8 @@ enum MessageSearchIndex {
         let text: String
         let sent: Date?
         let fromMe: Bool
+        /// In a group: who wrote it, as a raw uuid.
+        var sender: String?
     }
 
     struct Found: Equatable, Sendable {
@@ -97,7 +99,11 @@ enum MessageSearchIndex {
             """
         var opened: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX | completeProtection
-        if sqlite3_open_v2(path, &opened, flags, nil) == SQLITE_OK, sqlite3_exec(opened, schema, nil, nil, nil) == SQLITE_OK { return opened }
+        if sqlite3_open_v2(path, &opened, flags, nil) == SQLITE_OK, sqlite3_exec(opened, schema, nil, nil, nil) == SQLITE_OK {
+            // One from before groups. Fails where it's there already.
+            sqlite3_exec(opened, "ALTER TABLE found ADD COLUMN sender TEXT", nil, nil, nil)
+            return opened
+        }
         let damaged = [SQLITE_CORRUPT, SQLITE_NOTADB].contains(sqlite3_errcode(opened))
         sqlite3_close(opened)
         guard damaged, !startingOver else { return nil }
@@ -179,13 +185,14 @@ enum MessageSearchIndex {
     static func add(player: String, message: DirectMessage) {
         guard let player = PlayerID.raw(player), message.id > 0 else { return }
         beginBatch()
-        run("INSERT OR REPLACE INTO found (id, player, text, folded, sent, from_me) VALUES (?, ?, ?, ?, ?, ?)", bind: { s in
+        run("INSERT OR REPLACE INTO found (id, player, text, folded, sent, from_me, sender) VALUES (?, ?, ?, ?, ?, ?, ?)", bind: { s in
             sqlite3_bind_int64(s, 1, Int64(message.id))
             bind(s, 2, player)
             bind(s, 3, message.text)
             bind(s, 4, fold(message.text))
             if let sent = message.sent { sqlite3_bind_double(s, 5, sent.timeIntervalSince1970) } else { sqlite3_bind_null(s, 5) }
             sqlite3_bind_int(s, 6, message.fromMe ? 1 : 0)
+            bind(s, 7, message.sender)
         })
         run("DELETE FROM unreadable WHERE id = ?", bind: { sqlite3_bind_int64($0, 1, Int64(message.id)) })
         added += 1
@@ -311,7 +318,7 @@ enum MessageSearchIndex {
     }
 
     private nonisolated static func find(_ db: OpaquePointer, terms: [String], only: String?, before: Int, after: Int, limit: Int) -> Found {
-        var sql = "SELECT id, player, text, sent, from_me FROM found WHERE " + terms.map { _ in "instr(folded, ?) > 0" }.joined(separator: " AND ")
+        var sql = "SELECT id, player, text, sent, from_me, sender FROM found WHERE " + terms.map { _ in "instr(folded, ?) > 0" }.joined(separator: " AND ")
         if only != nil { sql += " AND player = ?" }
         if before > 0 { sql += " AND id < \(before)" }
         if after > 0 { sql += " AND id > \(after)" }
@@ -323,7 +330,7 @@ enum MessageSearchIndex {
         }) { s in
             let sent = sqlite3_column_type(s, 3) == SQLITE_NULL ? nil : Date(timeIntervalSince1970: sqlite3_column_double(s, 3))
             found.hits.append(Hit(id: Int(sqlite3_column_int64(s, 0)), player: text(s, 1) ?? "", text: text(s, 2) ?? "",
-                                  sent: sent, fromMe: sqlite3_column_int(s, 4) == 1))
+                                  sent: sent, fromMe: sqlite3_column_int(s, 4) == 1, sender: text(s, 5)))
         }
         execute(db, "SELECT COUNT(*) FROM unreadable" + (only != nil ? " WHERE player = ?" : ""), bind: { s in
             if let only { bind(s, 1, only) }

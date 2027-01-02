@@ -4,7 +4,7 @@ import UserNotifications
 
 struct MessageRetraction: Equatable, Sendable {
     let messageID: Int
-    /// Who sent it.
+    /// Who sent it, or the group it was in.
     let from: String?
     let badge: Int?
     let unread: Int?
@@ -13,7 +13,7 @@ struct MessageRetraction: Equatable, Sendable {
         guard let dm = userInfo["dm"] as? [String: Any],
               let id = (dm["retract"] as? NSNumber)?.intValue, id > 0 else { return nil }
         messageID = id
-        from = (dm["from"] as? String).flatMap(PlayerID.raw)
+        from = ((dm["group"] ?? dm["from"]) as? String).flatMap(PlayerID.raw)
         badge = (dm["badge"] as? NSNumber)?.intValue
         unread = (dm["unread"] as? NSNumber)?.intValue
     }
@@ -47,9 +47,16 @@ struct MessageNotification: Equatable, Sendable {
     /// The draft's, from when it was first tried.
     let nonce: String?
     let edited: Bool
+    /// The group it was sent in, and what it is called. Nil between two players.
+    let group: String?
+    let groupName: String?
+
+    /// What it opens, and what a reply goes to.
+    var conversation: String { group ?? from }
+    var conversationName: String? { group == nil ? name : groupName }
 
     init(from: String, messageID: Int, name: String? = nil, unread: Int? = nil, draft: String? = nil, nonce: String? = nil,
-         edited: Bool = false) {
+         edited: Bool = false, group: String? = nil, groupName: String? = nil) {
         self.from = from
         self.messageID = messageID
         self.name = name
@@ -57,6 +64,8 @@ struct MessageNotification: Equatable, Sendable {
         self.draft = draft
         self.nonce = nonce
         self.edited = edited
+        self.group = group
+        self.groupName = groupName
     }
 
     init?(userInfo: [AnyHashable: Any]) {
@@ -70,6 +79,8 @@ struct MessageNotification: Equatable, Sendable {
         // The site sends an encrypted message's own, which isn't a draft's.
         nonce = draft == nil ? nil : (dm["nonce"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         edited = ((dm["edited"] as? NSNumber)?.intValue ?? 0) == 1
+        group = (dm["group"] as? String).flatMap(PlayerID.raw)
+        groupName = (dm["group_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var userInfo: [String: Any] {
@@ -77,6 +88,8 @@ struct MessageNotification: Equatable, Sendable {
         if let name { dm["name"] = name }
         if let draft { dm["draft"] = draft }
         if let nonce { dm["nonce"] = nonce }
+        if let group { dm["group"] = group }
+        if let groupName { dm["group_name"] = groupName }
         return ["dm": dm]
     }
 
@@ -327,7 +340,7 @@ enum PushNotice: Equatable, Sendable {
 
     var route: NativeRoute {
         switch self {
-        case .message(let message): .messages(message.from)
+        case .message(let message): .messages(message.conversation)
         case .friend(let friend): .profile(friend.from)
         case .pair: .messages(nil)
         case .restore(let restore): restore.device == nil ? .messages(restore.from) : .messages(nil)
@@ -443,9 +456,9 @@ final class PushNotifications: NSObject {
     private static let sentLanguageKey = "push.sentLanguage"
     private static func choiceKey(_ kind: PushKind) -> String { "push.\(kind.rawValue)" }
     private static let sentOffKey = "push.sentOff"
-    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores, 4 messages, friend requests and challenges, 5 the app's language.
+    /// Raised when the site keeps something new about the device, so an update sends it again at once: 2 links it to this sign-in, 3 says whether it wants friends' scores, 4 messages, friend requests and challenges, 5 the app's language, 6 that it shows groups.
     private static let sentVersionKey = "push.sentVersion"
-    private static let version = 5
+    private static let version = 6
     /// Counts sign-ins and sign-outs.
     @ObservationIgnored private var signInEpoch = 0
     /// The sign-out couldn't reach the site.
@@ -663,8 +676,8 @@ final class PushNotifications: NSObject {
         guard let notice = pendingTap, let app else { return }
         pendingTap = nil
         if case .message(let message) = notice {
-            if let draft = message.draft { app.unsentReply = (message.from, draft, message.nonce) }
-            if let open = app.visibleConversation, PlayerID.same(open, message.from) {
+            if let draft = message.draft { app.unsentReply = (message.conversation, draft, message.nonce) }
+            if let open = app.visibleConversation, PlayerID.same(open, message.conversation) {
                 app.openConversationNudges += 1
                 return
             }
@@ -677,7 +690,7 @@ final class PushNotifications: NSObject {
         switch notice {
         case .message(let message):
             if let unread = message.unread { app?.setUnreadMessages(unread) }
-            if let open = app?.visibleConversation, PlayerID.same(open, message.from) {
+            if let open = app?.visibleConversation, PlayerID.same(open, message.conversation) {
                 app?.openConversationNudges += 1
                 return []
             }
@@ -742,8 +755,8 @@ final class PushNotifications: NSObject {
         var failure: Error?
         for _ in 0..<2 {
             do {
-                try await UnsentMessages.sendFirst(to: message.from, app: app)
-                _ = try await app.account.sendMessage(to: message.from, text: text, nonce: nonce)
+                try await UnsentMessages.sendFirst(to: message.conversation, app: app)
+                _ = try await app.account.sendMessage(to: message.conversation, text: text, nonce: nonce)
                 failure = nil
                 break
             } catch {
@@ -756,20 +769,22 @@ final class PushNotifications: NSObject {
             return
         }
         if (failure as? AccountError) == .signedOut { app.observe(.unsure) }
-        let name = message.name ?? String(localized: "them")
-        let why = (failure as? MessageRefusal).map { MessageRefusal.text($0.reason, name: name, maxLength: MessageText.maxLength) }
-            ?? failure.localizedDescription
-        let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text, nonce: nonce)
+        let name = message.conversationName ?? String(localized: "them")
+        let why = (failure as? MessageRefusal).map {
+            message.group == nil ? MessageRefusal.text($0.reason, name: name, maxLength: MessageText.maxLength) : MessageRefusal.groupText($0.reason)
+        } ?? failure.localizedDescription
+        let unsent = MessageNotification(from: message.from, messageID: message.messageID, name: message.name, draft: text, nonce: nonce,
+                                         group: message.group, groupName: message.groupName)
         await Self.post(title: String(localized: "Your reply to \(name) wasn't sent"), body: why + " " + String(localized: "Tap to try again."), about: .message(unsent))
     }
 
     private func markRead(_ message: MessageNotification) async {
         guard let app, app.session == .signedIn else { return }
-        if let unread = try? await app.account.markMessagesRead(from: message.from,
+        if let unread = try? await app.account.markMessagesRead(from: message.conversation,
                                                                 upTo: message.messageID > 0 ? message.messageID : nil) {
             app.setUnreadMessages(unread)
         }
-        await Self.removeRead(thread: MessageNotification.threadID(for: message.from))
+        await Self.removeRead(thread: MessageNotification.threadID(for: message.conversation))
     }
 
     /// One that can't be done says why and opens their profile.
@@ -918,7 +933,7 @@ final class PushNotifications: NSObject {
         content.body = body
         switch notice {
         case .message(let message):
-            content.threadIdentifier = MessageNotification.threadID(for: message.from)
+            content.threadIdentifier = MessageNotification.threadID(for: message.conversation)
             content.userInfo = message.userInfo
         case .friend(let friend):
             content.threadIdentifier = FriendNotification.threadID

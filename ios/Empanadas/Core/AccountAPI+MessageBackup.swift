@@ -134,7 +134,7 @@ extension AccountAPI {
 
     private func messagesData(_ query: [(String, String)]) async throws -> Data {
         var components = URLComponents(url: SiteURLs.appMessages, resolvingAgainstBaseURL: false)!
-        components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
+        components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) } + [SiteURLs.groups]
         let (data, response) = try await sendNative(URLRequest(url: components.url!))
         return try Self.messagesBody(data, status: response.statusCode)
     }

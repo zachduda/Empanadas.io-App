@@ -921,6 +921,15 @@ final class AppModel {
     /// Deleted from inside the conversation: the inbox under or beside it drops the row.
     var removedConversation: String?
 
+    /// Nothing of it is kept or sent from here any more.
+    func leftGroup(_ id: String) {
+        UnsentMessages.forget(id)
+        MessageDrafts.save("", for: id)
+        MessageCache.forget(id)
+        PushNotifications.shared.conversationOpened(with: id)
+        removedConversation = id
+    }
+
     /// Bumped once every message is erased: an open conversation closes and the inbox empties.
     var messagesErased = 0
 

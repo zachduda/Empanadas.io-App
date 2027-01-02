@@ -38,7 +38,7 @@ extension ConversationView {
     }
 
     func joins(_ a: DirectMessage?, _ b: DirectMessage?, _ notes: [Int: [MessageNote]]) -> Bool {
-        guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, let first = a.sent, let second = b.sent,
+        guard let a, let b, a.kind == nil, b.kind == nil, a.fromMe == b.fromMe, a.sender == b.sender, let first = a.sent, let second = b.sent,
               second.timeIntervalSince(first) < 120, Calendar.current.isDate(first, inSameDayAs: second),
               a.edited == nil, !a.deleted, !b.deleted, !a.untraced, b.replyTo == nil, a.reactions.isEmpty,
               b.id != conversation.unreadFrom, revealed != a.id else { return false }
@@ -80,14 +80,19 @@ extension ConversationView {
     func timeline() -> (rows: [Row], lastSent: Date?) {
         // Read every time, so the screen goes on following the messages whether or not the cache is used.
         let all = conversation.messages
+        let blocked = Set((group?.members ?? []).filter(\.isBlocked).map(\.id))
         let key = TimelineCache.Key(conversation: ObjectIdentifier(conversation), revision: conversation.revision,
-                                    unreadFrom: conversation.unreadFrom, revealed: revealed, encrypted: conversation.expectsEncryption)
+                                    unreadFrom: conversation.unreadFrom, revealed: revealed, encrypted: conversation.expectsEncryption,
+                                    unfolded: unfolded, blocked: blocked)
         if timelineCache.key == key { return (timelineCache.rows, timelineCache.lastSent) }
         var out: [Row] = []
         let notes = MessageNote.all(in: all, encrypted: conversation.expectsEncryption, me: MessageStore.owner, partner: conversation.playerID)
         let calendar = Calendar.current
         var previous: Date?
+        // In a group: who the last one drawn is from, until something else comes between.
+        var writer: String?
         for (index, message) in all.enumerated() {
+            let rows = out.count
             if let sent = message.sent {
                 if previous.map({ !calendar.isDate($0, inSameDayAs: sent) }) ?? true {
                     out.append(.day(sent))
@@ -96,21 +101,48 @@ extension ConversationView {
                 }
             }
             if message.id == conversation.unreadFrom { out.append(.unread) }
-            if message.kind == nil {
+            if out.count > rows { writer = nil }
+            if isFolded(message) {
+                if out.count == rows, case .folded(let run) = out.last, run.last?.sender == message.sender {
+                    out[out.count - 1] = .folded(run + [message])
+                } else {
+                    face(&out)
+                    out.append(.folded([message]))
+                }
+                writer = nil
+            } else if message.kind == nil {
                 let before = index > 0 ? all[index - 1] : nil
                 let after = index + 1 < all.count ? all[index + 1] : nil
                 let joinsNext = joins(message, after, notes)
+                let theirs = message.fromMe ? nil : message.sender
+                if theirs == nil || theirs != writer { face(&out) }
                 out.append(.message(message, Grouping(joinsPrevious: joins(before, message, notes), joinsNext: joinsNext,
-                                                      notes: joinsNext ? [] : notes[message.id] ?? [])))
+                                                      named: theirs != nil && theirs != writer, notes: joinsNext ? [] : notes[message.id] ?? [])))
+                writer = theirs
             } else {
+                face(&out)
                 out.append(.event(message))
+                writer = nil
             }
             if let sent = message.sent { previous = sent }
         }
+        face(&out)
         timelineCache.key = key
         timelineCache.rows = out
         timelineCache.lastSent = previous
         return (out, previous)
+    }
+
+    func isFolded(_ message: DirectMessage) -> Bool {
+        conversation.isBlocked(message) && !unfolded.contains(message.id)
+    }
+
+    /// The last message of someone else's so far ends theirs: its writer's picture goes beside it.
+    private func face(_ rows: inout [Row]) {
+        guard let last = rows.lastIndex(where: { if case .message = $0 { true } else { false } }),
+              case .message(let message, var grouping) = rows[last], message.sender != nil, !message.fromMe, !grouping.faced else { return }
+        grouping.faced = true
+        rows[last] = .message(message, grouping)
     }
 
     /// Down to the newest: how many came while scrolled up, else just the arrow.
@@ -194,8 +226,8 @@ extension ConversationView {
                     withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
                 } else {
                     let after = old ?? Int.max
-                    let came = conversation.messages.filter { !$0.fromMe && $0.kind == nil && $0.id > after }.count
-                    newBelow += max(1, came)
+                    let came = conversation.messages.filter { !$0.fromMe && $0.kind == nil && $0.id > after && !isFolded($0) }.count
+                    if came > 0 || group == nil { newBelow += max(1, came) }
                 }
             }
             // One on its way (sent from the box): scroll to it. One landing or deleted leaves the reader where they are.
@@ -238,6 +270,7 @@ extension ConversationView {
                     let showing = conversation.message(id) != nil
                     switch await conversation.reveal(id, app: model) {
                     case .shown:
+                        if let message = conversation.message(id), isFolded(message) { unfolded.insert(id) }
                         if !showing { try? await Task.sleep(for: .milliseconds(100)) }
                         withAnimation(.smooth) {
                             proxy.scrollTo("m-\(id)", anchor: .center)
@@ -320,6 +353,7 @@ extension ConversationView {
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
+        .navigationDestination(item: $profile) { ProfileView(id: $0.person.playerID, name: $0.person.username) }
     }
 }
 

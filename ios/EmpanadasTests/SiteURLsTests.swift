@@ -179,7 +179,7 @@ final class SiteURLsTests: XCTestCase {
 
     func testItsOldAddressIsTheSameRequestUnderV2Ios() {
         XCTAssertEqual(SiteURLs.oldNativeAPI(SiteURLs.appDashboard)?.absoluteString,
-                       "https://empanadas.io/v2/ios/dashboard.php")
+                       "https://empanadas.io/v2/ios/dashboard.php?groups=1")
         XCTAssertEqual(SiteURLs.oldNativeAPI(SiteURLs.appSearch("a b", page: 2))?.absoluteString,
                        "https://empanadas.io/v2/ios/search.php?q=a%20b&p=2", "the query goes too")
         XCTAssertEqual(SiteURLs.oldNativeAPI(SiteURLs.appProfile(id: "AB-12"))?.absoluteString,

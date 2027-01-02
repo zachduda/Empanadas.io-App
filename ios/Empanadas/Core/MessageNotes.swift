@@ -14,13 +14,15 @@ enum MessageNote: Hashable {
     /// Two said times this close are said once.
     private static let close: TimeInterval = 120
 
+    /// `partner`: the other player, or the group whose `sender`s the messages name.
     static func all(in messages: [DirectMessage], encrypted: Bool, me: String?, partner: String) -> [Int: [MessageNote]] {
         var places: [UInt32: Int] = [:]
         if let me, messages.contains(where: { $0.stamp != nil }) {
+            let group = messages.contains { $0.sender != nil } ? MessageCrypto.groupContext(partner) : nil
             for message in messages where message.kind == nil {
                 guard let nonce = message.nonce else { continue }
-                places[MessageCrypto.reference(MessageCrypto.Context(sender: message.fromMe ? me : partner, recipient: message.fromMe ? partner : me,
-                                                                     nonce: nonce))] = message.id
+                places[MessageCrypto.reference(MessageCrypto.Context(sender: message.fromMe ? me : message.sender ?? partner,
+                                                                     recipient: group ?? (message.fromMe ? partner : me), nonce: nonce))] = message.id
             }
         }
         var out: [Int: [MessageNote]] = [:]
