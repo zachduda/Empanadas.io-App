@@ -78,13 +78,23 @@ extension ConversationView {
                 Task { await conversation.delete(message, app: model) }
             }
         } message: { _ in
-            Text("It will be deleted for you and \(name).")
+            Text(group == nil ? String(localized: "It will be deleted for you and \(name).") : String(localized: "It will be deleted for everyone in the group."))
         }
-        .confirmationDialog("Delete Conversation with \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmationDialog(DeleteConversationText.title(name, group: group != nil), isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Remove from My Messages") { deleteConversation(deleteMine: false) }
             Button("Delete My Messages Too", role: .destructive) { deleteConversation(deleteMine: true) }
         } message: {
-            Text(DeleteConversationText.message(name))
+            Text(DeleteConversationText.message(name, group: group))
+        }
+        .confirmationDialog(String(localized: "Leave \(name)?"), isPresented: $leaving, titleVisibility: .visible) {
+            Button("Leave Group", role: .destructive) {
+                Task {
+                    conversation.actionError = await conversation.leave(app: model)
+                    if conversation.removed { dismiss() }
+                }
+            }
+        } message: {
+            Text(LeaveGroupText.message(runs: group.map { $0.runs(model.account.me) && $0.count > 1 } ?? false))
         }
         .confirmationDialog("Block \(name)?", isPresented: $confirmingBlock, titleVisibility: .visible) {
             Button("Block", role: .destructive) {
@@ -171,27 +181,29 @@ extension ConversationView {
                 reportNote = ""
                 Task {
                     let filed = await conversation.report(target.message, reason: target.reason, note: note, app: model)
-                    if filed && !conversation.blocked { offeringBlock = true }
+                    reported = target.message.sender.flatMap { group?.people[$0] }
+                    if filed && !conversation.blocked && !conversation.isBlocked(target.message) { offeringBlock = true }
                 }
             }
             Button("Cancel", role: .cancel) { reportNote = "" }
         } message: { target in
+            let name = conversation.writer(of: target.message)
             Text(target.message.hasPhoto
                  ? String(localized: "Report it as \(target.reason.title.lowercased())? We'll take a look, at the photo too, and \(name) won't know who reported it.")
                  : String(localized: "Report it as \(target.reason.title.lowercased())? We'll take a look, and \(name) won't know who reported it."))
         }
         .alert("Thanks for Telling Us", isPresented: $offeringBlock) {
-            Button("Block \(name)", role: .destructive) {
-                Task { await conversation.setBlocked(true, app: model) }
+            Button("Block \(reported?.username ?? name)", role: .destructive) {
+                Task { await conversation.setBlocked(true, reported?.raw, app: model) }
             }
             Button("Not Now", role: .cancel) {}
         } message: {
-            Text("Do you want to block \(name) too? You won't be able to message each other.")
+            Text("Do you want to block \(reported?.username ?? name) too? You won't be able to message each other.")
         }
         .onChange(of: model.messagesErased) { _, _ in closeErased() }
         .closesOnNavigation($gettingHistory)
         .sheet(isPresented: $gettingHistory) {
-            MessageHistoryView(start: historyStart, friend: conversation.canMessage && hasSealed ? name : nil, onAskFriend: {
+            MessageHistoryView(start: historyStart, friend: conversation.canMessage && hasSealed && group == nil ? name : nil, onAskFriend: {
                 gettingHistory = false
                 Task {
                     try? await Task.sleep(for: .milliseconds(600))

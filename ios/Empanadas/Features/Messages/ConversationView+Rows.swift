@@ -139,12 +139,30 @@ extension ConversationView {
             }
             .padding(.vertical, 8)
             .accessibilityElement(children: .combine)
+        case .folded(let messages):
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { folded(messages) }
+                VStack(spacing: 6) { folded(messages) }
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Palette.secondaryText)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
         case .message(let message, let grouping):
             VStack(alignment: message.fromMe ? .trailing : .leading, spacing: 4) {
+                if grouping.named {
+                    Text(conversation.writer(of: message))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.secondaryText)
+                        .lineLimit(1)
+                        .padding(.leading, 13)
+                        .padding(.top, 4)
+                        .accessibilityHidden(true)
+                }
                 if let replyTo = message.replyTo, !message.deleted {
                     quote(replyTo, fromMe: message.fromMe)
                 }
-                Bubble(text: message.hasPhoto ? message.caption : message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
+                Bubble(text: message.hasPhoto ? message.caption : message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: conversation.writer(of: message),
                        muted: message.deleted || message.sealed,
                        highlighted: conversation.editing?.id == message.id || jumpedTo == message.id,
                        joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext,
@@ -155,6 +173,9 @@ extension ConversationView {
                     .contextMenu { messageActions(message) }
                     .accessibilityAction { tapped(message) }
                     .accessibilityActions { voiceOverActions(message) }
+                    .overlay(alignment: .bottomLeading) {
+                        if grouping.faced { face(of: message.sender).offset(x: -Self.faceRoom) }
+                    }
                 if revealed == message.id, let sent = message.sent {
                     Text(sent.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption2)
@@ -189,6 +210,7 @@ extension ConversationView {
                         .padding(.horizontal, 8)
                 }
             }
+            .padding(.leading, message.sender == nil || message.fromMe ? 0 : Self.faceRoom)
             .frame(maxWidth: .infinity, alignment: message.fromMe ? .trailing : .leading)
             .offset(x: swipe.id == message.id ? swipe.offset : 0)
             .overlay(alignment: message.fromMe ? .trailing : .leading) {
@@ -248,7 +270,7 @@ extension ConversationView {
             .frame(maxWidth: .infinity)
         case .seen:
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Label(MessageTime.seen(conversation.seenAt, now: context.date), systemImage: "checkmark")
+                Label(group == nil ? MessageTime.seen(conversation.seenAt, now: context.date) : seenText, systemImage: "checkmark")
             }
                 .font(.caption2)
                 .foregroundStyle(Palette.secondaryText)
@@ -256,9 +278,57 @@ extension ConversationView {
                 .padding(.trailing, 4)
         case .typing:
             TypingBubble()
+                .overlay(alignment: .bottomLeading) {
+                    if group != nil { face(of: conversation.typers.first).offset(x: -Self.faceRoom) }
+                }
+                .padding(.leading, group == nil ? 0 : Self.faceRoom)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("\(name) is typing")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(group == nil ? String(localized: "\(name) is typing") : typingText)
         }
+    }
+
+    // MARK: - In a group
+
+    static let faceRoom: CGFloat = 34
+
+    func face(of raw: String?) -> some View {
+        let person = raw.flatMap { group?.people[$0] }
+        return Button {
+            profile = group?.members.first { $0.id == raw } ?? person.map { MessageGroup.Member(person: $0) }
+        } label: {
+            Avatar(url: person?.pictureURL, size: 28)
+        }
+        .buttonStyle(.plain)
+        .disabled(person?.playerID.isEmpty != false)
+        // Group Info has everyone's.
+        .accessibilityHidden(true)
+    }
+
+    var typingText: String {
+        let names = conversation.typers.map { group?.name(of: $0) ?? name }
+        return names.count < 2 ? String(localized: "\(names.first ?? name) is typing\u{2026}") : String(localized: "\(MessageGroup.list(names)) are typing\u{2026}")
+    }
+
+    private var seenText: String {
+        let readers = conversation.seenMessageID.map { conversation.readers(of: $0) } ?? []
+        if readers.count > 1, readers.count == (group?.count ?? 0) - 1 { return String(localized: "Seen by everyone") }
+        return String(localized: "Seen by \(MessageGroup.list(readers.map { group?.name(of: $0.who) ?? name }))")
+    }
+
+    @ViewBuilder
+    private func folded(_ messages: [DirectMessage]) -> some View {
+        Label(foldedText(messages), systemImage: "hand.raised.fill")
+            .multilineTextAlignment(.center)
+        Button("Show") { withAnimation(.snappy) { unfolded.formUnion(messages.map(\.id)) } }
+            .buttonStyle(.readableBordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+    }
+
+    private func foldedText(_ messages: [DirectMessage]) -> String {
+        let who = messages.first.map { conversation.writer(of: $0) } ?? name
+        return String(localized: "\(messages.count) messages from \(who), who you blocked")
     }
 
     /// Toward the middle.
@@ -423,6 +493,7 @@ extension ConversationView {
 
     func untracedNote(_ message: DirectMessage) -> String {
         if message.fromMe { return String(localized: "Can't be traced to one of your devices.") }
+        let name = conversation.writer(of: message)
         return String(localized: "Can't be traced to one of \(name)'s devices. If that's unexpected, check with \(name).")
     }
 
@@ -430,7 +501,7 @@ extension ConversationView {
         switch note {
         case .plain: return String(localized: "Not encrypted")
         case .time(let date):
-            let when = date.formatted(date: .abbreviated, time: .shortened)
+            let when = date.formatted(date: .abbreviated, time: .shortened), name = conversation.writer(of: message)
             return message.fromMe ? String(localized: "Your device says this was sent \(when).") : String(localized: "\(name)'s device says this was sent \(when).")
         case .order: return String(localized: "Sent after a message that shows below it.")
         }
@@ -489,15 +560,15 @@ extension ConversationView {
 
     func quote(_ id: Int, fromMe: Bool) -> some View {
         let target = conversation.message(id)
-        let who = target.map { $0.fromMe ? String(localized: "You") : name } ?? String(localized: "Reply (noun)", defaultValue: "Reply")
-        let words = target.map { $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? String(localized: "An earlier message")
+        let who = target.map { $0.fromMe ? String(localized: "You") : conversation.writer(of: $0) } ?? String(localized: "Reply (noun)", defaultValue: "Reply")
+        let words = target.map { isFolded($0) ? String(localized: "Message from someone you blocked") : $0.shownText.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? String(localized: "An earlier message")
         return Button { jumpTo = id } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Label(who, systemImage: "arrowshape.turn.up.left.fill")
                     .font(.caption2.weight(.semibold))
                 Text(verbatim: words)
                     .font(.caption)
-                    .oneLineUntilLargeText(2, scale: 1)
+                    .oneLineUntilLargeText(4, scale: 1)
             }
             .foregroundStyle(Palette.secondaryText)
             .padding(.horizontal, 12)
@@ -511,7 +582,32 @@ extension ConversationView {
     }
 
     /// Tapping the viewer's takes it off; theirs adds the same.
+    @ViewBuilder
     func reactionsView(_ message: DirectMessage) -> some View {
+        if let everyone = message.reactions.everyone {
+            WrappingRow(spacing: 4, trailing: message.fromMe) {
+                ForEach(everyone, id: \.emoji) { groupPill(message, $0) }
+            }
+            .frame(maxWidth: 300, alignment: message.fromMe ? .trailing : .leading)
+            .padding(.horizontal, 8)
+        } else {
+            pairReactions(message)
+        }
+    }
+
+    private func groupPill(_ message: DirectMessage, _ shared: MessageReactions.Shared) -> some View {
+        let me = model.account.me
+        let names = (shared.who.contains { $0 == me } ? [String(localized: "You")] : []) + shared.who.filter { $0 != me }.map { group?.name(of: $0) ?? "" }
+        return reactionPill(message, emoji: shared.emoji, mine: message.reactions.mine == shared.emoji, count: shared.who.count,
+                            spoken: String(localized: "\(MessageGroup.list(names, most: 8)) reacted \(shared.emoji)"))
+            .contextMenu {
+                Section("Reacted \(shared.emoji)") {
+                    ForEach(Array(names.enumerated()), id: \.offset) { Text(verbatim: $0.element) }
+                }
+            }
+    }
+
+    private func pairReactions(_ message: DirectMessage) -> some View {
         let r = message.reactions
         let both = r.mine != nil && r.mine == r.theirs
         return HStack(spacing: 4) {
@@ -525,9 +621,9 @@ extension ConversationView {
         .padding(.horizontal, 8)
     }
 
-    func reactionPill(_ message: DirectMessage, emoji: String, mine: Bool, count: Int) -> some View {
-        let spoken = count > 1 ? String(localized: "You and \(name) reacted \(emoji)")
-            : mine ? String(localized: "You reacted \(emoji)") : String(localized: "\(name) reacted \(emoji)")
+    func reactionPill(_ message: DirectMessage, emoji: String, mine: Bool, count: Int, spoken: String? = nil) -> some View {
+        let spoken = spoken ?? (count > 1 ? String(localized: "You and \(name) reacted \(emoji)")
+            : mine ? String(localized: "You reacted \(emoji)") : String(localized: "\(name) reacted \(emoji)"))
         return Button {
             Task { await conversation.react(message, emoji: mine ? "" : emoji, app: model) }
         } label: {
@@ -552,6 +648,11 @@ extension ConversationView {
 
     func devicesHeadline(_ fresh: NewDevices) -> String {
         let mine = fresh.mine > 0 || fresh.mineRecovery
+        if let group, !fresh.who.isEmpty {
+            let names = MessageGroup.list(fresh.who.map { group.name(of: $0) })
+            if mine { return String(localized: "Your devices and \(names)'s changed.") }
+            return fresh.who.count == 1 ? String(localized: "\(names) has a new device.") : String(localized: "\(names) have new devices.")
+        }
         if mine && (fresh.theirs > 0 || fresh.theirsRecovery) { return String(localized: "Your devices and \(name)'s changed.") }
         if mine {
             if fresh.mineRecovery { return String(localized: "Your devices changed.") }
@@ -570,12 +671,19 @@ extension ConversationView {
     /// The site hands out the keys, so a new device is said, not taken without a word.
     func devicesNote(_ fresh: NewDevices) -> String {
         var parts: [String] = []
-        if fresh.theirs > 0 {
-            parts.append(String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
-        }
-        if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
-        if fresh.theirs > 0 || fresh.theirsRecovery {
-            parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+        if let group {
+            if !fresh.who.isEmpty {
+                let names = MessageGroup.list(fresh.who.map { group.name(of: $0) }, most: 8)
+                parts.append(String(localized: "New messages are also encrypted for a new device or backup of \(names). If that's unexpected, check with them before sending anything private."))
+            }
+        } else {
+            if fresh.theirs > 0 {
+                parts.append(String(localized: "\(name) has \(fresh.theirs) new devices. New messages are encrypted for them too."))
+            }
+            if fresh.theirsRecovery { parts.append(String(localized: "\(name) turned on Message Backup, so new messages are also encrypted for their backup.")) }
+            if fresh.theirs > 0 || fresh.theirsRecovery {
+                parts.append(String(localized: "If that's unexpected, check with \(name) before sending anything private."))
+            }
         }
         if fresh.mine > 0 { parts.append(String(localized: "Your account has \(fresh.mine) new devices that can read new messages.")) }
         if fresh.mineRecovery {
@@ -595,6 +703,7 @@ extension ConversationView {
         if message.kind == "e2ee_off" {
             return message.fromMe ? String(localized: "You turned off end-to-end encryption.") : String(localized: "\(name) turned off end-to-end encryption.")
         }
+        if let said = group?.note(message, me: model.account.me ?? MessageStore.owner) { return said }
         // Newer than this app. Not the site's own words for it, which could say anything here.
         return String(localized: "Update the app to see what changed here.")
     }
@@ -603,11 +712,17 @@ extension ConversationView {
         switch message.kind {
         case "e2ee_on": "lock.fill"
         case "e2ee_off": "lock.open.fill"
-        default: "info.circle.fill"
+        default: MessageGroup.symbol(message.kind) ?? "info.circle.fill"
         }
     }
 
     var encryptionNote: String {
+        if let group {
+            let without = group.isMember ? group.withoutKeys : []
+            let all = String(localized: "End-to-end encrypted. Only people in this group can read new messages.")
+            return without.isEmpty ? all
+                : all + " " + String(localized: "Not yet: \(MessageGroup.list(without)). They need to open Messages on the website or an updated app.")
+        }
         let state = switch conversation.e2ee.by ?? "" {
         case "me": String(localized: "End-to-end encryption is on (you turned it on).")
         case "them": String(localized: "End-to-end encryption is on (\(name) turned it on).")

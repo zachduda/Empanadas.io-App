@@ -179,7 +179,7 @@ export const app = {
 				// Only this dialog: not what is behind it too.
 				if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(dismissed); }
 				// Enter from a text box confirms; on a button it is that button's.
-				if (e.key === 'Enter' && !e.isComposing && !ok.disabled && e.target.matches('input:not([type=checkbox])')) { e.preventDefault(); ok.click(); }
+				if (e.key === 'Enter' && !e.isComposing && !ok.disabled && e.target.matches('input:not([type=checkbox], [type=search])')) { e.preventDefault(); ok.click(); }
 			};
 			document.addEventListener('keydown', onKey, true);
 			const no = cancel ? button(cancel, () => close(dismissed)) : null;

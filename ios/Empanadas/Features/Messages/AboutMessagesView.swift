@@ -26,7 +26,7 @@ enum AboutMessages {
 
     static let points: [Point] = [
         Point(symbol: "person.2.fill", color: Palette.friends, title: String(localized: "Just You and Your Friends"),
-              text: String(localized: "Send messages and photos to any player you're friends with. Chats stay between the two of you.")),
+              text: String(localized: "Send messages and photos to any player you're friends with, or start a group. Only the people in a chat can see it.")),
         Point(symbol: "lock.fill", color: .green, title: String(localized: "Private by Default"),
               text: String(localized: "New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Photos always are. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them.")),
         Point(symbol: "key.fill", color: .orange, title: String(localized: "Your Keys Stay With You"),

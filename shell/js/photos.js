@@ -54,7 +54,7 @@ export function photoName(m, them, veiled) {
 	return (m.from_me ? 'Photo you sent' : 'Photo from ' + (them || 'them')) + (veiled ? ', which might be sensitive' : '') + (m.photo.caption ? ': ' + m.photo.caption : '');
 }
 
-// One conversation's. them(): the other player's name. onOpen(m, src): a photo was clicked. onReport(m): Report was, on one that is blurred. One not sent yet goes by its message's nonce.
+// One conversation's. them(m): who sent it, by name. onOpen(m, src): a photo was clicked. onReport(m): Report was, on one that is blurred. One not sent yet goes by its message's nonce.
 export function createPhotos({ scroller, them, onOpen, onReport }) {
 	// A view outlives redraws, so a picture never flashes.
 	const views = new Map();
@@ -67,13 +67,13 @@ export function createPhotos({ scroller, them, onOpen, onReport }) {
 	}, { root: scroller, rootMargin: '600px 0px' });
 
 	function paint(v) {
-		const name = photoName(v.m, them());
+		const name = photoName(v.m, them(v.m));
 		const painted = v.state + '|' + v.src + '|' + name + '|' + !!v.veiled;
 		if (v.painted === painted) return;
 		v.painted = painted;
 		const note = NOTES[v.state];
 		v.box.classList.toggle('veiled', !!v.veiled);
-		v.node.setAttribute('aria-label', v.veiled ? photoName(v.m, them(), true) + '. Show it' : v.src ? name + '. Open' : note ? name + '. ' + note[1] : name);
+		v.node.setAttribute('aria-label', v.veiled ? photoName(v.m, them(v.m), true) + '. Show it' : v.src ? name + '. Open' : note ? name + '. ' + note[1] : name);
 		// Not disabled: it would take the right click with it.
 		v.node.setAttribute('aria-disabled', String(!v.src && v.state !== 'failed'));
 		if (v.src) {

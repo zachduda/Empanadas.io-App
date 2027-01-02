@@ -112,7 +112,7 @@ extension ConversationView {
             Text("Allow Empanadas.io to use the camera in Settings to take photos here.")
         }
         .closesOnNavigation(Binding(get: { viewingPhoto != nil }, set: { if !$0 { viewingPhoto = nil } }))
-        .fullScreenCover(item: $viewingPhoto) { PhotoViewer(message: $0, sender: name) }
+        .fullScreenCover(item: $viewingPhoto) { PhotoViewer(message: $0, sender: conversation.writer(of: $0)) }
         .onChange(of: viewingPhoto.flatMap { conversation.message($0.id)?.deleted } ?? false) { _, deleted in
             if deleted { viewingPhoto = nil }
         }

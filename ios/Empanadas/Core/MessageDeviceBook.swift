@@ -36,6 +36,8 @@ enum MessageDeviceBook {
         var mine: [String]
         /// New, and not said in the conversation yet.
         var unsaid: [String]?
+        /// In a group, whose: by raw uuid, with `theirs` empty.
+        var who: [String: [String]]?
     }
 
     /// The last copy read or written and what it decoded to. A conversation polls every few seconds and each poll asked for the whole book twice and wrote it back unchanged; now it is decoded only when the stored bytes differ (UserDefaults keeps them in memory, so comparing is cheap) and written only when an entry changed.
@@ -71,8 +73,56 @@ enum MessageDeviceBook {
     static func theirs(account: Int) -> [String: [String]] {
         let prefix = String(account) + ":"
         var out: [String: [String]] = [:]
-        for (slot, entry) in book() where slot.hasPrefix(prefix) { out[String(slot.dropFirst(prefix.count))] = entry.theirs }
+        for (slot, entry) in book() where slot.hasPrefix(prefix) {
+            let with = String(slot.dropFirst(prefix.count))
+            guard let who = entry.who else { out[with] = entry.theirs; continue }
+            for (member, devices) in who { out[MessagePreviewStore.slot(group: with, member: member)] = devices }
+        }
         return out
+    }
+
+    @MainActor
+    static func known(account: Int, group: String) -> (who: [String: [String]], mine: [String]) {
+        let entry = book()[String(account) + ":" + group]
+        return (entry?.who ?? [:], entry?.mine ?? [])
+    }
+
+    /// newDevices() for everyone in a group, said by whose they are. Not for someone who was just added.
+    @MainActor
+    static func newDevices(account: Int, group: String, keys: [String: [MessageKeys.Device]], me: String?, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
+        var all = book()
+        let slot = String(account) + ":" + group
+        let was = all[slot]
+        let waiting = Set(was?.unsaid ?? [])
+        func fresh(_ list: [MessageKeys.Device], _ seen: [String]?) -> [MessageKeys.Device] {
+            guard let seen else { return [] }
+            return list.filter { $0.device != own && !ownRecovery.contains($0.device) && (waiting.contains($0.device) || !seen.contains($0.device)) }
+        }
+        var who = was?.who ?? [:]
+        var mine = was?.mine ?? []
+        var newMine: [MessageKeys.Device] = []
+        var theirs: [String: [String]] = [:]
+        for (member, list) in keys {
+            if member == me {
+                newMine = fresh(list, was?.mine)
+                mine = Array((mine + list.map(\.device).filter { $0 != own && !mine.contains($0) }).suffix(40))
+            } else {
+                let had = who[member]
+                let new = fresh(list, had)
+                if !new.isEmpty { theirs[member] = new.map(\.device) }
+                who[member] = Array(((had ?? []) + list.map(\.device).filter { !(had ?? []).contains($0) }).suffix(40))
+            }
+        }
+        let unsaid = Set(theirs.values.joined() + newMine.map(\.device)).sorted()
+        let now = Entry(theirs: [], mine: mine, unsaid: unsaid.isEmpty ? nil : unsaid, who: who)
+        if now != was {
+            all[slot] = now
+            save(all)
+            MessagePreviews.sync()
+        }
+        guard !unsaid.isEmpty else { return nil }
+        return NewDevices(theirs: theirs.count, mine: newMine.filter { $0.recovery != true }.count,
+                          mineRecovery: newMine.contains { $0.recovery == true }, who: theirs.keys.sorted())
     }
 
     /// Nil the first time. What is seen now is remembered, and new ones come back until taken(): a search or a reply from a notification asks for the keys too, and shows nothing.

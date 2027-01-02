@@ -35,6 +35,9 @@ enum DemoLaunch {
             case "conversation":
                 model.selectedTab = .messages
                 model.messagesPath.append(MessagesRoute.conversation(id: DemoData.palID, name: "pal"))
+            case "group":
+                model.selectedTab = .messages
+                model.messagesPath.append(MessagesRoute.conversation(id: DemoData.groupID, name: nil))
             default: break
             }
             return model
@@ -71,6 +74,7 @@ enum DemoData {
     /// Not a friend any more.
     static let strangerID = "88888888-8888-8888-8888-888888888888"
     private static let meID = "11111111111111111111111111111111"
+    static let groupID = "99999999-9999-9999-9999-999999999999"
 
     /// One pal sent, sealed as theirs are.
     static let photoID = 497
@@ -190,9 +194,11 @@ enum DemoData {
              "last": ["id": 500 - minutesAgo, "from_me": fromMe, "preview": preview, "sent": now - minutesAgo * 60,
                       "read": fromMe || unread == 0] as [String: Any]]
         }
-        return ["ok": true, "api": 1, "unread": 2, "blocked": [] as [Any], "max_length": 1000, "csrf": "fixture",
+        return ["ok": true, "api": 1, "unread": 5, "blocked": [] as [Any], "max_length": 1000, "csrf": "fixture",
+                "groups": ["max": 20, "name_length": 40],
                 "conversations": [
                     row(friends[0], "race you to 25? loser buys empanadas", minutesAgo: 3, fromMe: false, unread: 2),
+                    groupRow,
                     row(friends[1], "gg, that last ascension was wild", minutesAgo: 95, fromMe: true, unread: 0),
                     row(friends[2], "see you on the leaderboard 👀", minutesAgo: 60 * 30, fromMe: false, unread: 0),
                 ]]
@@ -200,6 +206,7 @@ enum DemoData {
 
     private static func messages(with playerID: String?) -> [String: Any] {
         guard let playerID else { return inbox }
+        if PlayerID.same(playerID, groupID) { return group }
         guard PlayerID.same(playerID, strangerID) else { return conversation }
         var with = friend("jellybean", strangerID, state: nil, label: nil)
         with["relation"] = "none"
@@ -232,6 +239,87 @@ enum DemoData {
         reply["me"] = meID
         reply["photos"] = ["max_bytes": 1_884_188, "webp": true] as [String: Any]
         reply["keys"] = ["mine": [["device": myKey.device, "key": myKey.publicKey]], "theirs": [["device": palKey.device, "key": palKey.publicKey]]]
+        return reply
+    }
+
+    // MARK: A group
+
+    private static let crewKeys: [String: MessageCrypto.DeviceKey] = [
+        meID: myKey, raw(0): palKey, raw(1): MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey()),
+        raw(3): MessageCrypto.DeviceKey(privateKey: P256.KeyAgreement.PrivateKey()),
+    ]
+
+    private static func raw(_ friend: Int) -> String { PlayerID.raw(friends[friend]["id"] as? String ?? "") ?? "" }
+
+    private static var groupWith: [String: Any] {
+        ["id": groupID, "username": "Flappy Fridays", "relation": "group", "pfp": "", "default_pfp": true]
+    }
+
+    private static var groupRow: [String: Any] {
+        let last: [String: Any] = ["id": 489, "from_me": false, "preview": "who's in for tonight?", "sent": Int(Date().timeIntervalSince1970) - 11 * 60,
+                                   "read": false, "sender": raw(1), "sender_name": "spinmaster"]
+        let shape: [String: Any] = ["id": groupID, "name": "Flappy Fridays", "state": "member", "count": 5, "members": Array(friends[0...2])]
+        return ["with": groupWith, "group": shape, "last": last, "unread": 3, "can_message": true, "reason": NSNull()]
+    }
+
+    /// Pal runs it, flapjack has no device yet, and the player blocked towerqueen.
+    private static var group: [String: Any] {
+        let now = Int(Date().timeIntervalSince1970)
+        func message(_ id: Int, _ text: String, minutesAgo: Int, from sender: String, _ more: [String: Any] = [:]) -> [String: Any] {
+            let nonce = "demo-group-\(id)"
+            let context = MessageCrypto.Context(sender: sender, recipient: MessageCrypto.groupContext(groupID), nonce: nonce)
+            let devices = crewKeys.values.map { MessageKeys.Device(device: $0.device, key: $0.publicKey) }
+            let cipher = crewKeys[sender].flatMap { try? MessageCrypto.seal(text, for: devices, from: $0, context: context) }
+            let message: [String: Any] = ["id": id, "from_me": sender == meID, "sender": sender, "cipher": cipher ?? "{}", "nonce": nonce,
+                                          "sent": now - minutesAgo * 60, "read": id < 487]
+            return message.merging(more) { $1 }
+        }
+        func note(_ id: Int, _ kind: String, minutesAgo: Int, by sender: String, _ more: [String: Any]) -> [String: Any] {
+            let note: [String: Any] = ["id": id, "from_me": sender == meID, "sender": sender, "kind": kind, "text": "", "sent": now - minutesAgo * 60, "read": true]
+            return note.merging(more) { $1 }
+        }
+        func reactions(_ mine: String?, _ all: [(String, [String])]) -> [String: Any] {
+            let everyone = all.map { ["emoji": $0.0, "who": $0.1] as [String: Any] }
+            return ["reactions": ["mine": mine.map { $0 as Any } ?? NSNull(), "theirs": NSNull(), "all": everyone] as [String: Any]]
+        }
+        let messages: [[String: Any]] = [
+            note(478, "group_created", minutesAgo: 27 * 60, by: raw(0), ["who": [meID, raw(1), raw(3)]]),
+            note(479, "group_renamed", minutesAgo: 27 * 60 - 1, by: raw(0), ["name": "Flappy Fridays"]),
+            message(480, "ok everyone, same time as last week?", minutesAgo: 26 * 60, from: raw(0)),
+            message(481, "I'll bring the empanadas 🥟", minutesAgo: 26 * 60 - 4, from: meID, reactions(nil, [("❤️", [raw(0), raw(1)]), ("🔥", [raw(3)])])),
+            note(482, "group_added", minutesAgo: 25 * 60, by: raw(1), ["who": [raw(2)]]),
+            message(483, "I can't even get past 20", minutesAgo: 22, from: raw(3), ["blocked": true]),
+            message(484, "this game is rigged", minutesAgo: 21, from: raw(3), ["blocked": true]),
+            message(485, "my best is 41, good luck", minutesAgo: 18, from: meID, ["reply_to": 480]),
+            message(487, "41?? how", minutesAgo: 14, from: raw(0), reactions("😂", [("😂", [meID, raw(1)])])),
+            message(488, "practice", minutesAgo: 12, from: raw(1)),
+            message(489, "who's in for tonight?", minutesAgo: 11, from: raw(1)),
+        ]
+        var everyone: [[String: Any]] = []
+        var keys: [String: Any] = [:]
+        let me = friend("tester", "11111111-1111-1111-1111-111111111111", state: nil, label: nil)
+        for (index, person) in ([me] + friends).enumerated() {
+            let id = PlayerID.raw(person["id"] as? String ?? "") ?? ""
+            let blocked = index == 4
+            let more: [String: Any] = ["relation": index == 0 ? "self" : blocked ? "none" : "friends", "me": index == 0, "owner": index == 1, "blocked": blocked,
+                                       "has_keys": crewKeys[id] != nil, "joined": now - 27 * 3600]
+            everyone.append(person.merging(more) { $1 })
+            if let key = crewKeys[id] { keys[id] = [["device": key.device, "key": key.publicKey]] }
+        }
+        var shape: [String: Any] = ["id": groupID, "name": "Flappy Fridays", "state": "member", "owner": raw(0), "count": 5, "max": 20]
+        shape["tag"] = "demo"
+        shape["members"] = everyone
+        shape["keys"] = keys
+        var reply: [String: Any] = ["ok": true, "api": 1, "can_message": true, "reason": NSNull(), "blocked": false, "has_more": false,
+                                    "seen_up_to": 0, "max_length": 1000, "csrf": "screenshots", "typing": true]
+        reply["typing_who"] = [raw(0)]
+        reply["with"] = groupWith
+        reply["group"] = shape
+        reply["messages"] = messages
+        reply["now"] = now
+        reply["me"] = meID
+        reply["e2ee"] = ["on": true, "by": NSNull()] as [String: Any]
+        reply["photos"] = ["max_bytes": 1_884_188, "webp": true] as [String: Any]
         return reply
     }
 

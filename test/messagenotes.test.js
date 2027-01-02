@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('assert');
-const { createMessageNotes, MAX_NOTES } = require('../lib/messagenotes');
+const { createMessageNotes, isNews, MAX_NOTES } = require('../lib/messagenotes');
 
 const failures = [];
 
@@ -41,6 +41,17 @@ const row = (id, last, unread, deleted = false) => ({ with: { id }, last: { id: 
 		const n = note();
 		notes.add(n, [row(ANA, 10, 1)]);
 		await notes.retire([Object.assign(row(ANA, 10, 1), { marked_unread: true })]);
+		assert.strictEqual(n.closed, true);
+	});
+
+	await check('added to a group, which only marks it unread: it stays until that is read', async () => {
+		const notes = createMessageNotes({ thread: () => null });
+		const n = note();
+		const added = (unread) => ({ with: { id: ANA }, group: {}, last: { id: 10, kind: 'group_added' }, unread, marked_unread: unread > 0 });
+		notes.add(n, [added(1)]);
+		await notes.retire([added(1)]);
+		assert.strictEqual(n.closed, false);
+		await notes.retire([added(0)]);
 		assert.strictEqual(n.closed, true);
 	});
 
@@ -92,6 +103,18 @@ const row = (id, last, unread, deleted = false) => ({ with: { id }, last: { id: 
 		notes.add(n, [row(ANA, 10, 3)]);
 		await notes.retire([row(ANA, 11, 2)]);
 		assert.strictEqual(n.closed, false);
+	});
+
+	await check('what is news: messages, being added, and what came behind a group\'s note or someone blocked', () => {
+		const ME = 'a1'.repeat(16), g = (unread, last, marked) => ({ group: {}, unread, marked_unread: !!marked, last });
+		const added = { kind: 'group_added', who: ['a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1'] };
+		const cases = [
+			[{ unread: 1, last: {} }, 0, true], [{ unread: 1, marked_unread: true, last: {} }, 0, false], [{ unread: 0, last: {} }, 0, false],
+			[g(1, {}), 0, true], [g(1, added, true), undefined, true], [g(1, { kind: 'group_added', who: ['b2'.repeat(16)] }), 1, false],
+			[g(2, { kind: 'group_renamed' }), 1, true], [g(2, { kind: 'group_renamed' }), 2, false], [g(1, { blocked: true }), 0, true], [g(1, { blocked: true }), 1, false],
+			[g(1, { kind: 'group_renamed' }, true), 0, false], [g(1, { kind: 'group_renamed' }, true), undefined, true]
+		];
+		for (const [c, before, news] of cases) assert.strictEqual(isNews(c, ME, before), news, JSON.stringify([c, before]));
 	});
 
 	await check('signing out takes them all off, and only so many are kept', async () => {

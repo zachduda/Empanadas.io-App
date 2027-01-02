@@ -27,7 +27,7 @@ const badge = require('./lib/badge');
 const background = require('./lib/background');
 const jsonfile = require('./lib/jsonfile');
 const signin = require('./lib/signin');
-const { createMessageNotes } = require('./lib/messagenotes');
+const { createMessageNotes, addedIn, isNews } = require('./lib/messagenotes');
 const { createApi, ApiError, isPasskeyLink } = require('./lib/api');
 const macPasskeys = require('./lib/macpasskeys');
 const { createKeyStore } = require('./lib/dmkeys');
@@ -750,6 +750,7 @@ function forgetNotices() {
 	pendingFriends = 0;
 	unreadMessages = 0;
 	lastMessageId = null;
+	groupUnread.clear();
 	friendsAskedAt = 0;
 	scoresAskedAt = 0;
 	postAskedAt = 0;
@@ -765,7 +766,7 @@ function forgetNotices() {
 function errorOf(err) {
 	if (err instanceof ApiError) {
 		return Object.assign({ code: err.code, message: err.message }, Number.isInteger(err.status) ? { status: err.status } : {},
-			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {}, err.kept ? { kept: true } : {}, err.retryAfter ? { retryAfter: err.retryAfter } : {});
+			Number.isInteger(err.attemptsLeft) ? { attemptsLeft: err.attemptsLeft } : {}, err.kept ? { kept: true } : {}, err.retryAfter ? { retryAfter: err.retryAfter } : {}, err.who ? { who: err.who } : {});
 	}
 	return { code: 'unknown', message: (err && err.message) || 'Something went wrong.' };
 }
@@ -879,7 +880,7 @@ async function searchMessages({ q, id, before, refresh }) {
 		seen.add(r.id);
 		results.push({
 			with: Object.assign({ id: r.player, username: '', pfp: null }, r.who || {}),
-			message: { id: r.id, from_me: r.from_me, text: r.text, sent: r.sent, encrypted: true },
+			message: Object.assign({ id: r.id, from_me: r.from_me, text: r.text, sent: r.sent, encrypted: true }, r.sender ? { sender: r.sender, sender_name: r.sender_name } : null),
 			local: true
 		});
 	}
@@ -1126,6 +1127,11 @@ const ACTIONS = {
 	keptWrite: async (p) => ({ saved: isSignedIn() && dmCache.keep(p.data) }),
 	blockPlayer: (p) => api.blockPlayer(p.id, p.block === true),
 	muteConversation: (p) => api.muteConversation(p.id, p.for),
+	createGroup: (p) => api.createGroup(p.members, p.name, p.nonce),
+	addToGroup: (p) => api.addToGroup(p.id, p.members),
+	removeFromGroup: (p) => api.removeFromGroup(p.id, p.member),
+	renameGroup: (p) => api.renameGroup(p.id, p.name),
+	leaveGroup: (p) => api.leaveGroup(p.id),
 	hideConversation: async (p) => {
 		const reply = await api.hideConversation(p.id, p.delete === true);
 		// Deleted for both: not kept or found on this computer either.
@@ -1409,6 +1415,9 @@ async function checkDevices(inbox) {
 	}
 }
 
+// Each group's unread when last seen.
+const groupUnread = new Map();
+
 // The badge, and a notification for a message newer than any shown: sender and words for one conversation, a count for more.
 function afterConversations(body) {
 	const list = body && Array.isArray(body.conversations) ? body.conversations : null;
@@ -1416,7 +1425,8 @@ function afterConversations(body) {
 	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	messageNotes.retire(list);
 	checkDevices(body);
-	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && Number(c.unread) > 0 && !c.marked_unread);
+	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && isNews(c, body.me, groupUnread.get(c.with.id)));
+	for (const c of list) if (c && c.with && c.group) groupUnread.set(c.with.id, c.marked_unread ? 0 : Number(c.unread) || 0);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	const known = lastMessageId;
 	lastMessageId = Math.max(known || 0, newest);
@@ -1425,22 +1435,26 @@ function afterConversations(body) {
 	if (!fresh.length) return;
 	const conversations = fresh.map((c) => c.with.id);
 	const c = fresh[0];
-	const name = String(c.with.username || 'A friend');
+	const name = String(c.with.username || (c.group ? 'a group' : 'A friend'));
+	const writer = String(c.last.sender_name || 'Someone');
+	const added = !!c.group && addedIn(c) && !!c.marked_unread, behind = !!c.group && !added && !!(c.last.kind || c.last.blocked);
+	const many = fresh.length + (fresh.some((f) => f.group) ? ' conversations' : ' friends');
 	if (gameInFront()) {
-		toast('New message' + (fresh.length === 1 ? ' from ' + name : 's from ' + fresh.length + ' friends') + '.', 'info');
+		toast(fresh.length > 1 ? 'New messages from ' + many + '.' : added ? writer + ' added you to ' + name + '.' : 'New message ' + (c.group ? 'in ' : 'from ') + name + '.', 'info');
 		return;
 	}
 	// Never an encrypted conversation's words (as on iPhone), nor any with Message Previews off.
-	const words = !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
+	const words = behind ? (c.marked_unread ? 'You were added to this group.' : 'New messages.') : c.group ? writer + (added ? ' added you to this group.' : ' sent a message.') : !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
+	const from = behind ? null : c.group ? (c.group.members || []).find((m) => m && m.id === c.last.sender) : c.with;
 	const notice = fresh.length === 1
-		? { kind: 'messages', group: 'dm-' + c.with.id, title: name, body: words, picture: c.with.pfp || null, route: { screen: 'messages', id: c.with.id } }
-		: { kind: 'messages', group: 'messages', title: 'New Messages', body: 'From ' + fresh.length + ' friends.', route: { screen: 'messages' } };
+		? { kind: 'messages', group: 'dm-' + c.with.id, title: name, body: words, picture: (from && from.pfp) || null, route: { screen: 'messages', id: c.with.id } }
+		: { kind: 'messages', group: 'messages', title: 'New Messages', body: 'From ' + many + '.', route: { screen: 'messages' } };
 	if (inFront()) {
 		banner(Object.assign({ conversations }, notice));
 		return;
 	}
 	const message = Number(c.last.id) || 0;
-	messageNotes.add(notify(fresh.length === 1 ? Object.assign({ about: { message: { to: c.with.id, name: c.with.username, message } } }, notice) : notice), fresh);
+	messageNotes.add(notify(fresh.length === 1 && !added ? Object.assign({ about: { message: { to: c.with.id, name: c.with.username, message } } }, notice) : notice), fresh);
 }
 
 function setBadge(count) {

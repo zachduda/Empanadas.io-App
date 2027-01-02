@@ -1509,6 +1509,24 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-conv.unread .preview { color: var(--text); font-weight: 600; }
 .dm-conv .count { flex: 0 0 auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent-fill); color: var(--accent-ink); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 
+.dm-group-av { position: relative; flex: 0 0 auto; display: block; width: 32px; height: 32px; }
+.dm-group-av.md { width: 44px; height: 44px; }
+.dm-group-av .avatar { position: absolute; width: 68%; height: 68%; top: 0; left: 0; }
+.dm-group-av .avatar:last-child { top: auto; left: auto; right: 0; bottom: 0; box-shadow: 0 0 0 2px var(--surface); }
+.dm-group-av.one .avatar { width: 100%; height: 100%; box-shadow: none; }
+.dm-group-av > .icon { width: 100%; height: 100%; padding: 22%; border-radius: 50%; background: var(--fill); color: var(--muted); }
+.dm-face { flex: 0 0 28px; width: 28px; height: 28px; align-self: flex-end; margin-right: 2px; }
+.dm-face .avatar { width: 28px; height: 28px; }
+.dm-sender { max-width: 100%; margin: 2px 13px 2px; font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-thread.group :is(.dm-untraced, .dm-note, .dm-edited):not(.me) { margin-left: 42px; }
+.dm-pick-list { max-height: min(320px, 40vh); overflow-y: auto; margin-top: 8px; }
+.dm-picking .field + .field { margin-top: 8px; }
+.dm-pick { display: flex; align-items: center; gap: 11px; padding: 7px 8px; border-radius: 12px; cursor: pointer; }
+.dm-pick:hover, .dm-pick:focus-within { background: var(--fill); }
+.dm-pick .name { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.modal .dm-pick-count { margin: 10px 2px 0; font-size: 12.5px; }
+
 .dm-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 .dm-empty { margin: auto; }
 .dm-empty > .icon { width: 40px; height: 40px; margin-bottom: 10px; opacity: .5; }
@@ -1582,7 +1600,11 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-devices .icon { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
 .dm-event { align-self: center; display: flex; align-items: center; gap: 6px; margin: 10px 0; padding: 4px 12px; border-radius: 12px;
 	background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; }
-.dm-event .icon { width: 13px; height: 13px; }
+.dm-event .icon { flex: none; width: 13px; height: 13px; }
+.dm-event .link, .dm-group-info .link { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dm-event .link { text-decoration: underline; }
+.dm-group-info .link { align-self: flex-start; max-width: 100%; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-group-info .link:hover { text-decoration: underline; }
 .dm-editing { display: flex; align-items: center; gap: 8px; padding: 8px 18px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
 .dm-editing .icon { width: 13px; height: 13px; }
 .dm-offline { margin: 8px 14px 0; flex: none; }
@@ -1634,6 +1656,7 @@ button.dm-conv.active, button.dm-conv.active:hover { background: var(--accent-so
 .dm-attached-one button svg { width: 12px; height: 12px; }
 .dm-main.dropping::after { content: 'Drop to send'; position: absolute; inset: 10px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface) 86%, transparent); font-weight: 700; pointer-events: none; }
 .dm-field.field { flex: 1; min-height: 36px; height: 36px; max-height: 160px; padding: 7px 14px; border-radius: 18px; resize: none; line-height: 1.4; }
+.dm-field::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dm-count { align-self: center; font-size: 11.5px; color: var(--muted); }
 .dm-count.over { color: var(--danger); font-weight: 700; }
 .dm-send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent-fill); color: var(--accent-ink); }

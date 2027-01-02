@@ -318,6 +318,11 @@ enum MessageCrypto {
         return Stamp(time: number(bytes[16..<20]), own: number(bytes[20..<24]), other: number(bytes[24..<28]))
     }
 
+    /// Who a group's messages are sealed as being for, so one never passes for a message between two players (dmGroupContext() on the site).
+    static func groupContext(_ id: String) -> String {
+        hex(SHA256.hash(data: Data(("empanadas-dm/group\n" + Context.player(id)).utf8)).prefix(16))
+    }
+
     private static func hex(_ bytes: some Sequence<UInt8>) -> String {
         bytes.map { String(format: "%02x", $0) }.joined()
     }

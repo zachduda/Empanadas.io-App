@@ -153,6 +153,7 @@ final class InboxModel {
             inbox = fresh
             error = nil
             if let settings = fresh.settings { MessageSettings.known = settings }
+            MessageGroup.Limits.known = fresh.groups
             MessageCache.save(.init(conversations: fresh.conversations, hasMore: fresh.hasMore, next: fresh.next),
                               generation: generation)
             app.setUnreadMessages(fresh.unread)
@@ -240,6 +241,20 @@ final class InboxModel {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             actionError = error.localizedDescription
+        }
+    }
+
+    /// Out of a group, which then leaves the list.
+    func leave(_ conversation: Conversation, app: AppModel) async {
+        do {
+            let unread = try await app.account.leaveGroup(conversation.with.playerID)
+            Haptics.play("success")
+            app.leftGroup(conversation.with.playerID)
+            app.setUnreadMessages(unread)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = MessageRefusal.groupChangeText(error) { _ in nil }
         }
     }
 
@@ -775,6 +790,11 @@ enum MessageDrafts {
 final class ConversationModel {
     let playerID: String
     private(set) var with: MessagePerson?
+    /// When it is one: `with` is then the group itself.
+    private(set) var group: MessageGroup?
+    /// In a group: how far each has read, and who is typing (raw uuids).
+    private(set) var seen: [GroupSeen] = []
+    private(set) var typers: [String] = []
     private(set) var messages: [DirectMessage] = [] {
         didSet {
             revision &+= 1
@@ -806,7 +826,7 @@ final class ConversationModel {
     static let pageSize = 50
     private(set) var seenUpTo = 0
     private(set) var canMessage = false
-    /// not_friends, blocked, unavailable, unverified.
+    /// not_friends, blocked, unavailable, unverified; of a group left, removed, alone.
     private(set) var reason: String?
     private(set) var blocked = false
     private(set) var e2ee = ConversationEncryption()
@@ -935,6 +955,7 @@ final class ConversationModel {
         draft = MessageDrafts.load(playerID)
         if let copy = MessageCache.thread(playerID) {
             with = copy.since?.isFresh(for: MessagePerson.presenceLife) == true ? copy.with : copy.with.withoutPresence
+            group = copy.group
             canMessage = copy.canMessage
             reason = copy.reason
             e2ee = copy.e2ee ?? ConversationEncryption()
@@ -971,6 +992,22 @@ final class ConversationModel {
 
     var title: String { with?.username ?? String(localized: "Messages") }
 
+    /// In a group: from someone the viewer blocked.
+    func isBlocked(_ message: DirectMessage) -> Bool {
+        guard !message.fromMe, message.kind == nil, let group else { return false }
+        return group.members.first { $0.id == message.sender }?.isBlocked ?? message.blocked
+    }
+
+    /// Who wrote it, by name.
+    func writer(of message: DirectMessage) -> String {
+        group.map { $0.name(of: message.sender) } ?? title
+    }
+
+    private func words(for refusal: MessageRefusal) -> String {
+        group == nil ? MessageRefusal.text(refusal.reason, name: with?.username ?? "", maxLength: maxLength)
+            : MessageRefusal.groupText(refusal.reason, maxLength: maxLength)
+    }
+
     /// Photos picked, and not set aside by an edit.
     var isSendingPhotos: Bool { editing == nil && !photos.items.isEmpty }
 
@@ -990,8 +1027,14 @@ final class ConversationModel {
 
     var seenMessageID: Int? {
         // Not a deleted one: the site doesn't count those as seen. Only at the newest.
-        guard pending.isEmpty, !hasNewer, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe, seenUpTo >= newest.id else { return nil }
+        guard pending.isEmpty, !hasNewer, let newest = messages.last(where: { $0.kind == nil && !$0.deleted }), newest.fromMe,
+              seenUpTo >= newest.id || seen.contains(where: { $0.upTo >= newest.id }) else { return nil }
         return newest.id
+    }
+
+    /// Who in the group has read it.
+    func readers(of id: Int) -> [GroupSeen] {
+        seen.filter { $0.upTo >= id }
     }
 
     func load(app: AppModel) async {
@@ -1022,7 +1065,7 @@ final class ConversationModel {
                 }
                 scheduleSave()
                 if unreadFrom == nil {
-                    unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted })?.id ?? 0
+                    unreadFrom = messages.first(where: { !$0.fromMe && !$0.read && $0.kind == nil && !$0.deleted && !isBlocked($0) })?.id ?? 0
                 }
             }
             resendUnsent(app: app)
@@ -1072,7 +1115,7 @@ final class ConversationModel {
                 quietAppend = fillingIn
                 // One assignment: each change to the array saves and notifies.
                 messages = (messages + fresh).sorted { $0.id < $1.id }
-                if fresh.contains(where: { !$0.fromMe }) && !fillingIn { Haptics.play("light") }
+                if fresh.contains(where: { !$0.fromMe && !isBlocked($0) }) && !fillingIn { Haptics.play("light") }
                 dropArrived()
             }
             // The site answered, though the system may never have said the connection went or came back.
@@ -1255,6 +1298,9 @@ final class ConversationModel {
         update(\.blocked, thread.blocked)
         update(\.seenUpTo, thread.seenUpTo)
         update(\.seenAt, thread.seenAt)
+        update(\.group, thread.group)
+        update(\.seen, thread.seen)
+        update(\.typers, thread.typingWho)
         update(\.theyAreTyping, thread.canMessage && thread.typing)
         update(\.muted, thread.muted)
         update(\.reactionChoices, thread.reactions)
@@ -1273,7 +1319,7 @@ final class ConversationModel {
         if e2ee.on && !wasOn {
             // By either player: there may be more to seal now.
             sealPausedUntil = .distantPast
-            if thread.plainLeft == nil { plainLeft = -1 }
+            if thread.plainLeft == nil && thread.group == nil { plainLeft = -1 }
         }
         update(\.newDevices, thread.newDevices)
         if let asks = thread.restore { update(\.restore, asks) }
@@ -1345,7 +1391,7 @@ final class ConversationModel {
                                            photos: Dictionary(all.compactMap { message in message.photo.map { (message.id, $0) } }, uniquingKeysWith: { $1 }),
                                            brokenPhotos: all.filter(\.photoBroken).map(\.id),
                                            stamps: Dictionary(all.compactMap { message in message.stamp.map { (message.id, $0) } }, uniquingKeysWith: { $1 }),
-                                           photoBytes: photoBytes, photosWebP: photosWebP)
+                                           photoBytes: photoBytes, photosWebP: photosWebP, group: group)
         MessageCache.save(copy, for: playerID, generation: generation)
     }
 
@@ -1516,7 +1562,7 @@ final class ConversationModel {
 
     func attach(_ pictures: [PhotoDraft.Picture]) {
         guard takesPhotos else { return }
-        guard hasTheirKeys else { return photoProblem(MessageRefusal.text("no_photo_keys", name: with?.username ?? "")) }
+        guard hasTheirKeys else { return photoProblem(words(for: MessageRefusal(reason: "no_photo_keys"))) }
         photos.add(pictures, maxBytes: photoBytes, webp: photosWebP) { [weak self] in self?.photoProblem($0) }
     }
 
@@ -1745,7 +1791,7 @@ final class ConversationModel {
             if let shown = pending.first(where: { $0.nonce == saved.nonce }) { return shown }
             var message = saved
             if let refused = saved.refused {
-                message.failed = MessageRefusal.text(refused, name: with?.username ?? "", maxLength: maxLength)
+                message.failed = words(for: MessageRefusal(reason: refused))
                 message.stale = true
             } else if saved.at < stale {
                 message.failed = String(localized: "Not sent yet.")
@@ -1801,9 +1847,9 @@ final class ConversationModel {
                 canMessage = false
                 reason = refusal.reason
             }
+            if let changed = refusal?.group { group = changed }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            let words = refusal.map { MessageRefusal.text($0.reason, name: with?.username ?? "", maxLength: maxLength) }
-                ?? error.localizedDescription
+            let words = refusal.map(words(for:)) ?? error.localizedDescription
             if let index = pending.firstIndex(where: { $0.id == message.id }) {
                 pending[index].failed = words
                 pending[index].refused = refusal?.isFinal == true ? refusal?.reason : nil
@@ -1837,7 +1883,7 @@ final class ConversationModel {
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         let ticket = (reacting[message.id]?.ticket ?? 0) + 1
         reacting[message.id] = (ticket, reacting[message.id]?.before ?? messages[index].reactions)
-        messages[index].reactions.mine = emoji.isEmpty ? nil : emoji
+        messages[index].reactions = messages[index].reactions.reacting(emoji.isEmpty ? nil : emoji, me: app.account.me)
         Haptics.play("light")
         do {
             let updated = try await app.account.react(to: message.id, with: playerID, emoji: emoji)
@@ -1853,7 +1899,7 @@ final class ConversationModel {
             Haptics.play("error")
             if let index = messages.firstIndex(where: { $0.id == message.id }) { messages[index].reactions = asked.before }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
+            actionError = (error as? MessageRefusal).map(words(for:))
                 ?? error.localizedDescription
         }
     }
@@ -1918,7 +1964,7 @@ final class ConversationModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
+            actionError = (error as? MessageRefusal).map(words(for:))
                 ?? error.localizedDescription
         }
     }
@@ -2023,7 +2069,7 @@ final class ConversationModel {
             if let reason = (error as? MessageRefusal)?.reason, Consent.reasons.contains(reason) {
                 consent = Consent(reason: reason, what: .edit(message, text))
             } else {
-                actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
+                actionError = (error as? MessageRefusal).map(words(for:))
                     ?? error.localizedDescription
             }
             // Being edited again already: its box has the words.
@@ -2099,6 +2145,53 @@ final class ConversationModel {
         }
     }
 
+    // MARK: - Groups
+
+    /// What went wrong, or nil once the group is as asked. `names`: of those it asks about who aren't in it yet.
+    func change(app: AppModel, names: [String: String] = [:], _ ask: @MainActor (AccountAPI, String) async throws -> GroupChange) async -> String? {
+        guard !working else { return nil }
+        working = true
+        defer { working = false }
+        do {
+            let change = try await ask(app.account, playerID)
+            with = change.with
+            group = change.group
+            canMessage = change.canMessage
+            reason = change.reason
+            scheduleSave()
+            Haptics.play("success")
+            app.conversationChanges += 1
+            // For its note.
+            Task { await poll(app: app) }
+            return nil
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            if let changed = (error as? MessageRefusal)?.group { group = changed }
+            let known = group
+            return MessageRefusal.groupChangeText(error) { names[$0] ?? known?.people[$0]?.username }
+        }
+    }
+
+    /// Nil once out of it.
+    func leave(app: AppModel) async -> String? {
+        guard !working else { return nil }
+        working = true
+        defer { working = false }
+        do {
+            let unread = try await app.account.leaveGroup(playerID)
+            Haptics.play("success")
+            erased()
+            app.leftGroup(playerID)
+            app.setUnreadMessages(unread)
+            return nil
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            return MessageRefusal.groupChangeText(error) { _ in nil }
+        }
+    }
+
     // MARK: - Mute
 
     /// For the viewer alone.
@@ -2119,12 +2212,13 @@ final class ConversationModel {
 
     // MARK: - Block and report
 
-    func setBlocked(_ block: Bool, app: AppModel) async {
+    /// `person`: someone in the group, else the other player.
+    func setBlocked(_ block: Bool, _ person: String? = nil, app: AppModel) async {
         guard !working else { return }
         working = true
         defer { working = false }
         do {
-            let unread = try await app.account.setBlocked(playerID, block)
+            let unread = try await app.account.setBlocked(person ?? playerID, block)
             Haptics.play("success")
             app.setUnreadMessages(unread)
             app.friendsChanged()

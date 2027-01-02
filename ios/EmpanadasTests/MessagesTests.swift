@@ -1161,7 +1161,7 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(found.encrypted, ["ab12cd34000011112222333344445555"])
         let url = SiteURLs.appMessages(search: "c++ & café", with: player, before: 42, device: "dd")
         let items = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: items), ["search": "c++ & café", "with": "ab12cd34000011112222333344445555", "before": "42", "device": "dd"])
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: items), ["search": "c++ & café", "groups": "1", "with": "ab12cd34000011112222333344445555", "before": "42", "device": "dd"])
         XCTAssertTrue(url.absoluteString.contains("c%2B%2B"), "a plus isn't a space to PHP")
     }
 

@@ -33,8 +33,8 @@ extension ConversationView {
         @Bindable var conversation = conversation
         if conversation.loaded && !conversation.canMessage {
             VStack(spacing: 10) {
-                Text(MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "",
-                                         maxLength: conversation.maxLength))
+                Text(group == nil ? MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "", maxLength: conversation.maxLength)
+                     : MessageRefusal.groupText(conversation.reason))
                     .font(.footnote)
                     .foregroundStyle(Palette.secondaryText)
                     .multilineTextAlignment(.center)
@@ -51,7 +51,7 @@ extension ConversationView {
                             .foregroundStyle(Palette.secondaryText)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(replying.fromMe ? String(localized: "Replying to yourself") : String(localized: "Replying to \(name)"))
+                            Text(replying.fromMe ? String(localized: "Replying to yourself") : String(localized: "Replying to \(conversation.writer(of: replying))"))
                                 .fontWeight(.semibold)
                             Text(verbatim: replying.shownText.split(whereSeparator: \.isNewline).joined(separator: " "))
                                 .foregroundStyle(Palette.secondaryText)
@@ -125,7 +125,9 @@ extension ConversationView {
     private var wayBack: some View {
         if conversation.isFresh {
             Group {
-                if conversation.blocked {
+                if let group {
+                    if group.isMember, conversation.reason == "alone" { Button("Add People") { groupSheet = .add } }
+                } else if conversation.blocked {
                     Button("Unblock \(name)") { Task { await conversation.setBlocked(false, app: model) } }
                 } else if conversation.reason == "not_friends" {
                     switch conversation.with?.relation {

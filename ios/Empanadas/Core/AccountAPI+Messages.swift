@@ -13,18 +13,18 @@ extension AccountAPI {
         var key: MessageCrypto.DeviceKey?
         if inbox.conversations.contains(where: { $0.last.cipher != nil }) { key = await readingKey() }
         await preopen(inbox.conversations.compactMap { conversation in
-            guard !conversation.last.deleted, let cipher = conversation.last.cipher,
-                  let ctx = context(fromMe: conversation.last.fromMe, partner: PlayerID.raw(conversation.with.playerID) ?? "",
-                                    nonce: conversation.last.nonce, sent: conversation.last.sent) else { return nil }
+            guard !conversation.last.deleted, !conversation.last.blocked, let cipher = conversation.last.cipher,
+                  let ctx = context(of: conversation.last, partner: PlayerID.raw(conversation.with.playerID) ?? "") else { return nil }
             return (cipher, ctx)
         }, key: key)
         for index in inbox.conversations.indices {
             let last = inbox.conversations[index].last
-            guard !last.deleted, let cipher = last.cipher else { continue }
+            guard !last.deleted, !last.blocked, let cipher = last.cipher else { continue }
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
-            let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce, sent: last.sent)
+            let ctx = context(of: last, partner: partner)
             if let opened = openMessage(cipher, key: key, context: ctx),
-               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner, own: key?.device) {
+               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner,
+                                               sender: last.sender, own: key?.device) {
                 inbox.conversations[index].last.preview = MessageText.line(opened.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
                 inbox.conversations[index].last.preview = String(localized: "\u{1F512} Encrypted message")
@@ -37,21 +37,28 @@ extension AccountAPI {
                 peek: Bool = false) async throws -> MessageThread {
         let raw = try Self.uuidField(playerID)
         let generation = OfflineStore.generation
+        let tag = conversationGroups[raw].flatMap { $0.isWhole ? $0.tag : nil }
         let url = SiteURLs.appMessages(with: playerID, before: before, after: after, since: since, around: around, peek: peek,
-                                       device: messageKey?.key.device)
+                                       device: messageKey?.key.device, tag: tag)
         let (data, response) = try await sendNative(URLRequest(url: url))
         let body = try Self.messagesBody(data, status: response.statusCode)
         var thread = try await Self.decodeOffMain(MessageThread.self, body)
         var pages = 0
         while thread.changedMore, let lowest = thread.changed.map(\.id).filter({ $0 > 0 }).min(), pages < 20 {
             pages += 1
-            let next = SiteURLs.appMessages(with: playerID, after: after, since: since, device: messageKey?.key.device, changedBefore: lowest)
+            let next = SiteURLs.appMessages(with: playerID, after: after, since: since, device: messageKey?.key.device, changedBefore: lowest, tag: tag)
             let (more, moreResponse) = try await sendNative(URLRequest(url: next))
             let page = try await Self.decodeOffMain(MessageThread.self, Self.messagesBody(more, status: moreResponse.statusCode))
             thread.changed += page.changed
             thread.changedMore = page.changedMore
+            thread.group = page.group.map { $0.following(thread.group) }
         }
         try noteMe(thread.me, csrf: thread.csrf, asked: generation)
+        if let group = thread.group {
+            let known = note(group, raw)
+            thread.group = known
+            if known.isMember { thread.keys = known.sealedFor(me: me) }
+        }
         conversationKeys[raw] = thread.keys
         conversationE2ee[raw] = thread.e2ee.on
         if thread.e2ee.on, let account = bookAccount { MessageDeviceBook.setEncrypted(true, account: account, player: raw) }
@@ -64,8 +71,9 @@ extension AccountAPI {
         }
         // Only while encryption is on, so a device added while it was off is said once it is on again.
         if thread.e2ee.on, let account = messageKey?.account {
-            thread.newDevices = MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device,
-                                                             ownRecovery: ownRecovery)
+            thread.newDevices = thread.group.map {
+                MessageDeviceBook.newDevices(account: account, group: raw, keys: $0.keys, me: me, own: messageKey?.key.device, ownRecovery: ownRecovery)
+            } ?? MessageDeviceBook.newDevices(account: account, player: raw, keys: thread.keys, own: messageKey?.key.device, ownRecovery: ownRecovery)
         }
         if thread.e2ee.on { thread.check = check(of: raw) }
         var key: MessageCrypto.DeviceKey?
@@ -90,33 +98,54 @@ extension AccountAPI {
         return answer
     }
 
+    /// The devices seen so far on each side of a conversation.
+    private struct KnownDevices {
+        var mine: Set<String>
+        /// Empty in a group, where each has their own in `members`.
+        var theirs: Set<String> = []
+        var members: [String: Set<String>]?
+
+        func of(_ sender: String?) -> Set<String> { members.map { $0[sender ?? ""] ?? [] } ?? theirs }
+    }
+
     /// `own`: this device's, which is one of the player's.
-    private func knownDevices(player raw: String, keys: MessageKeys, own: String?) -> (mine: Set<String>, theirs: Set<String>) {
+    private func knownDevices(player raw: String, keys: MessageKeys, own: String?) -> KnownDevices {
+        if let group = conversationGroups[raw] { return knownDevices(group: raw, group.devices, own: own, listed: keys.mine) }
         let book = bookAccount.map { MessageDeviceBook.known(account: $0, player: raw) }
         var mine = Set(keys.mine.map(\.device) + (book?.mine ?? []))
         if let own { mine.insert(own) }
-        return (mine, Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
+        return KnownDevices(mine: mine, theirs: Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
     }
 
-    /// Words said to be theirs but sealed on a device this one hasn't seen aren't shown in the inbox; the conversation says why.
-    private func untracedPreview(_ cipher: String, slot: String, late: Bool, resealed: Bool, partner: String, own: String?) -> Bool {
-        let known = knownDevices(player: partner, keys: MessageKeys(), own: own)
-        guard !known.theirs.isEmpty else { return false }
+    private func knownDevices(group raw: String, _ seen: [String: Set<String>], own: String?, listed: [MessageKeys.Device] = []) -> KnownDevices {
+        let book = bookAccount.map { MessageDeviceBook.known(account: $0, group: raw) }
+        let members = seen.merging((book?.who ?? [:]).mapValues(Set.init)) { $0.union($1) }
+        var mine = (me.flatMap { members[$0] } ?? []).union((book?.mine ?? []) + listed.map(\.device))
+        if let own { mine.insert(own) }
+        return KnownDevices(mine: mine, members: members)
+    }
+
+    /// Words said to be theirs but sealed on a device this one hasn't seen aren't shown in the inbox; the conversation says why. `sender`: in a group, whose.
+    private func untracedPreview(_ cipher: String, slot: String, late: Bool, resealed: Bool, partner: String, sender: String?, own: String?) -> Bool {
+        let known = sender == nil ? knownDevices(player: partner, keys: MessageKeys(), own: own)
+            : knownDevices(group: partner, conversationGroups[partner]?.devices ?? [:], own: own)
+        let theirs = known.of(sender)
+        guard !theirs.isEmpty else { return false }
         let who = signersOf(cipher, slot: slot, device: own)
         if let granter = who.granter, !known.mine.contains(granter), !known.theirs.contains(granter) { return true }
         guard let sealer = who.sealer else { return true }
-        return !(known.theirs.contains(sealer) || (resealed && !late && known.mine.contains(sealer)))
+        return !(theirs.contains(sealer) || (resealed && !late && known.mine.contains(sealer)))
     }
 
     /// Sealed on a device that isn't one of its sender's (or a v1 envelope, which doesn't say) is untraced.
-    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>), partner: String, own: String?) -> DirectMessage {
+    private func traced(_ message: DirectMessage, known: KnownDevices, partner: String, own: String?) -> DirectMessage {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
         let who = signersOf(cipher, slot: slot(cipher, context(of: out, partner: partner)), device: own)
         if let sealer = who.sealer {
             out.untraced = out.resealed && !out.late
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
-                : !(out.fromMe ? known.mine : known.theirs).contains(sealer)
+                : !(out.fromMe ? known.mine : known.of(out.sender)).contains(sealer)
         } else {
             out.untraced = true
         }
@@ -125,6 +154,17 @@ extension AccountAPI {
             out.untraced = true
         }
         return out
+    }
+
+    /// Remembers a group as the site just had it, and returns all that is known of it.
+    @discardableResult
+    private func note(_ group: MessageGroup, _ raw: String) -> MessageGroup {
+        let known = group.following(conversationGroups[raw])
+        conversationGroups[raw] = known
+        if known.isMember { conversationKeys[raw] = known.sealedFor(me: me) }
+        // For the names beside what a search finds.
+        if group.isWhole { for person in known.people.values { MessageSearchIndex.person(player: person.raw, person) } }
+        return known
     }
 
     /// `asked`: OfflineStore.generation when it was asked for. One that comes after a sign-out goes no further: it would bring the old account's token, files and message key back.
@@ -153,14 +193,21 @@ extension AccountAPI {
     /// Whose device book to ask: known before the key is loaded (a reply from a notification).
     var bookAccount: Int? { messageKey?.account ?? MessageKeychain.sessionAccount }
 
-    /// Which a v2 or v3 envelope must have been sealed as.
-    func context(fromMe: Bool, partner: String, nonce: String?, sent: Date?) -> MessageCrypto.Context? {
+    /// Which a v2 or v3 envelope must have been sealed as. `sender`: who wrote it, which only a group's message names; `partner` is then the group. Nothing from before v3 was in one.
+    func context(fromMe: Bool, partner: String, nonce: String?, sent: Date?, sender: String? = nil) -> MessageCrypto.Context? {
         guard let me, !partner.isEmpty else { return nil }
+        if let sender {
+            return MessageCrypto.Context(sender: fromMe ? me : sender, recipient: MessageCrypto.groupContext(partner), nonce: nonce)
+        }
         return MessageCrypto.Context(sender: fromMe ? me : partner, recipient: fromMe ? partner : me, nonce: nonce, sent: sent)
     }
 
     private func context(of message: DirectMessage, partner: String) -> MessageCrypto.Context? {
-        context(fromMe: message.fromMe, partner: partner, nonce: message.nonce, sent: message.sent)
+        context(fromMe: message.fromMe, partner: partner, nonce: message.nonce, sent: message.sent, sender: message.sender)
+    }
+
+    private func context(of last: Conversation.Last, partner: String) -> MessageCrypto.Context? {
+        context(fromMe: last.fromMe, partner: partner, nonce: last.nonce, sent: last.sent, sender: last.sender)
     }
 
     private func follow(_ message: DirectMessage, partner: String) {
@@ -200,7 +247,7 @@ extension AccountAPI {
             var request = URLRequest(url: SiteURLs.appMessages)
             request.httpMethod = "POST"
             request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
-            request.httpBody = Self.multipartBody([("action", "photo"), ("to", to), ("csrf", csrf)], file: "photo", sealed, boundary: boundary)
+            request.httpBody = Self.multipartBody([("action", "photo"), ("to", to), ("groups", "1"), ("csrf", csrf)], file: "photo", sealed, boundary: boundary)
             let (data, response) = try await self.sendNative(request)
             return try Self.messagesBody(data, status: response.statusCode)
         }
@@ -420,6 +467,7 @@ extension AccountAPI {
         MessagePreviews.forget()
         conversationKeys = [:]
         conversationE2ee = [:]
+        conversationGroups = [:]
         newest = [:]
         conversationAsks = [:]
         historyJob = nil
@@ -513,7 +561,7 @@ extension AccountAPI {
             out.photoBroken = got.photoBroken
             out.stamp = got.stamp
             if ctx != nil, out.id > 0, got.franking != nil { franked[out.id] = got }
-            if out.kind == nil { MessageSearchIndex.add(player: partner, message: out) }
+            if out.kind == nil, !out.blocked { MessageSearchIndex.add(player: partner, message: out) }
         } else {
             out.text = ""
             out.sealed = true
@@ -538,8 +586,9 @@ extension AccountAPI {
                 if case .changed = check(of: playerID) { throw MessageRefusal(reason: "devices_changed") }
                 let cipher: String
                 do {
+                    let recipient = conversationGroups[playerID] == nil ? playerID : MessageCrypto.groupContext(playerID)
                     cipher = try MessageCrypto.seal(text, for: (conversationKeys[playerID] ?? MessageKeys()).all + [own], from: key,
-                                                    context: MessageCrypto.Context(sender: me, recipient: playerID, nonce: nonce), photo: photo,
+                                                    context: MessageCrypto.Context(sender: me, recipient: recipient, nonce: nonce), photo: photo,
                                                     stamp: stamp ?? self.stamp(for: playerID))
                 } catch {
                     throw MessageRefusal(reason: "no_keys")
@@ -555,6 +604,9 @@ extension AccountAPI {
                 let reply = try await messagesPost(form)
                 if plain, let account { MessageDeviceBook.setEncrypted(false, account: account, player: playerID) }
                 return reply
+            } catch let refusal as MessageRefusal where refusal.group != nil {
+                // messagesPost took the group as it is now, its keys with it.
+                guard refusal.reason == "keys_changed" else { throw refusal }
             } catch let refusal as MessageRefusal
                 where (refusal.reason == "keys_changed" || refusal.reason == "encryption_required") && refusal.keys != nil {
                 conversationKeys[playerID] = refusal.keys
@@ -562,7 +614,7 @@ extension AccountAPI {
                 if refusal.sealed { seal = true }
             }
         }
-        throw MessageRefusal(reason: "keys_changed")
+        throw MessageRefusal(reason: "keys_changed", inGroup: conversationGroups[playerID] != nil)
     }
 
     /// Returns the unread count across every conversation, when the site says.
@@ -621,13 +673,61 @@ extension AccountAPI {
     }
 
     func messagesPost(_ fields: [(String, String)]) async throws -> Data {
-        try await withToken { csrf in
-            var request = URLRequest(url: SiteURLs.appMessages)
-            request.httpMethod = "POST"
-            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            request.httpBody = Self.formBody(fields + [("csrf", csrf)])
-            let (data, response) = try await self.sendNative(request)
-            return try Self.messagesBody(data, status: response.statusCode)
+        do {
+            return try await withToken { csrf in
+                var request = URLRequest(url: SiteURLs.appMessages)
+                request.httpMethod = "POST"
+                request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+                request.httpBody = Self.formBody(fields + [("groups", "1"), ("csrf", csrf)])
+                let (data, response) = try await self.sendNative(request)
+                return try Self.messagesBody(data, status: response.statusCode)
+            }
+        } catch let caught as MessageRefusal {
+            var refusal = caught
+            guard let with = fields.first(where: { $0.0 == "with" || $0.0 == "to" })?.1 ?? refusal.group.flatMap({ PlayerID.raw($0.id) }) else { throw refusal }
+            if let group = refusal.group { refusal.group = note(group, with) }
+            refusal.inGroup = conversationGroups[with] != nil
+            throw refusal
         }
+    }
+
+    // MARK: - Groups
+
+    /// `nonce`: one made although its answer was lost is found again by it.
+    func createGroup(_ members: [String], name: String, nonce: String) async throws -> GroupChange {
+        try await changeGroup(nil, [("action", "group_create"), ("members", members.joined(separator: ",")), ("name", name), ("nonce", nonce)])
+    }
+
+    /// Friends of the viewer's, in at once.
+    func addToGroup(_ id: String, _ members: [String]) async throws -> GroupChange {
+        try await changeGroup(id, [("action", "group_add"), ("members", members.joined(separator: ","))])
+    }
+
+    /// Its owner's alone to do.
+    func removeFromGroup(_ id: String, _ member: String) async throws -> GroupChange {
+        try await changeGroup(id, [("action", "group_remove"), ("member", member)])
+    }
+
+    /// Blank: called after who is in it.
+    func renameGroup(_ id: String, _ name: String) async throws -> GroupChange {
+        try await changeGroup(id, [("action", "group_rename"), ("name", name)])
+    }
+
+    /// Returns the unread count, when the site says.
+    func leaveGroup(_ id: String) async throws -> Int? {
+        let with = try Self.uuidField(id)
+        let reply = try await messagesPost([("action", "group_leave"), ("with", with)])
+        conversationGroups[with] = nil
+        conversationKeys[with] = nil
+        conversationE2ee[with] = nil
+        return Self.unreadCount(reply)
+    }
+
+    private func changeGroup(_ id: String?, _ fields: [(String, String)]) async throws -> GroupChange {
+        let with = try id.map { [("with", try Self.uuidField($0))] } ?? []
+        var change = try Self.decode(GroupChange.self, try await messagesPost(fields + with))
+        change.group = note(change.group, change.with.raw)
+        conversationE2ee[change.with.raw] = true
+        return change
     }
 }

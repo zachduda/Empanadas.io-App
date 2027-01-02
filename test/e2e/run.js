@@ -862,6 +862,39 @@ async function main() {
 		await until('none to be left', async () => !(await win.$('.dm-row.pending, .dm-row.failed')));
 	});
 
+	const inGroup = () => [...site.state.groups.keys()][0];
+	await step('Messages: a group is made, sealed for everyone in it, renamed and has someone removed', async () => {
+		const [SPIN, FLAPPY] = site.state.FRIENDS.map((f) => f[0]);
+		for (const f of [SPIN, FLAPPY]) await site.state.groupDevice(f);
+		await win.click('.dm-side .dm-new:not(.dm-settings)');
+		await win.click('.dm-new-group');
+		for (const name of ['SpinQueen', 'FlappyFan', 'TowerTom']) await win.click('.dm-pick:has-text("' + name + '")');
+		await win.click('.modal .btn:has-text("Create Group")');
+		await win.waitForSelector('.dm-head .name:has-text("SpinQueen, FlappyFan, TowerTom")');
+		const all = () => site.state.messages.get(inGroup());
+		await site.state.inGroup(inGroup(), SPIN, 'who wants to race?');
+		await site.state.inGroup(inGroup(), FLAPPY, 'me!');
+		await win.waitForSelector('.dm-sender:has-text("FlappyFan")', { timeout: 15000 });
+		await write('on my way');
+		await until('it to go', () => all().some((m) => m.from_me && m.cipher));
+		for (const f of [SPIN, FLAPPY]) assert.strictEqual((await site.state.openInGroup(inGroup(), all().find((m) => m.from_me && m.cipher), f)).text, 'on my way');
+		await shot('06y-messages-group');
+
+		await pickFromMenu('Group Info');
+		await win.click('.dm-head .icon-btn');
+		await win.click('.dm-group-info .btn:has-text("Name It")');
+		await win.fill('.modal .field', 'Lunch Crew');
+		await win.keyboard.press('Enter');
+		await win.waitForSelector('.dm-group-info:has-text("Lunch Crew")');
+		await win.click('.dm-group-info .dm-enc-row:has-text("TowerTom") .btn:has-text("Remove")');
+		await win.click('.modal .actions .btn.danger');
+		await win.waitForSelector('.dm-group-info:has-text("3 of up to 20 people")');
+		await shot('06y-messages-group-info');
+		await win.keyboard.press('Escape');
+		await win.waitForSelector('.modal', { state: 'detached' });
+		await win.waitForSelector('.dm-event:has-text("You removed TowerTom.")');
+	});
+
 	await step('Messages: Advanced shows the photo storage, and clears photos or everything sent', async () => {
 		const kept = [new Map([...site.state.messages].map(([id, list]) => [id, list.slice()])), new Map(site.state.photos)];
 		const mine = () => [...site.state.messages.values()].flat().filter((m) => m.from_me);
@@ -939,6 +972,15 @@ async function main() {
 		assert.strictEqual(await win.locator('.heads-up').count(), 0, 'a banner nobody is looking at');
 		await electronApp.evaluate(() => global.__e2eNotes.find((n) => n.title === 'SpinQueen').emit('click'));
 		await win.waitForSelector('.dm-bubble:has-text("you there?")');
+		await site.state.inGroup(inGroup(), site.state.FRIENDS[1][0], 'lunch?');
+		await load('conversations');
+		await until('the group\'s', async () => (await notes()).some((n) => n.title === 'Lunch Crew' && n.body === 'FlappyFan sent a message.'));
+		await electronApp.evaluate(() => global.__e2eNotes.find((n) => n.title === 'Lunch Crew').emit('click'));
+		await win.waitForSelector('.dm-bubble:has-text("lunch?")');
+		await pickFromMenu('Leave Group');
+		await win.click('.dm-head .icon-btn');
+		await win.click('.modal .actions .btn.danger');
+		await win.waitForSelector('.dm-conv:has-text("Lunch Crew")', { state: 'detached' });
 		await win.keyboard.press('Escape');
 		await win.waitForSelector('.dm-layer', { state: 'detached' });
 		site.state.incoming.delete(CHALLENGER);
@@ -1176,8 +1218,13 @@ async function main() {
 		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
 		await page.waitForSelector('.heads-up');
 		await wait(800);
+		// Tower takes the match off its address as soon as it has read it.
+		await electronApp.evaluate(({ app }) => {
+			global.__e2eWent = [];
+			app.on('web-contents-created', (e, c) => c.on('did-navigate', (e, url) => global.__e2eWent.push(url)));
+		});
 		await page.click('.heads-up button:has-text("Accept")');
-		await until('Tower on the match', () => mainWin('return w.contentView.children.some((v) => v.webContents && v.webContents.getURL().endsWith("/tower?vs=AbCdEfGh00000004"));'));
+		await until('Tower on the match', () => electronApp.evaluate(() => global.__e2eWent.some((url) => url.endsWith('/tower?vs=AbCdEfGh00000004'))));
 		assert.ok(site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000004' && accept === '1'), 'the site was not told');
 		await win.evaluate(() => window.native.games.play('spin'));
 		await until('Spin again', () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin'));

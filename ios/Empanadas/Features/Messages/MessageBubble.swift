@@ -28,7 +28,9 @@ struct TypingBubble: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onAppear { up = !calm && !PowerMode.isLow }
+        // Without these a row that moved as they began left a dot bouncing to where it had been.
+        .geometryGroup()
+        .task { up = !calm && !PowerMode.isLow }
     }
 }
 

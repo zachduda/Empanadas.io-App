@@ -156,6 +156,17 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 		assert.strictEqual(t.kept.a.length, 1, 'still kept');
 	});
 
+	await check('one to a group the player is no longer in waits, and closes the conversation', async () => {
+		for (const reason of ['left', 'removed', 'alone']) {
+			const t = setup();
+			t.site = refuse(reason, 403);
+			t.write('hello');
+			t.box.start(t.q, 'A', 'Lunch');
+			for (let i = 0; i < 4; i++) await settled();
+			assert.deepStrictEqual([t.states(), t.q.list[0].refused, t.closed], [[['hello', 'failed']], reason, reason]);
+		}
+	});
+
 	await check('what was kept joins in as written: refused and old ones wait for the player', async () => {
 		const s = 1.8e9;
 		const t = setup({ kept: { a: [{ nonce: 'n1', text: 'old', sent: s - 700, at: (s - 700) * 1000 }, { nonce: 'n2', text: 'refused', sent: s - 20, refused: 'blocked' }, { nonce: 'n3', text: 'recent', sent: s - 10, at: (s - 10) * 1000 }] } });

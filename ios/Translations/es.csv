@@ -1,11 +1,32 @@
 ﻿id,form,en,es
+app.6ed25208,,{text1} added {text2}.,{text1} agregó a {text2}.
+app.5358f3bb,,{text1} added you and {text2}.,{text1} te agregó a ti y a {text2}.
+app.de3db2a6,,{text} added you.,{text} te agregó.
+app.fe3e4fe9,,{text} are typing…,{text} están escribiendo…
 app.833fa80a,,"{text1} couldn't be, because this {text2} can't read them. Turn backup on from a device that can to include them.","Faltó respaldar {text1}, porque este {text2} no tiene acceso. Para incluir todo, activa el respaldo desde un dispositivo que pueda leerlo."
 app.05356367,,{text} has a new device or backup since you verified them.,"Desde tu verificación, {text} tiene un dispositivo o respaldo nuevo."
+app.e012caa1,,{text} have new devices.,{text} tienen dispositivos nuevos.
 app.f8ba345a,,"{text} is from deleted photos, and frees up within 30 days.",{text} es de fotos eliminadas y se libera en un plazo de 30 días.
+app.3876291f,,{text} is typing…,{text} está escribiendo…
+app.61d7c447,,{text} left.,{text} salió del grupo.
+app.4ed2fd56,,{text} made this group.,{text} creó este grupo.
+app.d27f4d7a,,{text1} named the group “{text2}”.,{text1} le puso “{text2}” al grupo.
 app.4de3c701,,{text1} of {text2} used,{text1} de {text2} usados
+app.37b84bba,,{text1} removed {text2}.,{text1} sacó a {text2} del grupo.
+app.501f33a0,,{text} removed you.,{text} te sacó del grupo.
+app.44eac28c,,{text} runs this group now.,Ahora {text} administra este grupo.
+app.6fd03030,,{text} took off the group's name.,{text} quitó el nombre del grupo.
 app.d8a9b162,,{text1}'s device says this was sent {text2}.,El dispositivo de {text1} dice que se envió el {text2}.
 app.3f438b3a,one,{number} Days,{number} día
 app.3f438b3a,other,{number} Days,{number} días
+app.05bcbe73,text,"{messages} from {text2}, who you blocked","{messages} de {text2}, a quien bloqueaste"
+app.05bcbe73,messages.one,A message,Un mensaje
+app.05bcbe73,messages.other,{count} messages,{count} mensajes
+app.881b4da6,,{number1} of up to {number2} people,{number1} de un máximo de {number2} personas
+app.6850b8d1,one,{number} other,{number} más
+app.6850b8d1,other,{number} others,{number} más
+app.b2346d4a,one,{number} person,{number} persona
+app.b2346d4a,other,{number} people,{number} personas
 app.92aed100,one,{number}-Day Streak,Racha de {number} día
 app.92aed100,other,{number}-Day Streak,Racha de {number} días
 app.d963f3fa,,", private profile",", perfil privado"
@@ -133,6 +154,8 @@ app.35e2767f,,"Add a passkey first, so something still restores your messages.",
 app.b28cc749,,Add a profile picture so your friends know it's you.,Agrega una foto de perfil para que tus amigos sepan que eres tú.
 app.7ab386ff,,Add Another Passkey,Agregar otra llave de acceso
 app.0967ca7c,,Add Friend,Agregar a amigos
+app.2d936c05,,Add People,Agregar personas
+app.8f87dad1,,Add People…,Agregar personas…
 app.aa07436c,,Add Photos,Agregar fotos
 app.4faf1b34,,Added {text},Agregada: {text}
 app.5c0f381e,,Adds {text} peppers to your account,Agrega {text} chiles a tu cuenta
@@ -145,16 +168,20 @@ app.6932c7a0,,All square,Empate
 app.c79ddf2b,,all time,desde el principio
 app.476adfac,,All Time,Histórico
 app.8fc70083,,All Time,En total
+app.e0cfbc59,,All your friends are already in this group.,Todos tus amigos ya están en este grupo.
 app.084845da,,"Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves.","Permite que Empanadas.io use la cámara en Configuración para escanear el código, o comparen los códigos a simple vista."
 app.9c4a03e2,,"Allow Empanadas.io to use the camera in Settings to scan the code, or type it instead.","Permite que Empanadas.io use la cámara en Configuración para escanear el código, o escríbelo."
 app.2d9fc11e,,Allow Empanadas.io to use the camera in Settings to take photos here.,Permite que Empanadas.io use la cámara en Configuración para tomar fotos aquí.
 app.3e0d881d,,Allow Friend Requests,Permitir solicitudes de amistad
 app.6006d127,,Almost there!,¡Ya casi!
+app.26c84a5a,,Already in as many groups as anyone can be: {text}.,Ya están en el máximo de grupos: {text}.
 app.0d343919,,Also Save to iCloud Keychain,Guardar también en el llavero de iCloud
 app.202bc997,,An account saves your progress on your devices and is free. We also don't share or sell your data.,Una cuenta guarda tu progreso en tus dispositivos y es gratis. Tampoco compartimos ni vendemos tus datos.
 app.d64b2b67,,An earlier message,Un mensaje anterior
 app.028cd1c8,,Announcement,Anuncio
 app.fe02680f,,Announcements,Anuncios
+app.e73f1b40,,"Anyone here can add their friends, who are in right away.","Cualquiera aquí puede agregar a sus amigos, que entran de inmediato."
+app.3ae3b7af,,"Anyone here can add their friends, who are in right away. Swipe a name to remove someone.","Cualquiera aquí puede agregar a sus amigos, que entran de inmediato. Desliza un nombre para sacar a alguien."
 app.21c31ca4,,Anything to add? (optional),¿Algo que agregar? (opcional)
 app.71d28d0a,,API Related,Sobre la API
 app.0d04bfeb,,App,App
@@ -215,6 +242,7 @@ app.732432b5,,Can't be restored,No se puede restaurar
 app.7da0af31,,"Can't be traced to one of {text1}'s devices. If that's unexpected, check with {text2}.","No se puede vincular con un dispositivo de {text1}. Si te parece raro, consulta con {text2}."
 app.35f7e593,,Can't be traced to one of your devices.,No se puede vincular con uno de tus dispositivos.
 app.0d251396,,Can't Reach Empanadas.io,No se puede conectar con Empanadas.io
+app.09e0ce57,,Can't read messages here yet,Aún no puede leer los mensajes de aquí
 app.19766ed6,,Cancel,Cancelar
 app.fddcfdf8,,Cancel Edit,Cancelar edición
 app.f2d04313,,Cancel Reply,Cancelar respuesta
@@ -312,6 +340,7 @@ app.3e959c9b,,Couldn't Search,No se pudo buscar
 app.feaf2f45,,Couldn't search on Empanadas.io. Showing encrypted messages found on this {text}.,No se pudo buscar en Empanadas.io. Se muestran los mensajes cifrados encontrados en este {text}.
 app.3c50a065,,Couldn't Send Feedback,No se pudieron enviar tus comentarios
 app.081944e9,,Couldn't Sign Out,No se pudo cerrar sesión
+app.4759498a,,Create,Crear
 app.8ae047f9,,Current Backup PIN,PIN de respaldo actual
 app.321cab5c,,Current Peppers,Chiles actuales
 app.aa0dee52,,Current Prestige,Prestigio actual
@@ -328,6 +357,7 @@ app.a2d285b3,,Decline,Rechazar
 app.1e598a03,,Decline {text},Rechazar a {text}
 app.b1c4a2f6,,Declined. {text} can ask again tomorrow.,Rechazada. {text} puede volver a pedirla mañana.
 app.e2d0a549,,Delete,Eliminar
+app.cff1e1fd,,Delete “{text}”?,¿Eliminar “{text}”?
 app.c4e34f9e,,DELETE,ELIMINAR
 app.c031bf99,,Delete Account,Eliminar cuenta
 app.9747f9fb,,Delete All Photos,Eliminar todas las fotos
@@ -338,10 +368,11 @@ app.343f3b9c,,Delete for Everyone,Eliminar para todos
 app.c0d7e516,,Delete My Account,Eliminar mi cuenta
 app.9bba1406,,Delete My Messages Too,Eliminar también mis mensajes
 app.2c7e32bc,,"Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.","“Eliminar también mis mensajes” borra además todo lo que enviaste, para los dos. No se puede deshacer."
+app.c4de50db,,"Delete My Messages Too also deletes everything you sent, for everyone. This can't be undone.","“Eliminar también mis mensajes” borra además todo lo que enviaste, para todos. No se puede deshacer."
 app.85f049bf,,Delete Photos After,Eliminar fotos después de
 app.29e8b69d,,Delete Photos After {text}?,¿Eliminar fotos después de {text}?
 app.601d8847,,Delete This Message?,¿Eliminar este mensaje?
-app.f7f35e49,,"Deletes everything you've sent, for both of you, and empties your inbox.","Elimina todo lo que enviaste, para ambos, y vacía tu bandeja de entrada."
+app.3790de1f,,"Deletes everything you've sent, for everyone, and empties your inbox.","Elimina todo lo que enviaste, para todos, y vacía tu bandeja de entrada."
 app.9ce78fe3,,Delete…,Eliminar…
 app.53008cd2,,Deletes the backup. A new device can still restore from one you have.,Elimina el respaldo. Un dispositivo nuevo aún puede restaurar desde uno que tengas.
 app.167f9c6d,,Deleting removes everything. It can't be undone.,Al eliminarla se borra todo. No se puede deshacer.
@@ -377,6 +408,7 @@ app.70714d1e,,Encrypting earlier messages…,Cifrando mensajes anteriores…
 app.82f4e719,,Encryption,Cifrado
 app.f01afb7a,,End-to-end encrypted,Cifrado de extremo a extremo
 app.bfd11c49,,End-to-end encrypted and verified,Cifrado de extremo a extremo y verificado
+app.ae83472d,,End-to-end encrypted. Only people in this group can read new messages.,Cifrado de extremo a extremo. Solo quienes están en este grupo pueden leer los mensajes nuevos.
 app.b15c0947,,End-to-end encryption is on ({text} turned it on).,El cifrado de extremo a extremo está activado (lo activó {text}).
 app.5aa117e7,,End-to-end encryption is on (you turned it on).,El cifrado de extremo a extremo está activado (lo activaste tú).
 app.9391a2f0,,End-to-end encryption is on.,El cifrado de extremo a extremo está activado.
@@ -393,13 +425,14 @@ app.44ac652a,,Error {text},Error {text}
 app.0b44e512,,Every other browser will be signed out within the next 30 minutes.,Se cerrará la sesión en los demás navegadores en los próximos 30 minutos.
 app.4413a824,,Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again.,"Se cerrará la sesión en los demás dispositivos, y dejarán de recibir notificaciones y mensajes cifrados nuevos hasta que vuelvas a iniciar sesión en ellos."
 app.7670195a,,Every other device will be signed out within the next 30 minutes.,Se cerrará la sesión en los demás dispositivos en los próximos 30 minutos.
-app.e8bed11b,,"Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone.","Se eliminan todas las fotos que enviaste, con sus descripciones, para ambos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
+app.28ff6626,,"Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone.","Se eliminan todas las fotos que enviaste, con sus descripciones, para todos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
 app.6ad41664,,Every request went through.,Todas las solicitudes se completaron.
 app.09843330,,"Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.","De vez en cuando guardamos una copia de tu progreso, por si pasa algo. Elige un punto de guardado para dejar tus juegos como estaban entonces."
 app.da2e5dc5,,Everyone,Todos
+app.c43a2b1c,,Everyone in it sees the name. Empanadas.io can read it too.,Todo el grupo ve el nombre. Empanadas.io también puede leerlo.
 app.f76b7332,,Everything can still be changed under Account below.,"Todo se puede cambiar después en Cuenta, más abajo."
 app.6c37f21a,,Everything Else,Todo lo demás
-app.241cff7f,,"Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.","Todo lo que enviaste, a todos, se elimina para ambos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
+app.c7e0e899,,"Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.","Todo lo que enviaste se elimina para todos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
 app.595dd084,,Expect to notice interruptions or issues at this time.,Es posible que notes interrupciones o problemas en este momento.
 app.8eab0f09,,Experience,Experiencia
 app.031a8f0f,,Failed,Falló
@@ -459,6 +492,10 @@ app.aac59529,,Got an account?,¿Tienes una cuenta?
 app.89f53543,,Got an account? 🤔,¿Tienes una cuenta? 🤔
 app.8a10cd72,,Got It,Entendido
 app.8893b9ae,,Grand Empanada,Gran empanada
+app.027a5e92,,Group Info,Info del grupo
+app.8e7526fd,,Group Name,Nombre del grupo
+app.185206cd,,Group Name (Optional),Nombre del grupo (opcional)
+app.b90fd2a1,,Groups need a moment to update. Try again later.,Los grupos se están actualizando. Inténtalo más tarde.
 app.049566b6,,Halloween,Halloween
 app.fd4705a3,,Haptics,Vibración
 app.2868436e,,Haptics are vibrations as you play and tap. Low Power Mode turns down the games' effects to save battery.,La vibración acompaña lo que juegas y tocas. El modo de bajo consumo reduce los efectos de los juegos para ahorrar batería.
@@ -492,6 +529,7 @@ app.76d2c7f5,,"It closed unexpectedly, more than once. Try again.",Se cerró ine
 app.c6a15e61,,It looks like {text} has turned off new friend requests for now. Bummer!,Parece que {text} no acepta solicitudes de amistad por ahora. ¡Qué lástima!
 app.5795dfd3,,It stopped before all your earlier messages were backed up.,Se detuvo antes de respaldar todos tus mensajes anteriores.
 app.f4b11cca,,It will be able to read every encrypted message this {text} can. Only approve a device that's yours.,Podrá leer todos los mensajes cifrados que lee este {text}. Aprueba solo un dispositivo que sea tuyo.
+app.6e47f664,,It will be deleted for everyone in the group.,Se eliminará para todo el grupo.
 app.971a79e3,,It will be deleted for you and {text}.,Se eliminará para ti y para {text}.
 app.85e1ca8e,,It won't restore your messages any more. It still signs you in.,Ya no restaurará tus mensajes. Seguirá sirviendo para iniciar sesión.
 app.c86120e4,,It's all yours!,¡Es todo tuyo!
@@ -522,6 +560,9 @@ app.a6168786,,Latest Messages,Últimos mensajes
 app.31b47121,,Leaderboard,Clasificación
 app.ec19ab6a,,Leaderboards,Clasificación
 app.8d8cd546,,Learn More,Más información
+app.bd1f5c3b,,Leave {text}?,¿Salir de {text}?
+app.0099d046,,Leave Group,Salir del grupo
+app.dc0a3a10,,Left this group less than a day ago: {text}. Try again tomorrow.,Salieron de este grupo hace menos de un día: {text}. Inténtalo de nuevo mañana.
 app.5bc426e8,,Leo,Leo
 app.28fb1f3f,,Libra,Libra
 app.7574ad67,,"Libra is an air sign represented by the scales (interestingly, the only inanimate object of the zodiac), an association that reflects Libra's fixation on balance and harmony. Libra is obsessed with symmetry and strives to create equilibrium in all areas of life.","Libra es un signo de aire representado por la balanza (curiosamente, el único objeto inanimado del zodiaco), un vínculo que refleja su fijación por el equilibrio y la armonía. A Libra le obsesiona la simetría y busca crear equilibrio en todos los ámbitos de la vida."
@@ -558,10 +599,12 @@ app.c666dc77,,Message Backup is off.,El respaldo de mensajes está desactivado.
 app.7c6a9023,,Message Backup isn't available right now.,El respaldo de mensajes no está disponible en este momento.
 app.8ecffc53,,"Message Backup was turned on for your account, so new messages are also encrypted for that backup.","Se activó el respaldo de mensajes en tu cuenta, así que los mensajes nuevos también se cifran para ese respaldo."
 app.7e94d4b9,,Message deleted,Mensaje eliminado
+app.d7941d17,,Message from someone you blocked,Mensaje de alguien que bloqueaste
 app.6602ae42,,Message not sent,Mensaje no enviado
 app.62dd17a8,,Message Security,Seguridad de los mensajes
 app.fa2192f6,,Message Settings,Configuración de mensajes
 app.4887ae5e,,Message settings aren't available yet. Try again later.,La configuración de mensajes aún no está disponible. Inténtalo más tarde.
+app.bc003a76,,Message several friends at once,Escribe a varios amigos a la vez
 app.04d7b483,,Messages,Mensajes
 app.8dbad29e,,Messages Are Locked,Los mensajes están bloqueados
 app.c42054a2,,Messages can only be edited for a minute after they're sent.,Los mensajes solo se pueden editar durante un minuto después de enviarlos.
@@ -587,6 +630,7 @@ app.824abbfc,,Muted until {text},En silencio hasta: {text}
 app.c0aa87aa,,My best in {text},Mi récord en {text}
 app.991bfa01,,My Profile,Mi perfil
 app.dcd1d522,,Name,Nombre
+app.fc179bd0,,Name This Group,Nombra este grupo
 app.3cb8a39b,,Needs a connection,Necesita conexión
 app.1744b964,,Network,Red
 app.d4bf2c13,,Network details are hidden while your screen is recorded or shared.,Los detalles de red se ocultan mientras se graba o comparte tu pantalla.
@@ -599,10 +643,12 @@ app.59a49785,,"New conversations are end-to-end encrypted when you and your frie
 app.19d5b149,,New Device,Dispositivo nuevo
 app.741f7be3,,New Device Wants Your Messages,Un dispositivo nuevo pide tus mensajes
 app.6c3d141f,,New Empanada,Empanada nueva
+app.3726836b,,New Group,Grupo nuevo
 app.702a9e4b,,New here? Bring over your earlier messages.,¿Dispositivo nuevo? Trae tus mensajes anteriores.
 app.78f5975a,,New message,Mensaje nuevo
 app.8e51a80a,,New Message,Mensaje nuevo
 app.e168e17a,,New Messages,Mensajes nuevos
+app.3522be92,,"New messages are also encrypted for a new device or backup of {text}. If that's unexpected, check with them before sending anything private.","Los mensajes nuevos también se cifran para un dispositivo o respaldo nuevo de {text}. Si te parece raro, consulta antes de enviar algo privado."
 app.b3734af0,,New messages are backed up as they arrive.,Los mensajes nuevos se respaldan a medida que llegan.
 app.cf993ef6,,"New messages between you and {text} will be sent without encryption, for both of you. Messages already encrypted stay that way.","Los mensajes nuevos entre tú y {text} se enviarán sin cifrar, para los dos. Los mensajes ya cifrados seguirán así."
 app.2023820b,,New messages can only be read by you and {text}.,Solo tú y {text} pueden leer los mensajes nuevos.
@@ -637,6 +683,9 @@ app.4c2b7bd0,,No unread messages in your latest conversations.,No hay mensajes s
 app.51952353,,No unread messages.,No hay mensajes sin leer.
 app.41cda2f9,,No Updates Yet,Aún no hay novedades
 app.6b60e5e1,,No XP earned yet. Play games to earn XP!,Aún no has ganado XP. ¡Juega para ganar XP!
+app.ad024320,,Nobody by that name.,Nadie con ese nombre.
+app.ac6d55ea,,Nobody else in this group has a device set up for encrypted messages yet. They need to open Messages on the website or an updated app.,Nadie más en este grupo tiene aún un dispositivo configurado para mensajes cifrados. Tienen que abrir Mensajes en el sitio web o en una app actualizada.
+app.03bce50b,,Nobody else is in this group. Add someone to write here.,No hay nadie más en este grupo. Agrega a alguien para escribir aquí.
 app.9b8af02f,,Nobody has climbed today's Daily Tower yet. Be the first!,Nadie ha jugado aún la Tower del día. ¡Empieza tú!
 app.7d2109f7,,Nobody has made it onto this board yet. Be the first!,Nadie ha entrado aún en esta clasificación. ¡Empieza tú!
 app.68f00238,,"Nobody is here, yet! 😭",¡Todavía no hay nadie aquí! 😭
@@ -662,6 +711,7 @@ app.b806b813,,Not sent: a device was added since you verified {text}.,No enviado
 app.bef1a9a2,,Not sent: encryption was turned off.,No enviado: se desactivó el cifrado.
 app.bd91e221,,Not Synced,Sin sincronizar
 app.18d81593,,Not taking friend requests,No acepta solicitudes de amistad
+app.2b893ce8,,Not yet: {text}. They need to open Messages on the website or an updated app.,Todavía no: {text}. Falta que abran Mensajes en el sitio web o en una app actualizada.
 app.568b8d5f,,Nothing could be sent. This {text1} can't read the {text2} either: they were sent before it had its key.,No se pudo enviar nada. Este {text1} tampoco puede leer {text2}: se enviaron antes de que tuviera su clave.
 app.46ee52f1,,"Nothing to restore. Your backup doesn't have your older messages: {text1} were sent before it was set up, and the device that set it up couldn't read them. Approve this {text2} from another device of yours instead.","No hay nada que restaurar. Tu respaldo no tiene tus mensajes antiguos ({text1}): se enviaron antes de configurarlo, y el dispositivo que lo configuró no podía leerlos. Mejor aprueba este {text2} desde otro de tus dispositivos."
 app.2f01bd58,,"Nothing was sent. Your other device can't read your {text} either: they were sent before it had its key. Try a device you've had longer, or Message Backup.",No se envió nada. Tu otro dispositivo tampoco puede leer {text}: se enviaron antes de que tuviera su clave. Prueba con un dispositivo que tengas hace más tiempo o con el respaldo de mensajes.
@@ -691,6 +741,9 @@ app.39abe2a6,,Online Only,Solo en línea
 app.3ddc34c1,,Only {text}'s friends can see the rest of this profile.,Solo los amigos de {text} pueden ver el resto de este perfil.
 app.cf7f0032,,Only {text}'s friends can view their stats.,Solo los amigos de {text} pueden ver sus estadísticas.
 app.e381a512,,Only send it if you know {text} got a new device. Anyone signed in to their account can ask.,Envíala solo si sabes que {text} tiene un dispositivo nuevo. Cualquiera que haya iniciado sesión en su cuenta puede pedirla.
+app.9beef9c1,,Only the group's owner can add {text} back.,Solo quien administra el grupo puede volver a agregar a {text}.
+app.ce5ff7d5,,Only the group's owner can add back someone they removed.,Solo quien administra el grupo puede volver a agregar a alguien que sacó.
+app.ad74a857,,Only the group's owner can remove people.,Solo quien administra el grupo puede sacar a alguien.
 app.291983f4,,"Only you and {text} will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you.","Solo tú y {text} podrán leer los mensajes de aquí, en sus propios dispositivos. Los mensajes anteriores también se cifran. Queda activado para los dos."
 app.318a441e,,Open {text},Abrir {text}
 app.18595724,,Open Empanadas.io to claim your reward.,Abre Empanadas.io para reclamar tu recompensa.
@@ -717,6 +770,7 @@ app.da745b93,,"Over 5,000 XP",Más de 5 mil XP
 app.dc7b601c,,Over the {number} character limit,Supera el límite de {number} caracteres
 app.8b4ac03b,,Overwrite My Saves,Sobrescribir mis partidas
 app.0ce47bbd,,Overwrite Save?,¿Restaurar partida?
+app.4b1b8aa3,,Owner,Administra el grupo
 app.a43002e0,,Partial Outage,Interrupción parcial
 app.56c37125,,Passcode,código
 app.904c9aa9,,Passkey,Llave de acceso
@@ -735,9 +789,11 @@ app.9e3c8f91,,Photo you sent,Foto que enviaste
 app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app.","Las fotos se cifran siempre, y {text} aún no tiene un dispositivo configurado para eso. Tiene que abrir Mensajes en el sitio web o en una app actualizada."
 app.f3e9f903,,Photos can't be sent right now.,Ahora mismo no se pueden enviar fotos.
 app.8dc706bb,,Photos You've Sent,Fotos que enviaste
-app.94d20fef,,Photos you've sent are deleted for both of you.,Las fotos que enviaste se eliminan para ambos.
-app.56cf2c17,,"Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone.","Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para ambos. Esto no se puede deshacer."
+app.f75bc62b,,Photos you've sent are deleted for everyone.,Las fotos que enviaste se eliminan para todos.
+app.4875a30a,,"Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone.","Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para todos. Esto no se puede deshacer."
 app.42d1ae26,,Pick one to read it here.,Elige una para leerla aquí.
+app.ca4b6d73,,Pick two or more friends,Elige a dos o más amigos
+app.c8ca014b,,Pick two or more friends.,Elige a dos o más amigos.
 app.ff1cee74,,Pin,Fijar
 app.f20c8794,,Pinned,Fijada
 app.30961ce2,,Pisces,Piscis
@@ -791,6 +847,7 @@ app.db40147d,,Reach day {number1} for {text2} peppers every day. {number3} days 
 app.600ea6ea,,Reached level {text},Llegó al nivel {text}
 app.01fad993,,React,Reaccionar
 app.ac760833,,React {text},Reaccionar con {text}
+app.fbb7ff25,,Reacted {text},Reaccionaron con {text}
 app.1b7befdf,,Read Receipts,Confirmaciones de lectura
 app.4c717958,,"Read receipts and the typing indicator are on to start. Change them anytime in Message Settings. For real nerds, extra security settings are available in Security > 'Advanced'.","Las confirmaciones de lectura y el indicador de escritura vienen activados. Cámbialos cuando quieras en Configuración de mensajes. Para los más curiosos, hay más opciones de seguridad en Seguridad > “Avanzado”."
 app.44bdb0ae,,Read the Latest,Leer lo último
@@ -804,7 +861,9 @@ app.8ff29599,,Remove {text}?,¿Quitar {text}?
 app.58476b68,,Remove From iCloud Keychain,Quitar del llavero de iCloud
 app.1d2bfa13,,Remove From iCloud Keychain?,¿Quitar del llavero de iCloud?
 app.778341ed,,Remove from My Messages,Quitar de mis mensajes
+app.6e7426e6,,Remove from My Messages hides it for you only.,“Quitar de mis mensajes” lo oculta solo para ti.
 app.43b5dfe0,,Remove from My Messages hides it for you only. It comes back if you message {text} again or they message you.,“Quitar de mis mensajes” la oculta solo para ti. Vuelve a aparecer si le escribes a {text} o si te escribe.
+app.d6bcc7a4,,"Remove from My Messages hides it for you only. You stay in the group, and it comes back when someone writes.","“Quitar de mis mensajes” lo oculta solo para ti. Sigues en el grupo, y vuelve a aparecer cuando alguien escriba."
 app.85f43534,,Remove It,Quitarlo
 app.6d98871b,,Remove Verification,Quitar verificación
 app.4118fb4f,,Removed,Quitado
@@ -871,13 +930,15 @@ app.f9900be9,,See All {text} Friends,Ver los {text} amigos
 app.a2b7a8e9,,See All Updates,Ver todas las novedades
 app.8894cf30,,Seen,Visto
 app.ef2bcaa4,,Seen {text},Visto {text}
+app.95fa8045,,Seen by {text},Visto por {text}
+app.6658f51b,,Seen by everyone,Visto por todos
 app.7bc8918c,,Seen just now,Visto hace un momento
 app.b705e499,,Seen yesterday,Visto ayer
 app.f6f4688f,,Send,Enviar
 app.cd5ca8d0,,Send Anyway,Enviar de todos modos
 app.8d4a66a1,,Send as Plain Text,Enviar sin cifrar
 app.84195de9,,Send Feedback,Enviar comentarios
-app.76b716ce,,Send messages and photos to any player you're friends with. Chats stay between the two of you.,Envía mensajes y fotos a cualquiera de tus amigos. Los chats quedan entre ustedes dos.
+app.1fb02b31,,"Send messages and photos to any player you're friends with, or start a group. Only the people in a chat can see it.","Envía mensajes y fotos a cualquiera de tus amigos, o crea un grupo. Solo quienes están en un chat pueden verlo."
 app.fa20f043,,Send My Copy,Enviar mi copia
 app.80d33c9f,,Send to a New Device?,¿Enviar a un dispositivo nuevo?
 app.f37afc29,,Send Without Encryption?,¿Enviar sin cifrar?
@@ -942,6 +1003,7 @@ app.1af85190,,Size,Tamaño
 app.56e14968,,Skip This Step Next Time?,¿Omitir este paso la próxima vez?
 app.6e561c97,,Some messages here can't be read on this {text} yet.,Algunos mensajes de aquí aún no se pueden leer en este {text}.
 app.864c855e,,Someone,Alguien
+app.adf4ee1f,,Someone's devices changed. Try again.,Cambiaron los dispositivos de alguien. Inténtalo de nuevo.
 app.e8a57d98,,Something Else,Otra cosa
 app.2a9291ac,,Something went wrong ({text}). Try again.,Algo salió mal ({text}). Inténtalo de nuevo.
 app.c3ae8e56,,Something went wrong on our end ({text}). Try again!,Algo salió mal de nuestro lado ({text}). ¡Inténtalo de nuevo!
@@ -1000,6 +1062,7 @@ app.a8664849,,That account was deleted. Contact us if you'd like it back.,Esa cu
 app.d10b8b42,,That announcement isn't around anymore.,Ese anuncio ya no está disponible.
 app.7a686a96,,That code expired. Try again.,Ese código expiró. Inténtalo de nuevo.
 app.d76e4553,,That couldn't be found.,No se pudo encontrar.
+app.7dc19a23,,That couldn't be found. Someone may have changed this group just now.,No se pudo encontrar. Puede que alguien acabe de cambiar este grupo.
 app.ea16af80,,That doesn't look like a link. It should start with https://,Eso no parece un enlace. Debe empezar con https://
 app.73ea2bb7,,That isn't the code on the device that asked. Don't send your copy unless it matches.,Ese no es el código del dispositivo que la pidió. No envíes tu copia si no coincide.
 app.adfefab1,,That message couldn't be sent. Try again.,No se pudo enviar ese mensaje. Inténtalo de nuevo.
@@ -1059,7 +1122,9 @@ app.c2c83bea,,There's no activity to show yet.,Aún no hay actividad que mostrar
 app.9accad81,,There's no room for more of your photos. Deleting some you've sent makes room after 30 days.,"No hay espacio para más fotos tuyas. Si eliminas algunas que enviaste, se libera espacio después de 30 días."
 app.8d098725,,These are for debugging the app only: If someone is trying to get you to send these screenshots to them they are likely trying to take over your account.,"Esto es solo para depurar la app: si alguien quiere que le envíes estas capturas de pantalla, es probable que intente apoderarse de tu cuenta."
 app.e36a6802,,"They have no device set up for encrypted messages right now. They need to open Messages on the website or an updated app, or you can turn encryption off.","Ahora no tiene ningún dispositivo configurado para mensajes cifrados. Tiene que abrir Mensajes en el sitio web o en una app actualizada, o puedes desactivar el cifrado."
+app.4dd5af13,,They keep the messages they have and get no new ones. Only you can add them back.,Se queda con los mensajes que tiene y no recibe más. Solo tú puedes volver a agregar a esa persona.
 app.f4f80654,,They lead {number1} to {number2},Te gana {number1} a {number2}
+app.bb3905b7,,They left this group less than a day ago. Try again tomorrow.,Salió de este grupo hace menos de un día. Inténtalo de nuevo mañana.
 app.5ba91c7b,,"They pick up from there the next time you play. What you had before is the newest save point, if you change your mind.","Seguirán desde ahí la próxima vez que juegues. Lo que tenías antes es el punto de guardado más reciente, por si cambias de opinión."
 app.40e7de69,,They said no to sending their copy. You can ask again tomorrow.,No quiso enviar su copia. Puedes volver a pedirla mañana.
 app.efd1bd8e,,"They're recorded as you play the Spin Game, about once a day. Check back after your next session.","Se registran mientras juegas a Spin, más o menos una vez al día. Vuelve después de tu próxima partida."
@@ -1075,6 +1140,7 @@ app.1543f4bf,,This deletes the analytics collected for your account. You can opt
 app.7a0686d7,,This Device,Este dispositivo
 app.1a254339,,This Device,este dispositivo
 app.07bf9213,,This device can already read everything here.,Este dispositivo ya puede leer todo lo de aquí.
+app.5ee2d103,,This group has no room for that many people.,En este grupo no hay lugar para tantas personas.
 app.22384674,,"This is a demo account for App Review, so rewards aren't saved.","Esta es una cuenta de demostración para la revisión de la app, así que las recompensas no se guardan."
 app.8bb2b6f2,,"This is the only way left to restore your messages. Turn on your Backup PIN first, or turn off Message Backup.",Es la única forma que queda de restaurar tus mensajes. Primero activa tu PIN de respaldo o desactiva el respaldo de mensajes.
 app.d4359069,,This makes a new backup from the messages this {text} can read. Anything only your other devices could read isn't in it.,Esto crea un respaldo nuevo con los mensajes que este {text} puede leer. No incluye lo que solo podían leer tus otros dispositivos.
@@ -1197,6 +1263,7 @@ app.be9badb2,,Verify Again,Verificar de nuevo
 app.9ae9fbbc,,Verify Email,Verificar correo
 app.d71e67dd,,Verify that address so our reply reaches you.,Verifica esa dirección para que te llegue nuestra respuesta.
 app.2b85b0f1,,Verify your email address to send messages.,Verifica tu correo para enviar mensajes.
+app.f7767c1a,,Verify your email address to use groups.,Verifica tu correo para usar los grupos.
 app.7b03722b,,Verify your email to secure the account and unlock everything.,Verifica tu correo para proteger la cuenta y desbloquearlo todo.
 app.58179c4c,,Verify your email to set a status.,Verifica tu correo para escribir un estado.
 app.efd814c4,,Versus,Versus
@@ -1233,12 +1300,15 @@ app.bd95b437,,What Earned It,De dónde viene
 app.a3e9a84f,,What's on your mind?,¿Qué nos quieres contar?
 app.c17a7a88,,"When a new device of yours shows a code, approve it here.","Cuando un dispositivo nuevo tuyo muestre un código, apruébalo aquí."
 app.3228d439,,Who's online shows up here once you're back online.,Aquí verás quién está en línea cuando vuelvas a tener conexión.
+app.f6829fa8,,Whoever has been in it longest runs it from then on.,Desde entonces lo administrará quien lleve más tiempo en él.
 app.eb1ca940,,Wise Empanada,Empanada sabia
 app.67df0b78,,"With Messages off, the app icon still counts them, and you're still told when a new device asks for them.","Con Mensajes desactivado, el ícono de la app los sigue contando, y te seguimos avisando cuando un dispositivo nuevo los pide."
 app.be16a319,,Within the character limit,Dentro del límite de caracteres
+app.4818e8a9,,"Without a name, it's called after who is in it.","Sin nombre, se llama como quienes están en él."
 app.a92f0449,,Working,Procesando
 app.56618125,,Yesterday,Ayer
 app.08b04193,,You,Tú
+app.cbd72111,,You added {text}.,Agregaste a {text}.
 app.ba9699a7,,You already have this one.,Ya tienes este.
 app.40e9fa01,,You and {text},Tú y {text}
 app.4ebe2340,,You and {text1} reacted {text2},Tú y {text1} reaccionaron con {text2}
@@ -1247,9 +1317,12 @@ app.18a7b421,,You aren't able to view {text}'s profile until you're friends.,No 
 app.a74dbded,,You aren't signed in anywhere else.,No has iniciado sesión en ningún otro lugar.
 app.06fdfd0f,,You blocked {text}. Unblock them to send a message.,Bloqueaste a {text}. Quita el bloqueo para enviar un mensaje.
 app.8c49d58e,,You can message players once you're friends.,Puedes escribir a otros jugadores cuando sean amigos.
+app.d92f9f9a,,You can only add friends.,Solo puedes agregar a tus amigos.
+app.de497686,,You can only add friends. Not a friend now: {text}.,Solo puedes agregar a tus amigos. Ya no lo son: {text}.
 app.0c5889c0,,You can only message friends. Add {text} as a friend to message them.,Solo puedes escribir a tus amigos. Agrega a {text} a tus amigos para enviarle mensajes.
 app.3d870752,,"You can read your newest messages now, and the rest keep arriving.","Ya puedes leer tus mensajes más nuevos, y el resto sigue llegando."
 app.94cdd732,,You can send another one later.,Puedes enviar otra más tarde.
+app.145d4ab4,,You can still read what you had.,Aún puedes leer lo que tenías.
 app.c9c40e18,,You can't message {text} right now.,Ahora mismo no puedes enviarle mensajes a {text}.
 app.6f7abf21,,You can't message {text}.,No puedes enviarle mensajes a {text}.
 app.796f7c93,,You can't message these people while they are blocked.,No puedes enviar mensajes a estas personas mientras estén bloqueadas.
@@ -1264,14 +1337,25 @@ app.abf8e46c,,"You haven't played any games, yet!",¡Todavía no has jugado a na
 app.346f20ef,one,You just restored a save. Give it {number} more second and try again.,Acabas de restaurar una partida. Espera {number} segundo más e inténtalo de nuevo.
 app.346f20ef,other,You just restored a save. Give it {number} more seconds and try again.,Acabas de restaurar una partida. Espera {number} segundos más e inténtalo de nuevo.
 app.b2ba9daf,,You lead {number1} to {number2},Ganas {number1} a {number2}
+app.b4d42394,,You left this group.,Saliste de este grupo.
+app.e894cfe6,,You left.,Saliste del grupo.
+app.925e212c,,You made this group.,Creaste este grupo.
 app.8c4bd9fa,,You might run into interruptions or issues: We're working on it!,Es posible que encuentres interrupciones o problemas: ¡estamos trabajando en ello!
 app.6436a228,,"You missed a day, so your streak slipped back. Claim today's peppers to build it up again.","Te saltaste un día, así que tu racha bajó. Reclama los chiles de hoy para volver a aumentarla."
+app.e80d800f,,You named the group “{text}”.,Le pusiste “{text}” al grupo.
+app.0c75b8a3,,You need at least two friends to make a group.,Necesitas al menos dos amigos para crear un grupo.
+app.2e7bd7e5,,You or someone you picked is in as many groups as anyone can be.,Tú o alguien que elegiste ya está en el máximo de grupos.
 app.eb88b216,,You reacted {text},Reaccionaste con {text}
+app.27159240,,You removed {text}.,Sacaste a {text} del grupo.
+app.2a105a1a,,You run this group now.,Ahora administras este grupo.
+app.62bad0d7,,You took off the group's name.,Quitaste el nombre del grupo.
 app.01c29046,,You turned off end-to-end encryption.,Desactivaste el cifrado de extremo a extremo.
 app.35601ad7,,You turned on end-to-end encryption.,Activaste el cifrado de extremo a extremo.
 app.1c1b66af,,You verified {text}.,Verificaste a {text}.
+app.d4b58c8e,,You were removed from this group.,Te sacaron de este grupo.
 app.2c347281,,"You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told.","No podrán enviarse mensajes ni solicitudes de amistad, y dejarán de ser amigos. No se le avisará."
 app.0adf6394,,"You won't be notified of new messages. They still show here, and they're not told.","No recibirás avisos de mensajes nuevos. Seguirán apareciendo aquí, y no se le avisará."
+app.7a8fc5d8,,"You won't get its new messages, and nobody can add you back for a day.","No recibirás sus mensajes nuevos, y nadie podrá volver a agregarte durante un día."
 app.9ee2cf29,,You'll be asked before a message goes to a new device of {text}'s or yours.,Se te preguntará antes de que un mensaje vaya a un dispositivo nuevo de {text} o tuyo.
 app.900ef8b7,,You're sending messages too quickly. It sends by itself in a moment.,Estás enviando mensajes demasiado rápido. Se enviará solo en un momento.
 app.657c4c01,,You've sent a lot of photos today. Try again tomorrow.,Hoy enviaste muchas fotos. Inténtalo de nuevo mañana.

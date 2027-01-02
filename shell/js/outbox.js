@@ -8,7 +8,7 @@ const LONGEST_PAUSE = 300;
 const STALE_UNSENT = 600;
 const WAITING = "Waiting for a connection. It sends once you're back online.";
 // The site saying no (403).
-const CLOSES = ['not_friends', 'blocked', 'unavailable', 'unverified'];
+const CLOSES = ['not_friends', 'blocked', 'unavailable', 'unverified', 'left', 'removed', 'alone'];
 
 // What the player has to agree to before a message goes: as plain text, where this computer saw the conversation encrypted, or to a device added since the friend was verified.
 export const CONSENT = ['encryption_off', 'devices_changed'];
@@ -19,7 +19,7 @@ const byWritten = (a, b) => writtenAt(a) - writtenAt(b);
 
 /*
  * kept(id) and keep(id, list): the unsent messages on this computer. post(q, m): sends one, as data.js act().
- * words(error, m, name): why it didn't go. letGo(m): its photo isn't needed here any more.
+ * words(error, m, name, id): why it didn't go. letGo(m): its photo isn't needed here any more.
  * The screen (enter()): showing(q), redraw(), say(text), closed(reason), sent(m, message, src), add(message), ask(reason), done().
  */
 export function createOutbox({ kept, keep, post, words, letGo, now = Date.now, later = (fn, ms) => setTimeout(fn, ms), cancel = (timer) => clearTimeout(timer) }) {
@@ -44,7 +44,7 @@ export function createOutbox({ kept, keep, post, words, letGo, now = Date.now, l
 	function gather(q) {
 		for (const m of kept(q.id)) {
 			if (q.list.some((x) => x.nonce === m.nonce)) continue;
-			const error = m.refused ? words({ code: m.refused }, m, q.name) : isOld(m) ? 'Not sent yet.' : null;
+			const error = m.refused ? words({ code: m.refused }, m, q.name, q.id) : isOld(m) ? 'Not sent yet.' : null;
 			q.list.push({ id: 0, nonce: m.nonce, from_me: true, text: m.text, sent: m.sent, at: m.at, reply_to: m.reply_to || null, photo: m.photo,
 				state: error ? 'failed' : 'pending', error, stale: !!error, refused: m.refused });
 		}
@@ -113,7 +113,7 @@ export function createOutbox({ kept, keep, post, words, letGo, now = Date.now, l
 		const closes = error.status === 403 && CLOSES.includes(error.code);
 		// refused: for good, so kept to read or delete but not sent again by itself.
 		Object.assign(m, { state: 'failed', stale: false, asked: CONSENT.includes(error.code) ? error.code : null,
-			refused: closes || [400, 404, 413].includes(error.status) ? error.code : undefined, error: words(error, m, q.name) });
+			refused: closes || [400, 404, 413].includes(error.status) ? error.code : undefined, error: words(error, m, q.name, q.id) });
 		save(q, m);
 		if (!showing(q)) return;
 		if (closes) screen.closed(error.code);

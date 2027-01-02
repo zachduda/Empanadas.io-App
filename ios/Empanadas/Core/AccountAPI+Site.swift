@@ -38,7 +38,7 @@ extension AccountAPI {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.httpBody = Self.formBody([("action", "register"), ("token", token),
                                               ("environment", environment), ("timezone", timeZone),
-                                              ("language", language), ("csrf", csrf)]
+                                              ("language", language), ("groups", "1"), ("csrf", csrf)]
                                              + PushKind.allCases.map { ($0.rawValue, off.contains($0) ? "0" : "1") })
             let (data, response) = try await self.sendNative(request)
             _ = try Self.messagesBody(data, status: response.statusCode)
@@ -84,7 +84,8 @@ extension AccountAPI {
             throw MessageRefusal(reason: reason, maxLength: intValue(object?["max_length"]) ?? MessageText.maxLength,
                                  keys: extra?.keys, e2ee: extra?.e2ee, sealed: extra?.sealed ?? false,
                                  attemptsLeft: intValue(object?["attempts_left"]), status: status,
-                                 retryAfter: intValue(object?["retry_after"]), kept: object?["kept"] as? Bool ?? false)
+                                 retryAfter: intValue(object?["retry_after"]), kept: object?["kept"] as? Bool ?? false,
+                                 group: extra?.group, who: (extra?.who ?? []).compactMap(PlayerID.raw))
         default:
             if (500...599).contains(status) { throw AccountError.server(serverErrorMessage(status)) }
             throw AccountError.unavailable(reason)
@@ -478,4 +479,6 @@ private struct RefusalKeys: Decodable {
     var keys: MessageKeys?
     var e2ee: ConversationEncryption?
     var sealed: Bool?
+    var group: MessageGroup?
+    var who: [String]?
 }

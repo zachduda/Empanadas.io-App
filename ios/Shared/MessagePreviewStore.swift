@@ -7,12 +7,14 @@ struct MessagePreviewStore: Codable, Equatable {
     var me = ""
     /// Notifications say only who wrote.
     var hidesText = false
-    /// The devices seen for each friend, by id: words sealed on another aren't shown.
+    /// The devices seen for each friend, by id, and for each in a group (slot): words sealed on another aren't shown.
     var known: [String: [String]] = [:]
     /// Friends whose conversation is encrypted: words the site could read are said to be. Nil from an app before it.
     var encrypted: [String]?
 
     static let key = "messages.preview"
+
+    static func slot(group: String, member: String) -> String { group + "/" + member }
 
     static func load(from defaults: UserDefaults? = GamesSnapshot.defaults) -> MessagePreviewStore? {
         defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode(MessagePreviewStore.self, from: $0) }

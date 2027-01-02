@@ -45,7 +45,32 @@ const REPORT_REASONS = [
 	{ id: 'other', label: 'Something Else' }
 ];
 
-function reasonText(reason, name) {
+// As reasonText(), of a group or a change to one (group: 'change'). name: who the site named, if anyone.
+function groupReason(reason, name, group) {
+	const several = !!name && name.includes(' and ');
+	switch (reason) {
+	case 'left': return 'You left this group.';
+	case 'removed': return 'You were removed from this group.';
+	case 'alone': return 'Nobody else is in this group. Add someone to write here.';
+	case 'no_keys': return 'Nobody else in this group has a device set up for encrypted messages yet. They need to open Messages on the website or an updated app.';
+	case 'keys_changed': return "Someone's devices changed. Try again.";
+	case 'not_found': return "That couldn't be found. Someone may have changed this group just now.";
+	case 'not_owner': return "Only the group's owner can remove people.";
+	case 'too_few': return 'Pick two or more friends.';
+	case 'group_full': return 'A group can have at most ' + groupLimits.max + ' people.';
+	case 'not_friends': return 'You can only add friends' + (name ? ', and ' + name + (several ? " aren't" : " isn't") + ' one of yours now' : '') + '.';
+	case 'groups_full': return (name || 'You or someone you picked') + (several ? ' are' : ' is') + ' in as many groups as anyone can be.';
+	case 'left_recently': return (name || 'They') + ' left this group less than a day ago. Try again tomorrow.';
+	case 'was_removed': return "Only the group's owner can add " + (name || 'someone they removed') + ' back.';
+	case 'unverified': return 'Verify your email address to use groups.';
+	case 'rate_limited': return group === 'change' ? "That's a lot of changes at once. Wait a minute and try again." : null;
+	default: return null;
+	}
+}
+
+function reasonText(reason, name, group) {
+	const ofGroup = group ? groupReason(reason, name, group) : null;
+	if (ofGroup) return ofGroup;
 	const who = name || 'them';
 	switch (reason) {
 	case 'not_friends': return 'You can only message friends. Add ' + who + ' as a friend to message them.';
@@ -77,6 +102,42 @@ function reasonText(reason, name) {
 // Dashed or not, any case.
 function key(id) {
 	return String(id || '').toLowerCase().replace(/-/g, '');
+}
+
+// Groups: one's id goes where a player's would. By it: everyone named in it so far (people, by id), which outlasts their being in it, and who its picture is of (faces).
+const groups = new Map();
+// Set once the site says it has them: an app from before groups never asks.
+let groupLimits = { max: 20, name_length: 40, here: false };
+
+function noteGroup(person, shape) {
+	const id = key(person && person.id);
+	if (!id || !shape) return;
+	if (!groups.has(id)) groups.set(id, { people: new Map(), faces: [] });
+	const g = groups.get(id);
+	for (const p of [].concat(shape.members || [], shape.people || [])) g.people.set(key(p.id), p);
+	// Nobody is listed once this player is out of it: the picture stays.
+	const faces = (shape.members || []).filter((p) => !p.me);
+	if (faces.length || shape.count === 1) g.faces = faces;
+}
+
+function nameIn(id, who) {
+	const g = groups.get(key(id));
+	const p = g && g.people.get(key(who));
+	return (p && p.username) || 'Someone';
+}
+
+// "Ana", "Ana and Ben", "Ana, Ben and 2 others".
+function nameList(names, most = 3) {
+	const shown = names.length > most ? names.slice(0, most - 1).concat([(names.length - most + 1) + ' others']) : names;
+	return shown.length < 2 ? shown[0] || '' : shown.slice(0, -1).join(', ') + ' and ' + shown[shown.length - 1];
+}
+
+// A player's picture, or a group's: two of the others in it.
+function pictureOf(p, size) {
+	const g = groups.get(key(p && p.id));
+	if (!g) return avatar(p.pfp, size, p.state ? presenceOf(p.state) : null);
+	const faces = g.faces.slice(0, 2);
+	return h('span', { class: 'dm-group-av' + (size ? ' ' + size : '') + (faces.length < 2 ? ' one' : '') }, faces.length ? faces.map((f) => avatar(f.pfp)) : icon('usersFill'));
 }
 
 // Unsent messages are kept on this computer by account and conversation, so closing the app doesn't lose them and one account's never go out as another's. Cleared at sign-out (main.js).
@@ -176,6 +237,7 @@ function writeKept(base, all, now) {
 // The main process empties its file too.
 export function forgetKept() {
 	owner = null;
+	groups.clear();
 	outbox.clear();
 	forgetAttached();
 	clearTimeout(store.timer);
@@ -210,8 +272,8 @@ const outbox = createOutbox({
 	keep: setUnsent,
 	post: (q, m) => (m.photo ? act('sendPhoto', { id: q.raw, caption: m.photo.caption, nonce: m.nonce, replyTo: m.reply_to || undefined })
 		: act('sendMessage', { id: q.raw, text: m.text, nonce: m.nonce, replyTo: m.reply_to || undefined, plainOk: q.plainOk })),
-	words: (error, m, name) => (error.code === 'no_keys' && m.photo ? reasonText('no_keys_photo', name)
-		: CONSENT.includes(error.code) || !error.message ? reasonText(error.code, name) : error.message),
+	words: (error, m, name, id) => (error.code === 'no_keys' && m.photo && !groups.has(id) ? reasonText('no_keys_photo', name)
+		: CONSENT.includes(error.code) || !error.message ? reasonText(error.code, name, groups.has(id)) : error.message),
 	letGo: (m) => act('dropPhoto', { nonce: m.nonce })
 });
 window.addEventListener('online', () => outbox.resumeWaiting(Infinity));
@@ -262,8 +324,10 @@ function seenWhen(seconds) {
 const TYPING_EVERY = 3000;
 
 const NOTE_ICONS = { plain: 'unlock', time: 'clock', order: 'refresh' };
+const EVENT_ICONS = { e2ee_on: 'lock', e2ee_off: 'unlock', group_created: 'users', group_added: 'userPlus', group_removed: 'userMinus', group_left: 'logout', group_renamed: 'pencil', group_owner: 'crownFill' };
 
 function eventText(m, name) {
+	if (!String(m.kind).startsWith('e2ee_')) return m.text;
 	if (m.auto) return 'Messages here are end-to-end encrypted.';
 	const who = m.from_me ? 'You' : (name || 'They');
 	return m.kind === 'e2ee_on' ? who + ' turned on end-to-end encryption. New messages are encrypted.'
@@ -420,6 +484,18 @@ function newestOwnCandidate(messages) {
 	return [...messages].reverse().find((m) => !m.kind && !m.deleted);
 }
 
+// With this player's as `emoji`, or off. all: a group's, { emoji, who } each.
+function withMine(reactions, emoji) {
+	const r = Object.assign({}, reactions, { mine: emoji || null });
+	if (!Array.isArray(r.all)) return r;
+	r.all = r.all.map((x) => ({ emoji: x.emoji, who: x.who.filter((id) => key(id) !== owner) }));
+	const same = r.all.find((x) => x.emoji === emoji);
+	if (same) same.who.push(owner);
+	else if (emoji) r.all.push({ emoji, who: [owner] });
+	r.all = r.all.filter((x) => x.who.length);
+	return r;
+}
+
 export function mount(container, { app, params, onClose }) {
 	// The site's answer for what it can read, plus encrypted conversations this computer opened (main.js searchMessages). null while nothing is typed.
 	let searching = null;
@@ -482,6 +558,7 @@ export function mount(container, { app, params, onClose }) {
 		const d = result.data || {};
 		s.error = null;
 		const fresh = Array.isArray(d.results) ? d.results : [];
+		for (const r of fresh) if (r && r.with && r.with.relation === 'group') noteGroup(r.with, r.group || {});
 		const kept = more || refresh ? s.results : [];
 		const seen = new Set(kept.map((r) => r.message.id));
 		s.results = kept.concat(fresh.filter((r) => r && r.message && !seen.has(r.message.id))).sort((a, b) => b.message.id - a.message.id);
@@ -505,14 +582,14 @@ export function mount(container, { app, params, onClose }) {
 		const p = personOf(r);
 		const m = r.message;
 		const row = h('button', { type: 'button', class: 'dm-conv dm-hit', 'data-fk': 'hit-' + m.id },
-			avatar(p.pfp, 'md'),
+			pictureOf({ id: p.id, pfp: p.pfp }, 'md'),
 			h('div', { class: 'main' },
 				h('div', { class: 'top' },
 					h('span', { class: 'name' }, p.username || 'Player'),
 					h('span', { class: 'when', title: stamp(m.sent), 'data-sent': m.sent || null }, shortStamp(m.sent))),
 				h('div', { class: 'preview' },
 					m.encrypted ? h('span', { class: 'dm-hit-lock', title: 'Encrypted: found on this computer' }, icon('lock')) : null,
-					m.from_me ? 'You: ' : '', marked(m.text, searching.terms))));
+					m.from_me ? 'You: ' : groups.has(key(p.id)) ? (m.sender_name || nameIn(p.id, m.sender)) + ': ' : '', marked(m.text, searching.terms))));
 		row.addEventListener('click', () => openAt(p, m.id));
 		return row;
 	}
@@ -559,6 +636,11 @@ export function mount(container, { app, params, onClose }) {
 		if (current && current.id === key(person.id) && !destroyed) goTo(id);
 	}
 
+	function noteGroups(data) {
+		if (data.groups) groupLimits = Object.assign({ here: true }, data.groups);
+		for (const c of Array.isArray(data.conversations) ? data.conversations : []) if (c && c.group) noteGroup(c.with, c.group);
+	}
+
 	let inbox = null;
 	let inboxSig = '';
 	// Each check's turn, and the last one shown or overtaken by a change made here: an answer from before that isn't shown.
@@ -587,6 +669,7 @@ export function mount(container, { app, params, onClose }) {
 		older.busy = false;
 		if (destroyed) return;
 		if (result.ok && result.fresh !== false && result.data) {
+			noteGroups(result.data);
 			const known = new Set(shownConversations().map((c) => key(c.with && c.with.id)));
 			const fresh = (Array.isArray(result.data.conversations) ? result.data.conversations : []).filter((c) => !known.has(key(c.with && c.with.id)));
 			older.list = older.list.concat(fresh);
@@ -658,6 +741,7 @@ export function mount(container, { app, params, onClose }) {
 		if (result.ok && result.fresh !== false) outbox.resumeWaiting(Date.now());
 		if (result.data) {
 			noteOwner(result.data);
+			noteGroups(result.data);
 			keepPushedOff(result.data);
 			inbox = result.data;
 			inboxError = result.ok ? null : result;
@@ -702,7 +786,7 @@ export function mount(container, { app, params, onClose }) {
 				class: 'dm-conv' + (current && current.id === key(p.id) ? ' active' : '') + (c.unread ? ' unread' : '') + (fresh ? ' bump' : ''),
 				'data-fk': 'conv-' + key(p.id), 'aria-current': current && current.id === key(p.id) ? 'true' : null
 			},
-			avatar(p.pfp, 'md', p.state ? presenceOf(p.state) : null),
+			pictureOf(p, 'md'),
 			h('div', { class: 'main' },
 				h('div', { class: 'top' },
 					h('span', { class: 'name' }, p.username || 'Player'),
@@ -713,7 +797,7 @@ export function mount(container, { app, params, onClose }) {
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Asked for your copy of your messages'))
 					: draft
 					? h('div', { class: 'preview' }, h('span', { class: 'dm-draft' }, 'Draft: '), oneLine(draft))
-					: h('div', { class: 'preview' }, (c.last && c.last.from_me ? 'You: ' : '') + ((c.last && c.last.preview) || ''))),
+					: h('div', { class: 'preview' }, (!c.last || c.last.kind || c.last.blocked ? '' : c.last.from_me ? 'You: ' : c.group ? (c.last.sender_name || 'Someone') + ': ' : '') + ((c.last && c.last.preview) || ''))),
 			c.unread ? h('span', { class: 'count' + (c.marked_unread ? ' dot' : '') + (!inboxFresh && (!was || unread > was.unread) ? ' pop' : '') + (c.muted ? ' muted' : ''), 'aria-hidden': 'true' },
 				c.marked_unread ? '' : String(c.unread)) : null,
 			c.unread ? h('span', { class: 'sr-only' }, c.marked_unread ? ', marked unread' : ', ' + c.unread + ' unread') : null);
@@ -758,9 +842,11 @@ export function mount(container, { app, params, onClose }) {
 			...(c.muted ? [{ id: 'mute:0', label: 'Unmute' }]
 				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
 			{ type: 'separator' },
+			...(c.group && c.group.state === 'member' ? [{ id: 'leave', label: 'Leave Group…' }] : []),
 			{ id: 'delete', label: 'Delete Conversation…' }
 		], (choice) => {
 			if (choice === 'open') open(p.id, p);
+			if (choice === 'leave') leaveGroup(p);
 			if (choice === 'read') markConversationRead(c);
 			if (choice === 'unread') markConversationUnread(c);
 			if (choice === 'delete') deleteConversation(p);
@@ -1330,9 +1416,9 @@ export function mount(container, { app, params, onClose }) {
 				h('span', null, used + ', ' + photoCount(storage.photos) + '.'),
 				storage.clearing ? h('span', null, megabytes(storage.clearing) + ' is from deleted photos, and frees up within 30 days.') : null)),
 			h('div', { class: 'dm-enc-row' }, h('div', { class: 'dm-enc-text' }, h('strong', null, 'Delete Photos After'),
-				h('span', null, "Photos you've sent are deleted for both of you once they're this old.")), after),
-			storage.photos ? kit.row('Delete All Photos', "Every photo you've sent, for both of you.", kit.button('Delete', clearPhotos, 'danger')) : null,
-			kit.row('Erase All Messages', "Everything you've sent, for both of you, and empties your inbox.", kit.button('Erase', eraseMessages, 'danger'))];
+				h('span', null, "Photos you've sent are deleted for everyone once they're this old.")), after),
+			storage.photos ? kit.row('Delete All Photos', "Every photo you've sent, for everyone.", kit.button('Delete', clearPhotos, 'danger')) : null,
+			kit.row('Erase All Messages', "Everything you've sent, for everyone, and empties your inbox.", kit.button('Erase', eraseMessages, 'danger'))];
 	}
 
 	function photosGone(answer) {
@@ -1344,7 +1430,7 @@ export function mount(container, { app, params, onClose }) {
 	async function setPhotoDays(days, was) {
 		const text = PHOTO_DAYS.find(([n]) => n === days)[1].toLowerCase();
 		if (days && (!was || days < was) && !(await app.confirm({ title: 'Delete photos after ' + text + '?', danger: true, confirm: 'Turn On',
-			message: "Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone." }))) return advancedPanel();
+			message: "Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone." }))) return advancedPanel();
 		const result = await act('messageSettings', { photoDays: days });
 		if (destroyed) return;
 		if (result.ok && result.data && result.data.settings) {
@@ -1358,7 +1444,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function clearPhotos() {
 		if (!(await app.confirm({ title: 'Delete all photos?', danger: true, confirm: 'Delete All Photos',
-			message: "Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone." }))) return advancedPanel();
+			message: "Every photo you've sent is deleted, with its caption, for everyone. Photos others sent you stay. This can't be undone." }))) return advancedPanel();
 		const result = await act('clearPhotos', {});
 		if (destroyed) return;
 		if (result.ok) photosGone(result.data || {});
@@ -1368,7 +1454,7 @@ export function mount(container, { app, params, onClose }) {
 
 	async function eraseMessages() {
 		if (!(await app.confirm({ title: 'Erase all messages?', danger: true, confirm: 'Erase All Messages',
-			message: "Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." }))) return advancedPanel();
+			message: "Everything you've sent, in every conversation, is deleted for everyone, and your inbox is emptied. What others sent you stays with them, and shows again if you open the conversation. This can't be undone." }))) return advancedPanel();
 		const result = await act('eraseMessages', {});
 		if (destroyed) return;
 		if (!result.ok) { app.toast(errorText(result, "Couldn't erase them."), 'error'); return advancedPanel(); }
@@ -1543,7 +1629,7 @@ export function mount(container, { app, params, onClose }) {
 		const state = await act('recoveryState', {});
 		if (destroyed) return;
 		if (!state.ok) { app.toast(errorText(state, "Couldn't check your message backup."), 'error'); return; }
-		return restoreFrom(state.data && state.data.available && state.data.set ? state.data : null, convo || null);
+		return restoreFrom(state.data && state.data.available && state.data.set ? state.data : null, convo && !convo.group ? convo : null);
 	}
 	const backupOpens = (backup) => (!backup ? null : backup.cloudReady ? 'cloud'
 		: Array.isArray(backup.passkeys) && backup.passkeys.length ? 'passkey' : backup.pin !== false ? 'pin' : null);
@@ -1889,6 +1975,14 @@ export function mount(container, { app, params, onClose }) {
 		drawFriends();
 	}
 
+	function newGroupRow() {
+		const row = h('button', { type: 'button', class: 'dm-conv dm-new-group', 'data-fk': 'new-group' },
+			h('span', { class: 'dm-group-av md one' }, icon('usersFill')),
+			h('div', { class: 'main' }, h('div', { class: 'name' }, 'New Group'), h('div', { class: 'preview' }, 'Message several friends at once')));
+		row.addEventListener('click', () => { const friends = picking && picking.friends; stopPicking(); newGroup(friends); });
+		return row;
+	}
+
 	function friendRow(f, q) {
 		const row = h('button', { type: 'button', class: 'dm-conv' },
 			avatar(f.pfp, 'md', f.state ? presenceOf(f.state) : null),
@@ -1926,7 +2020,8 @@ export function mount(container, { app, params, onClose }) {
 				button('Find Friends', () => app.navigate({ screen: 'friends', search: true }), { kind: 'primary small', icon: 'search' })));
 			return;
 		}
-		replace(picking.results, shown.length ? rows(shown.map((f) => friendRow(f, q)))
+		const top = !q && groupLimits.here && shown.length > 1 ? [newGroupRow()] : [];
+		replace(picking.results, shown.length ? rows(top.concat(shown.map((f) => friendRow(f, q))))
 			: picking.searched === q
 				? picking.failed
 					? h('div', { class: 'list-empty dm-nobody' }, icon('offline'), h('div', null, "Couldn't search for players. Check your connection and try again."))
@@ -1959,7 +2054,8 @@ export function mount(container, { app, params, onClose }) {
 			id: key(id), raw: String(id), with: preview || null, messages: [], queue: outbox.of(key(id)), hasMore: false, hasNewer: false, seenUpTo: 0,
 			canMessage: false, reason: null, blocked: false, loaded: false, error: null, since: 0, editing: null,
 			e2ee: { on: false, by: null }, drawn: new Map(), seenShown: 0, landed: new Set(), newDevices: null,
-			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map(), reacting: new Map()
+			photoRules: null, replying: null, typing: false, typingSent: 0, seenAt: null, reacted: new Map(), reacting: new Map(),
+			group: null, typers: [], seen: [], unfolded: new Set()
 		};
 		current = convo;
 		popover = null;
@@ -1983,9 +2079,9 @@ export function mount(container, { app, params, onClose }) {
 		for (const kind of ['wheel', 'touchmove', 'pointerdown', 'keydown']) scroller.addEventListener(kind, () => { convo.gliding = false; }, { passive: true });
 		const offline = h('div', { class: 'banner warn small dm-offline', role: 'status', hidden: true }, icon('offline'),
 			h('span', null, "Couldn't reach Empanadas.io. Showing what's saved on this computer."));
-		const photos = createPhotos({ scroller, them: () => convo.with && convo.with.username, onOpen: (m, src) => openPhoto(convo, m, src), onReport: reportMenu });
+		const photos = createPhotos({ scroller, them: (m) => writer(m, 'them', convo), onOpen: (m, src) => openPhoto(convo, m, src), onReport: reportMenu });
 		Object.assign(convo, { head, scroller, footer, pill, pillText, offline, photos, footerMode: null, field: null });
-		const thread = h('div', { class: 'dm-thread' }, head, offline, scroller, h('div', { class: 'dm-dock' }, pill, footer));
+		const thread = h('div', { class: 'dm-thread' + (groups.has(convo.id) ? ' group' : '') }, head, offline, scroller, h('div', { class: 'dm-dock' }, pill, footer));
 		replace(main, thread);
 		drawThread(true);
 		if (!picking) drawInbox();
@@ -2051,7 +2147,7 @@ export function mount(container, { app, params, onClose }) {
 		outbox.gather(convo.queue);
 		// Marked until you leave.
 		if (convo.unreadFrom === undefined) {
-			const firstUnread = convo.messages.find((m) => !m.from_me && !m.read && !m.kind && !m.deleted);
+			const firstUnread = convo.messages.find((m) => !m.from_me && !m.read && !m.kind && !m.deleted && !m.blocked);
 			convo.unreadFrom = firstUnread ? firstUnread.id : 0;
 		}
 		// Opening goes to the newest; a later catch-up (back online) keeps where the reader is.
@@ -2080,6 +2176,11 @@ export function mount(container, { app, params, onClose }) {
 	function apply(data, appendOnly) {
 		noteOwner(data);
 		current.with = data.with || current.with;
+		current.group = data.group || null;
+		if (data.group) noteGroup(data.with, data.group);
+		if (current.scroller.parentNode) current.scroller.parentNode.classList.toggle('group', !!data.group);
+		current.typers = Array.isArray(data.typing_who) ? data.typing_who.map(key) : [];
+		current.seen = Array.isArray(data.seen) ? data.seen : [];
 		current.canMessage = !!data.can_message;
 		current.reason = data.reason || null;
 		current.blocked = !!data.blocked;
@@ -2135,7 +2236,18 @@ export function mount(container, { app, params, onClose }) {
 		drawMessages(toEnd);
 	}
 
+	// Who wrote a message of a conversation.
+	function writer(m, fallback = 'They', convo = current) {
+		return groups.has(convo.id) ? nameIn(convo.id, m.sender) : (convo.with && convo.with.username) || fallback;
+	}
+
+	function typingText() {
+		const names = current.group ? current.typers.map((id) => nameIn(current.id, id)) : [];
+		return (names.length ? nameList(names) + (names.length === 1 ? ' is ' : ' are ') : '') + 'typing\u2026';
+	}
+
 	function drawHead() {
+		if (groups.has(current.id)) return drawGroupHead();
 		const p = current.with || {};
 		const verified = !!(current.verified && current.verified.ok);
 		const secure = verified ? 'End-to-end encrypted and verified' : 'End-to-end encrypted';
@@ -2169,11 +2281,46 @@ export function mount(container, { app, params, onClose }) {
 		replace(current.head, who, h('div', { class: 'spacer' }), more);
 	}
 
+	function drawGroupHead() {
+		const convo = current;
+		const p = current.with || {};
+		const g = current.group;
+		const isIn = !!g && g.state === 'member';
+		const sub = current.typing ? typingText() : isIn ? plural(g.count, 'person', 'people') : '';
+		const who = h('button', { type: 'button', class: 'dm-who', title: 'Group info', 'data-fk': 'head-name' }, pictureOf({ id: current.id }),
+			h('div', { class: 'main' },
+				h('div', { class: 'name' }, p.username || '…', mutedIcon(current.muted),
+					current.loaded ? h('span', { class: 'dm-head-lock', role: 'img', title: 'End-to-end encrypted', 'aria-label': 'End-to-end encrypted' }, icon('lock')) : null),
+				sub ? h('div', { class: 'sub' }, sub) : null));
+		who.addEventListener('click', () => groupInfo());
+		const more = current.loaded ? iconButton('more', 'More', () => app.contextMenu([
+			{ id: 'info', label: 'Group Info' },
+			...(isIn && g.count < g.max ? [{ id: 'add', label: 'Add People…' }] : []),
+			{ type: 'separator' },
+			...(current.muted ? [{ id: 'mute:0', label: 'Unmute' }]
+				: MUTES.map(([label, length]) => ({ id: 'mute:' + length, label: 'Mute ' + label.charAt(0).toLowerCase() + label.slice(1) }))),
+			{ type: 'separator' },
+			...(isIn ? [{ id: 'leave', label: 'Leave Group…' }] : []),
+			{ id: 'delete', label: 'Delete Conversation…' }
+		], (choice) => {
+			if (current !== convo) return;
+			if (choice === 'info') groupInfo();
+			if (choice === 'add') addToGroup();
+			if (choice === 'leave') leaveGroup(current.with);
+			if (choice === 'delete') deleteConversation(current.with);
+			if (String(choice).startsWith('mute:')) muteConversation(current.with, String(choice).slice(5));
+		})) : null;
+		const fk = focusKeyIn(current.head);
+		replace(current.head, who, h('div', { class: 'spacer' }), more);
+		refocus(current.head, fk);
+	}
+
 	async function deviceDetails(n, name) {
 		const parts = [];
-		if (n.theirs) parts.push(name + (n.theirs === 1 ? ' has a new device' : ' has ' + n.theirs + ' new devices') + '. New messages are encrypted for ' + (n.theirs === 1 ? 'it' : 'them') + ' too.');
+		if (n.names && n.names.length) parts.push(name + (n.names.length === 1 ? ' has a new device' : ' have new devices') + " that can read new messages here. If that's unexpected, check with them before sending anything private.");
+		else if (n.theirs) parts.push(name + (n.theirs === 1 ? ' has a new device' : ' has ' + n.theirs + ' new devices') + '. New messages are encrypted for ' + (n.theirs === 1 ? 'it' : 'them') + ' too.');
 		if (n.theirsRecovery) parts.push(name + ' turned on Message Backup, so new messages are also encrypted for their backup.');
-		if (n.theirs || n.theirsRecovery) parts.push("If that's unexpected, check with " + name + ' before sending anything private.');
+		if (!n.names && (n.theirs || n.theirsRecovery)) parts.push("If that's unexpected, check with " + name + ' before sending anything private.');
 		if (n.mine) parts.push('Your account has ' + (n.mine === 1 ? 'a new device' : n.mine + ' new devices') + ' that can read new messages.');
 		if (n.mineRecovery) parts.push('Message Backup was turned on for your account, so new messages are also encrypted for that backup.');
 		if (n.mine || n.mineRecovery) parts.push("If you didn't do this, change your password and check your devices under Encrypted Messages.");
@@ -2257,10 +2404,14 @@ export function mount(container, { app, params, onClose }) {
 		const queue = current.queue;
 		const all = current.loaded ? current.messages.concat(queue.list) : [];
 		const waiting = outbox.waiting(queue);
-		const check = current.e2ee.on ? current.verified : null;
+		const check = current.e2ee.on && !current.group ? current.verified : null;
 		if (current.loaded) {
 			const name = (current.with && current.with.username) || 'they';
-			if (current.e2ee.on) rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'Encrypted. Only you and ' + name + ' can read new messages.'
+			if (current.group) {
+				const without = (current.group.members || []).filter((p) => !p.has_keys && !p.me).map((p) => p.username);
+				rows.push(h('div', { class: 'dm-lock' }, icon('lock'), h('span', null, 'Encrypted. Only people in this group can read new messages.'
+					+ (without.length ? ' ' + nameList(without) + " can't yet: they need to open Messages on the website or an updated app." : ''))));
+			} else if (current.e2ee.on) rows.push(h('div', { class: 'dm-lock' }, icon('lock'), 'Encrypted. Only you and ' + name + ' can read new messages.'
 				+ (current.plainLeft > 0 ? ' Encrypting earlier messages (' + current.plainLeft.toLocaleString() + ' left)\u2026' : '')));
 			const convo = current;
 			const ask = convo.restore && convo.restore.theirs;
@@ -2303,12 +2454,14 @@ export function mount(container, { app, params, onClose }) {
 			} else if (current.e2ee.on && current.newDevices && (!check || check.ok)) {
 				const n = current.newDevices;
 				const details = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-details' }, 'Details');
-				details.addEventListener('click', () => deviceDetails(n, name));
+				const whose = n.names && n.names.length ? nameList(n.names) : name;
+				details.addEventListener('click', () => deviceDetails(n, whose));
 				const gotIt = h('button', { type: 'button', class: 'link', 'data-fk': 'devices-ok' }, 'Got It');
 				gotIt.addEventListener('click', () => { current.newDevices = null; drawMessages(false); });
 				const mine = n.mine || n.mineRecovery, theirs = n.theirs || n.theirsRecovery;
-				const said = mine && theirs ? 'Your devices and ' + name + "'s changed. "
+				const said = mine && theirs ? 'Your devices and ' + whose + "'s changed. "
 					: mine ? (n.mineRecovery ? 'Your devices changed. ' : n.mine === 1 ? 'You have a new device. ' : 'You have new devices. ')
+					: n.names ? whose + (n.names.length === 1 ? ' has a new device. ' : ' have new devices. ')
 					: n.theirs && !n.theirsRecovery ? name + (n.theirs === 1 ? ' has a new device. ' : ' has new devices. ') : name + "'s devices changed. ";
 				rows.push(h('div', { class: 'dm-devices' }, icon('lock'), said, details, ' ', gotIt));
 			}
@@ -2341,10 +2494,12 @@ export function mount(container, { app, params, onClose }) {
 				el.classList.add(m.deleted ? 'poof' : 'changed');
 			}
 		};
-		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && a.sent && b.sent && b.sent - a.sent < 120
+		const folded = (m) => !!(m && m.blocked && !m.kind && !current.unfolded.has(m.id));
+		const joins = (a, b) => !!(a && b && !a.kind && !b.kind && !!a.from_me === !!b.from_me && (a.from_me || key(a.sender) === key(b.sender))
+			&& !folded(a) && !folded(b) && a.sent && b.sent && b.sent - a.sent < 120
 			&& sameDay(a.sent, b.sent) && !a.edited && !a.deleted && !b.deleted && a.state !== 'failed' && !waiting.includes(a) && !b.reply_to
 			&& !untraced(a) && covers(notes, a, b)
-			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs)) && !(b.id && b.id === current.unreadFrom));
+			&& !(a.reactions && (a.reactions.mine || a.reactions.theirs || (a.reactions.all || []).length)) && !(b.id && b.id === current.unreadFrom));
 		let i = -1;
 		for (const m of all) {
 			i++;
@@ -2355,9 +2510,22 @@ export function mount(container, { app, params, onClose }) {
 			}
 			if (m.id && m.id === current.unreadFrom) rows.push(h('div', { class: 'dm-unread-line', role: 'separator' }, h('span', null, 'New Messages')));
 			if (m.kind) {
-				const note = h('div', { class: 'dm-event', title: stamp(m.sent) }, icon(m.kind === 'e2ee_off' ? 'unlock' : 'lock'), eventText(m, current.with && current.with.username));
+				const note = h('div', { class: 'dm-event', title: stamp(m.sent) }, icon(EVENT_ICONS[m.kind] || 'info'), h('span', null, eventText(m, current.with && current.with.username)));
 				motion(m, i, note);
 				rows.push(note);
+				previous = m;
+				continue;
+			}
+			// Those of someone blocked, one after another, are one line until asked for.
+			if (folded(m)) {
+				drawn.set(mkey(m), version(m));
+				if (!folded(all[i - 1]) || key(all[i - 1].sender) !== key(m.sender)) {
+					const run = [];
+					for (let j = i; folded(all[j]) && key(all[j].sender) === key(m.sender); j++) run.push(all[j].id);
+					const show = h('button', { type: 'button', class: 'link', 'data-fk': 'unfold-' + m.id }, 'Show');
+					show.addEventListener('click', () => { for (const id of run) current.unfolded.add(id); drawMessages(false); });
+					rows.push(h('div', { class: 'dm-event' }, icon('eye-off'), h('span', null, (run.length === 1 ? 'A message' : run.length + ' messages') + ' from ' + writer(m) + ', who you blocked. ', show)));
+				}
 				previous = m;
 				continue;
 			}
@@ -2375,10 +2543,12 @@ export function mount(container, { app, params, onClose }) {
 			const live = m.id && !m.deleted && current.canMessage;
 			// Theirs can be reported even once deleted: the site kept it a while for that. A double-click selects a word as elsewhere.
 			const reportable = !!(!m.from_me && m.id && m.deleted);
-			const from = m.from_me ? 'You' : (current.with && current.with.username) || 'Them';
+			const from = m.from_me ? 'You' : writer(m, 'Them');
+			const theirs = current.group && !m.from_me;
 			const row = h('div', { class: classes, 'data-id': m.id || null, role: 'group', tabindex: '-1', 'data-fk': 'row-' + mkey(m), 'aria-describedby': said,
 				'aria-label': from + (m.sent ? ', ' + clockTime(m.sent) : '') + (m.state === 'failed' ? ', not sent' : waits >= 0 ? ', waiting to send' : m.edited && !m.deleted ? ', edited' : '') },
-				h('div', { class: 'dm-stack' }, quoteOf(m), bubble, reactionsOf(m)),
+				theirs ? faceOf(m.sender, joins(m, all[i + 1])) : null,
+				h('div', { class: 'dm-stack' }, theirs && !joins(all[i - 1], m) ? h('div', { class: 'dm-sender' }, from) : null, quoteOf(m), bubble, reactionsOf(m)),
 				live ? withKey(iconButton('smile', 'React', (e) => pickReaction(m, e.currentTarget), { class: 'dm-more' }), 'react-' + m.id) : null,
 				live ? withKey(iconButton('reply', 'Reply', () => startReplying(m), { class: 'dm-more' }), 'reply-' + m.id) : null,
 				m.id && (!m.deleted || reportable) ? withKey(iconButton('more', 'Message options', () => messageMenu(m), { class: 'dm-more' }), 'more-' + m.id)
@@ -2392,13 +2562,13 @@ export function mount(container, { app, params, onClose }) {
 			else if (!m.id) row.addEventListener('contextmenu', (e) => { e.preventDefault(); unsentMenu(m); });
 			rows.push(row);
 			if (untraced(m)) {
-				const who = (current.with && current.with.username) || 'them';
+				const who = writer(m, 'them');
 				rows.push(h('div', { class: 'dm-untraced' + (m.from_me ? ' me' : '') }, icon('alert'),
 					m.from_me ? "Can't be traced to one of your devices." : "Can't be traced to one of " + who + "'s devices. If that's unexpected, check with " + who + '.'));
 			}
 			if (!joins(m, all[i + 1])) {
 				for (const kind of notes.get(m.id) || []) {
-					rows.push(h('div', { class: 'dm-note' + (m.from_me ? ' me' : '') }, icon(NOTE_ICONS[kind]), noteText(kind, m, current.with && current.with.username, stamp(m.stamp && m.stamp.time))));
+					rows.push(h('div', { class: 'dm-note' + (m.from_me ? ' me' : '') }, icon(NOTE_ICONS[kind]), noteText(kind, m, writer(m), stamp(m.stamp && m.stamp.time))));
 				}
 			}
 			if (m.edited && !m.deleted) rows.push(h('div', { class: 'dm-edited' + (m.from_me ? ' me' : ''), title: stamp(m.edited) }, 'Edited'));
@@ -2418,7 +2588,12 @@ export function mount(container, { app, params, onClose }) {
 			rows.push(h('div', { class: 'dm-older' }, withKey(button('Show Latest Messages', () => showLatest(convo), { kind: 'small' }), 'newer')));
 		}
 		const newest = newestOwnCandidate(current.messages);
-		if (newest && newest.from_me && current.seenUpTo >= newest.id && !queue.list.length && !current.hasNewer) {
+		const seers = newest && newest.from_me && current.group ? current.seen.filter((x) => x.up_to >= newest.id) : [];
+		if (seers.length && !queue.list.length && !current.hasNewer) {
+			const names = seers.map((x) => nameIn(current.id, x.id));
+			rows.push(h('div', { class: 'dm-status dm-seen', title: seers.map((x, n) => names[n] + seenWhen(x.at)).join('\n') }, icon('check'),
+				h('span', null, 'Seen by ' + (names.length > 1 && names.length === current.group.count - 1 ? 'everyone' : nameList(names)))));
+		} else if (newest && newest.from_me && current.seenUpTo >= newest.id && !queue.list.length && !current.hasNewer) {
 			const fresh = current.seenShown !== newest.id && !first;
 			current.seenShown = newest.id;
 			rows.push(h('div', { class: 'dm-status dm-seen' + (fresh ? ' fresh' : ''), title: current.seenAt ? stamp(current.seenAt) : null },
@@ -2426,11 +2601,12 @@ export function mount(container, { app, params, onClose }) {
 		}
 		if (current.typing && !current.hasNewer) {
 			const who = (current.with && current.with.username) || 'They';
-			rows.push(h('div', { class: 'dm-row dm-typing dm-enter', role: 'img', 'aria-label': who + ' is typing' },
+			rows.push(h('div', { class: 'dm-row dm-typing dm-enter', role: 'img', 'aria-label': current.group ? typingText() : who + ' is typing' },
+				current.group ? faceOf(current.typers[0], false) : null,
 				h('div', { class: 'dm-stack' }, h('div', { class: 'dm-bubble' }, h('span', { class: 'dm-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))))));
 		}
 		if (!all.length && current.loaded) {
-			rows.push(h('div', { class: 'dm-hello muted' }, current.canMessage ? 'Say hi to ' + (current.with && current.with.username) + '!' : 'No messages yet.'));
+			rows.push(h('div', { class: 'dm-hello muted' }, !current.canMessage ? 'No messages yet.' : current.group ? 'Say hi!' : 'Say hi to ' + (current.with && current.with.username) + '!'));
 		}
 		replace(box, rows);
 		for (const el of box.querySelectorAll('.dm-row :is(button, a)')) el.tabIndex = -1;
@@ -2462,6 +2638,13 @@ export function mount(container, { app, params, onClose }) {
 		}
 	}
 
+	// The picture of who in a group wrote it, beside the last of several.
+	function faceOf(sender, goesOn) {
+		const g = groups.get(current.id);
+		const p = !goesOn && g && g.people.get(key(sender));
+		return h('span', { class: 'dm-face', 'aria-hidden': 'true' }, p ? avatar(p.pfp) : null);
+	}
+
 	// Sealed on a device that isn't one of the sender's (lib/api.js knownDevices()) could have been made by the site. No sealer (older main process): not judged.
 	function untraced(m) {
 		if (!current.known || !m.encrypted || m.sealed || m.deleted || m.kind || typeof m.sealer !== 'string') return false;
@@ -2469,7 +2652,8 @@ export function mount(container, { app, params, onClose }) {
 		if (m.granter && !current.known.mine.includes(m.granter) && !current.known.theirs.includes(m.granter)) return true;
 		// Sealed later (sent before encryption was on). A reseal (late) is its sender's own, as any message; one from before reseals were marked could be either player's.
 		if (m.resealed && !m.late) return !m.sealer || !(current.known.mine.includes(m.sealer) || current.known.theirs.includes(m.sealer));
-		return !m.sealer || !(m.from_me ? current.known.mine : current.known.theirs).includes(m.sealer);
+		const of = current.known.of;
+		return !m.sealer || !(m.from_me ? current.known.mine : of ? of[key(m.sender)] || [] : current.known.theirs).includes(m.sealer);
 	}
 
 	const rowsIn = (box) => [...box.querySelectorAll('.dm-row[data-fk]')];
@@ -2518,10 +2702,10 @@ export function mount(container, { app, params, onClose }) {
 	function quoteOf(m) {
 		if (!m.reply_to || m.deleted) return null;
 		const target = current.messages.find((x) => x.id === m.reply_to);
-		const name = (current.with && current.with.username) || 'Them';
+		const hidden = target && target.blocked && !current.unfolded.has(target.id);
 		const quote = h('button', { type: 'button', class: 'dm-quote', title: 'Show the message this answers', 'data-fk': 'quote-' + m.id },
-			h('b', null, icon('reply'), target ? (target.from_me ? 'You' : name) : 'Reply'),
-			h('span', null, target ? oneLine(target.text) : 'An earlier message'));
+			h('b', null, icon('reply'), target ? (target.from_me ? 'You' : writer(target, 'Them')) : 'Reply'),
+			h('span', null, hidden ? 'Message from someone you blocked' : target ? oneLine(target.text) : 'An earlier message'));
 		quote.addEventListener('click', () => goTo(m.reply_to));
 		return quote;
 	}
@@ -2534,6 +2718,11 @@ export function mount(container, { app, params, onClose }) {
 		if (!find() && (convo.hasMore || convo.hasNewer) && !(await showAround(convo, id))) return;
 		if (current !== convo || destroyed) return;
 		const row = find();
+		if (!row && convo.messages.some((m) => m.id === id && m.blocked && !convo.unfolded.has(id))) {
+			convo.unfolded.add(id);
+			drawMessages(false);
+			return goTo(id);
+		}
 		if (!row) {
 			app.toast("That message isn't here any more.", 'info');
 			return;
@@ -2551,6 +2740,7 @@ export function mount(container, { app, params, onClose }) {
 		if (!m.id) return null;
 		const k = mkey(m);
 		const r = m.reactions || {};
+		if (Array.isArray(r.all) && !m.deleted) return groupReactions(m, r.all, k);
 		if (m.deleted || (!r.mine && !r.theirs)) {
 			current.reacted.delete(k);
 			return null;
@@ -2569,6 +2759,21 @@ export function mount(container, { app, params, onClose }) {
 		};
 		return h('div', { class: 'dm-reacts' }, r.mine && r.mine === r.theirs ? pill(r.mine, true, true)
 			: [r.theirs ? pill(r.theirs, false, false) : null, r.mine ? pill(r.mine, true, false) : null]);
+	}
+
+	function groupReactions(m, all, k) {
+		const sig = JSON.stringify(all);
+		const pop = current.primed && (current.reacted.get(k) || '[]') !== sig;
+		current.reacted.set(k, sig);
+		return !all.length ? null : h('div', { class: 'dm-reacts' }, all.map(({ emoji, who }) => {
+			const mine = who.some((id) => key(id) === owner);
+			const names = (mine ? ['You'] : []).concat(who.filter((id) => key(id) !== owner).map((id) => nameIn(current.id, id)));
+			const said = nameList(names, 8) + ' reacted ' + emoji;
+			const b = h('button', { type: 'button', class: 'dm-react' + (mine ? ' mine' : '') + (pop ? ' pop' : ''), 'data-fk': 'pill-' + m.id + '-' + emoji,
+				title: said + (mine ? '. Click to take yours off.' : ''), 'aria-label': said }, emoji, who.length > 1 ? h('small', null, String(who.length)) : null);
+			b.addEventListener('click', () => react(m, mine ? '' : emoji));
+			return b;
+		}));
 	}
 
 	// restore: give focus back to the React button it opened from.
@@ -2628,7 +2833,7 @@ export function mount(container, { app, params, onClose }) {
 		const held = convo.reacting.get(m.id) || { turn: 0, was: shown().reactions || { mine: null, theirs: null } };
 		const turn = ++held.turn;
 		convo.reacting.set(m.id, held);
-		shown().reactions = Object.assign({}, shown().reactions, { mine: emoji || null });
+		shown().reactions = withMine(shown().reactions, emoji);
 		drawMessages(false);
 		const result = await act('reactMessage', { id: convo.raw, message: m.id, emoji });
 		const done = result.ok && result.data && result.data.message;
@@ -2662,7 +2867,7 @@ export function mount(container, { app, params, onClose }) {
 	function drawReplying() {
 		if (!current || !current.replyBar) return;
 		const m = current.replying;
-		const name = (current.with && current.with.username) || 'them';
+		const name = m ? writer(m, 'them') : '';
 		const cancel = h('button', { type: 'button', class: 'link' }, 'Cancel');
 		cancel.addEventListener('click', stopReplying);
 		replace(current.replyBar, m ? [icon('reply'), h('span', { class: 'text' }, h('b', null, 'Replying to ' + (m.from_me ? 'yourself' : name) + ': '), oneLine(m.text)), cancel] : []);
@@ -2815,7 +3020,7 @@ export function mount(container, { app, params, onClose }) {
 		const convo = current;
 		const ok = await app.confirm({
 			title: 'Delete this message?',
-			message: 'It will be deleted for you and ' + ((current.with && current.with.username) || 'them') + '.',
+			message: current.group ? 'It will be deleted for everyone in the group.' : 'It will be deleted for you and ' + ((current.with && current.with.username) || 'them') + '.',
 			confirm: 'Delete',
 			danger: true
 		});
@@ -2835,7 +3040,11 @@ export function mount(container, { app, params, onClose }) {
 	function drawFooter() {
 		const mode = !current.loaded ? 'loading' : current.canMessage ? 'compose' : 'notice:' + current.reason;
 		if (mode === 'compose' && current.addPhoto) current.addPhoto.hidden = !current.photoRules;
-		if (mode === current.footerMode) return;
+		if (mode === current.footerMode) {
+			// A group's name can change under it.
+			if (mode === 'compose' && current.titled !== current.with.username) showAttached();
+			return;
+		}
 		current.footerMode = mode;
 		current.field = null;
 		current.photoBar = null;
@@ -2844,7 +3053,7 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		if (!current.canMessage) {
-			replace(current.footer, h('div', { class: 'dm-notice' }, reasonText(current.reason, current.with && current.with.username)));
+			replace(current.footer, h('div', { class: 'dm-notice' }, current.group ? reasonText(current.reason, '', true) : reasonText(current.reason, current.with && current.with.username)));
 			return;
 		}
 		const limit = Number(inbox && inbox.max_length) || 1000;
@@ -2927,7 +3136,7 @@ export function mount(container, { app, params, onClose }) {
 	function canAttach() {
 		if (current.editing) { app.toast('Finish editing first.', 'info'); return false; }
 		if (current.photoRules.opens !== false) return true;
-		app.toast(reasonText('no_keys_photo', current.with && current.with.username), 'info');
+		app.toast(current.group ? reasonText('no_keys', '', true) : reasonText('no_keys_photo', current.with && current.with.username), 'info');
 		return false;
 	}
 
@@ -2942,6 +3151,7 @@ export function mount(container, { app, params, onClose }) {
 		const box = current.scroller;
 		const atEnd = current.gliding || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
 		drawAttached(current.photoBar, current.id, () => { showAttached(); current.field.focus(); });
+		current.titled = current.with.username;
 		const words = attachedTo(current.id).length ? 'Add a Caption' : 'Message ' + current.with.username;
 		current.field.placeholder = words;
 		current.field.setAttribute('aria-label', words);
@@ -3146,7 +3356,8 @@ export function mount(container, { app, params, onClose }) {
 		setOffline(convo, false);
 		outbox.resumeWaiting(Date.now());
 		const state = () => [convo.messages.length, convo.queue.list.length, convo.hasNewer, convo.seenUpTo, convo.seenAt, convo.typing, convo.canMessage, convo.blocked,
-			convo.with && convo.with.label, convo.e2ee.on, convo.wasEncrypted, convo.newDevices, JSON.stringify([convo.verified, convo.muted, convo.restore])];
+			convo.with && convo.with.label, convo.with && convo.with.username, convo.e2ee.on, convo.wasEncrypted, convo.newDevices,
+			JSON.stringify([convo.verified, convo.muted, convo.restore, convo.group && convo.group.tag, convo.typers, convo.seen])];
 		const before = state();
 		const changed = (Array.isArray(result.data.changed) ? result.data.changed : []).some((m) => {
 			const had = convo.messages.find((x) => x.id === m.id);
@@ -3157,10 +3368,10 @@ export function mount(container, { app, params, onClose }) {
 		// A poll fills in what is between (up to its most at a time): not news.
 		const catchingUp = !!convo.hasNewer;
 		apply(result.data, true);
-		if (!wasOn && convo.e2ee.on) sealHistory(convo);
+		if (!wasOn && convo.e2ee.on && !convo.group) sealHistory(convo);
 		if (watchCopy(convo)) return;
 		const after = state();
-		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind);
+		const arrived = convo.messages.filter((m) => !had.has(m.id) && !m.from_me && !m.kind && !m.blocked);
 		if (catchingUp) {
 			for (const m of convo.messages) if (!had.has(m.id)) convo.drawn.set(mkey(m), version(m));
 			convo.holdScroll = true;
@@ -3168,14 +3379,17 @@ export function mount(container, { app, params, onClose }) {
 		if (arrived.length || changed || convo.typing) noteActivity();
 		if (arrived.length && !catchingUp) {
 			const who = (convo.with && convo.with.username) || 'They';
-			say(arrived.length === 1 ? who + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages from ' + who + '.');
+			say(arrived.length === 1 ? writer(arrived[0]) + ': ' + oneLine(arrived[0].text).slice(0, 200) : arrived.length + ' new messages ' + (convo.group ? 'in ' : 'from ') + who + '.');
 		}
 		if (changed || before.some((v, i) => v !== after[i])) {
 			// Words being selected stay put: the redraw waits until they're let go of.
 			if (selectingIn(convo.scroller)) convo.redrawLater = true;
 			else drawThread(false);
 		}
-		markRead();
+		const news = changed || convo.messages.some((m) => !had.has(m.id));
+		await markRead();
+		// For its row, which has the last message.
+		if (news && !destroyed) loadInbox();
 	}
 
 	function setOffline(convo, on) {
@@ -3245,7 +3459,7 @@ export function mount(container, { app, params, onClose }) {
 		if (viewing && current.messages.some((m) => m.deleted && (m.id === viewing.m.id || (m.nonce && m.nonce === viewing.m.nonce)))) viewing.close();
 	}
 	function openPhoto(convo, m, src) {
-		const close = viewPhoto(Object.assign({ src, name: photoName(m, convo.with && convo.with.username), caption: m.photo.caption ? linked(m.photo.caption) : null,
+		const close = viewPhoto(Object.assign({ src, name: photoName(m, writer(m, 'them', convo)), caption: m.photo.caption ? linked(m.photo.caption) : null,
 			onClose: () => { viewing = null; if (!destroyed && current === convo) refocus(convo.scroller, 'photo-' + (m.id || 'n' + m.nonce)); } },
 		m.id ? { onSave: () => savePhoto(m), onCopy: () => copyPhoto(m), onMenu: (away) => messageMenu(m, away) } : null));
 		if (close) viewing = { m, close };
@@ -3299,7 +3513,8 @@ export function mount(container, { app, params, onClose }) {
 
 	async function report(m, reason) {
 		const convo = current;
-		const name = (convo && convo.with && convo.with.username) || 'They';
+		const person = convo.group ? groups.get(convo.id).people.get(key(m.sender)) : convo.with;
+		const name = (person && person.username) || 'They';
 		const note = await app.confirm({
 			title: 'Report this message?',
 			message: "We'll take a look" + (m.photo && !m.photo.broken ? ', at the photo too' : '') + '. ' + name + " won't know who reported it.",
@@ -3315,9 +3530,9 @@ export function mount(container, { app, params, onClose }) {
 			return;
 		}
 		app.toast("Thanks for telling us. We'll take a look.", 'success');
-		if (!destroyed && convo && convo.with && !convo.blocked) {
-			const block = await app.confirm({ title: 'Block ' + convo.with.username + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
-			if (block) setBlocked(convo.with, true, null, true);
+		if (!destroyed && person && !convo.blocked && !m.blocked) {
+			const block = await app.confirm({ title: 'Block ' + name + ' too?', message: "You won't be able to message each other, and you'll no longer be friends.", confirm: 'Block', cancel: 'Not Now', danger: true });
+			if (block) setBlocked(person, true, null, true);
 		}
 	}
 
@@ -3345,11 +3560,17 @@ export function mount(container, { app, params, onClose }) {
 	async function deleteConversation(person) {
 		if (!person || !person.id) return;
 		const name = person.username || 'them';
+		const id = key(person.id);
+		const group = groups.has(id);
+		const open = current && current.id === id ? current.group : null;
+		const listed = shownConversations().find((c) => key(c.with && c.with.id) === id);
+		const inIt = group && (open || (listed && listed.group) || {}).state === 'member';
 		// The undoable choice is the main button; deleting for both is the red one.
 		const choice = await app.confirm({
-			title: 'Delete conversation with ' + name + '?',
-			message: 'Remove from My Messages hides it for you only; it comes back if you message ' + name + ' again or they message you. '
-				+ "Delete My Messages Too also deletes everything you sent, for both of you. This can't be undone.",
+			title: 'Delete conversation ' + (group ? 'in ' : 'with ') + name + '?',
+			message: 'Remove from My Messages hides it for you only' + (!group ? '; it comes back if you message ' + name + ' again or they message you. '
+				: inIt ? '; you stay in the group, and it comes back when someone writes. ' : '. ')
+				+ 'Delete My Messages Too also deletes everything you sent, for ' + (group ? 'everyone' : 'both of you') + ". This can't be undone.",
 			other: 'Delete My Messages Too',
 			otherDanger: true,
 			confirm: 'Remove from My Messages'
@@ -3363,25 +3584,192 @@ export function mount(container, { app, params, onClose }) {
 				: (result.error && result.error.message) || "Couldn't delete that.", 'error');
 			return;
 		}
+		app.toast(mine ? 'Conversation and your messages deleted.' : 'Conversation removed.', 'success');
+		dropConversation(id, result.data);
+	}
+
+	// Out of the inbox, with what was being written.
+	function dropConversation(id, answer) {
 		inboxChanged();
-		const id = key(person.id);
 		for (const p of attachedTo(id)) detach(id, p);
 		outbox.empty(id);
 		setDraft(id, '');
 		const gone = (c) => key(c.with && c.with.id) !== id;
 		if (inbox && Array.isArray(inbox.conversations)) inbox.conversations = inbox.conversations.filter(gone);
 		older.list = older.list.filter(gone);
-		if (result.data && Number.isInteger(result.data.unread)) app.setUnreadMessages(result.data.unread);
-		app.toast(mine ? 'Conversation and your messages deleted.' : 'Conversation removed.', 'success');
+		if (answer && Number.isInteger(answer.unread)) app.setUnreadMessages(answer.unread);
 		if (current && current.id === id) {
 			stopThreadPoll();
-			stopTyping(current);
+			current.typingSent = 0;
 			current.photos.close();
 			current = null;
 			placeholder();
 		}
 		if (!picking && !searching) drawInbox();
 		loadInbox();
+	}
+
+	/*
+	 * Groups: making one, who is in it, its name, leaving.
+	 */
+	function changeError(result, people) {
+		const error = (result && result.error) || {};
+		if (unknownAction(result)) return 'Update Empanadas.io to use groups.';
+		const names = (error.who || []).map((id) => ((people || []).find((p) => key(p.id) === key(id)) || {}).username).filter(Boolean);
+		return groupReason(error.code, nameList(names), 'change') || error.message || "Couldn't change that.";
+	}
+
+	// Friends to put in a group. run(ids, name): the change; its answer once it went, null when closed.
+	async function choosePeople({ title, confirm, named, min, max, has, friends, run }) {
+		if (!friends) {
+			const found = await get('profile', {});
+			if (destroyed) return null;
+			const all = found.data && found.data.friends && found.data.friends.list;
+			if (!Array.isArray(all)) { app.toast("Couldn't load your friends. Try again.", 'error'); return null; }
+			friends = all.filter((f) => f.relation === 'friends').sort((a, b) => String(a.username).localeCompare(String(b.username)));
+		}
+		const free = friends.filter((f) => !has.has(key(f.id)));
+		if (free.length < min) {
+			await app.confirm({ title, cancel: null, message: has.size ? 'All your friends are already in this group.' : 'You need at least ' + min + ' friends to make a group.' });
+			return null;
+		}
+		const chosen = new Map();
+		const name = named ? h('input', { class: 'field', type: 'text', maxlength: groupLimits.name_length, placeholder: 'Group name (optional)', 'aria-label': 'Group name, optional', autocomplete: 'off' }) : null;
+		const field = h('input', { class: 'field', type: 'search', placeholder: 'Search friends', 'aria-label': 'Search friends', spellcheck: 'false', autocomplete: 'off' });
+		const count = h('p', { class: 'dm-pick-count', role: 'status' });
+		const box = h('div', { class: 'dm-pick-list', role: 'group', 'aria-label': 'Friends' });
+		let ok = null;
+		const sync = () => {
+			count.textContent = chosen.size ? nameList([...chosen.values()].map((f) => f.username), 4) : min > 1 ? 'Pick two or more friends.' : 'Pick who to add.';
+			if (ok) ok.disabled = chosen.size < min;
+			for (const input of box.querySelectorAll('input')) input.disabled = chosen.size >= max && !input.checked;
+		};
+		const draw = () => {
+			const q = field.value.trim().toLowerCase();
+			const shown = free.filter((f) => String(f.username).toLowerCase().includes(q));
+			replace(box, shown.length ? shown.map((f) => {
+				const input = h('input', { type: 'checkbox' });
+				input.checked = chosen.has(key(f.id));
+				input.addEventListener('change', () => { if (input.checked) chosen.set(key(f.id), f); else chosen.delete(key(f.id)); sync(); });
+				return h('label', { class: 'dm-pick' }, avatar(f.pfp), h('span', { class: 'name' }, highlight(f.username, q)), input);
+			}) : h('div', { class: 'list-empty' }, 'Nobody by that name.'));
+			sync();
+		};
+		field.addEventListener('input', draw);
+		for (;;) {
+			const asked = app.confirm({ title, confirm, body: h('div', { class: 'dm-enc dm-picking' }, name, field, box, count) });
+			ok = document.querySelector('#modal-root .modal > .actions .btn.primary');
+			draw();
+			(name || field).focus();
+			if (!(await asked) || destroyed) return null;
+			const result = await run([...chosen.values()].map((f) => f.id), name ? name.value : '');
+			if (destroyed) return null;
+			if (result.ok) return result.data;
+			app.toast(changeError(result, friends), 'error');
+		}
+	}
+
+	async function newGroup(friends) {
+		// One made although its answer was lost is found again, unless who or its name changed since.
+		const tries = new Map();
+		const made = await choosePeople({ title: 'New Group', confirm: 'Create Group', named: true, min: 2, max: groupLimits.max - 1, has: new Set(), friends, run: (members, name) => {
+			const asked = members.join() + '|' + name;
+			if (!tries.has(asked)) tries.set(asked, nonce());
+			return act('createGroup', { members, name, nonce: tries.get(asked) });
+		} });
+		if (!made) return;
+		noteGroup(made.with, made.group);
+		inboxChanged();
+		open(made.with.id, made.with);
+		loadInbox();
+	}
+
+	// The open conversation as the site has it after a change to the group.
+	function tookChange(convo, answer) {
+		inboxChanged();
+		noteGroup(answer.with, answer.group);
+		if (current === convo) {
+			Object.assign(convo, { with: answer.with, group: answer.group, canMessage: !!answer.can_message, reason: answer.reason || null });
+			drawThread(false);
+			poll();
+		}
+		loadInbox();
+	}
+
+	async function addToGroup(back) {
+		const convo = current, shape = convo.group;
+		const answer = await choosePeople({ title: 'Add People', confirm: 'Add', min: 1, max: shape.max - shape.count, has: new Set((shape.members || []).map((p) => key(p.id))),
+			run: (members) => act('addToGroup', { id: convo.raw, members }) });
+		if (answer) tookChange(convo, answer);
+		if (back && current === convo && !destroyed) return groupInfo();
+	}
+
+	async function renameGroup() {
+		const convo = current, was = convo.group.name || '';
+		const asked = app.confirm({ title: 'Name This Group', message: 'Everyone in it sees the name. Empanadas.io can read it too.', confirm: 'Save', input: { placeholder: 'Group name' } });
+		const field = document.querySelector('#modal-root .modal .field');
+		field.maxLength = groupLimits.name_length;
+		field.value = was;
+		field.select();
+		const name = await asked;
+		if (destroyed) return;
+		if (name !== null && name.trim() !== was) {
+			const result = await act('renameGroup', { id: convo.raw, name });
+			if (destroyed) return;
+			if (result.ok) tookChange(convo, result.data);
+			else app.toast(changeError(result), 'error');
+		}
+		if (current === convo) return groupInfo();
+	}
+
+	async function removeFromGroup(person) {
+		const convo = current;
+		if (await app.confirm({ title: 'Remove ' + person.username + '?', confirm: 'Remove', danger: true,
+			message: 'They keep the messages they have and get no new ones. Only you can add them back.' }) && !destroyed) {
+			const result = await act('removeFromGroup', { id: convo.raw, member: person.id });
+			if (destroyed) return;
+			if (result.ok) tookChange(convo, result.data);
+			else app.toast(changeError(result, convo.group && convo.group.members), 'error');
+		}
+		if (current === convo && !destroyed) return groupInfo();
+	}
+
+	async function leaveGroup(person) {
+		const id = key(person.id);
+		const shape = current && current.id === id ? current.group : null;
+		const runs = shape && shape.owner && key(shape.owner) === owner && shape.count > 1;
+		if (!(await app.confirm({ title: 'Leave ' + person.username + '?', confirm: 'Leave', danger: true,
+			message: "You won't get its new messages, and nobody can add you back for a day." + (runs ? ' Whoever has been in it longest runs it from then on.' : '') })) || destroyed) return;
+		const result = await act('leaveGroup', { id: person.id });
+		if (destroyed) return;
+		if (!result.ok && (!result.error || result.error.code !== 'left')) { app.toast(changeError(result), 'error'); return; }
+		app.toast('You left ' + person.username + '.', 'success');
+		dropConversation(id, result.data);
+	}
+
+	async function groupInfo() {
+		const convo = current;
+		if (!convo || !convo.group) return;
+		const shape = convo.group, kit = panelKit(), isIn = shape.state === 'member';
+		const runs = shape.owner && key(shape.owner) === owner;
+		const about = (p) => [p.me ? 'You' : null, p.owner ? 'Owner' : null, p.blocked ? 'Blocked' : p.relation === 'friends' ? 'Friend' : null,
+			p.has_keys || p.me ? null : "Can't read messages here yet"].filter(Boolean).join(' \u00b7 ');
+		const row = (p) => {
+			const name = h('button', { type: 'button', class: 'link' }, p.username);
+			name.addEventListener('click', kit.go(() => app.navigate({ screen: 'profile', id: p.id })));
+			const actions = [p.relation === 'friends' && !p.me ? kit.button('Message', () => open(p.id, p)) : null, runs && !p.me ? kit.button('Remove', () => removeFromGroup(p), 'danger') : null].filter(Boolean);
+			return h('div', { class: 'dm-enc-row' }, avatar(p.pfp, null, p.state ? presenceOf(p.state) : null),
+				h('div', { class: 'dm-enc-text' }, name, about(p) ? h('span', null, about(p)) : null),
+				actions.length ? h('div', { class: 'dm-enc-actions' }, actions) : null);
+		};
+		const rows = !isIn ? [h('p', null, groupReason(shape.state) + ' You can still read what you had.')]
+			: [kit.row('Name', shape.name || "None, so it's called after who is in it.", kit.button(shape.name ? 'Rename' : 'Name It', renameGroup)),
+				kit.head(shape.count + ' of up to ' + shape.max + ' people'),
+				shape.count < shape.max ? kit.row('Add People', "Friends of yours. They're in right away.", kit.button('Add', () => addToGroup(true), 'primary')) : null,
+				...(shape.members || []).slice().sort((a, b) => b.me - a.me || b.owner - a.owner || String(a.username).localeCompare(String(b.username))).map(row),
+				kit.row('Leave Group', "You won't get its new messages.", kit.button('Leave', () => leaveGroup(convo.with), 'danger'))];
+		await app.confirm({ title: convo.with.username, body: h('div', { class: 'dm-enc dm-group-info' }, ...rows.filter(Boolean)), cancel: null, confirm: 'Done' });
+		if (kit.next && !destroyed && current === convo) await kit.next();
 	}
 
 	async function setBlocked(person, block, btn = null, sure = false) {
@@ -3406,7 +3794,7 @@ export function mount(container, { app, params, onClose }) {
 		// A block unfriends them: profiles kept for the session are out of date.
 		forgetProfiles();
 		await loadInbox();
-		if (current && current.id === key(person.id)) open(current.raw, current.with);
+		if (current && (current.id === key(person.id) || current.group)) open(current.raw, current.with);
 	}
 
 	const onVisible = () => { if (!document.hidden) { noteActivity(); poll(); loadInbox(); } };

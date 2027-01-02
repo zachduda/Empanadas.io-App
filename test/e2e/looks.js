@@ -17,6 +17,7 @@ const out = path.resolve(process.env.E2E_OUT || path.join(__dirname, 'out', 'loo
 const port = Number(process.env.E2E_PORT || 8443);
 const only = process.env.LOOKS ? process.env.LOOKS.split(',') : null;
 
+const GROUP = '9f00aa00-0001-4000-8000-000000000000';
 const SPIN_QUEEN = 'empanadas-io://profile/ab12cd34-1111-4111-8111-111111111111';
 
 // In the page. Text first, with its colour as drawn; the pixels behind come from a second picture without any.
@@ -191,6 +192,16 @@ async function main() {
 				await win.waitForSelector('.dm-bubble');
 				await wait(900);
 				await look('messages-open');
+				const state = site.state, others = state.FRIENDS.map((f) => f[0]);
+				state.groups.set(GROUP, { name: 'Flappy Fridays', owner: others[0], state: 'member', members: others.slice() });
+				if (!state.messages.has(GROUP)) for (const who of [others[0], others[0], others[1]]) await state.inGroup(GROUP, who, 'same time as last week?');
+				await win.keyboard.press('Escape');
+				await win.waitForSelector('.dm-layer', { state: 'detached' });
+				await nav('messages');
+				await win.click('.dm-conv:has-text("Flappy Fridays")');
+				await win.waitForSelector('.dm-sender');
+				await wait(900);
+				await look('messages-group');
 				await win.keyboard.press('Escape');
 				await win.waitForSelector('.dm-layer', { state: 'detached' });
 			},

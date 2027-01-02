@@ -1,6 +1,58 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ added %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ added %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ agregó a %2$@."
+          }
+        }
+      }
+    },
+    "%@ added you and %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ added you and %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ te agregó a ti y a %2$@."
+          }
+        }
+      }
+    },
+    "%@ added you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ te agregó."
+          }
+        }
+      }
+    },
+    "%@ are typing…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ están escribiendo…"
+          }
+        }
+      }
+    },
     "%@ couldn't be, because this %@ can't read them. Turn backup on from a device that can to include them." : {
       "localizations" : {
         "en" : {
@@ -27,12 +79,68 @@
         }
       }
     },
+    "%@ have new devices." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tienen dispositivos nuevos."
+          }
+        }
+      }
+    },
     "%@ is from deleted photos, and frees up within 30 days." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ es de fotos eliminadas y se libera en un plazo de 30 días."
+          }
+        }
+      }
+    },
+    "%@ is typing…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ está escribiendo…"
+          }
+        }
+      }
+    },
+    "%@ left." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ salió del grupo."
+          }
+        }
+      }
+    },
+    "%@ made this group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ creó este grupo."
+          }
+        }
+      }
+    },
+    "%@ named the group “%@”." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ named the group “%2$@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ le puso “%2$@” al grupo."
           }
         }
       }
@@ -49,6 +157,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ de %2$@ usados"
+          }
+        }
+      }
+    },
+    "%@ removed %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ removed %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sacó a %2$@ del grupo."
+          }
+        }
+      }
+    },
+    "%@ removed you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ te sacó del grupo."
+          }
+        }
+      }
+    },
+    "%@ runs this group now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora %@ administra este grupo."
+          }
+        }
+      }
+    },
+    "%@ took off the group's name." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ quitó el nombre del grupo."
           }
         }
       }
@@ -84,6 +238,162 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld días"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld messages from %@, who you blocked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@messages@ from %2$@, who you blocked"
+          },
+          "substitutions" : {
+            "messages" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "A message"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg messages"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@messages@ de %2$@, a quien bloqueaste"
+          },
+          "substitutions" : {
+            "messages" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Un mensaje"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg mensajes"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of up to %lld people" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of up to %2$lld people"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de un máximo de %2$lld personas"
+          }
+        }
+      }
+    },
+    "%lld others" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld other"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld others"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld más"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld más"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld people" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld person"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld people"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld persona"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld personas"
                 }
               }
             }
@@ -1876,6 +2186,26 @@
         }
       }
     },
+    "Add People" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar personas"
+          }
+        }
+      }
+    },
+    "Add People…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar personas…"
+          }
+        }
+      }
+    },
     "Add Photos" : {
       "localizations" : {
         "es" : {
@@ -2003,6 +2333,16 @@
         }
       }
     },
+    "All your friends are already in this group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos tus amigos ya están en este grupo."
+          }
+        }
+      }
+    },
     "Allow Empanadas.io to use the camera in Settings to scan the code, or compare the codes yourselves." : {
       "localizations" : {
         "es" : {
@@ -2053,6 +2393,16 @@
         }
       }
     },
+    "Already in as many groups as anyone can be: %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya están en el máximo de grupos: %@."
+          }
+        }
+      }
+    },
     "Also Save to iCloud Keychain" : {
       "localizations" : {
         "es" : {
@@ -2099,6 +2449,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anuncios"
+          }
+        }
+      }
+    },
+    "Anyone here can add their friends, who are in right away." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera aquí puede agregar a sus amigos, que entran de inmediato."
+          }
+        }
+      }
+    },
+    "Anyone here can add their friends, who are in right away. Swipe a name to remove someone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera aquí puede agregar a sus amigos, que entran de inmediato. Desliza un nombre para sacar a alguien."
           }
         }
       }
@@ -2728,6 +3098,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se puede conectar con Empanadas.io"
+          }
+        }
+      }
+    },
+    "Can't read messages here yet" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no puede leer los mensajes de aquí"
           }
         }
       }
@@ -3733,6 +4113,16 @@
         }
       }
     },
+    "Create" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear"
+          }
+        }
+      }
+    },
     "Current Backup PIN" : {
       "localizations" : {
         "es" : {
@@ -3900,6 +4290,16 @@
         }
       }
     },
+    "Delete “%@”?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar “%@”?"
+          }
+        }
+      }
+    },
     "DELETE (typed to confirm)" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4007,6 +4407,16 @@
         }
       }
     },
+    "Delete My Messages Too also deletes everything you sent, for everyone. This can't be undone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Eliminar también mis mensajes” borra además todo lo que enviaste, para todos. No se puede deshacer."
+          }
+        }
+      }
+    },
     "Delete Photos After" : {
       "localizations" : {
         "es" : {
@@ -4037,12 +4447,12 @@
         }
       }
     },
-    "Deletes everything you've sent, for both of you, and empties your inbox." : {
+    "Deletes everything you've sent, for everyone, and empties your inbox." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimina todo lo que enviaste, para ambos, y vacía tu bandeja de entrada."
+            "value" : "Elimina todo lo que enviaste, para todos, y vacía tu bandeja de entrada."
           }
         }
       }
@@ -4404,6 +4814,16 @@
         }
       }
     },
+    "End-to-end encrypted. Only people in this group can read new messages." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado de extremo a extremo. Solo quienes están en este grupo pueden leer los mensajes nuevos."
+          }
+        }
+      }
+    },
     "End-to-end encryption is on (%@ turned it on)." : {
       "localizations" : {
         "es" : {
@@ -4564,12 +4984,12 @@
         }
       }
     },
-    "Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone." : {
+    "Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se eliminan todas las fotos que enviaste, con sus descripciones, para ambos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
+            "value" : "Se eliminan todas las fotos que enviaste, con sus descripciones, para todos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
           }
         }
       }
@@ -4604,6 +5024,16 @@
         }
       }
     },
+    "Everyone in it sees the name. Empanadas.io can read it too." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo el grupo ve el nombre. Empanadas.io también puede leerlo."
+          }
+        }
+      }
+    },
     "Everything can still be changed under Account below." : {
       "localizations" : {
         "es" : {
@@ -4624,12 +5054,12 @@
         }
       }
     },
-    "Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." : {
+    "Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todo lo que enviaste, a todos, se elimina para ambos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
+            "value" : "Todo lo que enviaste se elimina para todos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
           }
         }
       }
@@ -5242,6 +5672,46 @@
         }
       }
     },
+    "Group Info" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info del grupo"
+          }
+        }
+      }
+    },
+    "Group Name" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del grupo"
+          }
+        }
+      }
+    },
+    "Group Name (Optional)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del grupo (opcional)"
+          }
+        }
+      }
+    },
+    "Groups need a moment to update. Try again later." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los grupos se están actualizando. Inténtalo más tarde."
+          }
+        }
+      }
+    },
     "Halloween" : {
       "localizations" : {
         "es" : {
@@ -5578,6 +6048,16 @@
         }
       }
     },
+    "It will be deleted for everyone in the group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminará para todo el grupo."
+          }
+        }
+      }
+    },
     "It will be deleted for you and %@." : {
       "localizations" : {
         "es" : {
@@ -5900,6 +6380,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Más información"
+          }
+        }
+      }
+    },
+    "Leave %@?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Salir de %@?"
+          }
+        }
+      }
+    },
+    "Leave Group" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir del grupo"
+          }
+        }
+      }
+    },
+    "Left this group less than a day ago: %@. Try again tomorrow." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salieron de este grupo hace menos de un día: %@. Inténtalo de nuevo mañana."
           }
         }
       }
@@ -6293,6 +6803,16 @@
         }
       }
     },
+    "Message from someone you blocked" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensaje de alguien que bloqueaste"
+          }
+        }
+      }
+    },
     "Message not sent" : {
       "localizations" : {
         "es" : {
@@ -6329,6 +6849,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La configuración de mensajes aún no está disponible. Inténtalo más tarde."
+          }
+        }
+      }
+    },
+    "Message several friends at once" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe a varios amigos a la vez"
           }
         }
       }
@@ -6583,6 +7113,16 @@
         }
       }
     },
+    "Name This Group" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombra este grupo"
+          }
+        }
+      }
+    },
     "Needs a connection" : {
       "localizations" : {
         "es" : {
@@ -6704,6 +7244,16 @@
         }
       }
     },
+    "New Group" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grupo nuevo"
+          }
+        }
+      }
+    },
     "New here? Bring over your earlier messages." : {
       "localizations" : {
         "es" : {
@@ -6740,6 +7290,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mensajes nuevos"
+          }
+        }
+      }
+    },
+    "New messages are also encrypted for a new device or backup of %@. If that's unexpected, check with them before sending anything private." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes nuevos también se cifran para un dispositivo o respaldo nuevo de %@. Si te parece raro, consulta antes de enviar algo privado."
           }
         }
       }
@@ -7096,6 +7656,36 @@
         }
       }
     },
+    "Nobody by that name." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nadie con ese nombre."
+          }
+        }
+      }
+    },
+    "Nobody else in this group has a device set up for encrypted messages yet. They need to open Messages on the website or an updated app." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nadie más en este grupo tiene aún un dispositivo configurado para mensajes cifrados. Tienen que abrir Mensajes en el sitio web o en una app actualizada."
+          }
+        }
+      }
+    },
+    "Nobody else is in this group. Add someone to write here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay nadie más en este grupo. Agrega a alguien para escribir aquí."
+          }
+        }
+      }
+    },
     "Nobody has climbed today's Daily Tower yet. Be the first!" : {
       "localizations" : {
         "es" : {
@@ -7342,6 +7932,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No acepta solicitudes de amistad"
+          }
+        }
+      }
+    },
+    "Not yet: %@. They need to open Messages on the website or an updated app." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no: %@. Falta que abran Mensajes en el sitio web o en una app actualizada."
           }
         }
       }
@@ -7654,6 +8254,36 @@
         }
       }
     },
+    "Only the group's owner can add %@ back." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quien administra el grupo puede volver a agregar a %@."
+          }
+        }
+      }
+    },
+    "Only the group's owner can add back someone they removed." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quien administra el grupo puede volver a agregar a alguien que sacó."
+          }
+        }
+      }
+    },
+    "Only the group's owner can remove people." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quien administra el grupo puede sacar a alguien."
+          }
+        }
+      }
+    },
     "Only you and %@ will be able to read messages here, on your own devices. Earlier messages are encrypted too. It's on for both of you." : {
       "localizations" : {
         "es" : {
@@ -7915,6 +8545,16 @@
         }
       }
     },
+    "Owner" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Administra el grupo"
+          }
+        }
+      }
+    },
     "Partial Outage" : {
       "localizations" : {
         "es" : {
@@ -8101,22 +8741,22 @@
         }
       }
     },
-    "Photos you've sent are deleted for both of you." : {
+    "Photos you've sent are deleted for everyone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fotos que enviaste se eliminan para ambos."
+            "value" : "Las fotos que enviaste se eliminan para todos."
           }
         }
       }
     },
-    "Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone." : {
+    "Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para ambos. Esto no se puede deshacer."
+            "value" : "Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para todos. Esto no se puede deshacer."
           }
         }
       }
@@ -8127,6 +8767,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige una para leerla aquí."
+          }
+        }
+      }
+    },
+    "Pick two or more friends" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige a dos o más amigos"
+          }
+        }
+      }
+    },
+    "Pick two or more friends." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige a dos o más amigos."
           }
         }
       }
@@ -8669,6 +9329,16 @@
         }
       }
     },
+    "Reacted %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaccionaron con %@"
+          }
+        }
+      }
+    },
     "Read Receipts" : {
       "localizations" : {
         "es" : {
@@ -8799,12 +9469,32 @@
         }
       }
     },
+    "Remove from My Messages hides it for you only." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Quitar de mis mensajes” lo oculta solo para ti."
+          }
+        }
+      }
+    },
     "Remove from My Messages hides it for you only. It comes back if you message %@ again or they message you." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "“Quitar de mis mensajes” la oculta solo para ti. Vuelve a aparecer si le escribes a %@ o si te escribe."
+          }
+        }
+      }
+    },
+    "Remove from My Messages hides it for you only. You stay in the group, and it comes back when someone writes." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Quitar de mis mensajes” lo oculta solo para ti. Sigues en el grupo, y vuelve a aparecer cuando alguien escriba."
           }
         }
       }
@@ -9499,6 +10189,26 @@
         }
       }
     },
+    "Seen by %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visto por %@"
+          }
+        }
+      }
+    },
+    "Seen by everyone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visto por todos"
+          }
+        }
+      }
+    },
     "Seen just now" : {
       "localizations" : {
         "es" : {
@@ -9559,12 +10269,12 @@
         }
       }
     },
-    "Send messages and photos to any player you're friends with. Chats stay between the two of you." : {
+    "Send messages and photos to any player you're friends with, or start a group. Only the people in a chat can see it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envía mensajes y fotos a cualquiera de tus amigos. Los chats quedan entre ustedes dos."
+            "value" : "Envía mensajes y fotos a cualquiera de tus amigos, o crea un grupo. Solo quienes están en un chat pueden verlo."
           }
         }
       }
@@ -10234,6 +10944,16 @@
         }
       }
     },
+    "Someone's devices changed. Try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiaron los dispositivos de alguien. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Something Else" : {
       "localizations" : {
         "es" : {
@@ -10822,6 +11542,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo encontrar."
+          }
+        }
+      }
+    },
+    "That couldn't be found. Someone may have changed this group just now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo encontrar. Puede que alguien acabe de cambiar este grupo."
           }
         }
       }
@@ -11417,6 +12147,16 @@
         }
       }
     },
+    "They keep the messages they have and get no new ones. Only you can add them back." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se queda con los mensajes que tiene y no recibe más. Solo tú puedes volver a agregar a esa persona."
+          }
+        }
+      }
+    },
     "They lead %lld to %lld" : {
       "localizations" : {
         "en" : {
@@ -11429,6 +12169,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Te gana %1$lld a %2$lld"
+          }
+        }
+      }
+    },
+    "They left this group less than a day ago. Try again tomorrow." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salió de este grupo hace menos de un día. Inténtalo de nuevo mañana."
           }
         }
       }
@@ -11586,6 +12336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este dispositivo ya puede leer todo lo de aquí."
+          }
+        }
+      }
+    },
+    "This group has no room for that many people." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En este grupo no hay lugar para tantas personas."
           }
         }
       }
@@ -12828,6 +13588,16 @@
         }
       }
     },
+    "Verify your email address to use groups." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica tu correo para usar los grupos."
+          }
+        }
+      }
+    },
     "Verify your email to secure the account and unlock everything." : {
       "localizations" : {
         "es" : {
@@ -13190,6 +13960,16 @@
         }
       }
     },
+    "Whoever has been in it longest runs it from then on." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desde entonces lo administrará quien lleve más tiempo en él."
+          }
+        }
+      }
+    },
     "Wise Empanada" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13217,6 +13997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dentro del límite de caracteres"
+          }
+        }
+      }
+    },
+    "Without a name, it's called after who is in it." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin nombre, se llama como quienes están en él."
           }
         }
       }
@@ -13253,6 +14043,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tú"
+          }
+        }
+      }
+    },
+    "You added %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregaste a %@."
           }
         }
       }
@@ -13343,6 +14143,26 @@
         }
       }
     },
+    "You can only add friends." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo puedes agregar a tus amigos."
+          }
+        }
+      }
+    },
+    "You can only add friends. Not a friend now: %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo puedes agregar a tus amigos. Ya no lo son: %@."
+          }
+        }
+      }
+    },
     "You can only message friends. Add %@ as a friend to message them." : {
       "localizations" : {
         "es" : {
@@ -13369,6 +14189,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Puedes enviar otra más tarde."
+          }
+        }
+      }
+    },
+    "You can still read what you had." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún puedes leer lo que tenías."
           }
         }
       }
@@ -13559,6 +14389,36 @@
         }
       }
     },
+    "You left this group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste de este grupo."
+          }
+        }
+      }
+    },
+    "You left." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saliste del grupo."
+          }
+        }
+      }
+    },
+    "You made this group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creaste este grupo."
+          }
+        }
+      }
+    },
     "You might run into interruptions or issues: We're working on it!" : {
       "localizations" : {
         "es" : {
@@ -13579,12 +14439,72 @@
         }
       }
     },
+    "You named the group “%@”." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pusiste “%@” al grupo."
+          }
+        }
+      }
+    },
+    "You need at least two friends to make a group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas al menos dos amigos para crear un grupo."
+          }
+        }
+      }
+    },
+    "You or someone you picked is in as many groups as anyone can be." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tú o alguien que elegiste ya está en el máximo de grupos."
+          }
+        }
+      }
+    },
     "You reacted %@" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reaccionaste con %@"
+          }
+        }
+      }
+    },
+    "You removed %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sacaste a %@ del grupo."
+          }
+        }
+      }
+    },
+    "You run this group now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora administras este grupo."
+          }
+        }
+      }
+    },
+    "You took off the group's name." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitaste el nombre del grupo."
           }
         }
       }
@@ -13619,6 +14539,16 @@
         }
       }
     },
+    "You were removed from this group." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te sacaron de este grupo."
+          }
+        }
+      }
+    },
     "You won't be able to message each other or send friend requests, and you'll no longer be friends. They won't be told." : {
       "localizations" : {
         "es" : {
@@ -13635,6 +14565,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No recibirás avisos de mensajes nuevos. Seguirán apareciendo aquí, y no se le avisará."
+          }
+        }
+      }
+    },
+    "You won't get its new messages, and nobody can add you back for a day." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recibirás sus mensajes nuevos, y nadie podrá volver a agregarte durante un día."
           }
         }
       }

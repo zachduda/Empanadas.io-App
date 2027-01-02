@@ -31,6 +31,7 @@ struct MessagesView: View {
     @State private var composing = false
     @State private var muting: Conversation?
     @State private var deletingConversation: Conversation?
+    @State private var leaving: Conversation?
     @State private var search = MessageSearchModel()
     @State private var query = ""
     @State private var showingHistory = false
@@ -161,7 +162,21 @@ struct MessagesView: View {
         } message: { _ in
             Text("You won't be notified of new messages. They still show here, and they're not told.")
         }
-        .confirmationDialog(deletingConversation.map { String(localized: "Delete Conversation with \($0.with.username)?") } ?? "", isPresented: Binding(
+        .confirmationDialog(leaving.map { String(localized: "Leave \($0.with.username)?") } ?? "", isPresented: Binding(
+            get: { leaving != nil },
+            set: { if !$0 { leaving = nil } }
+        ), titleVisibility: .visible, presenting: leaving) { conversation in
+            Button("Leave Group", role: .destructive) {
+                Task {
+                    let wasOpen = isOpen(conversation)
+                    await inbox.leave(conversation, app: model)
+                    if wasOpen, inbox.actionError == nil { model.messagesPath = NavigationPath() }
+                }
+            }
+        } message: { _ in
+            Text(LeaveGroupText.message(runs: false))
+        }
+        .confirmationDialog(deletingConversation.map { DeleteConversationText.title($0.with.username, group: $0.group != nil) } ?? "", isPresented: Binding(
             get: { deletingConversation != nil },
             set: { if !$0 { deletingConversation = nil } }
         ), titleVisibility: .visible, presenting: deletingConversation) { conversation in
@@ -172,7 +187,7 @@ struct MessagesView: View {
                 delete(conversation, deleteMine: true)
             }
         } message: { conversation in
-            Text(DeleteConversationText.message(conversation.with.username))
+            Text(DeleteConversationText.message(conversation.with.username, group: conversation.group))
         }
     }
 
@@ -468,10 +483,15 @@ struct MessagesView: View {
         .disabled(conversation.with.playerID.isEmpty)
         .listRowBackground(isOpen(conversation) ? Palette.accent.opacity(0.14) : nil)
         .contextMenu {
-            if conversation.canMessage { ChallengeButton(playerID: conversation.with.playerID) }
+            if conversation.canMessage, conversation.group == nil { ChallengeButton(playerID: conversation.with.playerID) }
             readButton(conversation)
             pinButton(conversation)
             muteButton(conversation)
+            if conversation.group?.isMember == true {
+                Button(role: .destructive) { leaving = conversation } label: {
+                    Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
             Button(role: .destructive) { deletingConversation = conversation } label: {
                 Label("Delete Conversation", systemImage: "trash")
             }
@@ -575,7 +595,11 @@ private struct ConversationRow: View {
     var body: some View {
         let stacked = textSize.isAccessibilitySize
         HStack(spacing: 12) {
-            PresenceAvatar(person: conversation.with, size: 46, ring: Color(uiColor: .secondarySystemGroupedBackground))
+            if let group = conversation.group {
+                GroupAvatar(group: group, size: 46, ring: Color(uiColor: .secondarySystemGroupedBackground))
+            } else {
+                PresenceAvatar(person: conversation.with, size: 46, ring: Color(uiColor: .secondarySystemGroupedBackground))
+            }
             VStack(alignment: .leading, spacing: 3) {
                 NameAndTime {
                     HStack(alignment: .firstTextBaseline) {
@@ -619,7 +643,7 @@ private struct ConversationRow: View {
                         .font(.subheadline)
                         .lineLimit(1)
                     } else {
-                        Text(verbatim: conversation.last.fromMe ? String(localized: "You: \(conversation.last.preview)") : conversation.last.preview)
+                        Text(verbatim: conversation.shownLast)
                             .font(.subheadline.weight(conversation.unread > 0 ? .semibold : .regular))
                             .foregroundStyle(conversation.unread > 0 ? Color.primary : Palette.secondaryText)
                             .lineLimit(stacked ? 3 : 2)
@@ -751,7 +775,11 @@ private struct SearchHitRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatar(url: hit.person.pictureURL, size: 40)
+            if let group = hit.group {
+                GroupAvatar(group: group, size: 40, ring: Color(uiColor: .secondarySystemGroupedBackground))
+            } else {
+                Avatar(url: hit.person.pictureURL, size: 40)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 NameAndTime {
                     WholeWords(hit.person.username)
@@ -769,7 +797,7 @@ private struct SearchHitRow: View {
                             .foregroundStyle(Palette.secondaryText)
                             .accessibilityLabel("Encrypted, found on this \(AccountAPI.deviceLabel)")
                     }
-                    Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString())
+                    Text((hit.message.fromMe ? AttributedString(String(localized: "You: ")) : AttributedString(hit.writer.map { $0 + ": " } ?? ""))
                          + MessageSearchModel.marked(MessageText.line(hit.message.text), terms: terms))
                         .font(.subheadline)
                         .foregroundStyle(Palette.secondaryText)
