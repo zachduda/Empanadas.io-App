@@ -136,7 +136,7 @@ check('a search asks the site with the words and the conversation, and opens not
 	const site = await encryptedSite();
 	const client = api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => site.store.get(a) || null, save: () => {} } });
 	const body = await client.searchMessages('  cafe  ', { id: THEM.toUpperCase(), before: 50 });
-	assert.deepStrictEqual(site.asked.pop(), { search: 'cafe', with: THEM, before: '50' });
+	assert.deepStrictEqual(site.asked.pop(), { search: 'cafe', groups: '1', with: THEM, before: '50' });
 	assert.deepStrictEqual([body.results[0].message.text, 'cipher' in body.results[0].message, body.encrypted], ['the cafe on main', false, [THEM]]);
 	await assert.rejects(client.searchMessages('   '), (e) => e.code === 'invalid');
 });

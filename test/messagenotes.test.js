@@ -44,6 +44,17 @@ const row = (id, last, unread, deleted = false) => ({ with: { id }, last: { id: 
 		assert.strictEqual(n.closed, true);
 	});
 
+	await check('added to a group, which only marks it unread: it stays until that is read', async () => {
+		const notes = createMessageNotes({ thread: () => null });
+		const n = note();
+		const added = (unread) => ({ with: { id: ANA }, group: {}, last: { id: 10, kind: 'group_added' }, unread, marked_unread: unread > 0 });
+		notes.add(n, [added(1)]);
+		await notes.retire([added(1)]);
+		assert.strictEqual(n.closed, false);
+		await notes.retire([added(0)]);
+		assert.strictEqual(n.closed, true);
+	});
+
 	await check('a conversation gone from the inbox takes its notification with it', async () => {
 		const notes = createMessageNotes({ thread: () => null });
 		const n = note();

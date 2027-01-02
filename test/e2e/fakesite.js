@@ -73,6 +73,10 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			{ id: 2, from_me: false, text: 'thanks!! want to race to 25?', sent: Math.floor(Date.now() / 1000) - 600, read: false }
 		]]]),
 		messageId: 2,
+		// By id, as a player's: { name, owner, state, members: the others, by when they came, blocked }. Its messages are in `messages`.
+		groups: new Map(),
+		groupKeys: new Map(),
+		typing: [],
 		blocked: new Set(),
 		marked: new Set(),
 		reports: [],
@@ -196,7 +200,58 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		const friends = state.friends.has(id);
 		return { id, username: f[1], pfp: pfp(f[1]), default_pfp: false, relation: friends ? 'friends' : 'none', state: friends ? f[2] : null, label: friends ? f[3] : null };
 	};
-	const canMessage = (id) => (state.blocked.has(id) ? 'blocked' : state.friends.has(id) ? null : 'not_friends');
+	const LIMITS = { max: 20, name_length: 40 };
+	const nameOf = (id) => (id === ME ? 'Empanadero' : person(id).username);
+	const groupTitle = (g) => g.name || (g.members.length ? g.members.map(nameOf).join(', ') : 'Empty Group');
+	const groupPerson = (id) => ({ id, username: groupTitle(state.groups.get(id)), pfp: pfp('group'), default_pfp: true, relation: 'group', state: null, label: null });
+	const groupPlayer = (g, id) => Object.assign({}, person(id), id === ME ? { username: 'Empanadero', pfp: pfp('me'), relation: 'self' } : {},
+		{ me: id === ME, owner: g.owner === id, blocked: state.blocked.has(id), has_keys: id === ME || state.groupKeys.has(id), joined: 1 });
+	const groupTag = (g) => crypto.createHash('sha256').update(JSON.stringify([g, [...state.groupKeys].map(([who, k]) => who + k.device), [...state.blocked], state.deviceId])).digest('hex').slice(0, 16);
+	const withWhom = (id) => (state.groups.has(id) ? groupPerson(id) : person(id));
+	function groupShape(id, tag) {
+		const g = state.groups.get(id), isIn = g.state === 'member', all = isIn ? [ME, ...g.members] : [];
+		const shape = { id, name: g.name, state: g.state, owner: isIn ? g.owner : null, count: all.length, max: LIMITS.max, created: 1, tag: groupTag(g), people: FRIENDS.filter((f) => !all.includes(f[0])).map((f) => Object.assign(groupPlayer(g, f[0]), { devices: state.groupKeys.has(f[0]) ? [state.groupKeys.get(f[0]).device] : [] })) };
+		if (tag === shape.tag) return shape;
+		const keys = all.filter((who) => (who === ME ? state.deviceKey : state.groupKeys.has(who)))
+			.map((who) => [who, [who === ME ? { device: state.deviceId, key: state.deviceKey } : { device: state.groupKeys.get(who).device, key: state.groupKeys.get(who).publicKey }]]);
+		return Object.assign(shape, { members: all.map((who) => groupPlayer(g, who)), keys: Object.fromEntries(keys) });
+	}
+	// The site's word on something that happened in one.
+	function groupNote(id, kind, who, extra) {
+		const list = state.messages.get(id) || [];
+		const said = { group_created: 'started the group with', group_added: 'added', group_removed: 'removed', group_left: 'left.', group_renamed: 'named the group ' + extra + '.' }[kind];
+		list.push({ id: ++state.messageId, from_me: true, sender: ME, kind, who, name: extra || null, text: 'You ' + said + (kind === 'group_left' || kind === 'group_renamed' ? '' : ' ' + who.map(nameOf).join(' and ') + '.'), sent: Math.floor(Date.now() / 1000), read: true });
+		state.messages.set(id, list);
+	}
+	function groupAction(action, form, other) {
+		const no = (status, reason, more) => ({ status, body: Object.assign({ ok: false, api: 1, reason }, more) });
+		const members = String(form.get('members') || '').split(',').filter(Boolean).map(dashed);
+		const strangers = members.filter((m) => !state.friends.has(m));
+		if (strangers.length) return no(403, 'not_friends', { who: strangers });
+		let id = other, g = state.groups.get(other);
+		if (action === 'group_create') {
+			if (members.length < 2) return no(400, 'too_few');
+			id = '9f00aa00-' + String(state.groups.size + 1).padStart(4, '0') + '-4000-8000-000000000000';
+			g = { name: form.get('name'), owner: ME, state: 'member', members };
+			state.groups.set(id, g);
+			groupNote(id, 'group_created', members);
+		} else if (!g) return no(404, 'not_found');
+		if (action === 'group_add') { g.members.push(...members); groupNote(id, 'group_added', members); }
+		if (action === 'group_remove') {
+			const gone = dashed(form.get('member'));
+			if (g.owner !== ME) return no(403, 'not_owner');
+			g.members = g.members.filter((m) => m !== gone);
+			groupNote(id, 'group_removed', [gone]);
+		}
+		if (action === 'group_rename') { g.name = form.get('name'); groupNote(id, 'group_renamed', [], g.name); }
+		if (action === 'group_leave') {
+			state.messages.delete(id);
+			g.state = 'left';
+		}
+		return { ok: true, api: 1, ...me, with: groupPerson(id), group: groupShape(id), can_message: !canMessage(id), reason: canMessage(id), duplicate: false, unread: allWaiting(), csrf };
+	}
+
+	const canMessage = (id) => (state.groups.has(id) ? (state.groups.get(id).state !== 'member' ? state.groups.get(id).state : state.groups.get(id).members.length ? null : 'alone') : state.blocked.has(id) ? 'blocked' : state.friends.has(id) ? null : 'not_friends');
 	const dashed = (raw) => String(raw || '').toLowerCase().replace(/-/g, '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 
 	const raw = (id) => id.replace(/-/g, '');
@@ -219,7 +274,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 				const words = q.toLowerCase().split(/\s+/);
 				const results = [...state.messages].flatMap(([other, list]) => list
 					.filter((m) => words.every((w) => String(m.text).toLowerCase().includes(w)))
-					.map((m) => ({ with: person(other), message: m })))
+					.map((m) => ({ with: withWhom(other), message: m })))
 					.sort((a, b) => b.message.id - a.message.id);
 				state.searches.push(q);
 				return { ok: true, api: 1, terms: words, results, has_more: false, next: null, too_short: false, encrypted: [], csrf };
@@ -227,11 +282,14 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			if (!id) {
 				const conversations = [...state.messages].map(([other, list]) => {
 					const last = list[list.length - 1];
-					return { with: person(other), last: { id: last.id, from_me: last.from_me, preview: last.text, sent: last.sent, read: last.read },
+					const g = state.groups.get(other);
+					const more = g && { kind: last.kind, who: last.who, sender: last.sender, sender_name: nameOf(last.sender), blocked: state.blocked.has(last.sender), cipher: last.cipher, nonce: last.nonce };
+					return { with: withWhom(other), group: g && { id: other, name: g.name, state: g.state, count: g.members.length + 1, members: g.members.slice(0, 3).map(person) },
+						last: { id: last.id, from_me: last.from_me, preview: last.text, sent: last.sent, read: last.read, ...more },
 						unread: waitingFrom(other), marked_unread: state.marked.has(other) && list.every((m) => m.from_me || m.read), can_message: !canMessage(other), reason: canMessage(other) };
 				}).sort((a, b) => b.last.id - a.last.id);
 				return { ok: true, api: 1, conversations, pairing_waiting: state.pairing.length, unread: conversations.reduce((n, c) => n + c.unread, 0),
-					blocked: [...state.blocked].map((b) => person(b)), max_length: 1000, csrf };
+					blocked: [...state.blocked].map((b) => person(b)), max_length: 1000, ...me, groups: LIMITS, csrf };
 			}
 			const other = dashed(id);
 			const list = state.messages.get(other) || [];
@@ -240,6 +298,12 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const since = Number(url.searchParams.get('since')) || 0;
 			const listed = (k) => ({ device: k.device, key: k.publicKey });
 			const keys = state.theirKey ? { keys: { mine: state.deviceId ? [{ device: state.deviceId, key: state.deviceKey }] : [], theirs: [state.theirKey, ...state.theirMore].map(listed) } } : {};
+			if (state.groups.has(other)) {
+				return { ...me, ...opened, ok: true, api: 1, with: groupPerson(other), group: groupShape(other, url.searchParams.get('tag')), can_message: !canMessage(other), reason: canMessage(other), blocked: false,
+					e2ee: { on: true, by: null }, keys: { mine: [], theirs: [] }, now: Math.floor(Date.now() / 1000), typing: state.typing.length > 0, typing_who: state.typing,
+					messages: list.filter((m) => m.id > after).map((m) => Object.assign({}, m, { blocked: !m.kind && state.blocked.has(m.sender) })), changed: list.filter((m) => after && since && m.id <= after && m.changed >= since), has_more: false,
+					seen: state.groupSeen || [], seen_up_to: 0, seen_at: null, plain_left: null, restore: null, max_length: 1000, photos: PHOTOS, csrf };
+			}
 			return { ...me, ...keys, ...opened, ok: true, api: 1, with: person(other), can_message: !canMessage(other), reason: canMessage(other), blocked: state.blocked.has(other),
 				e2ee: { on: state.e2ee.has(other), by: null }, now: Math.floor(Date.now() / 1000),
 				messages: list.filter((m) => m.id > after), changed: list.filter((m) => after && since && m.id <= after && m.changed >= since), has_more: false,
@@ -248,6 +312,16 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		if (form.get('csrf') !== csrf) return { status: 403, body: { ok: false, api: 1, reason: 'csrf' } };
 		const action = form.get('action');
 		const other = dashed(form.get('to') || form.get('with'));
+		if (action.startsWith('group_')) return groupAction(action, form, other);
+		if (action === 'react') {
+			const m = [...state.messages.values()].flat().find((x) => x.id === Number(form.get('message')));
+			const emoji = form.get('emoji') || null;
+			const all = ((m.reactions && m.reactions.all) || []).map((r) => ({ emoji: r.emoji, who: r.who.filter((w) => w !== ME) }));
+			if (emoji) { const same = all.find((r) => r.emoji === emoji); if (same) same.who.push(ME); else all.push({ emoji, who: [ME] }); }
+			m.reactions = { mine: emoji, theirs: null, all: all.filter((r) => r.who.length) };
+			m.changed = Math.floor(Date.now() / 1000) + 1;
+			return { ok: true, api: 1, message: m };
+		}
 		if (action === 'photo') {
 			if (state.photoLimit) return { status: 429, body: { ok: false, api: 1, reason: 'photo_limit' } };
 			const upload = crypto.randomBytes(16).toString('hex');
@@ -261,6 +335,7 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 			const again = list.find((m) => m.nonce && m.nonce === form.get('nonce'));
 			if (again) return { ok: true, api: 1, message: again, duplicate: true };
 			const message = { id: ++state.messageId, from_me: true, text: form.get('text'), sent: Math.floor(Date.now() / 1000), read: false, nonce: form.get('nonce') };
+			if (state.groups.has(other)) Object.assign(message, { sender: ME, reply_to: Number(form.get('reply_to')) || null, reactions: { mine: null, theirs: null, all: [] } });
 			if (form.get('cipher')) Object.assign(message, { text: 'Encrypted message', cipher: form.get('cipher') });
 			if (form.get('photo')) {
 				if (!state.uploads.has(form.get('photo'))) return { status: 409, body: { ok: false, api: 1, reason: 'photo_gone' } };
@@ -331,6 +406,19 @@ function createFakeSite({ siteDir, certDir, sign = null }) {
 		return message.id;
 	};
 	state.sendPhoto = async (id, jpeg, caption) => state.sendSealed(id, dme2ee.photoWords(caption), { photo: await dme2ee.sealPhoto(jpeg) });
+	// One of a group's others writes in it, sealed for the app's key. Its id.
+	state.inGroup = async (id, who, text, extra) => {
+		if (!state.groupKeys.has(who)) await state.groupDevice(who);
+		const nonce = crypto.randomBytes(16).toString('hex');
+		const message = Object.assign({ id: ++state.messageId, from_me: false, sender: who, text: 'Encrypted message', sent: Math.floor(Date.now() / 1000), read: false, nonce, reactions: { mine: null, theirs: null, all: [] } }, extra);
+		message.cipher = await dme2ee.seal(text, [{ device: await dme2ee.deviceId(state.deviceKey), key: state.deviceKey }],
+			{ from: state.groupKeys.get(who), sender: raw(who), recipient: await dme2ee.groupContext(raw(id)), nonce });
+		state.messages.set(id, (state.messages.get(id) || []).concat(message));
+		return message.id;
+	};
+	state.groupDevice = async (who) => state.groupKeys.set(who, await dme2ee.newDeviceKey(true));
+	state.openInGroup = async (id, message, who) => dme2ee.opening(message.cipher, state.groupKeys.get(who), { sender: raw(ME), recipient: await dme2ee.groupContext(raw(id)), nonce: message.nonce });
+	state.FRIENDS = FRIENDS;
 	// As that friend's other messages name it.
 	state.reference = (id, nonce) => dme2ee.reference({ sender: raw(id), recipient: raw(ME), nonce });
 

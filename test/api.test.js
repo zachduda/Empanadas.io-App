@@ -12,6 +12,7 @@ const dme2ee = require('../lib/dme2ee');
 const signin = require('../lib/signin');
 const { createAnswers, withoutToken } = require('../lib/answers');
 const dmcache = require('../lib/dmcache');
+const { createSearchIndex } = require('../lib/dmsearch');
 
 const failures = [];
 const pending = [];
@@ -447,13 +448,13 @@ check('the inbox and a conversation are read from messages.php, and hand over th
 	const site = fakeFetch([[/v2\/app\/messages\.php/, (url) => json({ ok: true, api: 1, url, conversations: [], messages: [], csrf: 'msg-token' })]]);
 	const client = api.createApi({ fetch: site.fetch });
 	await client.conversations();
-	assert.strictEqual(site.calls[0].url, 'https://empanadas.io/v2/app/messages.php');
+	assert.strictEqual(site.calls[0].url, 'https://empanadas.io/v2/app/messages.php?groups=1');
 	await client.thread('AB12CD34-0000-1111-2222-333344445555');
-	assert.strictEqual(site.calls[1].url, 'https://empanadas.io/v2/app/messages.php?with=ab12cd34000011112222333344445555');
+	assert.strictEqual(site.calls[1].url, 'https://empanadas.io/v2/app/messages.php?with=ab12cd34000011112222333344445555&groups=1');
 	await client.thread('ab12cd34000011112222333344445555', { before: 40 });
-	assert.ok(site.calls[2].url.endsWith('&before=40'));
+	assert.ok(site.calls[2].url.endsWith('&before=40&groups=1'));
 	await client.thread('ab12cd34000011112222333344445555', { after: '41', before: 'nope' });
-	assert.ok(site.calls[3].url.endsWith('with=ab12cd34000011112222333344445555&after=41'));
+	assert.ok(site.calls[3].url.endsWith('with=ab12cd34000011112222333344445555&after=41&groups=1'));
 	assert.ok(client.hasToken);
 	await assert.rejects(client.thread('../x'), (e) => e.code === 'invalid');
 	assert.strictEqual(site.calls.length, 4);
@@ -598,7 +599,7 @@ check('a message is sealed for both players\' devices, posted with its nonce and
 	assert.ok(mine && mine.jwk && mine.device, 'this computer keeps its key');
 	assert.strictEqual(await dme2ee.sealedBy(sends[0].cipher), mine.device);
 	assert.strictEqual(await dme2ee.open(sends[0].cipher, { privateKey: await dme2ee.importPrivate(mine.jwk), publicKey: mine.publicKey, device: mine.device }, toThem('nonce-abc123')), 'hey\n\nthere');
-	assert.deepStrictEqual(Object.assign({}, sends[0], { cipher: '' }), { action: 'send', to: 'ab12cd34000011112222333344445555', nonce: 'nonce-abc123', csrf: 'token1', cipher: '' });
+	assert.deepStrictEqual(Object.assign({}, sends[0], { cipher: '' }), { action: 'send', to: 'ab12cd34000011112222333344445555', nonce: 'nonce-abc123', groups: '1', csrf: 'token1', cipher: '' });
 	assert.strictEqual(sends[1].nonce, 'nonce-abc123');
 	assert.strictEqual(sends[1].csrf, 'token2');
 	await client.sendMessage('ab12cd34000011112222333344445555', 'again', 'bad nonce!');
@@ -1015,18 +1016,18 @@ check('read, block, unblock and report post what the site takes', async () => {
 	await client.reportMessage(99, 'harassment', 'not nice\r\n');
 	await client.reportMessage('100', 'made-up');
 	assert.deepStrictEqual(posted, [
-		{ action: 'read', with: id, up_to: '12', csrf: 't' },
-		{ action: 'read', with: id, csrf: 't' },
-		{ action: 'unread', with: id, csrf: 't' },
-		{ action: 'block', with: id, csrf: 't' },
-		{ action: 'unblock', with: id, csrf: 't' },
-		{ action: 'mute', with: id, for: '3600', csrf: 't' },
-		{ action: 'mute', with: id, for: 'forever', csrf: 't' },
-		{ action: 'mute', with: id, for: '0', csrf: 't' },
-		{ action: 'hide', with: id, delete: '0', csrf: 't' },
-		{ action: 'hide', with: id, delete: '1', csrf: 't' },
-		{ action: 'report', message: '99', reason: 'harassment', note: 'not nice', text: '', franking: '', csrf: 't' },
-		{ action: 'report', message: '100', reason: 'other', note: '', text: '', franking: '', csrf: 't' }
+		{ action: 'read', with: id, up_to: '12', groups: '1', csrf: 't' },
+		{ action: 'read', with: id, groups: '1', csrf: 't' },
+		{ action: 'unread', with: id, groups: '1', csrf: 't' },
+		{ action: 'block', with: id, groups: '1', csrf: 't' },
+		{ action: 'unblock', with: id, groups: '1', csrf: 't' },
+		{ action: 'mute', with: id, for: '3600', groups: '1', csrf: 't' },
+		{ action: 'mute', with: id, for: 'forever', groups: '1', csrf: 't' },
+		{ action: 'mute', with: id, for: '0', groups: '1', csrf: 't' },
+		{ action: 'hide', with: id, delete: '0', groups: '1', csrf: 't' },
+		{ action: 'hide', with: id, delete: '1', groups: '1', csrf: 't' },
+		{ action: 'report', message: '99', reason: 'harassment', note: 'not nice', text: '', franking: '', groups: '1', csrf: 't' },
+		{ action: 'report', message: '100', reason: 'other', note: '', text: '', franking: '', groups: '1', csrf: 't' }
 	]);
 });
 
@@ -1035,11 +1036,11 @@ check('a search walks a conversation back without opening it; a result opens aro
 	const client = api.createApi({ fetch: site.fetch });
 	const id = 'ab12cd34000011112222333344445555';
 	await client.thread(id, { before: 40, peek: true });
-	assert.ok(site.calls[0].url.endsWith('with=' + id + '&before=40&peek=1'));
+	assert.ok(site.calls[0].url.endsWith('with=' + id + '&before=40&peek=1&groups=1'));
 	await client.thread(id, { around: 77 });
-	assert.ok(site.calls[1].url.endsWith('with=' + id + '&around=77'));
+	assert.ok(site.calls[1].url.endsWith('with=' + id + '&around=77&groups=1'));
 	await client.thread(id, { around: 'nope', peek: false });
-	assert.ok(site.calls[2].url.endsWith('with=' + id));
+	assert.ok(site.calls[2].url.endsWith('with=' + id + '&groups=1'));
 });
 
 check('message settings, and forgetting this computer\'s key, post what the site takes', async () => {
@@ -1063,14 +1064,14 @@ check('message settings, and forgetting this computer\'s key, post what the site
 	await client.eraseMessages();
 	await client.forgetMessageKey();
 	assert.deepStrictEqual(posted, [
-		{ action: 'settings', read_receipts: '0', csrf: 't' },
-		{ action: 'settings', typing: '1', csrf: 't' },
-		{ action: 'settings', encrypt: '0', csrf: 't' },
-		{ action: 'settings', photo_days: '30', csrf: 't' },
-		{ action: 'settings', photo_days: '0', csrf: 't' },
-		{ action: 'clear_photos', csrf: 't' },
-		{ action: 'erase_all', csrf: 't' },
-		{ action: 'forget_key', device: 'd'.repeat(32), csrf: 't' }
+		{ action: 'settings', read_receipts: '0', groups: '1', csrf: 't' },
+		{ action: 'settings', typing: '1', groups: '1', csrf: 't' },
+		{ action: 'settings', encrypt: '0', groups: '1', csrf: 't' },
+		{ action: 'settings', photo_days: '30', groups: '1', csrf: 't' },
+		{ action: 'settings', photo_days: '0', groups: '1', csrf: 't' },
+		{ action: 'clear_photos', groups: '1', csrf: 't' },
+		{ action: 'erase_all', groups: '1', csrf: 't' },
+		{ action: 'forget_key', device: 'd'.repeat(32), groups: '1', csrf: 't' }
 	]);
 	assert.strictEqual(store.has('42'), false, 'the key is gone from this computer');
 });
@@ -1825,6 +1826,149 @@ check('a synced passkey added to a PIN backup turns the PIN off; one on a single
 	assert.strictEqual(kept.pinOff, false);
 	assert.strictEqual(kept.synced, false);
 	assert.ok(!posted.some((f) => f.action === 'recovery_pin_off'));
+});
+
+const GROUP = '99999999-9999-4999-8999-999999999999';
+const GROUP_RAW = GROUP.replace(/-/g, '');
+const ANA = 'a1'.repeat(16);
+const BEN = 'b2'.repeat(16);
+
+// A group of this player, Ana and Ben on a fake site, which leaves members and keys out while `tag` is right.
+async function groupSite() {
+	const ana = await dme2ee.newDeviceKey(true), ben = await dme2ee.newDeviceKey(true), context = await dme2ee.groupContext(GROUP);
+	const state = { tag: 't1', members: [{ id: ME, username: 'me', me: true }, { id: ANA, username: 'Ana' }, { id: BEN, username: 'Ben' }],
+		keys: { [ME]: [], [ANA]: [listedKey(ana)], [BEN]: [listedKey(ben)] }, messages: [], people: [], last: null, refuse: null };
+	const asked = [], posted = [], store = new Map(), book = new Map();
+	const shape = (tag) => Object.assign({ id: GROUP, name: 'Lunch', state: 'member', owner: ANA, count: state.members.length, max: 20, tag: state.tag, people: state.people },
+		tag === state.tag ? null : { members: state.members, keys: state.keys });
+	const as = { id: GROUP, username: 'Lunch', relation: 'group' };
+	const site = fakeFetch([
+		[/v2\/app\/account/, () => json({ ok: true, api: 1, account: { id: 42 }, csrf: 't' })],
+		[/v2\/app\/messages\.php/, async (url, init) => {
+			if (!init.body) {
+				const q = Object.fromEntries(new URL(url).searchParams);
+				asked.push(q);
+				if (!q.with) return json({ ok: true, api: 1, me: ME, csrf: 't', conversations: [{ with: as, group: { id: GROUP, name: 'Lunch', state: 'member', count: 3, members: state.members.slice(1) }, last: state.last }] });
+				return json({ ok: true, api: 1, me: ME, csrf: 't', with: as, group: shape(q.tag), messages: q.after ? [] : state.messages, can_message: true,
+					keys: { mine: [], theirs: [] }, e2ee: { on: true, by: null }, photos: { max_bytes: 1, webp: true }, now: 1000, restore: null, plain_left: null });
+			}
+			const form = Object.fromEntries(new URLSearchParams(init.body));
+			posted.push(form);
+			if (form.action === 'register_key') return json({ ok: true, api: 1, device: await dme2ee.deviceId(form.public_key) });
+			if (state.refuse) {
+				const { reason, status, then } = state.refuse;
+				state.refuse = null;
+				if (then) then();
+				return json({ ok: false, api: 1, reason, with: as, group: shape(null), can_message: reason === 'keys_changed' }, status);
+			}
+			if (form.action === 'send') return json({ ok: true, api: 1, message: { id: 50, from_me: true, sender: ME, cipher: form.cipher, nonce: form.nonce, sent: 1 } });
+			return json({ ok: true, api: 1, with: as, group: shape(null), can_message: true, unread: 0 });
+		}]
+	]);
+	const index = createSearchIndex(path.join(tmp, 'group-' + asked.length + Math.random()), undefined, { delay: 5 });
+	const start = () => api.createApi({ fetch: site.fetch, dmKeys: { load: (a) => store.get(a) || null, save: (a, v) => store.set(a, v) }, searchIndex: index,
+		deviceBook: { get: (a, p) => book.get(a + p) || null, set: (a, p, v) => book.set(a + p, v) } });
+	const client = start();
+	await client.prepareMessages();
+	const mine = store.get('42');
+	state.keys[ME] = [{ device: mine.device, key: mine.publicKey }];
+	const from = async (key, sender, id, text, more) => Object.assign({ id, from_me: false, sender, nonce: 'nonce-group' + id, sent: id, text: 'locked',
+		cipher: await dme2ee.seal(text, [{ device: mine.device, key: mine.publicKey }], { from: key, sender, recipient: context, nonce: 'nonce-group' + id }) }, more);
+	return { state, asked, posted, client, start, ana, ben, context, from, index, mine };
+}
+
+check('a group\'s messages open as their own sender\'s, and say whose devices sealed them', async () => {
+	const g = await groupSite();
+	g.state.messages = [await g.from(g.ana, ANA, 1, 'from Ana'), await g.from(g.ben, BEN, 2, 'from Ben'), await g.from(g.ben, ANA, 3, 'Ben as Ana'),
+		Object.assign(await g.from(g.ana, ANA, 4, 'as Ben'), { sender: BEN })];
+	let kept = null;
+	const body = await g.client.thread(GROUP, { keep: (b) => { kept = b; } });
+	assert.deepStrictEqual(body.messages.map((m) => [m.text, !!m.sealed]), [['from Ana', false], ['from Ben', false], ['Ben as Ana', false], ["\u{1F512} Can't be read on this computer", true]]);
+	assert.deepStrictEqual(body.messages.slice(0, 3).map((m) => body.known_devices.of[m.sender].includes(m.sealer)), [true, true, false], 'the third is not from one of hers');
+	assert.deepStrictEqual([body.group.keys, body.group.members.length, body.photos.opens, body.new_devices], [undefined, 3, true, undefined], 'keys stay in the main process');
+	assert.deepStrictEqual([kept.group.keys, kept.group.members.length, typeof kept.messages[0].cipher], [undefined, 3, 'string']);
+	const found = g.index.search('42', 'from').results;
+	assert.deepStrictEqual(found.map((r) => [r.id, r.sender_name, r.who.relation]), [[2, 'Ben', 'group'], [1, 'Ana', 'group']]);
+
+	const offline = g.start();
+	offline.knowAccount('42', ME);
+	const cached = await offline.revealCached(GROUP, kept);
+	assert.deepStrictEqual(cached.messages.slice(0, 2).map((m) => m.text), ['from Ana', 'from Ben'], 'kept ones open with nothing asked');
+});
+
+check('what a group\'s answers leave out is filled in, and a new device of someone in it is said by name', async () => {
+	const g = await groupSite();
+	await g.client.thread(GROUP);
+	assert.strictEqual(g.asked[g.asked.length - 1].tag, undefined);
+	let kept = null;
+	const again = await g.client.thread(GROUP, { after: 5, keep: (b) => { kept = b; } });
+	assert.strictEqual(g.asked[g.asked.length - 1].tag, 't1');
+	assert.deepStrictEqual([again.group.members.length, kept.group.members.length], [3, 3]);
+	const second = await dme2ee.newDeviceKey(true), zoe = await dme2ee.newDeviceKey(true), zoeId = 'c3'.repeat(16);
+	g.state.keys = Object.assign({}, g.state.keys, { [BEN]: [listedKey(g.ben), listedKey(second)], [zoeId]: [listedKey(zoe)] });
+	g.state.members = g.state.members.concat([{ id: zoeId, username: 'Zoe' }]);
+	g.state.tag = 't2';
+	const changed = await g.client.thread(GROUP, { after: 5 });
+	assert.deepStrictEqual(changed.new_devices, { names: ['Ben'], theirs: 1, mine: 0, mineRecovery: false }, 'not Zoe, who was just added');
+	assert.strictEqual((await g.client.thread(GROUP, { after: 5 })).new_devices, undefined);
+	await g.client.sendMessage(GROUP, 'hi all', 'nonce-group98');
+	const sent = JSON.parse(g.posted.at(-1).cipher);
+	for (const key of [g.ana, g.ben, second, zoe]) assert.ok(sent.k[key.device], 'everyone it was last said to have, though the last answers left them out');
+});
+
+check('a message to a group is sealed for everyone in it, and again once someone\'s devices changed', async () => {
+	const g = await groupSite();
+	const late = await dme2ee.newDeviceKey(true);
+	g.state.refuse = { reason: 'keys_changed', status: 409, then: () => { g.state.tag = 't2'; g.state.keys = Object.assign({}, g.state.keys, { [BEN]: [listedKey(g.ben), listedKey(late)] }); } };
+	const reply = await g.client.sendMessage(GROUP, 'lunch?', 'nonce-group99');
+	assert.strictEqual(reply.message.text, 'lunch?');
+	const sends = g.posted.filter((p) => p.action === 'send');
+	assert.deepStrictEqual([sends.length, sends[0].to, sends[0].groups, sends[0].text], [2, GROUP_RAW, '1', undefined]);
+	const ctx = { sender: ME, recipient: g.context, nonce: 'nonce-group99' };
+	for (const key of [g.ana, g.ben, late]) assert.strictEqual(await dme2ee.open(sends[1].cipher, key, ctx), 'lunch?');
+	await assert.rejects(dme2ee.open(sends[1].cipher, g.ana, Object.assign({}, ctx, { recipient: ANA })), 'never as a message between two players');
+
+	g.state.refuse = { reason: 'removed', status: 403 };
+	await assert.rejects(g.client.sendMessage(GROUP, 'still here?'), (e) => e.code === 'removed' && e.status === 403 && /removed from this group/.test(e.message));
+	g.state.refuse = { reason: 'no_keys', status: 403 };
+	await assert.rejects(g.client.sendMessage(GROUP, 'anyone?'), (e) => e.code === 'no_keys' && /^Nobody else in this group/.test(e.message));
+});
+
+check('the inbox opens a group\'s last message, but not one from a device never seen or from someone blocked', async () => {
+	const g = await groupSite();
+	await g.client.thread(GROUP);
+	const preview = async (last) => { g.state.last = last; return (await g.client.conversations()).conversations[0].last.preview; };
+	assert.strictEqual(await preview(await g.from(g.ana, ANA, 5, 'see you')), 'see you');
+	assert.match(await preview(await g.from(g.ben, ANA, 6, 'not Ana')), /Encrypted message$/);
+	assert.strictEqual(await preview(await g.from(g.ben, BEN, 7, 'hey', { blocked: true })), 'Message from someone you blocked');
+});
+
+check('making and changing a group posts what the site takes, and its keys never reach the screens', async () => {
+	const g = await groupSite();
+	const made = await g.client.createGroup([ANA.toUpperCase(), BEN], '  Lunch\n', 'nonce-create1');
+	assert.deepStrictEqual([made.with.id, made.group.keys, made.group.members.length], [GROUP, undefined, 3]);
+	await g.client.addToGroup(GROUP, [BEN]);
+	await g.client.removeFromGroup(GROUP, BEN);
+	await g.client.renameGroup(GROUP, '');
+	await g.client.leaveGroup(GROUP);
+	const base = { groups: '1', csrf: 't' };
+	assert.deepStrictEqual(g.posted.filter((p) => p.action.startsWith('group_')), [
+		Object.assign({ action: 'group_create', members: ANA + ',' + BEN, name: 'Lunch', nonce: 'nonce-create1' }, base),
+		Object.assign({ action: 'group_add', with: GROUP_RAW, members: BEN }, base),
+		Object.assign({ action: 'group_remove', with: GROUP_RAW, member: BEN }, base),
+		Object.assign({ action: 'group_rename', with: GROUP_RAW, name: '' }, base),
+		Object.assign({ action: 'group_leave', with: GROUP_RAW }, base)
+	]);
+	await assert.rejects(g.client.addToGroup(GROUP, ['../x']), (e) => e.code === 'invalid');
+});
+
+check('a kept group remembers who its messages are from once they are gone from it', () => {
+	const ana = { id: ANA, username: 'Ana' }, ben = { id: BEN, username: 'Ben' };
+	const first = dmcache.mergeThread(null, { messages: [{ id: 1, sender: BEN }], group: { id: GROUP, members: [ana, ben], people: [] } }).thread;
+	const next = dmcache.mergeThread(first, { messages: [], group: { id: GROUP, members: [ana], people: [] } }, { after: 1 }).thread;
+	assert.deepStrictEqual([next.group.members, next.group.people], [[ana], [ben]]);
+	assert.deepStrictEqual(dmcache.newestPage(next).group, next.group);
+	assert.strictEqual('group' in dmcache.newestPage(dmcache.mergeThread(null, { messages: [{ id: 1 }] }).thread), false);
 });
 
 Promise.all(pending).then(() => {
