@@ -10269,12 +10269,12 @@
         }
       }
     },
-    "Send messages and photos to any player you're friends with. Chats stay between the two of you." : {
+    "Send messages and photos to any player you're friends with, or start a group. Only the people in a chat can see it." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envía mensajes y fotos a cualquiera de tus amigos. Los chats quedan entre ustedes dos."
+            "value" : "Envía mensajes y fotos a cualquiera de tus amigos, o crea un grupo. Solo quienes están en un chat pueden verlo."
           }
         }
       }

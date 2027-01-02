@@ -6,7 +6,7 @@ const SEEN_KEY = 'messages.aboutSeen';
 
 const POINTS = [
 	['usersFill', '#7952b3', 'Just You and Your Friends',
-		"Message any player you're friends with. Chats stay between the two of you."],
+		"Message any player you're friends with, or start a group. Only the people in a chat can see it."],
 	['lockFill', '#1f9d55', 'Private by Default',
 		'New conversations are end-to-end encrypted when you and your friend both have it on, and it starts on. Messages are locked on your device and only unlocked on yours and theirs. Not even Empanadas.io can read them.'],
 	['keyFill', '#f08000', 'Your Keys Stay With You',

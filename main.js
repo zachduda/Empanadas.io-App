@@ -27,8 +27,8 @@ const badge = require('./lib/badge');
 const background = require('./lib/background');
 const jsonfile = require('./lib/jsonfile');
 const signin = require('./lib/signin');
-const { createMessageNotes, addedIn } = require('./lib/messagenotes');
-const { createApi, ApiError, isPasskeyLink, rawPlayerId } = require('./lib/api');
+const { createMessageNotes, addedIn, isNews } = require('./lib/messagenotes');
+const { createApi, ApiError, isPasskeyLink } = require('./lib/api');
 const macPasskeys = require('./lib/macpasskeys');
 const { createKeyStore } = require('./lib/dmkeys');
 
@@ -750,6 +750,7 @@ function forgetNotices() {
 	pendingFriends = 0;
 	unreadMessages = 0;
 	lastMessageId = null;
+	groupUnread.clear();
 	friendsAskedAt = 0;
 	scoresAskedAt = 0;
 	postAskedAt = 0;
@@ -1414,12 +1415,8 @@ async function checkDevices(inbox) {
 	}
 }
 
-// In a group, its notes and what someone blocked writes are no news, but being added to one is.
-function isNews(c, me) {
-	if (Number(c.unread) <= 0) return false;
-	if (c.group && c.last.blocked) return false;
-	return c.group && c.last.kind ? addedIn(c) && (c.last.who || []).some((who) => rawPlayerId(who) === me) : !c.marked_unread;
-}
+// Each group's unread when last seen.
+const groupUnread = new Map();
 
 // The badge, and a notification for a message newer than any shown: sender and words for one conversation, a count for more.
 function afterConversations(body) {
@@ -1428,7 +1425,8 @@ function afterConversations(body) {
 	if (Number.isInteger(body.unread)) setUnreadMessages(body.unread);
 	messageNotes.retire(list);
 	checkDevices(body);
-	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && isNews(c, body.me));
+	const incoming = list.filter((c) => c && c.with && c.last && !c.last.from_me && isNews(c, body.me, groupUnread.get(c.with.id)));
+	for (const c of list) if (c && c.with && c.group) groupUnread.set(c.with.id, c.marked_unread ? 0 : Number(c.unread) || 0);
 	const newest = incoming.reduce((most, c) => Math.max(most, Number(c.last.id) || 0), 0);
 	const known = lastMessageId;
 	lastMessageId = Math.max(known || 0, newest);
@@ -1439,15 +1437,15 @@ function afterConversations(body) {
 	const c = fresh[0];
 	const name = String(c.with.username || (c.group ? 'a group' : 'A friend'));
 	const writer = String(c.last.sender_name || 'Someone');
-	const added = !!(c.group && c.last.kind);
+	const added = !!c.group && addedIn(c) && !!c.marked_unread, behind = !!c.group && !added && !!(c.last.kind || c.last.blocked);
 	const many = fresh.length + (fresh.some((f) => f.group) ? ' conversations' : ' friends');
 	if (gameInFront()) {
 		toast(fresh.length > 1 ? 'New messages from ' + many + '.' : added ? writer + ' added you to ' + name + '.' : 'New message ' + (c.group ? 'in ' : 'from ') + name + '.', 'info');
 		return;
 	}
 	// Never an encrypted conversation's words (as on iPhone), nor any with Message Previews off.
-	const words = c.group ? writer + (added ? ' added you to this group.' : ' sent a message.') : !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
-	const from = c.group ? (c.group.members || []).find((m) => m && m.id === c.last.sender) : c.with;
+	const words = behind ? (c.marked_unread ? 'You were added to this group.' : 'New messages.') : c.group ? writer + (added ? ' added you to this group.' : ' sent a message.') : !c.last.encrypted && prefs.get().messagePreviews !== false && c.last.preview ? String(c.last.preview) : 'Sent you a message.';
+	const from = behind ? null : c.group ? (c.group.members || []).find((m) => m && m.id === c.last.sender) : c.with;
 	const notice = fresh.length === 1
 		? { kind: 'messages', group: 'dm-' + c.with.id, title: name, body: words, picture: (from && from.pfp) || null, route: { screen: 'messages', id: c.with.id } }
 		: { kind: 'messages', group: 'messages', title: 'New Messages', body: 'From ' + many + '.', route: { screen: 'messages' } };

@@ -938,7 +938,7 @@ app.f6f4688f,,Send,Enviar
 app.cd5ca8d0,,Send Anyway,Enviar de todos modos
 app.8d4a66a1,,Send as Plain Text,Enviar sin cifrar
 app.84195de9,,Send Feedback,Enviar comentarios
-app.76b716ce,,Send messages and photos to any player you're friends with. Chats stay between the two of you.,Envía mensajes y fotos a cualquiera de tus amigos. Los chats quedan entre ustedes dos.
+app.1fb02b31,,"Send messages and photos to any player you're friends with, or start a group. Only the people in a chat can see it.","Envía mensajes y fotos a cualquiera de tus amigos, o crea un grupo. Solo quienes están en un chat pueden verlo."
 app.fa20f043,,Send My Copy,Enviar mi copia
 app.80d33c9f,,Send to a New Device?,¿Enviar a un dispositivo nuevo?
 app.f37afc29,,Send Without Encryption?,¿Enviar sin cifrar?
