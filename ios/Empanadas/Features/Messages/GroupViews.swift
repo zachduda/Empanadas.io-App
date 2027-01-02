@@ -391,9 +391,12 @@ struct GroupInfoView: View {
         }
         Section {
             Button(role: .destructive) { leaving = true } label: {
-                Label("Leave Group", systemImage: "rectangle.portrait.and.arrow.right")
+                Label {
+                    Text("Leave Group")
+                } icon: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right").foregroundStyle(.red)
+                }
             }
-            .tint(.red)
             .disabled(!model.isOnline)
         }
     }
