@@ -3386,7 +3386,10 @@ export function mount(container, { app, params, onClose }) {
 			if (selectingIn(convo.scroller)) convo.redrawLater = true;
 			else drawThread(false);
 		}
-		markRead();
+		const news = changed || convo.messages.some((m) => !had.has(m.id));
+		await markRead();
+		// For its row, which has the last message.
+		if (news && !destroyed) loadInbox();
 	}
 
 	function setOffline(convo, on) {
