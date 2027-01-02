@@ -1218,8 +1218,13 @@ async function main() {
 		const page = electronApp.context().pages().find((p) => p.url() === 'app://shell/toasts.html');
 		await page.waitForSelector('.heads-up');
 		await wait(800);
+		// Tower takes the match off its address as soon as it has read it.
+		await electronApp.evaluate(({ app }) => {
+			global.__e2eWent = [];
+			app.on('web-contents-created', (e, c) => c.on('did-navigate', (e, url) => global.__e2eWent.push(url)));
+		});
 		await page.click('.heads-up button:has-text("Accept")');
-		await until('Tower on the match', () => mainWin('return w.contentView.children.some((v) => v.webContents && v.webContents.getURL().endsWith("/tower?vs=AbCdEfGh00000004"));'));
+		await until('Tower on the match', () => electronApp.evaluate(() => global.__e2eWent.some((url) => url.endsWith('/tower?vs=AbCdEfGh00000004'))));
 		assert.ok(site.state.answered.some(([id, accept]) => id === 'AbCdEfGh00000004' && accept === '1'), 'the site was not told');
 		await win.evaluate(() => window.native.games.play('spin'));
 		await until('Spin again', () => win.evaluate(() => window.native.games.state()).then((s) => !!s && s.name === 'spin'));
