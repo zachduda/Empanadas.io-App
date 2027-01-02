@@ -100,6 +100,8 @@ final class JeffGifts {
     private(set) var phase = Phase.offered
     @ObservationIgnored private var waiting: [JeffGift] = []
     @ObservationIgnored private var settled: Set<Int> = []
+    /// Claimed without hearing back: the site may have given it.
+    @ObservationIgnored private var unheard: Set<Int> = []
     @ObservationIgnored private var putOff: [Int: Date] = [:]
     @ObservationIgnored private var following: Task<Void, Never>?
 
@@ -145,14 +147,14 @@ final class JeffGifts {
             guard shown?.id == gift.id, app.session == .signedIn else { return }
             settled.insert(gift.id)
             switch claim.outcome {
-            case .claimed:
-                phase = .claimed
-                await app.dashboard.received(peppers: claim.peppers, app: app)
-            case .taken: phase = .over(String(localized: "You already have this one."))
+            case .claimed: phase = .claimed
+            case .taken: phase = unheard.contains(gift.id) ? .claimed : .over(String(localized: "You already have this one."))
             case .gone: phase = .over(String(localized: "This one isn't available anymore."))
             }
+            if claim.outcome != .gone { await app.dashboard.received(peppers: claim.peppers, app: app) }
         } catch {
             guard shown?.id == gift.id else { return }
+            if AccountError.isOutage(error) { unheard.insert(gift.id) }
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             phase = .failed(error.localizedDescription)
         }
@@ -163,6 +165,7 @@ final class JeffGifts {
         following = nil
         waiting = []
         settled = []
+        unheard = []
         putOff = [:]
         shown = nil
         phase = .offered

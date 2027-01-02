@@ -93,6 +93,36 @@ enum MessageCache {
         io.async { try? FileManager.default.removeItem(at: url) }
     }
 
+    /// Theirs, deleted for everyone: as the site will say once the conversation is next opened.
+    static func remove(_ gone: MessagesGone) {
+        guard let from = gone.from else { return }
+        if var copy = thread(from) {
+            let hit = Set(copy.messages.filter { !$0.fromMe && !$0.deleted && $0.kind == nil && gone.covers($0.id) }.map(\.id))
+            for index in copy.messages.indices where hit.contains(copy.messages[index].id) {
+                let id = copy.messages[index].id
+                if let photo = copy.photos?[id] { MessagePhotos.shared.forget(photo, in: id) }
+                copy.messages[index].text = ""
+                copy.messages[index].cipher = nil
+                copy.messages[index].deleted = true
+                copy.messages[index].reactions = MessageReactions()
+                copy.photos?[id] = nil
+                copy.stamps?[id] = nil
+            }
+            copy.sealed.removeAll(where: hit.contains)
+            copy.untraced.removeAll(where: hit.contains)
+            copy.brokenPhotos?.removeAll(where: hit.contains)
+            if !hit.isEmpty { save(copy, for: from, generation: OfflineStore.generation) }
+        }
+        if var listed = inbox(), let index = listed.conversations.firstIndex(where: { PlayerID.same($0.with.playerID, from) }) {
+            let last = listed.conversations[index].last
+            guard !last.fromMe, !last.deleted, gone.covers(last.id) else { return }
+            listed.conversations[index].last.deleted = true
+            listed.conversations[index].last.cipher = nil
+            listed.conversations[index].last.preview = String(localized: "Message deleted")
+            save(listed, generation: OfflineStore.generation)
+        }
+    }
+
     static func inbox() -> InboxCopy? {
         read(InboxCopy.self, "inbox")
     }
@@ -175,6 +205,11 @@ enum MessageCache {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: url, options: [.atomic, .completeFileProtection])
         }
+    }
+
+    /// Once every write asked for so far is done.
+    static func written() async {
+        await withCheckedContinuation { done in io.async { done.resume() } }
     }
 
     private static func watchForUnlock() {

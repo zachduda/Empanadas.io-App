@@ -18,7 +18,7 @@ extension ConversationView {
                     .multilineTextAlignment(.center)
                 HStack {
                     Button("Details") { devicesDetails = devicesNote(fresh) }
-                    Button("Got It") { conversation.dismissNewDevices() }
+                    Button("Got It") { conversation.dismissNewDevices(app: model) }
                 }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.readableBordered)

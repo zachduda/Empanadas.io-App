@@ -148,6 +148,14 @@ enum AccountError: LocalizedError, Equatable {
     case server(String)
     case network
 
+    /// The site can't be reached or is in trouble of its own, so what shows may be out of date.
+    static func isOutage(_ error: Error) -> Bool {
+        switch error as? AccountError {
+        case .network?, .server?: true
+        default: ((error as? MessageRefusal)?.status ?? 0) >= 500
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .signedOut: String(localized: "You've been signed out.")

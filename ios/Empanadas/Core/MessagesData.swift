@@ -615,7 +615,7 @@ struct MessageThread: Decodable, Equatable {
     var me: String?
     /// With device=.
     var deviceKnown: Bool?
-    /// Devices of either player this device hadn't seen (AccountAPI), while encrypted; said in the conversation since the site hands out the keys.
+    /// Devices of either player not said in the conversation yet (MessageDeviceBook), while encrypted; said since the site hands out the keys.
     var newDevices: NewDevices?
     /// With encryption on (VerifyFriendView).
     var check = MessageDeviceBook.Check.none

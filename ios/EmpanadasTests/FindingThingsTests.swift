@@ -39,6 +39,18 @@ final class FindingThingsTests: XCTestCase {
         XCTAssertEqual(PinnedConversations.all(), [], "a deleted conversation comes back unpinned")
     }
 
+    func testAPinnedConversationIsLookedForAgainAfterAFailure() async throws {
+        let app = AppModel(account: AccountAPI(protocolClasses: [LongSite.self]))
+        LongSite.inbox = [("a", 40), ("b", 30), ("c", 20), ("d", 10)]
+        PinnedConversations.save([String(repeating: "d", count: 32)])
+        LongSite.refusesNextOlder = true
+        let inbox = InboxModel()
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["a", "b"])
+        await inbox.load(app: app)
+        XCTAssertEqual(inbox.shown.map(\.with.username), ["d", "a", "b", "c"])
+    }
+
     func testFriendsAreFoundAndSorted() throws {
         let profile = try JSONDecoder().decode(PlayerProfile.self, from: Data(#"""
             {"profile":{"username":"me","is_self":true},"friends":{"total":4,"list":[

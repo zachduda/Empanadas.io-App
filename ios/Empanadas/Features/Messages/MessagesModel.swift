@@ -57,10 +57,11 @@ final class InboxModel {
     /// One pinned long ago is on an older page: a few are read for it, once.
     private func findPinned(app: AppModel) async {
         guard !lookedForPinned, !pinned.isEmpty else { return }
-        lookedForPinned = true
         for _ in 0..<3 where hasMore && !pinned.isSubset(of: shown.map { MessageDrafts.conversation($0.with.playerID) }) {
-            await loadOlder(app: app, quietly: true)
+            // Looked for again with the next refresh.
+            guard await loadOlder(app: app, quietly: true) else { return }
         }
+        lookedForPinned = true
     }
 
     func refreshKept() {
@@ -98,8 +99,10 @@ final class InboxModel {
 
     var hasMore: Bool { isPaged ? olderMore : inbox?.hasMore == true }
 
-    func loadOlder(app: AppModel, quietly: Bool = false) async {
-        guard !isLoadingOlder, let from = isPaged ? olderNext : inbox?.next else { return }
+    /// False when it couldn't.
+    @discardableResult
+    func loadOlder(app: AppModel, quietly: Bool = false) async -> Bool {
+        guard !isLoadingOlder, let from = isPaged ? olderNext : inbox?.next else { return false }
         isLoadingOlder = true
         defer { isLoadingOlder = false }
         do {
@@ -112,9 +115,11 @@ final class InboxModel {
             olderMore = page.hasMore && page.next.map { $0 < from } == true
             olderAt = Date()
             older += fresh
+            return true
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if !quietly { actionError = error.localizedDescription }
+            return false
         }
     }
 
@@ -1029,7 +1034,7 @@ final class ConversationModel {
                 self.error = error
                 return
             }
-            offline = (error as? AccountError) == .network || !app.isOnline
+            offline = AccountError.isOutage(error) || !app.isOnline
             // On the kept copy they would seem gone until the site answers.
             if (error as? AccountError) != .signedOut { resendUnsent(app: app) }
         }
@@ -1077,7 +1082,7 @@ final class ConversationModel {
             // The screen went or the app went to the back: not a sign of being offline.
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            if (error as? AccountError) == .network { offline = true }
+            if AccountError.isOutage(error) { offline = true }
         }
     }
 
@@ -1116,11 +1121,41 @@ final class ConversationModel {
         }
     }
 
+    /// Runs wanted: one that comes during another is made after it.
+    @ObservationIgnored private var unlocks = 0
+
+    /// More can be read here now: what is locked is asked for again, newest first as it arrives, and opened where it is.
+    func unlockArrived(app: AppModel) async {
+        guard isFresh else { return }
+        unlocks += 1
+        guard unlocks == 1 else { return }
+        while unlocks > 0 {
+            unlocks = 1
+            await unlockLocked(app: app)
+            unlocks -= 1
+        }
+    }
+
+    private func unlockLocked(app: AppModel) async {
+        var below = Int.max
+        while let newest = (stored + messages).last(where: { $0.sealed && !$0.deleted && $0.id < below })?.id {
+            guard let page = try? await app.account.thread(with: playerID, before: newest + 1), let oldest = page.messages.first?.id else { return }
+            let locked = Set((stored + messages).filter(\.sealed).map(\.id))
+            let opened = page.messages.filter { locked.contains($0.id) && !$0.sealed }
+            // The rest hasn't come yet.
+            guard !opened.isEmpty else { return }
+            replaceAll(opened)
+            below = oldest
+        }
+    }
+
     /// Asked once.
     func takeQuietAppend() -> Bool {
         defer { quietAppend = false }
         return quietAppend
     }
+
+    @ObservationIgnored private var shownLatest = false
 
     enum Reveal { case shown, gone, unreachable }
 
@@ -1162,8 +1197,16 @@ final class ConversationModel {
             actionError = String(localized: "Couldn't load the latest messages.")
             return
         }
+        let was = messages.last?.id
         replaceWindow(thread)
+        shownLatest = messages.last?.id != was
         await markRead(app: app)
+    }
+
+    /// Scrolled to, rather than counted as new. Asked once.
+    func takeShownLatest() -> Bool {
+        defer { shownLatest = false }
+        return shownLatest
     }
 
     private func replaceWindow(_ thread: MessageThread) {
@@ -1209,7 +1252,7 @@ final class ConversationModel {
             sealPausedUntil = .distantPast
             if thread.plainLeft == nil { plainLeft = -1 }
         }
-        if let fresh = thread.newDevices { update(\.newDevices, fresh) }
+        update(\.newDevices, thread.newDevices)
         if let asks = thread.restore { update(\.restore, asks) }
         if let now = thread.now {
             since = now
@@ -1471,8 +1514,9 @@ final class ConversationModel {
         sendWaiting(app: app)
     }
 
-    func dismissNewDevices() {
+    func dismissNewDevices(app: AppModel) {
         newDevices = nil
+        app.account.tookNotice(ofNewDevices: playerID)
     }
 
     func copyLater(_ device: String) {
@@ -1609,6 +1653,7 @@ final class ConversationModel {
         if !ask.isPlain {
             app.account.takeNewDevices(playerID)
             check = app.account.check(of: playerID)
+            dismissNewDevices(app: app)
         }
         switch ask.what {
         case .send:
@@ -1616,10 +1661,7 @@ final class ConversationModel {
             sendWaiting(app: app)
             await sending?.value
         case .edit(let message, let text):
-            if editing?.id == message.id {
-                stopEditing()
-                draft = ""
-            }
+            if editing?.id == message.id { stopEditing() }
             await saveEdit(message, text: text, app: app, plainOk: ask.isPlain)
         }
     }
@@ -1638,6 +1680,7 @@ final class ConversationModel {
         app.account.setVerified(playerID, devices)
         check = app.account.check(of: playerID)
         guard devices != nil else { return }
+        dismissNewDevices(app: app)
         release("devices_changed")
         sendWaiting(app: app)
     }
@@ -1646,6 +1689,7 @@ final class ConversationModel {
     func takeOwnDevices(app: AppModel) {
         app.account.takeNewDevices(playerID)
         check = app.account.check(of: playerID)
+        dismissNewDevices(app: app)
         release("devices_changed")
         sendWaiting(app: app)
     }
@@ -1955,17 +1999,23 @@ final class ConversationModel {
                 actionError = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: with?.username ?? "") }
                     ?? error.localizedDescription
             }
-            if editing == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if let fresh = messages.first(where: { $0.id == message.id }), canEdit(fresh) { startEditing(fresh) }
+            // Being edited again already: its box has the words.
+            guard editing?.id != message.id else { return }
+            if editing == nil, let fresh = self.message(message.id), canEdit(fresh) {
+                // What was in the box comes back once this is done.
+                startEditing(fresh)
                 restoreDraft(text)
+            } else {
+                restoreReply(text, nonce: nil)
             }
         }
     }
 
+    @ObservationIgnored private var deleting: Set<Int> = []
+
     func delete(_ message: DirectMessage, app: AppModel) async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
+        guard deleting.insert(message.id).inserted else { return }
+        defer { deleting.remove(message.id) }
         do {
             let updated = try await app.account.deleteMessage(message.id)
             replace(updated)
@@ -2060,9 +2110,6 @@ final class ConversationModel {
     }
 
     func report(_ message: DirectMessage, reason: ReportReason, note: String, app: AppModel) async -> Bool {
-        guard !working else { return false }
-        working = true
-        defer { working = false }
         do {
             try await app.account.reportMessage(message, from: playerID, reason: reason, note: note)
             Haptics.play("success")

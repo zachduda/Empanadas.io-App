@@ -104,6 +104,7 @@ struct RootView: View {
                 .id(game)
         }
         .background {
+            MessagesNoteAlert()
             Color.clear
                 .sheet(item: $model.popup) { PopupView(page: $0) }
             Color.clear
@@ -127,6 +128,19 @@ struct RootView: View {
               model.webSheet == nil, !model.showingStatusPage, !showingAboutMessages,
               model.openConversation == nil, serverStatusAlert == nil else { return nil }
         return model.gifts.shown
+    }
+}
+
+private struct MessagesNoteAlert: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Color.clear
+            .alert("Couldn't Do That", isPresented: Binding(get: { model.messagesNote != nil }, set: { if !$0 { model.messagesNote = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.messagesNote ?? "")
+            }
     }
 }
 

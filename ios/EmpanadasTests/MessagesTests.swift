@@ -752,6 +752,23 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(MessageDeviceBook.newDevices(account: 7, player: "p", keys: keys, own: nil)?.theirs, 1)
     }
 
+    func testANewDeviceIsSaidUntilItIsTaken() {
+        UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key)
+        defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.key) }
+        func device(_ letter: String) -> MessageKeys.Device { MessageKeys.Device(device: String(repeating: letter, count: 32), key: letter) }
+        func said(_ player: String, _ keys: MessageKeys, account: Int = 7) -> NewDevices? {
+            MessageDeviceBook.newDevices(account: account, player: player, keys: keys, own: device("0").device)
+        }
+        let old = MessageKeys(mine: [device("0")], theirs: [device("a")])
+        for player in ["p", "q"] { XCTAssertNil(said(player, old)) }
+        let now = MessageKeys(mine: [device("0"), device("1")], theirs: [device("a"), device("b")])
+        for _ in 0..<2 { XCTAssertEqual(said("p", now), NewDevices(theirs: 1, mine: 1), "a search can ask first, and shows nothing") }
+        XCTAssertEqual(said("q", now), NewDevices(theirs: 1, mine: 1))
+        MessageDeviceBook.taken(account: 7, player: "p")
+        XCTAssertNil(said("p", now))
+        XCTAssertEqual(said("q", now), NewDevices(theirs: 1), "the viewer's own are taken everywhere, each friend's only there")
+    }
+
     func testAVerifiedFriendsNewDeviceIsNotTheirsUntilVerified() {
         UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey)
         defer { UserDefaults.standard.removeObject(forKey: MessageDeviceBook.verifiedKey) }
@@ -1081,6 +1098,12 @@ final class MessagesTests: XCTestCase {
         XCTAssertEqual(retraction?.badge, 3)
         XCTAssertEqual(retraction?.unread, 1)
         XCTAssertNil(MessageRetraction(userInfo: ["dm": ["from": "ab12", "message": 42] as [String: Any]]), "a message's own notification isn't one")
+        let from = "ab12cd34000011112222333344445555"
+        let all = MessagesGone(userInfo: ["dm": ["gone": from, "up_to": 42] as [String: Any]])
+        XCTAssertEqual(all, MessagesGone(from: from, upTo: 42))
+        XCTAssertEqual([0, 42, 43].map { all?.covers($0) }, [false, true, false])
+        XCTAssertEqual(MessagesGone(userInfo: ["dm": ["gone": from, "ids": [42, 40]] as [String: Any]])?.ids, [42, 40])
+        XCTAssertNil(MessagesGone(userInfo: ["dm": ["gone": from] as [String: Any]]), "nothing named")
     }
 
     func testAConversationReadOnAnotherDevice() {

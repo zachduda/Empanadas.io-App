@@ -166,7 +166,7 @@ struct ConversationView: View {
     var body: some View {
         photoScreens
         .closesOnNavigation($verifyingFriend)
-        .sheet(isPresented: $verifyingFriend) { VerifyFriendView(conversation: conversation, name: name) }
+        .sheet(isPresented: $verifyingFriend) { VerifyFriendView(conversation: conversation, name: name).messagesCover() }
         .closesOnNavigation(Binding(get: { reactingTo != nil }, set: { if !$0 { reactingTo = nil } }))
         .sheet(item: $reactingTo) { message in
             ReactionPicker(mine: message.reactions.mine) { emoji in

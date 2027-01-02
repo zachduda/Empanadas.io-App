@@ -78,6 +78,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await PushNotifications.shared.retract(retraction)
             return .newData
         }
+        if let gone = MessagesGone(userInfo: userInfo) {
+            await DeletedMessages.add(gone)
+            return .newData
+        }
         if let sync = MessageReadSync(userInfo: userInfo) {
             await PushNotifications.shared.readElsewhere(sync)
             return .newData

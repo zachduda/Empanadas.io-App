@@ -210,6 +210,22 @@ enum MessageSearchIndex {
         run("DELETE FROM unreadable WHERE id = ?", bind: { sqlite3_bind_int64($0, 1, Int64(id)) })
     }
 
+    /// Which there were.
+    static func remove(_ gone: MessagesGone) -> [Int] {
+        for id in gone.ids { remove(id: id) }
+        guard gone.upTo > 0, let player = gone.from.flatMap(PlayerID.raw), MessageStore.owner != nil else { return gone.ids }
+        let which = "FROM found WHERE player = ? AND from_me = 0 AND id <= ?"
+        let name: (OpaquePointer) -> Void = { s in
+            bind(s, 1, player)
+            sqlite3_bind_int64(s, 2, Int64(gone.upTo))
+        }
+        var ids = gone.ids
+        beginBatch()
+        run("SELECT id " + which, bind: name) { ids.append(Int(sqlite3_column_int64($0, 0))) }
+        run("DELETE " + which, bind: name)
+        return ids
+    }
+
     /// They deleted it, for both of them.
     static func removeMine(player: String) {
         guard let player = PlayerID.raw(player), MessageStore.owner != nil else { return }
