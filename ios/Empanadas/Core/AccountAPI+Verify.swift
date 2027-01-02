@@ -34,6 +34,11 @@ extension AccountAPI {
         if theirs { setVerified(playerID, nil) } else { trustOwn((conversationKeys[raw] ?? MessageKeys()).mine.map(\.device)) }
     }
 
+    func tookNotice(ofNewDevices playerID: String) {
+        guard let raw = PlayerID.raw(playerID), let account = messageKey?.account else { return }
+        MessageDeviceBook.taken(account: account, player: raw)
+    }
+
     /// Let in by the viewer on this device.
     func trustOwn(_ devices: [String]) {
         guard let account = bookAccount else { return }

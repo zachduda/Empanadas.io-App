@@ -520,6 +520,102 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertTrue(MessageSearchIndex.search("regrettable").hits.isEmpty)
     }
 
+    func testWhatWasDeletedWhileLockedGoesOnceUnlocked() async throws {
+        defer { DeletedMessages.isUnlocked = { UIApplication.shared.isProtectedDataAvailable } }
+        let app = makeApp()
+        await ConversationModel(playerID: player, name: "Jeff").load(app: app)
+        try await wait { self.keptIDs().last == 200 }
+        for id in [197, 198, 199] {
+            MessageSearchIndex.add(player: player, message: DirectMessage(id: id, fromMe: id % 2 == 0, text: "regrettable", sent: Date()))
+        }
+        func kept(_ id: Int) -> DirectMessage? { MessageCache.thread(player)?.messages.first { $0.id == id } }
+
+        DeletedMessages.isUnlocked = { false }
+        let from = player.replacingOccurrences(of: "-", with: "")
+        await PushNotifications.shared.retract(try XCTUnwrap(MessageRetraction(userInfo: ["dm": ["retract": 199, "from": from] as [String: Any]])))
+        XCTAssertEqual(kept(199)?.text, "message 199")
+        DeletedMessages.isUnlocked = { true }
+        await DeletedMessages.flush()
+        XCTAssertEqual(MessageSearchIndex.search("regrettable").hits.map(\.id), [198, 197])
+        XCTAssertEqual(kept(199)?.deleted, true)
+        XCTAssertEqual(kept(199)?.text, "")
+
+        await DeletedMessages.add(try XCTUnwrap(MessagesGone(userInfo: ["dm": ["gone": from, "up_to": 198] as [String: Any]])))
+        XCTAssertEqual(MessageSearchIndex.search("regrettable").hits.map(\.id), [198], "the viewer's own stay")
+        XCTAssertEqual(kept(197)?.deleted, true)
+        XCTAssertEqual(kept(198)?.text, "message 198")
+    }
+
+    func testTwoDeletesAtOnceBothGo() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        let first = try XCTUnwrap(conversation.message(200)), second = try XCTUnwrap(conversation.message(198))
+        LongSite.held = "delete"
+        let deleting = Task { await conversation.delete(first, app: app) }
+        try await wait { LongSite.isHolding }
+        LongSite.held = nil
+        await conversation.delete(second, app: app)
+        XCTAssertEqual(conversation.message(198)?.deleted, true)
+        LongSite.release()
+        await deleting.value
+        XCTAssertEqual(conversation.message(200)?.deleted, true)
+    }
+
+    func testAFailedEditKeepsItsWordsAndTheDraft() async throws {
+        let app = makeApp()
+        LongSite.editable = 200
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        conversation.draft = "half a thought"
+        conversation.startEditing(try XCTUnwrap(conversation.message(200)))
+        conversation.draft = "fixed words"
+        LongSite.status = 500
+        conversation.send(app: app)
+        try await wait { conversation.actionError != nil }
+        XCTAssertEqual(conversation.editing?.id, 200)
+        XCTAssertEqual(conversation.draft, "fixed words")
+        XCTAssertEqual(conversation.message(200)?.text, "message 200")
+        conversation.stopEditing()
+        XCTAssertEqual(conversation.draft, "half a thought")
+    }
+
+    func testAnOpenConversationSaysTheSiteIsInTrouble() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.status = 500
+        await conversation.poll(app: app)
+        XCTAssertTrue(conversation.offline)
+        LongSite.status = 200
+        await conversation.poll(app: app)
+        XCTAssertFalse(conversation.offline)
+    }
+
+    func testMessagesUnlockWhereTheyAreAsTheHistoryArrives() async throws {
+        let app = makeApp()
+        LongSite.sealed = [195: ("unreadable", "n1"), 199: ("unreadable", "n2")]
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        XCTAssertEqual(conversation.messages.filter(\.sealed).map(\.id), [195, 199])
+        LongSite.sealed[199] = nil
+        await conversation.unlockArrived(app: app)
+        XCTAssertEqual(conversation.messages.filter(\.sealed).map(\.id), [195])
+        XCTAssertEqual(conversation.message(199)?.text, "message 199")
+        XCTAssertEqual(conversation.messages.map(\.id), Array(151...200))
+    }
+
+    func testTheLatestAskedForIsNotCountedAsNew() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        _ = await conversation.reveal(20, app: app)
+        await conversation.showLatest(app: app)
+        XCTAssertEqual(conversation.messages.last?.id, 200)
+        XCTAssertTrue(conversation.takeShownLatest())
+        XCTAssertFalse(conversation.takeShownLatest())
+    }
+
     func testATokenFromBeforeASignOutIsNotKept() async throws {
         let account = AccountAPI(protocolClasses: [LongSite.self])
         LongSite.held = "account"
@@ -700,6 +796,11 @@ final class LongSite: URLProtocol {
     /// Envelopes in place of words, by message.
     nonisolated(unsafe) static var sealed: [Int: (cipher: String, nonce: String)] = [:]
     nonisolated(unsafe) static var refusesKeys = false
+    /// Can still be edited.
+    nonisolated(unsafe) static var editable: Int?
+    nonisolated(unsafe) static var refusesNextOlder = false
+    /// What claiming a gift is answered, one each; nil never answers.
+    nonisolated(unsafe) static var claims: [(status: Int, body: String)?] = []
     /// The kind of request whose answer, made as it comes in, waits for release().
     nonisolated(unsafe) static var held: String?
     nonisolated(unsafe) private static var waiting: [() -> Void] = []
@@ -727,6 +828,9 @@ final class LongSite: URLProtocol {
         plainAsks = 0
         sealed = [:]
         refusesKeys = false
+        editable = nil
+        refusesNextOlder = false
+        claims = []
         held = nil
         waiting = []
     }
@@ -755,6 +859,13 @@ final class LongSite: URLProtocol {
         if url.path().hasSuffix("/account.php") {
             kind = "account"
             body = #"{"ok":true,"api":1,"account":{"id":4343,"username":"me"},"settings":{"publicaccount":1,"starsign":1,"allownf":1,"analytics":1,"theme":0,"promoemails":0,"otheremails":0,"recapemails":0,"newsignins":1},"csrf":"t"}"#
+        } else if url.path().hasSuffix("/rewards.php") {
+            kind = "claim"
+            guard let claim = Self.claims.removeFirst() else {
+                client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+                return
+            }
+            (status, body) = claim
         } else if request.httpMethod == "POST" {
             let form = request.form
             kind = form["action"] ?? ""
@@ -827,6 +938,10 @@ final class LongSite: URLProtocol {
             let rest = Self.inbox.filter { $0.last < value("before") ?? .max }
             let rows = rest.prefix(2).map { #"{"with":{"id":"\#(Self.id($0.name))","username":"\#($0.name)"},"unread":\#(Self.marked.contains(Self.id($0.name)) ? 1 : 0),"marked_unread":\#(Self.marked.contains(Self.id($0.name))),"last":{"id":\#($0.last),"preview":"hi","sent":1764147600}}"# }
             body = #"{"ok":true,"api":1,"conversations":[\#(rows.joined(separator: ","))],"has_more":\#(rest.count > 2),"next":\#(rest.prefix(2).last?.last ?? 0),"unread":\#(Self.marked.count),"blocked":[],"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+            if kind == "older", Self.refusesNextOlder {
+                Self.refusesNextOlder = false
+                (status, body) = (429, "<html>Too Many Requests</html>")
+            }
         }
         if Self.status != 200 { body = "<html>Internal Server Error</html>" }
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
@@ -850,7 +965,7 @@ final class LongSite: URLProtocol {
             if let (cipher, nonce) = sealed[id], let quoted = try? JSONEncoder().encode(cipher) {
                 return #"{"id":\#(id),"from_me":false,"cipher":\#(String(decoding: quoted, as: UTF8.self)),"nonce":"\#(nonce)","sent":1764147600,"read":true}"#
             }
-            return #"{"id":\#(id),"from_me":\#(id % 2 == 0),"text":"message \#(id)","sent":1764147600,"read":\#(id % 2 == 0 || id < unreadFrom ?? .max)}"#
+            return #"{"id":\#(id),"from_me":\#(id % 2 == 0),"text":"message \#(id)","sent":1764147600,"read":\#(id % 2 == 0 || id < unreadFrom ?? .max)\#(id == editable ? ",\"editable_until\":4102444800" : "")}"#
         }
         return #"{"id":\#(id),"from_me":true,"text":"\#(sent[index].text)","nonce":"\#(sent[index].nonce)","sent":1764147600}"#
     }

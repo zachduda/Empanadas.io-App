@@ -4,6 +4,8 @@ import UserNotifications
 
 struct MessageRetraction: Equatable, Sendable {
     let messageID: Int
+    /// Who sent it.
+    let from: String?
     let badge: Int?
     let unread: Int?
 
@@ -11,6 +13,7 @@ struct MessageRetraction: Equatable, Sendable {
         guard let dm = userInfo["dm"] as? [String: Any],
               let id = (dm["retract"] as? NSNumber)?.intValue, id > 0 else { return nil }
         messageID = id
+        from = (dm["from"] as? String).flatMap(PlayerID.raw)
         badge = (dm["badge"] as? NSNumber)?.intValue
         unread = (dm["unread"] as? NSNumber)?.intValue
     }
@@ -595,9 +598,9 @@ final class PushNotifications: NSObject {
     }
 
     func retract(_ retraction: MessageRetraction) async {
-        // Deleted for everyone. Its words and photo go now, rather than when its conversation is next opened.
-        MessageSearchIndex.remove(id: retraction.messageID)
+        // A file can be removed while the device is locked.
         MessagePhotos.shared.forget(messageID: retraction.messageID)
+        await DeletedMessages.add(MessagesGone(from: retraction.from, ids: [retraction.messageID]))
         await Self.removeDelivered(message: retraction.messageID)
         if let badge = retraction.badge { await Self.setBadge(badge) }
         if let unread = retraction.unread { app?.setUnreadMessages(unread) }

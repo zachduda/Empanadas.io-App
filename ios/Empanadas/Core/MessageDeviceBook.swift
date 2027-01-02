@@ -34,6 +34,8 @@ enum MessageDeviceBook {
     private struct Entry: Codable, Equatable {
         var theirs: [String]
         var mine: [String]
+        /// New, and not said in the conversation yet.
+        var unsaid: [String]?
     }
 
     /// The last copy read or written and what it decoded to. A conversation polls every few seconds and each poll asked for the whole book twice and wrote it back unchanged; now it is decoded only when the stored bytes differ (UserDefaults keeps them in memory, so comparing is cheap) and written only when an entry changed.
@@ -73,7 +75,7 @@ enum MessageDeviceBook {
         return out
     }
 
-    /// Nil the first time; what is seen now is remembered.
+    /// Nil the first time. What is seen now is remembered, and new ones come back until taken(): a search or a reply from a notification asks for the keys too, and shows nothing.
     @MainActor
     static func newDevices(account: Int, player: String, keys: MessageKeys, own: String?, ownRecovery: Set<String> = []) -> NewDevices? {
         var all = book()
@@ -85,21 +87,39 @@ enum MessageDeviceBook {
             var seen = Set<String>()
             return Array((a + b).filter { seen.insert($0).inserted }.suffix(40))
         }
-        let now = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine))
+        let waiting = Set(was?.unsaid ?? [])
+        func added(_ list: [MessageKeys.Device], _ seen: [String]?) -> [MessageKeys.Device] {
+            guard let seen else { return [] }
+            return list.filter { $0.device != own && !ownRecovery.contains($0.device) && (waiting.contains($0.device) || !seen.contains($0.device)) }
+        }
+        // Yours are said too: one you didn't add can read what you send.
+        let newTheirs = added(keys.theirs, was?.theirs), newMine = added(keys.mine, was?.mine)
+        let unsaid = Set((newTheirs + newMine).map(\.device)).sorted()
+        let now = Entry(theirs: union(was?.theirs ?? [], theirs), mine: union(was?.mine ?? [], mine), unsaid: unsaid.isEmpty ? nil : unsaid)
         if now != was {
             all[slot] = now
             save(all)
             MessagePreviews.sync()
         }
-        guard let was else { return nil }
-        func added(_ list: [MessageKeys.Device], _ seen: [String], recovery: Bool) -> Int {
-            list.filter { ($0.recovery ?? false) == recovery && $0.device != own && !ownRecovery.contains($0.device) && !seen.contains($0.device) }.count
+        guard !unsaid.isEmpty else { return nil }
+        func count(_ list: [MessageKeys.Device], recovery: Bool) -> Int { list.filter { ($0.recovery ?? false) == recovery }.count }
+        return NewDevices(theirs: count(newTheirs, recovery: false), mine: count(newMine, recovery: false),
+                          theirsRecovery: count(newTheirs, recovery: true) > 0, mineRecovery: count(newMine, recovery: true) > 0)
+    }
+
+    /// Got It. The viewer's own are then known in every conversation.
+    @MainActor
+    static func taken(account: Int, player: String) {
+        var all = book()
+        let slot = String(account) + ":" + player
+        guard let entry = all[slot], let unsaid = entry.unsaid else { return }
+        let mine = unsaid.filter(entry.mine.contains)
+        for (other, was) in all where other.hasPrefix(String(account) + ":") {
+            let left = other == slot ? [] : (was.unsaid ?? []).filter { !mine.contains($0) }
+            all[other]?.mine = Array((was.mine + mine.filter { !was.mine.contains($0) }).suffix(40))
+            all[other]?.unsaid = left.isEmpty ? nil : left
         }
-        let fresh = NewDevices(theirs: added(keys.theirs, was.theirs, recovery: false), mine: added(keys.mine, was.mine, recovery: false),
-                               theirsRecovery: added(keys.theirs, was.theirs, recovery: true) > 0,
-                               mineRecovery: added(keys.mine, was.mine, recovery: true) > 0)
-        // Yours are said too: one you didn't add can read what you send.
-        return fresh.theirs > 0 || fresh.theirsRecovery || fresh.mine > 0 || fresh.mineRecovery ? fresh : nil
+        save(all)
     }
 }
 

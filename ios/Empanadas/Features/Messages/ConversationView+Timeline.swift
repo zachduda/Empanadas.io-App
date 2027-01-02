@@ -182,6 +182,11 @@ extension ConversationView {
             .animation(.smooth, value: atEnd)
             // Scrolled to at the end, or yours; further up, the pill says so.
             .onChange(of: conversation.messages.last?.id) { old, new in
+                if conversation.takeShownLatest() {
+                    newBelow = 0
+                    withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
+                    return
+                }
                 if conversation.takeQuietAppend() { return }
                 // An older page in its place (a jump): nothing came.
                 if let old, let new, new < old { return }
@@ -199,7 +204,15 @@ extension ConversationView {
                 withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) }
             }
             .onChange(of: typing) { _, focused in
-                if focused { withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
+                guard focused else { return }
+                withAnimation(.smooth) {
+                    if let about = conversation.editing ?? conversation.replying {
+                        // High enough to stay clear of the keyboard.
+                        proxy.scrollTo("m-\(about.id)", anchor: UnitPoint(x: 0.5, y: 0.25))
+                    } else if !conversation.hasNewer {
+                        proxy.scrollTo("end", anchor: .bottom)
+                    }
+                }
             }
             // Its page (around=), else earlier pages until it is there (at most 60, for a site before around=), then scrolled to.
             .task(id: conversation.loaded) {
@@ -267,8 +280,15 @@ extension ConversationView {
         }
     }
 
-    var framedList: some View {
+    var unlockingList: some View {
         watchedList
+        .onChange(of: model.messagesArrived) { _, _ in
+            Task { await conversation.unlockArrived(app: model) }
+        }
+    }
+
+    var framedList: some View {
+        unlockingList
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .safeAreaInset(edge: .top, spacing: 0) {
             if conversation.offline && conversation.loaded {

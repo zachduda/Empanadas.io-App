@@ -12,7 +12,7 @@ extension ConversationView {
             offeringBackup = true
         }
         .alert(devicesTitle, isPresented: Binding(get: { devicesDetails != nil }, set: { if !$0 { devicesDetails = nil } })) {
-            Button("Got It", role: .cancel) { conversation.dismissNewDevices() }
+            Button("Got It", role: .cancel) { conversation.dismissNewDevices(app: model) }
         } message: {
             Text(devicesDetails ?? "")
         }
@@ -203,6 +203,7 @@ extension ConversationView {
                 conversation = conversation.reopened(app: model)
                 Task { await conversation.load(app: model) }
             }
+            .messagesCover()
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { conversation.actionError != nil },

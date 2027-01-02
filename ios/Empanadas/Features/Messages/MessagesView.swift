@@ -193,6 +193,7 @@ struct MessagesView: View {
         .closesOnNavigation($composing)
         .sheet(isPresented: $showingHistory) {
             MessageHistoryView(start: inboxHistoryStart) { showingHistory = false; Task { await inbox.load(app: model) } }
+                .messagesCover()
         }
     }
 
@@ -254,6 +255,7 @@ struct MessagesView: View {
             }
             // A conversation opened from a profile in here is in the sheet's own stack, and needs its Back.
             .environment(\.openMessages, nil)
+            .messagesCover()
         }
         .alert("Couldn't Do That", isPresented: Binding(
             get: { inbox.actionError != nil },
@@ -601,7 +603,7 @@ private struct ConversationRow: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.dangerText)
                             .lineLimit(stacked ? nil : 2)
-                    } else if let draft, !draft.isEmpty {
+                    } else if let draft, !draft.isEmpty, conversation.unread == 0 || conversation.markedUnread {
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Text("Draft: ")
                                 .fontWeight(.semibold)

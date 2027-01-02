@@ -102,6 +102,7 @@ final class MessageHistoryModel {
     var offerBackup = false
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var readingNow = false
+    @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var begun = false
 
     /// As the screen opens, and after a failure. `start` waits for the state, which says which way to restore; approving another device doesn't need it.
@@ -259,6 +260,7 @@ final class MessageHistoryModel {
 
     /// The sheet went away: a code nobody has used is taken back, and what is already arriving keeps arriving.
     func closed(app: AppModel) {
+        isClosed = true
         guard case .showCode = step else { return }
         if receiving != nil { startReading(app: app) } else { stopAsking(app: app) }
     }
@@ -768,7 +770,8 @@ final class MessageHistoryModel {
                 guard !Task.isCancelled, app.account.pairAsked == ask else { return }
                 await app.account.pairCancel()
                 receiving = nil
-                error = readingNow ? String(localized: "Your other device stopped sending messages. Restore again to get the rest.") : String(localized: "That code expired. Try again.")
+                let words = readingNow ? String(localized: "Your other device stopped sending messages. Restore again to get the rest.") : String(localized: "That code expired. Try again.")
+                if isClosed { app.messagesNote = words } else { error = words }
                 if !readingNow { step = .menu }
             } catch is CancellationError {
             } catch {
@@ -828,5 +831,6 @@ final class MessageHistoryModel {
         app.account.historyReceived()
         MessageCache.forgetAccount()
         needsReload = true
+        app.messagesArrived += 1
     }
 }

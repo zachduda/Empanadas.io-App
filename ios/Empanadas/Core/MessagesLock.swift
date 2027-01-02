@@ -89,6 +89,24 @@ final class MessagesLock {
     }()
 }
 
+/// For the app switcher's picture. A sheet is over the cover of the screen behind it, so it has its own.
+private struct MessagesCover: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if model.messagesLock.isOn, scenePhase != .active {
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+            }
+        }
+    }
+}
+
+extension View {
+    func messagesCover() -> some View { modifier(MessagesCover()) }
+}
+
 /// Its content while unlocked. Locked, the content is gone rather than covered, so nothing is read or marked read behind it.
 struct MessagesGate<Content: View>: View {
     @Environment(AppModel.self) private var model
@@ -110,13 +128,7 @@ struct MessagesGate<Content: View>: View {
                     if asks { await lock.unlock(byItself: true) }
                 }
         } else {
-            content()
-                .overlay {
-                    // For the app switcher's picture.
-                    if lock.isOn, scenePhase != .active {
-                        Color(uiColor: .systemBackground).ignoresSafeArea()
-                    }
-                }
+            content().messagesCover()
         }
     }
 

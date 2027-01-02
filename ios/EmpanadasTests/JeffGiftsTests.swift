@@ -67,6 +67,25 @@ final class JeffGiftsTests: XCTestCase {
         XCTAssertThrowsError(try reply("<html>", 404))
     }
 
+    func testAClaimWhoseAnswerWasLostIsTheirs() async throws {
+        LongSite.reset()
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        defer { UserDefaults.standard.removeObject(forKey: Preferences.signedInKey) }
+        let app = AppModel(account: AccountAPI(protocolClasses: [LongSite.self]))
+        let taken: (status: Int, body: String)? = (409, #"{"ok":false,"api":1,"reason":"claimed"}"#)
+        LongSite.claims = [nil, taken, taken]
+        app.gifts.offer([gift(1)])
+        await app.gifts.claim(app: app)
+        guard case .failed = app.gifts.phase else { return XCTFail("\(app.gifts.phase)") }
+        await app.gifts.claim(app: app)
+        XCTAssertEqual(app.gifts.phase, .claimed)
+
+        app.gifts.reset()
+        app.gifts.offer([gift(2)])
+        await app.gifts.claim(app: app)
+        guard case .over = app.gifts.phase else { return XCTFail("claimed on another device") }
+    }
+
     func testJeffIsInTheApp() {
         XCTAssertGreaterThan(JeffPicture.frames(of: "JeffHat").count, 1)
         XCTAssertGreaterThan(JeffPicture.frames(of: "JeffHearts").count, 1)

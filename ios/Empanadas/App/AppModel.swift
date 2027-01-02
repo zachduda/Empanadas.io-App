@@ -257,6 +257,7 @@ final class AppModel {
 
     /// Runs a session check put off in the background.
     func becameActive() {
+        Task { await DeletedMessages.flush() }
         Task { await UnsentMessages.sendWaiting(app: self) }
         guard sessionCheckDeferred else { return }
         sessionCheckDeferred = false
@@ -302,6 +303,7 @@ final class AppModel {
             leaderboardDaily = false
             leaderboardFriends = false
             messagesAsk = nil
+            messagesNote = nil
             removedConversation = nil
             feedbackDraft = nil
             messagesLock.reset()
@@ -310,6 +312,7 @@ final class AppModel {
             NetworkLog.shared.isEnabled = false
             UnsentMessages.clear()
             MessageDrafts.clear()
+            DeletedMessages.clear()
             PinnedConversations.clear()
             BackupAsk.clear()
             Spotlight.clear(.friend)
@@ -920,6 +923,11 @@ final class AppModel {
 
     /// Bumped once every message is erased: an open conversation closes and the inbox empties.
     var messagesErased = 0
+
+    /// Bumped as more of the history arrives here: an open conversation unlocks what it can now.
+    var messagesArrived = 0
+    /// Went wrong once its own screen had closed (RootView).
+    var messagesNote: String?
 
     /// Asked for from the keyboard; the inbox takes it once it is showing.
     var messagesAsk: MessagesAsk?
