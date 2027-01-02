@@ -288,8 +288,6 @@ extension ConversationView {
     var unlockingList: some View {
         watchedList
         .modifier(SolidTopEdge())
-        // A phone on its side has little room for both it and the message box.
-        .toolbar(height == .compact ? .hidden : .automatic, for: .tabBar)
         .onChange(of: model.messagesArrived) { _, _ in
             Task { await conversation.unlockArrived(app: model) }
         }

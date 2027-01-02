@@ -45,6 +45,7 @@ private struct HidesFirstBack: ViewModifier {
 struct MessagesTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var height
 
     private var sideBySide: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
 
@@ -60,6 +61,8 @@ struct MessagesTab: View {
         return NavigationStack(path: $model.messagesPath) {
             destinations(MessagesView().glassNavigationBar())
         }
+        // A phone on its side has little room for both it and the message box. Not from the conversation, whose height would change as it opens: it could end up away from the newest message.
+        .toolbar(height == .compact && !model.messagesPath.isEmpty ? .hidden : .automatic, for: .tabBar)
     }
 
     private var split: some View {
