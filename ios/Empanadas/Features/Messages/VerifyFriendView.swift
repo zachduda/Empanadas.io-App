@@ -11,6 +11,7 @@ struct VerifyFriendView: View {
     @State private var scanning = false
     @State private var scanned: String?
     @State private var mismatch = false
+    @State private var unchecked = false
 
     var body: some View {
         NavigationStack {
@@ -52,6 +53,11 @@ struct VerifyFriendView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Make sure \(name) has this same screen open for you, then scan again. If they still don't match, don't send anything private here.")
+            }
+            .alert("Couldn't Check the Codes", isPresented: $unchecked) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Check your connection, then scan \(name)'s code again.")
             }
         }
     }
@@ -97,15 +103,19 @@ struct VerifyFriendView: View {
         }
     }
 
-    private func load() async {
+    /// Whether the site answered: what shows stays when it doesn't.
+    @discardableResult
+    private func load() async -> Bool {
         problem = nil
         do {
             let found = try await model.account.friendCode(conversation.playerID)
             if found.code.isEmpty { problem = MessageRefusal.text("no_keys", name: name) }
             self.found = found.code.isEmpty ? nil : found
+            return true
         } catch {
-            guard !Task.isCancelled, found == nil else { return }
+            guard !Task.isCancelled, found == nil else { return false }
             problem = (error as? MessageRefusal).map { MessageRefusal.text($0.reason, name: name) } ?? error.localizedDescription
+            return false
         }
     }
 
@@ -114,8 +124,13 @@ struct VerifyFriendView: View {
         guard let code = scanned else { return }
         scanned = nil
         Task {
-            await load()
-            if let found, found.code == code { verify(found) } else { mismatch = true }
+            guard await load() else {
+                unchecked = true
+                return
+            }
+            // None now: the screen says so.
+            guard let found else { return }
+            if found.code == code { verify(found) } else { mismatch = true }
         }
     }
 

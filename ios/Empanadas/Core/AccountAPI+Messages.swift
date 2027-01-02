@@ -187,7 +187,8 @@ extension AccountAPI {
         if let photo { fields.append(("photo", photo.id)) }
         let reply = try await wordsPost(to, text: body, fields: fields, seal: photo != nil, nonce: nonce, plainOk: plainOk, photo: photo?.opens)
         var sent = try Self.decode(SentMessage.self, reply)
-        sent.message = reveal(sent.message, key: messageKey?.key, partner: to)
+        let key = sent.message.cipher == nil ? nil : await readingKey()
+        sent.message = reveal(sent.message, key: key, partner: to)
         return sent
     }
 
@@ -236,7 +237,9 @@ extension AccountAPI {
         let reply = try await wordsPost(with, text: body, fields: [("action", "edit"), ("message", String(messageID))],
                                         seal: encrypted, nonce: nonce ?? "", plainOk: plainOk,
                                         stamp: stamp ?? MessageCrypto.Stamp(time: UInt32(clamping: Int(Date().timeIntervalSince1970))))
-        return reveal(try Self.decode(ChangedMessage.self, reply).message, key: messageKey?.key, partner: with)
+        let message = try Self.decode(ChangedMessage.self, reply).message
+        let key = message.cipher == nil ? nil : await readingKey()
+        return reveal(message, key: key, partner: with)
     }
 
     /// POST action=e2ee. This device's key goes first, so there is one to seal for.

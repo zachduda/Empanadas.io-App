@@ -101,7 +101,7 @@ extension ConversationView {
             .background((pendingAsk != nil ? Color.orange : Color.secondary).opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.bottom, 6)
         case .event(let message):
-            Label(eventText(message), systemImage: message.kind == "e2ee_on" ? "lock.fill" : "lock.open.fill")
+            Label(eventText(message), systemImage: eventSymbol(message))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Palette.secondaryText)
                 .multilineTextAlignment(.center)
@@ -146,7 +146,7 @@ extension ConversationView {
                 }
                 Bubble(text: message.hasPhoto ? message.caption : message.shownText, fromMe: message.fromMe, sent: message.sent, faded: false, sender: name,
                        muted: message.deleted || message.sealed,
-                       highlighted: conversation.editing?.id == message.id,
+                       highlighted: conversation.editing?.id == message.id || jumpedTo == message.id,
                        joinsPrevious: grouping.joinsPrevious, joinsNext: grouping.joinsNext,
                        photo: message.hasPhoto ? .message(message) : nil,
                        report: { reporting = (message, $0) })
@@ -592,7 +592,19 @@ extension ConversationView {
         if message.kind == "e2ee_on" {
             return message.fromMe ? String(localized: "You turned on end-to-end encryption.") : String(localized: "\(name) turned on end-to-end encryption.")
         }
-        return message.fromMe ? String(localized: "You turned off end-to-end encryption.") : String(localized: "\(name) turned off end-to-end encryption.")
+        if message.kind == "e2ee_off" {
+            return message.fromMe ? String(localized: "You turned off end-to-end encryption.") : String(localized: "\(name) turned off end-to-end encryption.")
+        }
+        // Newer than this app. Not the site's own words for it, which could say anything here.
+        return String(localized: "Update the app to see what changed here.")
+    }
+
+    func eventSymbol(_ message: DirectMessage) -> String {
+        switch message.kind {
+        case "e2ee_on": "lock.fill"
+        case "e2ee_off": "lock.open.fill"
+        default: "info.circle.fill"
+        }
     }
 
     var encryptionNote: String {

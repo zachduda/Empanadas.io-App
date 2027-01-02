@@ -114,6 +114,7 @@ app.9e64e8fd,,About Messages
 app.89713b9c,,Accept
 app.96e17506,,Accept {text}
 app.a443266d,,Accept {text}'s friend request to view their stats!
+app.dcd0a523,,Accept Friend Request
 app.7e1b0d56,,Account
 app.9416298d,,Account and security emails are always sent.
 app.aaa9b879,,Account Longevity
@@ -229,6 +230,7 @@ app.57fb7654,,Change profile picture
 app.10cb45bf,,"Chat with friends, privately. Here's how it works."
 app.2cda832a,,Check Server Status
 app.481859b6,,Check your connection and try again.
+app.20f35bd4,,"Check your connection, then scan {text}'s code again."
 app.27d93e98,,Checking your current PIN…
 app.9ca5a239,,"Checking your PIN, then choose a passkey…"
 app.95b51f4a,,Checking your PIN…
@@ -267,6 +269,7 @@ app.e21f935f,,Copy
 app.c260209f,,Copy Debug Info
 app.6c345e23,,Couldn't accept {text}'s friend request
 app.be3be9ae,,Couldn't accept their friend request
+app.2b61ec22,,Couldn't Check the Codes
 app.1923a3b7,,Couldn't decline {text}'s challenge
 app.9f276840,,Couldn't decline {text}'s friend request
 app.e7b3f65f,,Couldn't decline the challenge
@@ -1163,6 +1166,7 @@ app.091efeae,,Unread Only
 app.a7fa81cd,,Until I Turn It Back On
 app.b3365b7b,,Up to {number} photos at a time.
 app.c1c1009d,,Update
+app.12d7f44d,,Update the app to see what changed here.
 app.98e7a27c,,Updated {text}
 app.0022040e,,Updated {number}m ago
 app.cb197657,,Updated {number}s ago

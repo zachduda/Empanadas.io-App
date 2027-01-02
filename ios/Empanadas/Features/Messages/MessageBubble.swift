@@ -140,10 +140,10 @@ struct Bubble: View {
     private var bubble: some View {
         filled
             .overlay {
-                if muted {
-                    shape.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                } else if highlighted {
+                if highlighted {
                     shape.stroke(Color.orange, lineWidth: 2)
+                } else if muted {
+                    shape.stroke(Color.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
             }
             .opacity(faded ? 0.6 : 1)

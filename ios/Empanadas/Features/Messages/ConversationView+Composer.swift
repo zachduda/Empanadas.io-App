@@ -32,14 +32,17 @@ extension ConversationView {
     var footer: some View {
         @Bindable var conversation = conversation
         if conversation.loaded && !conversation.canMessage {
-            Text(MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "",
-                                     maxLength: conversation.maxLength))
-                .font(.footnote)
-                .foregroundStyle(Palette.secondaryText)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding()
-                .background(.bar)
+            VStack(spacing: 10) {
+                Text(MessageRefusal.text(conversation.reason, name: conversation.with?.username ?? "",
+                                         maxLength: conversation.maxLength))
+                    .font(.footnote)
+                    .foregroundStyle(Palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                wayBack
+            }
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(.bar)
         } else if conversation.loaded {
             VStack(alignment: .trailing, spacing: 8) {
                 if let replying = conversation.replying {
@@ -66,8 +69,7 @@ extension ConversationView {
                 if conversation.isSendingPhotos { photoStrip }
                 HStack(alignment: .bottom, spacing: 10) {
                     if conversation.takesPhotos { photoButton }
-                    TextField(conversation.isSendingPhotos ? String(localized: "Add a Caption") : String(localized: "Message \(name)"),
-                              text: $conversation.draft, axis: .vertical)
+                    TextField(prompt, text: $conversation.draft, axis: .vertical)
                         .lineLimit(1...6)
                         .focused($typing)
                         .id(conversation.composerEpoch)
@@ -109,6 +111,37 @@ extension ConversationView {
             .readableWidth(ReadableWidth.narrow)
             .frame(maxWidth: .infinity)
             .background(.bar)
+        }
+    }
+
+    /// Their name is cut short at the accessibility sizes.
+    private var prompt: String {
+        if conversation.isSendingPhotos { return String(localized: "Add a Caption") }
+        return textSize.isAccessibilitySize ? String(localized: "Message") : String(localized: "Message \(name)")
+    }
+
+    /// Out of a closed conversation, where the viewer can do something about it. Not on the kept copy, which may be wrong by now.
+    @ViewBuilder
+    private var wayBack: some View {
+        if conversation.isFresh {
+            Group {
+                if conversation.blocked {
+                    Button("Unblock \(name)") { Task { await conversation.setBlocked(false, app: model) } }
+                } else if conversation.reason == "not_friends" {
+                    switch conversation.with?.relation {
+                    case .outgoing:
+                        Label("Friend Request Sent", systemImage: "paperplane.fill")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Palette.secondaryText)
+                    case .incoming:
+                        Button("Accept Friend Request") { Task { await conversation.befriend(app: model) } }
+                    default:
+                        Button("Add Friend") { Task { await conversation.befriend(app: model) } }
+                    }
+                }
+            }
+            .buttonStyle(.readableBordered)
+            .disabled(conversation.working || !model.isOnline)
         }
     }
 

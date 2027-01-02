@@ -47,6 +47,8 @@ final class ScreenshotTests: XCTestCase {
     private static let more = [
         Screen(name: "conversation", tab: .messages,
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
+        Screen(name: "conversation-closed", tab: .messages,
+               route: MessagesRoute.conversation(id: DemoData.strangerID, name: "jellybean")),
         Screen(name: "photos", view: { AnyView(photos) }),
         Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "photo-veiled", view: { AnyView(veil) }),
@@ -269,6 +271,57 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(scene.interfaceOrientation.isLandscape, landscape, "the simulator didn't turn")
         // The safe area settles.
         try await Task.sleep(for: .seconds(1))
+    }
+
+    /// Each way in, a few times over: where it lands has depended on what was laid out first.
+    func testAConversationOnItsSideOpensAtTheNewest() async throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("An iPad keeps its tab bar.") }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        try await turn(scene, to: .landscapeRight)
+        let bounds = scene.screen.bounds.size
+        let size = CGSize(width: max(bounds.width, bounds.height), height: min(bounds.width, bounds.height))
+        UserDefaults.standard.set(true, forKey: Preferences.signedInKey)
+        for round in 1...3 {
+            for (kept, tapped) in [(false, false), (false, true), (true, false), (true, true)] {
+                // Kept: as the last one left it.
+                if !kept { DemoData.seed() }
+                let model = AppModel(account: AccountAPI(protocolClasses: [DemoSite.self]))
+                model.selectedTab = .messages
+                let route = MessagesRoute.conversation(id: DemoData.palID, name: "pal")
+                if !tapped { model.messagesPath.append(route) }
+                let host = UIHostingController(rootView: MainTabView().environment(model).environment(\.scenePhase, .active))
+                host.traitOverrides.horizontalSizeClass = .compact
+                host.traitOverrides.verticalSizeClass = .compact
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(origin: .zero, size: size)
+                window.rootViewController = host
+                window.isHidden = false
+                defer {
+                    window.isHidden = true
+                    window.rootViewController = nil
+                }
+                if tapped {
+                    try await Task.sleep(for: .seconds(1))
+                    model.messagesPath.append(route)
+                }
+                try await Task.sleep(for: .seconds(2))
+                window.layoutIfNeeded()
+                let way = "round \(round), \(kept ? "kept" : "not kept"), \(tapped ? "tapped" : "already open")"
+                let list = try XCTUnwrap(Self.messageList(in: window), way)
+                let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+                XCTAssertGreaterThan(end, 0, way)
+                XCTAssertEqual(list.contentOffset.y, end, accuracy: 12, way)
+            }
+        }
+        try await turn(scene, to: .portrait)
+    }
+
+    private static func messageList(in view: UIView) -> UIScrollView? {
+        func all(_ view: UIView) -> [UIScrollView] {
+            guard !view.isHidden else { return [] }
+            return view.subviews.flatMap { all($0) } + [view as? UIScrollView].compactMap { $0 }
+        }
+        return all(view).filter { !($0 is UICollectionView) && !($0 is UITextView) }.max { $0.contentSize.height < $1.contentSize.height }
     }
 
     private func draw(_ screen: Screen, size: Size, in scene: UIWindowScene) async throws -> UIImage {

@@ -21,6 +21,7 @@ struct ConversationView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.openURL) var openURL
+    @Environment(\.dynamicTypeSize) var textSize
     @State var conversation: ConversationModel
     @State var screenID = UUID()
     @State var reporting: (message: DirectMessage, reason: ReportReason)?
@@ -51,6 +52,8 @@ struct ConversationView: View {
     /// Lets go by itself when the system takes the touch, which never reaches onEnded.
     @GestureState(resetTransaction: Transaction(animation: .snappy)) var swipe = ReplySwipe()
     @State var jumpTo: Int?
+    /// Outlined for a moment, to tell which one it was.
+    @State var jumpedTo: Int?
     /// The message to walk back to once it loads.
     @State var focus: Int?
     /// The message rows last built (timeline). A class, so filling it in while drawing isn't a state change.

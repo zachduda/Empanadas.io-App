@@ -239,7 +239,12 @@ extension ConversationView {
                     switch await conversation.reveal(id, app: model) {
                     case .shown:
                         if !showing { try? await Task.sleep(for: .milliseconds(100)) }
-                        withAnimation(.smooth) { proxy.scrollTo("m-\(id)", anchor: .center) }
+                        withAnimation(.smooth) {
+                            proxy.scrollTo("m-\(id)", anchor: .center)
+                            jumpedTo = id
+                        }
+                        try? await Task.sleep(for: .seconds(2))
+                        if jumpedTo == id { withAnimation(.smooth) { jumpedTo = nil } }
                     case .gone: conversation.actionError = String(localized: "That message isn't here any more.")
                     case .unreachable: conversation.actionError = String(localized: "Couldn't load that message. Check your connection and try again.")
                     }
@@ -282,6 +287,7 @@ extension ConversationView {
 
     var unlockingList: some View {
         watchedList
+        .modifier(SolidTopEdge())
         .onChange(of: model.messagesArrived) { _, _ in
             Task { await conversation.unlockArrived(app: model) }
         }
@@ -313,6 +319,19 @@ extension ConversationView {
         }
         .navigationDestination(isPresented: $showingProfile) {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
+        }
+    }
+}
+
+/// Beside the inbox, where a bubble passing behind the title made it hard to read.
+private struct SolidTopEdge: ViewModifier {
+    @Environment(\.openMessages) private var openMessages
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectStyle(openMessages == nil ? nil : .hard, for: .top)
+        } else {
+            content
         }
     }
 }
