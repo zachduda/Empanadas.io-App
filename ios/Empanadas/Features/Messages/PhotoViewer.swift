@@ -11,12 +11,14 @@ struct PhotoViewer: View {
     @State private var image: OpenedPhoto?
     @State private var trouble: MessagePhotos.Trouble?
     @State private var tries = 0
+    @State private var screen = CGSize.zero
 
     private var isVeiled: Bool { PhotoBubble.Source.message(message).isVeiled }
 
     var body: some View {
         ZStack {
             Color.black
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
             if image != nil, isVeiled {
                 ContentUnavailableView {
                     Label("This might be sensitive", systemImage: "eye.slash")
@@ -118,6 +120,12 @@ struct PhotoViewer: View {
         .accessibilityShowsLargeContentViewer { Label(label, systemImage: symbol) }
     }
 
+    /// The photo's, so its words start where it does.
+    private var captionWidth: CGFloat {
+        guard let size = image?.still.size, size.width > 0, size.height > 0, screen.height > 0 else { return .infinity }
+        return max(320, screen.height * size.width / size.height)
+    }
+
     @ViewBuilder
     private var caption: some View {
         if image != nil, !message.caption.isEmpty {
@@ -132,6 +140,8 @@ struct PhotoViewer: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(maxHeight: 160)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: captionWidth)
+            .frame(maxWidth: .infinity)
             .background { Color.black.opacity(0.6).ignoresSafeArea() }
         }
     }

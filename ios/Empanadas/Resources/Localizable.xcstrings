@@ -1715,6 +1715,16 @@
         }
       }
     },
+    "Accept Friend Request" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceptar solicitud de amistad"
+          }
+        }
+      }
+    },
     "Account" : {
       "localizations" : {
         "es" : {
@@ -2905,6 +2915,16 @@
         }
       }
     },
+    "Check your connection, then scan %@'s code again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa tu conexión y vuelve a escanear el código de %@."
+          }
+        }
+      }
+    },
     "Checking your current PIN…" : {
       "localizations" : {
         "es" : {
@@ -3329,6 +3349,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo aceptar su solicitud de amistad"
+          }
+        }
+      }
+    },
+    "Couldn't Check the Codes" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron comprobar los códigos"
           }
         }
       }
@@ -12534,6 +12564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Novedad"
+          }
+        }
+      }
+    },
+    "Update the app to see what changed here." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiza la app para ver qué cambió aquí."
           }
         }
       }

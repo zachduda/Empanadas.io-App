@@ -84,9 +84,9 @@ struct MessagesView: View {
         .onAppear { inbox.refreshKept() }
         // A conversation keeps its draft as it goes, after this is back.
         .onChange(of: model.openConversation) { _, _ in inbox.refreshKept() }
-        // Read or sent beside it.
+        // Read or sent beside it, or one came while it shows.
         .onChange(of: [model.conversationChanges, model.unreadMessages]) { _, _ in
-            if openMessages != nil { Task { await inbox.load(app: model) } }
+            if openMessages != nil || isInFront { Task { await inbox.load(app: model) } }
         }
         .onChange(of: model.removedConversation, initial: true) { _, player in
             guard let player else { return }
@@ -116,6 +116,11 @@ struct MessagesView: View {
                 }
             }
         }
+    }
+
+    /// Not under a conversation, another tab or a game: it loads when it is back.
+    private var isInFront: Bool {
+        scenePhase == .active && model.selectedTab == .messages && model.messagesPath.isEmpty && model.activeGame == nil
     }
 
     private func setLock(_ on: Bool) {

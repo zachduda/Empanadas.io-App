@@ -359,7 +359,8 @@ final class InboxModel {
 struct PendingMessage: Identifiable, Equatable, Codable {
     let nonce: String
     let text: String
-    let at: Date
+    /// Written, or last tried again by hand.
+    var at: Date
     /// Why it waits for the player.
     var failed: String?
     var replyTo: Int?
@@ -1035,6 +1036,7 @@ final class ConversationModel {
                 return
             }
             offline = AccountError.isOutage(error) || !app.isOnline
+            update(\.theyAreTyping, false)
             // On the kept copy they would seem gone until the site answers.
             if (error as? AccountError) != .signedOut { resendUnsent(app: app) }
         }
@@ -1049,7 +1051,8 @@ final class ConversationModel {
 
     /// Quiet: a poll that fails is tried again by the next.
     func poll(app: AppModel) async {
-        guard isFresh, app.session == .signedIn, app.isOnline, !isLoading else { return }
+        guard isFresh, app.session == .signedIn, !isLoading else { return }
+        guard app.isOnline else { return update(\.theyAreTyping, false) }
         do {
             let asked = cachedSince ?? since
             let from = reached
@@ -1083,6 +1086,7 @@ final class ConversationModel {
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
             if AccountError.isOutage(error) { offline = true }
+            update(\.theyAreTyping, false)
         }
     }
 
@@ -1092,7 +1096,12 @@ final class ConversationModel {
     }
 
     func loadOlder(app: AppModel) async {
-        guard hasMore, !isLoadingOlder else { return }
+        // One for a page that no longer shows, or cut off: this one goes after it rather than not at all.
+        while isLoadingOlder {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+        }
+        guard hasMore else { return }
         if !stored.isEmpty {
             let page = stored.suffix(Self.pageSize)
             stored.removeLast(page.count)
@@ -1117,6 +1126,7 @@ final class ConversationModel {
             // Scrolled away before the answer: the next time the top shows, it asks again.
         } catch {
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            guard messages.first?.id == oldest.id else { return }
             olderFailed = true
         }
     }
@@ -1214,14 +1224,27 @@ final class ConversationModel {
         jumpedBack = false
         // First, for hasNewer: only the newest is kept (scheduleSave).
         apply(thread)
-        stored = []
+        let kept = thread.hasNewer ? nil : keptCopy(above: thread.messages)
+        stored = kept?.messages ?? []
         messages = thread.messages + (thread.hasNewer ? [] : sent(since: thread.messages))
-        siteHasMore = thread.hasMore
-        hasMore = thread.hasMore
+        siteHasMore = kept?.hasMore ?? thread.hasMore
+        hasMore = !stored.isEmpty || siteHasMore
+        // The next poll asks what changed in the kept ones meanwhile.
+        if let kept { cachedSince = kept.since }
         olderFailed = false
         reached = thread.messages.last?.id
         answered()
         dropArrived()
+    }
+
+    /// From before a jump back, when they meet the newest page: saving that page alone would lose them.
+    private func keptCopy(above page: [DirectMessage]) -> (messages: [DirectMessage], hasMore: Bool, since: Date)? {
+        guard let oldest = page.first?.id, let copy = MessageCache.thread(playerID), let since = copy.since else { return nil }
+        let all = copy.restored()
+        // As merge: one sent from here doesn't show that the two meet.
+        let known = all.filter { !sentHere.contains($0.id) }
+        guard let first = known.first?.id, let last = known.last?.id, first < oldest, oldest <= last else { return nil }
+        return (all.filter { $0.id < oldest }, copy.hasMore, since)
     }
 
     private func apply(_ thread: MessageThread) {
@@ -1510,6 +1533,10 @@ final class ConversationModel {
         pending[index].failed = nil
         pending[index].asked = nil
         pending[index].stale = nil
+        // By hand, so it may go by itself again, from here or once this is closed (UnsentMessages.sendWaiting).
+        pending[index].refused = nil
+        pending[index].at = Date()
+        UnsentMessages.keep(pending[index], for: playerID)
         held = nil
         sendWaiting(app: app)
     }
@@ -2100,6 +2127,28 @@ final class ConversationModel {
             let unread = try await app.account.setBlocked(playerID, block)
             Haptics.play("success")
             app.setUnreadMessages(unread)
+            app.friendsChanged()
+            await load(app: app)
+        } catch {
+            Haptics.play("error")
+            if (error as? AccountError) == .signedOut { app.observe(.unsure) }
+            actionError = error.localizedDescription
+        }
+    }
+
+    /// Asks to be friends, or says yes to theirs.
+    func befriend(app: AppModel) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        do {
+            if with?.relation == .incoming {
+                try await app.account.answerFriendRequest(from: playerID, accept: true)
+                PushNotifications.shared.friendRequestAnswered(from: playerID)
+            } else {
+                try await app.account.addFriend(playerID)
+            }
+            Haptics.play("success")
             app.friendsChanged()
             await load(app: app)
         } catch {

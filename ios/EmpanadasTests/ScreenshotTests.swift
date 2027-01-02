@@ -47,6 +47,8 @@ final class ScreenshotTests: XCTestCase {
     private static let more = [
         Screen(name: "conversation", tab: .messages,
                route: MessagesRoute.conversation(id: DemoData.palID, name: "pal")),
+        Screen(name: "conversation-closed", tab: .messages,
+               route: MessagesRoute.conversation(id: DemoData.strangerID, name: "jellybean")),
         Screen(name: "photos", view: { AnyView(photos) }),
         Screen(name: "photo", view: { AnyView(photo) }),
         Screen(name: "photo-veiled", view: { AnyView(veil) }),

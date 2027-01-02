@@ -117,6 +117,7 @@ app.9e64e8fd,,About Messages,Acerca de Mensajes
 app.89713b9c,,Accept,Aceptar
 app.96e17506,,Accept {text},Aceptar a {text}
 app.a443266d,,Accept {text}'s friend request to view their stats!,¡Acepta la solicitud de amistad de {text} para ver sus estadísticas!
+app.dcd0a523,,Accept Friend Request,Aceptar solicitud de amistad
 app.7e1b0d56,,Account,Cuenta
 app.9416298d,,Account and security emails are always sent.,Los correos sobre tu cuenta y su seguridad se envían siempre.
 app.aaa9b879,,Account Longevity,Antigüedad de la cuenta
@@ -232,6 +233,7 @@ app.57fb7654,,Change profile picture,Cambiar foto de perfil
 app.10cb45bf,,"Chat with friends, privately. Here's how it works.",Chatea con tus amigos en privado. Así funciona.
 app.2cda832a,,Check Server Status,Ver el estado del servidor
 app.481859b6,,Check your connection and try again.,Revisa tu conexión e inténtalo de nuevo.
+app.20f35bd4,,"Check your connection, then scan {text}'s code again.",Revisa tu conexión y vuelve a escanear el código de {text}.
 app.27d93e98,,Checking your current PIN…,Comprobando tu PIN actual…
 app.9ca5a239,,"Checking your PIN, then choose a passkey…","Comprobando tu PIN; luego elige una llave de acceso…"
 app.95b51f4a,,Checking your PIN…,Comprobando tu PIN…
@@ -272,6 +274,7 @@ app.e21f935f,,Copy,Copiar
 app.c260209f,,Copy Debug Info,Copiar información de depuración
 app.6c345e23,,Couldn't accept {text}'s friend request,No se pudo aceptar la solicitud de amistad de {text}
 app.be3be9ae,,Couldn't accept their friend request,No se pudo aceptar su solicitud de amistad
+app.2b61ec22,,Couldn't Check the Codes,No se pudieron comprobar los códigos
 app.1923a3b7,,Couldn't decline {text}'s challenge,No se pudo rechazar el desafío de {text}
 app.9f276840,,Couldn't decline {text}'s friend request,No se pudo rechazar la solicitud de amistad de {text}
 app.e7b3f65f,,Couldn't decline the challenge,No se pudo rechazar el desafío
@@ -1168,6 +1171,7 @@ app.091efeae,,Unread Only,Solo sin leer
 app.a7fa81cd,,Until I Turn It Back On,Hasta que lo reactive
 app.b3365b7b,,Up to {number} photos at a time.,Hasta {number} fotos a la vez.
 app.c1c1009d,,Update,Novedad
+app.12d7f44d,,Update the app to see what changed here.,Actualiza la app para ver qué cambió aquí.
 app.98e7a27c,,Updated {text},Actualizado {text}
 app.0022040e,,Updated {number}m ago,Actualizado hace {number} min
 app.cb197657,,Updated {number}s ago,Actualizado hace {number} s

@@ -68,6 +68,8 @@ final class DemoSite: URLProtocol {
 enum DemoData {
     static let picture = "/Content/Images/defaultpfp.png"
     static let palID = "22222222-2222-2222-2222-222222222222"
+    /// Not a friend any more.
+    static let strangerID = "88888888-8888-8888-8888-888888888888"
     private static let meID = "11111111111111111111111111111111"
 
     /// One pal sent, sealed as theirs are.
@@ -135,7 +137,7 @@ enum DemoData {
         case "/v1/updates.php": updates(url)
         case "/v2/gamehistory.php": json(savePoints)
         case "/v2/app/messages.php":
-            if SiteURLs.queryValue("photo", in: url) == String(photoID) { photo?.sealed } else { json(SiteURLs.queryValue("with", in: url) == nil ? inbox : conversation) }
+            if SiteURLs.queryValue("photo", in: url) == String(photoID) { photo?.sealed } else { json(messages(with: SiteURLs.queryValue("with", in: url))) }
         case "/v2/app/sessions.php": json(sessions)
         case "/v2/app/feedback.php": json(feedback)
         default: nil
@@ -194,6 +196,14 @@ enum DemoData {
                     row(friends[1], "gg, that last ascension was wild", minutesAgo: 95, fromMe: true, unread: 0),
                     row(friends[2], "see you on the leaderboard 👀", minutesAgo: 60 * 30, fromMe: false, unread: 0),
                 ]]
+    }
+
+    private static func messages(with playerID: String?) -> [String: Any] {
+        guard let playerID else { return inbox }
+        guard PlayerID.same(playerID, strangerID) else { return conversation }
+        var with = friend("jellybean", strangerID, state: nil, label: nil)
+        with["relation"] = "none"
+        return conversation.merging(["with": with, "can_message": false, "reason": "not_friends"] as [String: Any]) { $1 }
     }
 
     /// With pal, whoever was asked for.

@@ -110,6 +110,39 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertFalse(conversation.hasNewer)
     }
 
+    func testAJumpAndBackKeepsWhatWasKept() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        await conversation.loadOlder(app: app)
+        try await wait { self.keptIDs() == Array(101...200) }
+        _ = await conversation.reveal(20, app: app)
+        LongSite.count = 210
+        await conversation.showLatest(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(161...210))
+        try await wait { self.keptIDs() == Array(101...210) }
+        LongSite.status = 500
+        await conversation.loadOlder(app: app)
+        XCTAssertEqual(conversation.messages.map(\.id), Array(111...210), "from this device")
+    }
+
+    func testEarlierMessagesLoadThoughAnotherPageWasOnItsWay() async throws {
+        let app = makeApp()
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        LongSite.held = "before"
+        let first = Task { await conversation.loadOlder(app: app) }
+        try await wait { LongSite.isHolding }
+        _ = await conversation.reveal(100, app: app)
+        XCTAssertEqual(conversation.messages.first?.id, 76)
+        let second = Task { await conversation.loadOlder(app: app) }
+        try await Task.sleep(for: .milliseconds(100))
+        LongSite.release()
+        await first.value
+        await second.value
+        XCTAssertEqual(conversation.messages.first?.id, 26)
+    }
+
     func testWhatCameJustBeforeLeavingIsKept() async throws {
         let app = makeApp()
         var conversation: ConversationModel? = ConversationModel(playerID: player, name: "Jeff")
@@ -223,6 +256,21 @@ final class MessageDeliveryTests: XCTestCase {
         await UnsentMessages.sendWaiting(app: app)
         XCTAssertEqual(LongSite.sent.map(\.text), ["new"])
         XCTAssertEqual(UnsentMessages.load(player).map(\.text), ["old", "no"])
+    }
+
+    func testOneRefusedLongAgoGoesByItselfOnceTriedAgain() async throws {
+        let app = makeApp()
+        UnsentMessages.keep(PendingMessage(nonce: "nonce-refused", text: "please", at: Date().addingTimeInterval(-700), refused: "blocked"), for: player)
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        XCTAssertNotNil(conversation.pending.first?.failed)
+        LongSite.isOffline = true
+        conversation.retry(try XCTUnwrap(conversation.pending.first), app: app)
+        try await wait { conversation.pending.first?.waiting != nil }
+        LongSite.isOffline = false
+        await UnsentMessages.sendWaiting(app: app)
+        XCTAssertEqual(LongSite.sent.map(\.text), ["please"])
+        XCTAssertTrue(UnsentMessages.load(player).isEmpty)
     }
 
     func testAMessageTriedAgainKeepsItsPlace() async {
@@ -498,6 +546,19 @@ final class MessageDeliveryTests: XCTestCase {
         XCTAssertEqual(message.text, "still readable")
     }
 
+    func testOneJustSentOpensThoughTheKeyCouldNotBeHandedOver() async throws {
+        let own = try XCTUnwrap(MessageKeychain.key(for: 4343))
+        MessageKeychain.sessionAccount = 4343
+        defer { MessageKeychain.sessionAccount = nil }
+        let nonce = "nonce-sealed34"
+        let context = MessageCrypto.Context(sender: "0123456789abcdef0123456789abcdef", recipient: player, nonce: nonce)
+        LongSite.sealed = [201: (try MessageCrypto.seal("just sent", for: [.init(device: own.device, key: own.publicKey)], from: own, context: context), nonce)]
+        LongSite.refusesKeys = true
+        let sent = try await makeApp().account.sendMessage(to: player, text: "just sent", nonce: nonce)
+        XCTAssertFalse(sent.message.sealed)
+        XCTAssertEqual(sent.message.text, "just sent")
+    }
+
     func testAnAnswerToADeletedMessageIsCalledOff() async throws {
         let app = makeApp()
         let conversation = ConversationModel(playerID: player, name: "Jeff")
@@ -590,6 +651,17 @@ final class MessageDeliveryTests: XCTestCase {
         LongSite.status = 200
         await conversation.poll(app: app)
         XCTAssertFalse(conversation.offline)
+    }
+
+    func testTheirTypingStopsShowingWithoutAnAnswer() async throws {
+        let app = makeApp()
+        LongSite.typing = true
+        let conversation = ConversationModel(playerID: player, name: "Jeff")
+        await conversation.load(app: app)
+        XCTAssertTrue(conversation.theyAreTyping)
+        LongSite.isOffline = true
+        await conversation.poll(app: app)
+        XCTAssertFalse(conversation.theyAreTyping)
     }
 
     func testMessagesUnlockWhereTheyAreAsTheHistoryArrives() async throws {
@@ -796,6 +868,7 @@ final class LongSite: URLProtocol {
     /// Envelopes in place of words, by message.
     nonisolated(unsafe) static var sealed: [Int: (cipher: String, nonce: String)] = [:]
     nonisolated(unsafe) static var refusesKeys = false
+    nonisolated(unsafe) static var typing = false
     /// Can still be edited.
     nonisolated(unsafe) static var editable: Int?
     nonisolated(unsafe) static var refusesNextOlder = false
@@ -828,6 +901,7 @@ final class LongSite: URLProtocol {
         plainAsks = 0
         sealed = [:]
         refusesKeys = false
+        typing = false
         editable = nil
         refusesNextOlder = false
         claims = []
@@ -879,6 +953,9 @@ final class LongSite: URLProtocol {
                 if Self.already == nil { Self.count += 1 }
                 Self.sent.append((form["text"] ?? "", form["nonce"] ?? ""))
                 body = #"{"ok":true,"api":1,"message":{"id":\#(Self.already ?? Self.count),"from_me":true,"text":"\#(form["text"] ?? "")","sent":1764147600}}"#
+                if let made = Self.sealed[Self.count], let quoted = try? JSONEncoder().encode(made.cipher) {
+                    body = #"{"ok":true,"api":1,"message":{"id":\#(Self.count),"from_me":true,"cipher":\#(String(decoding: quoted, as: UTF8.self)),"nonce":"\#(made.nonce)","sent":1764147600}}"#
+                }
             } else if kind == "react" {
                 let id = form["message"] ?? "0", emoji = form["emoji"] ?? ""
                 let mine = emoji.isEmpty ? "null" : "\"" + emoji + "\""
@@ -932,7 +1009,7 @@ final class LongSite: URLProtocol {
             }
             let cleared = kind == "newest" && Self.marked.remove(SiteURLs.queryValue("with", in: url) ?? "") != nil
             let messages = page.map(Self.message)
-            body = #"{"ok":true,"api":1,\#(cleared ? "\"unread\":\(Self.marked.count)," : "")"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":\#(Self.plainLeft != nil)},\#(Self.plainLeft.map { "\"plain_left\":\($0)," } ?? "")"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
+            body = #"{"ok":true,"api":1,\#(cleared ? "\"unread\":\(Self.marked.count)," : "")"with":{"id":"ab12cd34000011112222333344445555","username":"Jeff","relation":"friends"},"can_message":true,"typing":\#(Self.typing),"messages":[\#(messages.joined(separator: ","))],"has_more":\#((page.first ?? 1) > 1),"has_newer":\#(kind != "newest" && (page.last ?? Self.count) < Self.count),"e2ee":{"on":\#(Self.plainLeft != nil)},\#(Self.plainLeft.map { "\"plain_left\":\($0)," } ?? "")"now":1764147600,"me":"0123456789abcdef0123456789abcdef","csrf":"t"}"#
         } else {
             kind = value("before") == nil ? "inbox" : "older"
             let rest = Self.inbox.filter { $0.last < value("before") ?? .max }
