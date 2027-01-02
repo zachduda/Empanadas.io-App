@@ -835,7 +835,7 @@ final class PhotoTests: XCTestCase {
         let weave = try look { x, y in ((x ^ y) & 255, (x * 3) & 255, (y * 5) & 255) }
         let right: [[Float]] = [[0.8874, 0.0202, 0.0874, 0.004, 0.0009], [0.0113, 0.0013, 0.9865, 0.0008, 0.0001], [0.0451, 0.0001, 0.9548, 0, 0]]
         for (look, expected) in zip([ramp, tiles, weave], right) {
-            nonisolated(unsafe) let image = look
+            let image = look
             let scores = try await PhotoCheck.shared.scores(image)
             XCTAssertEqual(scores.count, expected.count)
             for (score, right) in zip(scores, expected) { XCTAssertEqual(score, right, accuracy: 0.05, "\(scores)") }

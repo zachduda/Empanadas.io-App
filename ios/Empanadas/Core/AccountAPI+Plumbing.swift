@@ -10,8 +10,9 @@ extension AccountAPI {
         return raw
     }
 
-    func remember(_ csrf: String) {
-        if !csrf.isEmpty { token = csrf }
+    /// `asked`: OfflineStore.generation when it was asked for. One that comes after a sign-out is the old session's.
+    func remember(_ csrf: String, asked generation: Int) {
+        if !csrf.isEmpty, generation == OfflineStore.generation { token = csrf }
     }
 
     func forgetSession() async {

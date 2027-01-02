@@ -97,7 +97,7 @@ final class AccountAPI {
         }
         let body = try Self.nativeBody(data, reply: reply, status: response.statusCode)
         let snapshot = try Self.decode(AccountSnapshot.self, body)
-        remember(snapshot.csrf)
+        remember(snapshot.csrf, asked: generation)
         OfflineStore.save(body, as: .settings, generation: generation, strippingToken: true)
         return snapshot
     }
@@ -122,7 +122,7 @@ final class AccountAPI {
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appProfile(id: id)))
         let body = try Self.nativeBody(data, reply: Self.nativeReply(data), status: response.statusCode)
         let profile = try Self.decode(PlayerProfile.self, body)
-        remember(profile.csrf)
+        remember(profile.csrf, asked: generation)
         if id == nil {
             OfflineStore.save(body, as: .profile, generation: generation, strippingToken: true)
         }

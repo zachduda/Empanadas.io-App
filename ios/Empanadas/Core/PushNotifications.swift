@@ -595,6 +595,9 @@ final class PushNotifications: NSObject {
     }
 
     func retract(_ retraction: MessageRetraction) async {
+        // Deleted for everyone. Its words and photo go now, rather than when its conversation is next opened.
+        MessageSearchIndex.remove(id: retraction.messageID)
+        MessagePhotos.shared.forget(messageID: retraction.messageID)
         await Self.removeDelivered(message: retraction.messageID)
         if let badge = retraction.badge { await Self.setBadge(badge) }
         if let unread = retraction.unread { app?.setUnreadMessages(unread) }
@@ -605,7 +608,7 @@ final class PushNotifications: NSObject {
     }
 
     func readElsewhere(_ sync: MessageReadSync) async {
-        await Self.removeDelivered(thread: MessageNotification.threadID(for: sync.from), upTo: sync.upTo)
+        await Self.removeRead(thread: MessageNotification.threadID(for: sync.from), upTo: sync.upTo)
         if let badge = sync.badge { await Self.setBadge(badge) }
         if let unread = sync.unread { app?.setUnreadMessages(unread) }
     }
@@ -620,9 +623,32 @@ final class PushNotifications: NSObject {
         Task { await Self.removeDelivered(requestFrom: playerID) }
     }
 
+    /// All of its notifications go: it was deleted.
     func conversationOpened(with playerID: String) {
         let thread = MessageNotification.threadID(for: playerID)
         Task { await Self.removeDelivered(thread: thread) }
+    }
+
+    /// From the inbox. A reply that didn't go stays: its words are nowhere else.
+    func conversationRead(with playerID: String) {
+        let thread = MessageNotification.threadID(for: playerID)
+        Task { await Self.removeRead(thread: thread) }
+    }
+
+    /// On screen. A reply from a notification that didn't go, and that wasn't tapped to get here, is put in its box as its notification goes.
+    func conversationShown(with playerID: String) {
+        let thread = MessageNotification.threadID(for: playerID)
+        Task {
+            let replies = await Self.unsentReplies(thread: thread)
+            if let first = replies.first {
+                // Gone again meanwhile, or another still to be put back: for the next time it is opened.
+                guard let app, app.session == .signedIn, app.unsentReply == nil,
+                      let open = app.visibleConversation, PlayerID.same(open, playerID) else { return }
+                app.unsentReply = (playerID, replies.compactMap(\.draft).joined(separator: "\n"), replies.count == 1 ? first.nonce : nil)
+                app.openConversationNudges += 1
+            }
+            await Self.removeDelivered(thread: thread)
+        }
     }
 
     private func open(_ notice: PushNotice) {
@@ -684,6 +710,8 @@ final class PushNotifications: NSObject {
     private func perform(_ action: String, on notice: PushNotice, text: String?, notificationID: String) async {
         switch (notice, action) {
         case (_, UNNotificationDefaultActionIdentifier):
+            // Before its conversation looks for replies that didn't go: this one is on its way there already.
+            if case .message(let message) = notice, message.draft != nil { await Self.removeDelivered(ids: [notificationID]) }
             open(notice)
         case (.message(let message), NotificationActions.reply):
             await reply(text ?? "", to: message)
@@ -738,7 +766,7 @@ final class PushNotifications: NSObject {
                                                                 upTo: message.messageID > 0 ? message.messageID : nil) {
             app.setUnreadMessages(unread)
         }
-        await Self.removeDelivered(thread: MessageNotification.threadID(for: message.from))
+        await Self.removeRead(thread: MessageNotification.threadID(for: message.from))
     }
 
     /// One that can't be done says why and opens their profile.
@@ -809,27 +837,39 @@ final class PushNotifications: NSObject {
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
 
-    /// By "dm" "message".
-    private nonisolated static func removeDelivered(thread: String, upTo: Int) async {
-        guard upTo > 0 else {
-            await removeDelivered(thread: thread)
-            return
-        }
+    /// By "dm" "message". `upTo` 0: all of them.
+    private nonisolated static func removeRead(thread: String, upTo: Int = 0) async {
         let center = UNUserNotificationCenter.current()
         let ids = await center.deliveredNotifications()
-            .filter { note in
-                guard note.request.content.threadIdentifier == thread else { return false }
-                let id = ((note.request.content.userInfo["dm"] as? [String: Any])?["message"] as? NSNumber)?.intValue ?? 0
-                return id > 0 && id <= upTo
-            }
+            .filter { $0.request.content.threadIdentifier == thread && isRead($0.request.content.userInfo, upTo: upTo) }
             .map(\.request.identifier)
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    /// Never the app's own about a reply that didn't go, which names the message it answers but isn't about it.
+    nonisolated static func isRead(_ userInfo: [AnyHashable: Any], upTo: Int) -> Bool {
+        if MessageNotification(userInfo: userInfo)?.draft != nil { return false }
+        guard upTo > 0 else { return true }
+        let id = ((userInfo["dm"] as? [String: Any])?["message"] as? NSNumber)?.intValue ?? 0
+        return id > 0 && id <= upTo
+    }
+
+    /// Oldest first.
+    private nonisolated static func unsentReplies(thread: String) async -> [MessageNotification] {
+        await UNUserNotificationCenter.current().deliveredNotifications()
+            .filter { $0.request.content.threadIdentifier == thread }
+            .sorted { $0.date < $1.date }
+            .compactMap { MessageNotification(userInfo: $0.request.content.userInfo) }
+            .filter { $0.draft != nil }
     }
 
     private nonisolated static func removeDelivered(message id: Int) async {
         let center = UNUserNotificationCenter.current()
         let ids = await center.deliveredNotifications()
-            .filter { (($0.request.content.userInfo["dm"] as? [String: Any])?["message"] as? NSNumber)?.intValue == id }
+            .filter { note in
+                let about = note.request.content.userInfo["dm"] as? [String: Any]
+                return (about?["message"] as? NSNumber)?.intValue == id && about?["draft"] == nil
+            }
             .map(\.request.identifier)
         if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }

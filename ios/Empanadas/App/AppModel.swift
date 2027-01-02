@@ -977,6 +977,8 @@ final class AppModel {
             } else if let seen = await account.markSeen() {
                 guard session == .signedIn else { return }
                 seenAt = seen
+                // Already too long ago: asked again in a while, not at once and over and over.
+                if !seen.isFresh(for: Self.seenFor) { try? await Task.sleep(for: .seconds(60)) }
             } else {
                 try? await Task.sleep(for: .seconds(60))
             }

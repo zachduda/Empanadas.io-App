@@ -279,7 +279,7 @@ final class InboxModel {
         do {
             let unread = try await app.account.markMessagesRead(from: conversation.with.playerID)
             setUnread(conversation, 0)
-            PushNotifications.shared.conversationOpened(with: conversation.with.playerID)
+            PushNotifications.shared.conversationRead(with: conversation.with.playerID)
             app.setUnreadMessages(unread)
         } catch {
             Haptics.play("error")
@@ -329,7 +329,7 @@ final class InboxModel {
         } catch {
             Haptics.play("error")
             if (error as? AccountError) == .signedOut { app.observe(.unsure) }
-            actionError = (error as? MessageRefusal)?.reason == "unknown_action"
+            actionError = MessageRefusal.isUnknownAction(error)
                 ? String(localized: "Message settings aren't available yet. Try again later.") : error.localizedDescription
         }
     }
@@ -568,6 +568,9 @@ enum UnsentMessages {
 
     static func send(_ message: PendingMessage, to playerID: String, plainOk: Bool = false, app: AppModel) async throws -> SentMessage {
         guard let photo = message.photo else {
+            // Sent and the app left at once: it still goes, rather than when the app is next opened.
+            let time = BackgroundTime()
+            defer { time.end() }
             return try await app.account.sendMessage(to: playerID, text: message.text, nonce: message.nonce, replyTo: message.replyTo, plainOk: plainOk)
         }
         if let already = going[message.nonce] { return try await already.value }
@@ -882,6 +885,10 @@ final class ConversationModel {
     @ObservationIgnored private var since: Date?
     /// How far the site's answers reach, which a poll asks from. Not the newest held: a message just sent can be newer than one of theirs that hasn't come yet.
     @ObservationIgnored private var reached: Int?
+    /// Sent from here while this has been open: a page asked for before one of them went doesn't have it.
+    @ObservationIgnored private var sentHere: Set<Int> = []
+    /// Up to which one is being marked read now.
+    @ObservationIgnored private var markingRead: Int?
     /// A failed reply from a notification, put back in the box: sent unchanged it keeps its nonce, so one the site did get isn't stored twice.
     @ObservationIgnored private var unsentReply: (text: String, nonce: String)?
 
@@ -1064,7 +1071,8 @@ final class ConversationModel {
             sendWaiting(app: app)
             await watchCopy(app: app)
             if e2ee.on && plainLeft != 0 && !sealingHistory { startSealing(app: app) }
-            if !fresh.isEmpty { await markRead(app: app) }
+            // Each time, not only for a new one: the last ask may not have reached the site. Nothing is sent when all of it is read.
+            await markRead(app: app)
         } catch is CancellationError {
             // The screen went or the app went to the back: not a sign of being offline.
         } catch {
@@ -1164,7 +1172,7 @@ final class ConversationModel {
         // First, for hasNewer: only the newest is kept (scheduleSave).
         apply(thread)
         stored = []
-        messages = thread.messages
+        messages = thread.messages + (thread.hasNewer ? [] : sent(since: thread.messages))
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
         olderFailed = false
@@ -1196,7 +1204,11 @@ final class ConversationModel {
         update(\.expectsEncryption, seenEncrypted)
         update(\.check, thread.check)
         if let left = thread.plainLeft { update(\.plainLeft, left) }
-        if e2ee.on && !wasOn && thread.plainLeft == nil { plainLeft = -1 }
+        if e2ee.on && !wasOn {
+            // By either player: there may be more to seal now.
+            sealPausedUntil = .distantPast
+            if thread.plainLeft == nil { plainLeft = -1 }
+        }
         if let fresh = thread.newDevices { update(\.newDevices, fresh) }
         if let asks = thread.restore { update(\.restore, asks) }
         if let now = thread.now {
@@ -1213,13 +1225,14 @@ final class ConversationModel {
     private func merge(_ thread: MessageThread) -> Bool {
         let fresh = thread.messages
         reached = fresh.last?.id
-        let known = stored + messages
+        // Without what was sent from here meanwhile: that is newest of all, and would make a copy from long ago seem to meet the page, with a gap between them.
+        let known = (stored + messages).filter { !sentHere.contains($0.id) }, late = sent(since: fresh)
         let stays = jumpedBack
         jumpedBack = false
         if let oldest = fresh.first?.id, let first = known.first?.id, let last = known.last?.id,
            first <= oldest, oldest <= last {
             stored = stored.filter { $0.id < oldest }
-            messages = messages.filter { $0.id < oldest } + fresh
+            messages = messages.filter { $0.id < oldest } + fresh + late
             hasMore = !stored.isEmpty || siteHasMore
             return true
         }
@@ -1229,10 +1242,16 @@ final class ConversationModel {
             return false
         }
         stored = []
-        messages = fresh
+        messages = fresh + late
         siteHasMore = thread.hasMore
         hasMore = thread.hasMore
         return false
+    }
+
+    private func sent(since page: [DirectMessage]) -> [DirectMessage] {
+        guard !sentHere.isEmpty else { return [] }
+        let newest = page.last?.id ?? 0
+        return messages.filter { sentHere.contains($0.id) && $0.id > newest }
     }
 
     private func scheduleSave() {
@@ -1277,7 +1296,7 @@ final class ConversationModel {
             } else if let index = copy.firstIndex(where: { $0.id == message.id }) {
                 copy[index] = message.keepingMark(of: copy[index])
                 touched = true
-                if message.deleted, editing?.id == message.id { stopEditing() }
+                if message.deleted { letGo(of: message.id) }
             }
         }
         if touched { messages = copy }
@@ -1297,12 +1316,22 @@ final class ConversationModel {
         }
         guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
         messages[index] = message.keepingMark(of: messages[index])
-        if message.deleted, editing?.id == message.id { stopEditing() }
+        if message.deleted { letGo(of: message.id) }
+    }
+
+    /// Deleted: no longer edited or answered.
+    private func letGo(of id: Int) {
+        if editing?.id == id { stopEditing() }
+        if replying?.id == id { replying = nil }
     }
 
     private func markRead(app: AppModel) async {
-        guard isVisible, app.activeGame == nil, let newest = messages.last(where: { !$0.fromMe && !$0.read }) else { return }
-        guard let unread = try? await app.account.markMessagesRead(from: playerID, upTo: newest.id) else { return }
+        guard isVisible, app.activeGame == nil, let newest = messages.last(where: { !$0.fromMe && !$0.read }), markingRead != newest.id else { return }
+        markingRead = newest.id
+        defer { if markingRead == newest.id { markingRead = nil } }
+        // Nil from a site that doesn't say how many are left, which has still marked them.
+        let unread: Int?
+        do { unread = try await app.account.markMessagesRead(from: playerID, upTo: newest.id) } catch { return }
         // One assignment: each change to the array saves and notifies.
         var updated = messages
         for index in updated.indices where !updated[index].fromMe && updated[index].id <= newest.id {
@@ -1668,6 +1697,7 @@ final class ConversationModel {
             lost = 0
             UnsentMessages.drop(message, for: playerID)
             pending.removeAll { $0.id == message.id }
+            sentHere.insert(sent.message.id)
             // One the site had already may be older than what shows, and comes with its page.
             let isOlder = hasMore && sent.message.id < messages.first?.id ?? 0
             if !isOlder, !messages.contains(where: { $0.id == sent.message.id }) {
@@ -1805,6 +1835,9 @@ final class ConversationModel {
         defer { working = false }
         do {
             e2ee = try await app.account.setEncrypted(on, with: playerID)
+            // Here too: the poll is skipped while the conversation loads.
+            update(\.expectsEncryption, seenEncrypted)
+            sealPausedUntil = .distantPast
             Haptics.play("success")
             await poll(app: app)
             if on {
@@ -1839,7 +1872,11 @@ final class ConversationModel {
                 return
             }
             plainLeft = step.plainLeft
-            if step.done { break }
+            if step.done {
+                // What is left isn't this device's to seal (the other player's, or refused). Going through all of it again with each poll would change nothing.
+                if step.plainLeft > 0 { sealPausedUntil = Date().addingTimeInterval(Self.sealRest) }
+                break
+            }
             // Refused again from the same place (the keys keep changing): each round reseals the whole batch, so it waits a while rather than ask again at once, here or from the next poll.
             if step.after == after {
                 sealPausedUntil = Date().addingTimeInterval(Self.sealPause)
@@ -1851,6 +1888,7 @@ final class ConversationModel {
 
     @ObservationIgnored private var sealPausedUntil = Date.distantPast
     private static let sealPause: TimeInterval = 60
+    private static let sealRest: TimeInterval = 600
 
     // MARK: - Editing and deleting the viewer's own
 

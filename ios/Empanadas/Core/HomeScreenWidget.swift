@@ -34,15 +34,16 @@ enum HomeScreenWidget {
     /// What the widgets ask the site with while the app is closed (WidgetSite): once signed in, monthly, and when a widget found its own had ended.
     static func keepKey(for player: String, account: AccountAPI) async {
         guard !player.isEmpty, keyChecked.map({ Date().timeIntervalSince($0) > 600 }) != false else { return }
-        keyChecked = Date()
+        let checked = Date()
+        keyChecked = checked
         let agent = await WebEnvironment.userAgent()
         if var kept = WidgetKey.load(), kept.player == player, Date().timeIntervalSince(kept.since) < WidgetKey.renewsAfter {
             kept.agent = agent
             WidgetKey.save(kept)
             return
         }
-        // Signed out meanwhile: clear() has been.
-        guard let key = try? await account.widgetKey(), keyChecked != nil else { return }
+        // Signed out meanwhile, or in as someone else: clear() has been.
+        guard let key = try? await account.widgetKey(), keyChecked == checked else { return }
         WidgetKey.save(WidgetKey(key: key, player: player, agent: agent, since: Date()))
         for kind in [FriendsSnapshot.kind, BoardsSnapshot.kind] { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
     }

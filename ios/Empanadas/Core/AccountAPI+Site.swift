@@ -99,9 +99,10 @@ extension AccountAPI {
     // MARK: - Sessions
 
     func sessions() async throws -> AccountSessions {
+        let generation = OfflineStore.generation
         let (data, response) = try await sendNative(URLRequest(url: SiteURLs.appSessions))
         let sessions = try Self.decode(AccountSessions.self, Self.messagesBody(data, status: response.statusCode))
-        remember(sessions.csrf)
+        remember(sessions.csrf, asked: generation)
         return sessions
     }
 
@@ -124,6 +125,7 @@ extension AccountAPI {
     }
 
     private func sessionsPost(_ fields: [(String, String)]) async throws -> AccountSessions {
+        let generation = OfflineStore.generation
         let sessions = try await withToken { csrf in
             var request = URLRequest(url: SiteURLs.appSessions)
             request.httpMethod = "POST"
@@ -132,7 +134,7 @@ extension AccountAPI {
             let (data, response) = try await self.sendNative(request)
             return try Self.decode(AccountSessions.self, Self.messagesBody(data, status: response.statusCode))
         }
-        remember(sessions.csrf)
+        remember(sessions.csrf, asked: generation)
         return sessions
     }
 
@@ -154,7 +156,7 @@ extension AccountAPI {
         } else {
             let body = try Self.nativeBody(data, reply: reply, status: response.statusCode)
             form = try Self.decode(FeedbackForm.self, body)
-            remember(form.csrf)
+            remember(form.csrf, asked: generation)
         }
         if generation == OfflineStore.generation { keptForm = (form, Date()) }
         return form
@@ -296,7 +298,7 @@ extension AccountAPI {
         do {
             let snapshot = try JSONDecoder().decode(AccountSnapshot.self, from: data)
             // As snapshot() does, so changes don't each fetch the account again for a token.
-            remember(snapshot.csrf)
+            remember(snapshot.csrf, asked: generation)
             OfflineStore.save(data, as: .settings, generation: generation, strippingToken: true)
             return snapshot
         } catch {

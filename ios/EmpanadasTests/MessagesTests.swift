@@ -335,6 +335,14 @@ final class MessagesTests: XCTestCase {
         XCTAssertNil(refusal(#"{"ok":true,"api":1}"#, status: 200))
     }
 
+    func testASiteFromBeforeAChangeSaysItIsNotReady() {
+        let reply = Data(#"{"ok":false,"api":1,"reason":"unknown_action"}"#.utf8)
+        XCTAssertThrowsError(try AccountAPI.messagesBody(reply, status: 400)) { error in
+            XCTAssertTrue(MessageRefusal.isUnknownAction(error))
+            XCTAssertEqual(MessageRefusal.changeText(error), String(localized: "Messages need a moment to update. Try again later."))
+        }
+    }
+
     func testWhichRefusalsCloseTheConversation() {
         for reason in ["not_friends", "blocked", "unavailable", "unverified"] {
             XCTAssertTrue(MessageRefusal(reason: reason).closesConversation, reason)

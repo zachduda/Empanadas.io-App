@@ -92,7 +92,8 @@ struct JeffGiftView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 200 : 84, spacing: 10) {
-                ForEach(gift.items, id: \.kind) { item in
+                // By place: there can be two of a kind.
+                ForEach(Array(gift.items.enumerated()), id: \.offset) { _, item in
                     JeffGiftTile(item: item, bounces: isClaimed && !reduceMotion)
                 }
             }

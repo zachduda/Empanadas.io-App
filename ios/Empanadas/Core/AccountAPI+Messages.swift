@@ -11,7 +11,7 @@ extension AccountAPI {
         try noteMe(inbox.me, csrf: inbox.csrf, asked: generation)
         if inbox.deviceKnown == false { await registerAgain() }
         var key: MessageCrypto.DeviceKey?
-        if inbox.conversations.contains(where: { $0.last.cipher != nil }) { key = try? await ownMessageKey() }
+        if inbox.conversations.contains(where: { $0.last.cipher != nil }) { key = await readingKey() }
         await preopen(inbox.conversations.compactMap { conversation in
             guard !conversation.last.deleted, let cipher = conversation.last.cipher,
                   let ctx = context(fromMe: conversation.last.fromMe, partner: PlayerID.raw(conversation.with.playerID) ?? "",
@@ -24,7 +24,7 @@ extension AccountAPI {
             let partner = PlayerID.raw(inbox.conversations[index].with.playerID) ?? ""
             let ctx = context(fromMe: last.fromMe, partner: partner, nonce: last.nonce, sent: last.sent)
             if let opened = openMessage(cipher, key: key, context: ctx),
-               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner) {
+               last.fromMe || !untracedPreview(cipher, slot: slot(cipher, ctx), late: opened.resealed, resealed: last.resealed, partner: partner, own: key?.device) {
                 inbox.conversations[index].last.preview = MessageText.line(opened.text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             } else {
                 inbox.conversations[index].last.preview = String(localized: "\u{1F512} Encrypted message")
@@ -69,11 +69,11 @@ extension AccountAPI {
         }
         if thread.e2ee.on { thread.check = check(of: raw) }
         var key: MessageCrypto.DeviceKey?
-        if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = try? await ownMessageKey() }
-        let known = knownDevices(player: raw, keys: thread.keys)
+        if (thread.messages + thread.changed).contains(where: { $0.cipher != nil }) { key = await readingKey() }
+        let known = knownDevices(player: raw, keys: thread.keys, own: key?.device)
         await preopen(thread.messages + thread.changed, key: key, partner: raw)
-        thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw) }
-        thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw) }
+        thread.messages = thread.messages.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw, own: key?.device) }
+        thread.changed = thread.changed.map { traced(reveal($0, key: key, partner: raw), known: known, partner: raw, own: key?.device) }
         if thread.e2ee.on || thread.messages.contains(where: \.encrypted) { MessageSearchIndex.person(player: raw, thread.with) }
         return thread
     }
@@ -90,29 +90,29 @@ extension AccountAPI {
         return answer
     }
 
-    /// Includes this device's own.
-    private func knownDevices(player raw: String, keys: MessageKeys) -> (mine: Set<String>, theirs: Set<String>) {
-        let book = messageKey.map { MessageDeviceBook.known(account: $0.account, player: raw) }
+    /// `own`: this device's, which is one of the player's.
+    private func knownDevices(player raw: String, keys: MessageKeys, own: String?) -> (mine: Set<String>, theirs: Set<String>) {
+        let book = bookAccount.map { MessageDeviceBook.known(account: $0, player: raw) }
         var mine = Set(keys.mine.map(\.device) + (book?.mine ?? []))
-        if let own = messageKey?.key.device { mine.insert(own) }
+        if let own { mine.insert(own) }
         return (mine, Set(keys.theirs.map(\.device) + (book?.theirs ?? [])))
     }
 
     /// Words said to be theirs but sealed on a device this one hasn't seen aren't shown in the inbox; the conversation says why.
-    private func untracedPreview(_ cipher: String, slot: String, late: Bool, resealed: Bool, partner: String) -> Bool {
-        let known = knownDevices(player: partner, keys: MessageKeys())
+    private func untracedPreview(_ cipher: String, slot: String, late: Bool, resealed: Bool, partner: String, own: String?) -> Bool {
+        let known = knownDevices(player: partner, keys: MessageKeys(), own: own)
         guard !known.theirs.isEmpty else { return false }
-        let who = signersOf(cipher, slot: slot)
+        let who = signersOf(cipher, slot: slot, device: own)
         if let granter = who.granter, !known.mine.contains(granter), !known.theirs.contains(granter) { return true }
         guard let sealer = who.sealer else { return true }
         return !(known.theirs.contains(sealer) || (resealed && !late && known.mine.contains(sealer)))
     }
 
     /// Sealed on a device that isn't one of its sender's (or a v1 envelope, which doesn't say) is untraced.
-    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>), partner: String) -> DirectMessage {
+    private func traced(_ message: DirectMessage, known: (mine: Set<String>, theirs: Set<String>), partner: String, own: String?) -> DirectMessage {
         var out = message
         guard let cipher = out.cipher, !out.sealed, !out.deleted, out.kind == nil else { return out }
-        let who = signersOf(cipher, slot: slot(cipher, context(of: out, partner: partner)))
+        let who = signersOf(cipher, slot: slot(cipher, context(of: out, partner: partner)), device: own)
         if let sealer = who.sealer {
             out.untraced = out.resealed && !out.late
                 ? !(known.mine.contains(sealer) || known.theirs.contains(sealer))
@@ -130,7 +130,7 @@ extension AccountAPI {
     /// `asked`: OfflineStore.generation when it was asked for. One that comes after a sign-out goes no further: it would bring the old account's token, files and message key back.
     private func noteMe(_ uuid: String?, csrf: String, asked generation: Int) throws {
         guard generation == OfflineStore.generation else { throw CancellationError() }
-        remember(csrf)
+        remember(csrf, asked: generation)
         if let uuid, uuid.count == 32, uuid.allSatisfy(\.isHexDigit) {
             me = uuid.lowercased()
             MessageStore.noteOwner(uuid)
@@ -299,8 +299,7 @@ extension AccountAPI {
         let reply = try await messagesPost([("action", "react"), ("message", String(messageID)), ("emoji", emoji)])
         let message = try Self.decode(ChangedMessage.self, reply).message
         guard message.cipher != nil else { return message }
-        let key = try? await ownMessageKey()
-        return reveal(message, key: key, partner: with)
+        return reveal(message, key: await readingKey(), partner: with)
     }
 
     func setTyping(_ on: Bool, to playerID: String) async throws {
@@ -382,6 +381,12 @@ extension AccountAPI {
         return try await task.value
     }
 
+    /// What opens messages here. Handing the key to the site can fail (a dropped connection, a busy site) without making anything unreadable: the one this session already uses still opens them.
+    private func readingKey() async -> MessageCrypto.DeviceKey? {
+        if let key = try? await ownMessageKey() { return key }
+        return bookAccount.flatMap { MessageKeychain.existing(for: $0) }
+    }
+
     func dropMessageKey() {
         messageKey = nil
         signers = [:]
@@ -416,6 +421,8 @@ extension AccountAPI {
         conversationAsks = [:]
         historyJob = nil
         ownRecovery = []
+        lastRegisterAgain = .distantPast
+        lastUnlistedRegister = .distantPast
         opened = [:]
         franked = [:]
         signers = [:]
@@ -431,9 +438,9 @@ extension AccountAPI {
         context.map { Self.openedKey(cipher, $0) } ?? cipher + "|"
     }
 
-    private func signersOf(_ cipher: String, slot: String) -> MessageCrypto.Signers {
+    private func signersOf(_ cipher: String, slot: String, device: String?) -> MessageCrypto.Signers {
         if let known = signers[slot] { return known }
-        let found = MessageCrypto.signers(cipher, device: messageKey?.key.device)
+        let found = MessageCrypto.signers(cipher, device: device)
         signers[slot] = found
         return found
     }
@@ -601,7 +608,7 @@ extension AccountAPI {
         let note = MessageText.prefix(MessageText.cleaned(note), scalars: 500)
         let isOpen = message.encrypted && !message.sealed && !message.deleted
         // One kept from before this launch is opened again, for what proves its words.
-        if isOpen, franked[message.id] == nil, let key = try? await ownMessageKey() { _ = reveal(message, key: key, partner: with) }
+        if isOpen, franked[message.id] == nil, let key = await readingKey() { _ = reveal(message, key: key, partner: with) }
         let sealed = franked[message.id]
         var fields = [("action", "report"), ("message", String(message.id)), ("reason", reason.rawValue), ("note", note),
                       ("text", sealed?.words ?? (isOpen ? MessageText.prefix(MessageText.cleaned(message.text), scalars: MessageText.maxLength) : "")),

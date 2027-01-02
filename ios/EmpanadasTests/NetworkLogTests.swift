@@ -26,6 +26,11 @@ final class NetworkLogTests: XCTestCase {
         }
     }
 
+    func testWhatWasSearchedForIsRedacted() throws {
+        let body = try XCTUnwrap(NetworkLog.body(Data(#"{"ok":true,"terms":["surprise","party"]}"#.utf8), contentType: "application/json"))
+        XCTAssertFalse(body.contains("surprise"))
+    }
+
     func testJSONBodyIsRedactedRecursively() throws {
         let json = #"{"ok":true,"csrf":"abc","items":[{"name":"jeff","token":"x"}],"blob":"\#(String(repeating: "aB3", count: 20))"}"#
         let rendered = try XCTUnwrap(NetworkLog.body(Data(json.utf8), contentType: "application/json"))

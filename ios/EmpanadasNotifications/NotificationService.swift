@@ -1,3 +1,4 @@
+import ImageIO
 import Intents
 import UIKit
 import UserNotifications
@@ -27,8 +28,17 @@ final class NotificationService: UNNotificationServiceExtension {
         let (id, name) = (sender.id, sender.name)
         URLSession.shared.dataTask(with: URLRequest(url: picture, timeoutInterval: 10)) { data, response, _ in
             let found = (response as? HTTPURLResponse)?.statusCode == 200 ? data : nil
-            delivery.finish(from: id, name: name, picture: found.flatMap { UIImage(data: $0)?.pngData() })
+            delivery.finish(from: id, name: name, picture: found.flatMap(Self.small))
         }.resume()
+    }
+
+    /// No larger than it is drawn. An extension has little memory, and one that runs out is ended: the message would then show as the site sent it, still sealed.
+    private static func small(_ data: Data) -> Data? {
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 256]
+        return CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+            .flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
+            .flatMap { UIImage(cgImage: $0).pngData() }
     }
 
     override func serviceExtensionTimeWillExpire() {

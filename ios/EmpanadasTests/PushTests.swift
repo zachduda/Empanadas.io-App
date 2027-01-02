@@ -4,6 +4,17 @@ import XCTest
 
 @MainActor
 final class PushTests: XCTestCase {
+    func testAReplyThatDidNotGoOutlastsItsMessageBeingRead() {
+        let player = "ab12cd34000011112222333344445555"
+        let message = MessageNotification(from: player, messageID: 12).userInfo
+        let unsent = MessageNotification(from: player, messageID: 12, draft: "on my way", nonce: "nonce-reply12").userInfo
+        XCTAssertTrue(PushNotifications.isRead(message, upTo: 12))
+        XCTAssertTrue(PushNotifications.isRead(message, upTo: 0))
+        XCTAssertFalse(PushNotifications.isRead(message, upTo: 11))
+        XCTAssertFalse(PushNotifications.isRead(unsent, upTo: 12), "its words are nowhere else")
+        XCTAssertFalse(PushNotifications.isRead(unsent, upTo: 0))
+    }
+
     private let player = "ab12cd34-0000-1111-2222-333344445555"
 
     private func userInfo(_ json: String) -> [AnyHashable: Any] {

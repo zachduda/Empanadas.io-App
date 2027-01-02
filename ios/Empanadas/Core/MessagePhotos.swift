@@ -165,6 +165,12 @@ final class MessagePhotos {
         Self.io.async { try? FileManager.default.removeItem(at: file) }
     }
 
+    /// Of a message deleted while its conversation wasn't open: what opens its photo goes when it is.
+    func forget(messageID: Int) {
+        guard messageID > 0, let file = file(messageID) else { return }
+        Self.io.async { try? FileManager.default.removeItem(at: file) }
+    }
+
     /// The files go with the account's folder (MessageCache.clear), once none is still being written.
     func clear() {
         images.removeAllObjects()

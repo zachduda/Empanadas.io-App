@@ -807,11 +807,14 @@ struct MessageRefusal: LocalizedError, Equatable {
 
     /// Muting or marking a conversation: the same reasons, but nothing was being sent.
     static func changeText(_ error: Error) -> String {
-        switch (error as? MessageRefusal)?.reason {
-        case "rate_limited": String(localized: "That's a lot at once. Try again in a minute.")
-        case "unknown_action": String(localized: "Messages need a moment to update. Try again later.")
-        default: error.localizedDescription
-        }
+        if isUnknownAction(error) { return String(localized: "Messages need a moment to update. Try again later.") }
+        if (error as? MessageRefusal)?.reason == "rate_limited" { return String(localized: "That's a lot at once. Try again in a minute.") }
+        return error.localizedDescription
+    }
+
+    /// From a site from before what was asked. Not one of `reasons`, so it comes as messagesBody's default.
+    static func isUnknownAction(_ error: Error) -> Bool {
+        (error as? AccountError) == .unavailable("unknown_action")
     }
 
     static func text(_ reason: String?, name: String = "", maxLength: Int = MessageText.maxLength) -> String {

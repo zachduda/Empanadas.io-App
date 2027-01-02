@@ -242,7 +242,7 @@ extension ConversationView {
             conversation.appeared(app: model)
             model.openConversation = conversation.playerID
             model.openConversationScreen = screenID
-            PushNotifications.shared.conversationOpened(with: conversation.playerID)
+            PushNotifications.shared.conversationShown(with: conversation.playerID)
             takeUnsentReply()
         }
         .onDisappear {
@@ -254,7 +254,7 @@ extension ConversationView {
         }
         .onChange(of: conversation.messages.last?.id) { _, _ in model.conversationChanges += 1 }
         .onChange(of: conversation.messages.count) { _, _ in
-            PushNotifications.shared.conversationOpened(with: conversation.playerID)
+            PushNotifications.shared.conversationShown(with: conversation.playerID)
         }
         .onChange(of: conversation.composerEpoch) { _, _ in
             guard typing else { return }
