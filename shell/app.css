@@ -1374,11 +1374,7 @@ html:not(.platform-darwin) ::-webkit-scrollbar-track { background: transparent; 
 	border-radius: 14px; font-weight: 700; font-size: 12.5px; white-space: nowrap;
 	color: var(--ember-ink); background: var(--ember-soft);
 }
-.daily-streak svg.icon { width: 15px; height: 15px; color: #ff7a2f; }
 .daily-streak.is-out { color: var(--muted); background: var(--fill); }
-.daily-streak.is-out svg.icon { color: inherit; }
-.daily-streak img.icon { width: 15px; height: 15px; }
-.daily-streak.is-out img.icon { filter: grayscale(1); opacity: .5; }
 
 .daily-week { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .daily-day {
@@ -1435,6 +1431,8 @@ html:not(.platform-darwin) ::-webkit-scrollbar-track { background: transparent; 
 	background: radial-gradient(circle, #fffbe0 0%, #ffe35c 70%, #ffc400 100%);
 	animation: daily-flicker-inner calc(1.1s - .45s * var(--h)) ease-in-out infinite alternate;
 }
+.daily-streak .daily-flame { --outer: 11px; margin: -2px -1px 0; }
+.daily-streak .daily-flame::before { box-shadow: 0 0 calc(2px + 4px * var(--h)) rgba(255, 160, 0, .4); }
 .daily-flame.is-out { filter: grayscale(1); opacity: .3; }
 .daily-flame.is-out::before { box-shadow: none; animation: none; }
 .daily-flame.is-out::after { animation: none; }
