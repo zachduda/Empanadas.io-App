@@ -47,6 +47,13 @@ struct RootView: View {
             }
         }
         .overlay {
+            JeffGiftView(gift: gift, phase: model.gifts.phase) {
+                Task { await model.gifts.claim(app: model) }
+            } close: {
+                model.gifts.close()
+            }
+        }
+        .overlay {
             if launch != .done {
                 LaunchAnimation(phase: $launch)
             }
@@ -112,6 +119,14 @@ struct RootView: View {
               model.webSheet == nil, !model.showingStatusPage, model.signInProgress == .idle,
               !showingAboutMessages else { return nil }
         return model.serverStatus.alertLevel
+    }
+
+    /// Nor over that, or an open conversation: it waits.
+    private var gift: JeffGift? {
+        guard launch == .done, model.session == .signedIn, model.activeGame == nil, model.popup == nil,
+              model.webSheet == nil, !model.showingStatusPage, !showingAboutMessages,
+              model.openConversation == nil, serverStatusAlert == nil else { return nil }
+        return model.gifts.shown
     }
 }
 

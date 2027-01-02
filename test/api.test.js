@@ -431,6 +431,18 @@ check('a daily reward claim pays, or says it was already claimed', () => {
 	assert.throws(() => api.dailyClaimBody('<html>', 404), (e) => e.code === 'unavailable');
 });
 
+check("one of Jeff's rewards is claimed, or says why it gives nothing", () => {
+	const reply = (body, status) => api.rewardClaimBody(JSON.stringify(Object.assign({ api: 1 }, body)), status);
+	assert.deepStrictEqual(reply({ ok: true, reward: { id: 7 }, peppers: 638 }, 200), { claimed: true, reason: null, peppers: 638 });
+	assert.deepStrictEqual(reply({ ok: false, reason: 'claimed' }, 409), { claimed: false, reason: 'claimed', peppers: null });
+	assert.deepStrictEqual(reply({ ok: false, reason: 'gone' }, 410), { claimed: false, reason: 'gone', peppers: null });
+	assert.throws(() => reply({ ok: false, reason: 'csrf' }, 403), (e) => e.code === 'stale_token');
+	assert.throws(() => reply({ ok: false, reason: 'no_session' }, 401), (e) => e.code === 'signed_out');
+	assert.throws(() => reply({ ok: false, reason: 'review' }, 403), /demo account/);
+	assert.throws(() => reply({ ok: false, reason: 'unavailable' }, 503), (e) => e.code === 'unavailable');
+	assert.throws(() => api.rewardClaimBody('<html>', 404), (e) => e.code === 'unavailable');
+});
+
 check('the inbox and a conversation are read from messages.php, and hand over the token', async () => {
 	const site = fakeFetch([[/v2\/app\/messages\.php/, (url) => json({ ok: true, api: 1, url, conversations: [], messages: [], csrf: 'msg-token' })]]);
 	const client = api.createApi({ fetch: site.fetch });

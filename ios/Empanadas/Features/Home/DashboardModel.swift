@@ -143,6 +143,15 @@ final class DashboardModel {
         return claim
     }
 
+    /// The balance a gift left, at once, then the whole dashboard, as claimDaily.
+    func received(peppers: Int?, app: AppModel) async {
+        if let peppers, var shown = data {
+            shown.peppers = peppers
+            data = shown
+        }
+        await reload(app: app)
+    }
+
     func reset() {
         generation += 1
         unchanged = 0

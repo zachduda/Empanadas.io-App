@@ -256,6 +256,44 @@ async function main() {
 		assert.ok(await win.evaluate(() => document.activeElement === document.querySelectorAll('.friend-chip')[1]), 'the focus was lost');
 	});
 
+	await step('a reward from Jeff pops up with a new dashboard, and is claimed once', async () => {
+		const ask = () => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('app://shell')).webContents.send('native:refresh'));
+		const gift = (id, title, items) => ({ id, title, message: 'Thanks for playing! Have a snack on me.', items });
+		const peppers = { kind: 'peppers', amount: 500, label: 'Peppers', game: null };
+		site.state.rewards = [
+			gift(7, '', [peppers, { kind: 'spins', amount: 2500, label: 'Spins', game: 'spin' }, { kind: 'auto_spinners', amount: 3, label: 'Auto Spinners', game: 'spin' }]),
+			gift(8, 'Sorry about the outage', [peppers])
+		];
+		await ask();
+		await win.waitForSelector('.gift h2:has-text("Jeff sent you a gift!")', { timeout: 10000 });
+		assert.deepStrictEqual(await win.locator('.gift-items b').allTextContents(), ['+500', '+2,500', '+3']);
+		assert.ok(await win.evaluate(() => document.querySelector('.gift-jeff').naturalWidth > 0), 'Jeff did not load');
+		assert.ok(await win.evaluate(() => document.activeElement.textContent === 'Claim'), 'Claim has no focus');
+		await shot('03-gift');
+		await win.keyboard.press('Enter');
+		await win.waitForSelector('.gift.is-claimed');
+		await wait(700);
+		await shot('03-gift-claimed');
+		assert.deepStrictEqual(site.state.claimedRewards, [7]);
+		assert.match(requests('/v2/app/rewards.php')[0].cookie, /UAK=sess/, 'the claim went without the session');
+		await win.click('.gift .btn:has-text("Thanks, Jeff!")');
+		await win.waitForSelector('.gift h2:has-text("Sorry about the outage")');
+		if (process.env.E2E_DARK) {
+			await win.emulateMedia({ colorScheme: 'dark' });
+			await shot('03-gift-dark');
+			await win.emulateMedia({ colorScheme: 'light' });
+		}
+		await win.keyboard.press('Escape');
+		await until('the dialog to go', async () => await win.locator('.gift').count() === 0);
+		const asked = requests('/v2/app/dashboard.php').length;
+		await ask();
+		await until('the dashboard to be asked for again', () => requests('/v2/app/dashboard.php').length > asked);
+		await wait(1500);
+		assert.strictEqual(await win.locator('.gift').count(), 0, 'one put off came back');
+		assert.ok(await win.evaluate(() => !document.getElementById('app').inert), 'the app is still held behind it');
+		site.state.rewards = [];
+	});
+
 	await step('the mouse\'s back button goes back, and stops at the first screen', async () => {
 		await mouseBack();
 		assert.match(win.url(), /^app:\/\/shell\//, 'it left the screens');

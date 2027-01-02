@@ -92,6 +92,7 @@ export function dailyCard({ claim, toast, stale }) {
 		const now = state();
 		drawn = now + (navigator.onLine ? '' : ':offline');
 		const held = el.contains(document.activeElement);
+		const burning = d.streak > 0 && now !== 'lapsed';
 		const week = Array.isArray(d.week) ? d.week : [];
 		el.classList.toggle('is-hot', d.streak >= d.streak_days);
 		el.style.setProperty('--heat', (d.streak > 0 ? heatOf(d.streak, d) : 0).toFixed(3));
@@ -101,8 +102,8 @@ export function dailyCard({ claim, toast, stale }) {
 				h('div', { class: 'daily-heading' },
 					h('div', { class: 'daily-title' }, 'Daily Reward'),
 					h('div', { class: 'daily-sub' }, subtitle(d, now))),
-				h('span', { class: 'daily-streak' + (d.streak > 0 && now !== 'lapsed' ? '' : ' is-out') },
-					icon('pepper'), d.streak > 0 && now !== 'lapsed' ? num(d.streak) + '-Day Streak' : 'No Streak Yet')),
+				h('span', { class: 'daily-streak' + (burning ? '' : ' is-out') },
+					flame(burning, burning ? heatOf(d.streak, d) : 0), burning ? num(d.streak) + '-Day Streak' : 'No Streak Yet')),
 			h('ol', { class: 'daily-week', 'aria-label': 'This week of your streak' }, week.map((day) => {
 				const big = day.reward >= d.streak_reward;
 				return h('li', {

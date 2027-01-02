@@ -179,6 +179,8 @@ app.7588a973,,Asked {text}. Their copy shows up here once they send it.,Se la pe
 app.8fe151b4,,Asked for your copy of your messages,Te pidió tu copia de los mensajes
 app.fa6ffb09,,Asking a Question,Hacer una pregunta
 app.8b43a677,,Auto ({number} FPS),Automático ({number} FPS)
+app.0b53f6f9,,Auto Spinner,Girador automático
+app.beb16347,,Auto Spinners,Giradores automáticos
 app.978d5e97,,Average Ping,Ping promedio
 app.cd2b55a7,,Average time each request took to get a response.,Tiempo promedio que tardó cada solicitud en recibir una respuesta.
 app.76900f1b,,Back,Atrás
@@ -236,6 +238,7 @@ app.95b51f4a,,Checking your PIN…,Comprobando tu PIN…
 app.ec963ffc,,Checking…,Comprobando…
 app.9d92aeca,,Choose a PIN instead.,Mejor elige un PIN.
 app.91d48ae2,,Choose Photos,Elegir fotos
+app.4ca41db0,,Claim,Reclamar
 app.fc9fdf40,,Claim {text} Peppers,Reclamar {text} chiles
 app.6d23ba77,,Claim Daily Reward,Reclamar recompensa diaria
 app.3f9a5a82,,Claim Reward,Reclamar recompensa
@@ -488,11 +491,14 @@ app.5795dfd3,,It stopped before all your earlier messages were backed up.,Se det
 app.f4b11cca,,It will be able to read every encrypted message this {text} can. Only approve a device that's yours.,Podrá leer todos los mensajes cifrados que lee este {text}. Aprueba solo un dispositivo que sea tuyo.
 app.971a79e3,,It will be deleted for you and {text}.,Se eliminará para ti y para {text}.
 app.85e1ca8e,,It won't restore your messages any more. It still signs you in.,Ya no restaurará tus mensajes. Seguirá sirviendo para iniciar sesión.
+app.c86120e4,,It's all yours!,¡Es todo tuyo!
 app.75a33194,,It's also saved to iCloud Keychain.,También está guardado en el llavero de iCloud.
 app.0eb599a8,,"It's signed out and stops getting your encrypted messages. If you didn't add it, change your password too: someone may have it.","Se cerrará su sesión y dejará de recibir tus mensajes cifrados. Si no lo agregaste tú, cambia también tu contraseña: alguien podría tenerla."
 app.4b111244,,"It's signed out and won't get your messages. If you didn't try to add a device, change your password: someone may have it.","Se cerrará su sesión y no recibirá tus mensajes. Si no intentaste agregar un dispositivo, cambia tu contraseña: alguien podría tenerla."
 app.8463c0a3,,It's still saved to iCloud Keychain.,Sigue guardado en el llavero de iCloud.
 app.88368cdf,,Its passkey was removed from your account. Turn it on again to make a new backup.,Su llave de acceso se quitó de tu cuenta. Actívalo de nuevo para hacer otro respaldo.
+app.d079b7f6,,Jeff sent you a gift!,¡Jeff te envió un regalo!
+app.9ebf4578,,Jeff the Giraffe,"Jeff, la jirafa"
 app.1c4925b5,,Jump Back In,Volver a jugar
 app.66f53417,,Just now,Justo ahora
 app.c583b7df,,Just You and Your Friends,Solo tú y tus amigos
@@ -765,6 +771,7 @@ app.8211e699,,Profiles show up here once you're back online.,Los perfiles aparec
 app.4664827f,,Progress,Progreso
 app.cce34eeb,,Progress to {text},Progreso hacia {text}
 app.591935b1,,Public,Público
+app.c6c5211a,,Pumpkin,Calabaza
 app.88a46436,,Pumpkins,Calabazas
 app.5f74faf8,,Pumpkins Collected,Calabazas recogidas
 app.6e3588dd,,QR code for the code below,Código QR del código de abajo
@@ -985,6 +992,7 @@ app.cdd2fb2d,,Thank You!,¡Gracias!
 app.70214a19,,Thanks for reaching out! We typically reply within 3 days.,¡Gracias por escribirnos! Normalmente respondemos en un plazo de 3 días.
 app.75a395d3,,Thanks for reaching out! Your feedback is on its way to us.,¡Gracias por escribirnos! Tus comentarios van en camino.
 app.a77e806a,,Thanks for Telling Us,Gracias por avisarnos
+app.26889507,,"Thanks, Jeff!","¡Gracias, Jeff!"
 app.a8664849,,That account was deleted. Contact us if you'd like it back.,Esa cuenta se eliminó. Escríbenos si quieres recuperarla.
 app.d10b8b42,,That announcement isn't around anymore.,Ese anuncio ya no está disponible.
 app.7a686a96,,That code expired. Try again.,Ese código expiró. Inténtalo de nuevo.
@@ -1052,6 +1060,7 @@ app.f4f80654,,They lead {number1} to {number2},Te gana {number1} a {number2}
 app.5ba91c7b,,"They pick up from there the next time you play. What you had before is the newest save point, if you change your mind.","Seguirán desde ahí la próxima vez que juegues. Lo que tenías antes es el punto de guardado más reciente, por si cambias de opinión."
 app.40e7de69,,They said no to sending their copy. You can ask again tomorrow.,No quiso enviar su copia. Puedes volver a pedirla mañana.
 app.efd1bd8e,,"They're recorded as you play the Spin Game, about once a day. Check back after your next session.","Se registran mientras juegas a Spin, más o menos una vez al día. Vuelve después de tu próxima partida."
+app.19ae29b5,,They're waiting for you in Spin the Empanada.,Te esperan en Spin the Empanada.
 app.a04a519d,,This {text},Este {text}
 app.854c3c2d,,This {text} can already read everything in your backup.,Este {text} ya puede leer todo lo que hay en tu respaldo.
 app.2724a5e3,,This {text} is already sending messages to a device. Try again once it's done.,Este {text} ya está enviando mensajes a un dispositivo. Inténtalo de nuevo cuando termine.
@@ -1069,6 +1078,7 @@ app.d4359069,,This makes a new backup from the messages this {text} can read. An
 app.79cf3b04,,This might be sensitive,Esto puede ser delicado
 app.5510b12a,,this month,este mes
 app.64367736,,This Month,Este mes
+app.50daff81,,This one isn't available anymore.,Este ya no está disponible.
 app.f1b2dd39,,This Page Stopped,Esta página se detuvo
 app.6ba7aa71,,This Passkey,esta llave de acceso
 app.95dcc04f,,This photo can't be shown,Esta foto no se puede mostrar
@@ -1225,6 +1235,7 @@ app.be16a319,,Within the character limit,Dentro del límite de caracteres
 app.a92f0449,,Working,Procesando
 app.56618125,,Yesterday,Ayer
 app.08b04193,,You,Tú
+app.ba9699a7,,You already have this one.,Ya tienes este.
 app.40e9fa01,,You and {text},Tú y {text}
 app.4ebe2340,,You and {text1} reacted {text2},Tú y {text1} reaccionaron con {text2}
 app.ac3368c7,,"You and your friends, whether or not your profiles are private.","Tú y tus amigos, sean o no privados sus perfiles."

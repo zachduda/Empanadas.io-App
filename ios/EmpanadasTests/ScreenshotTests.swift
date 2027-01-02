@@ -63,7 +63,16 @@ final class ScreenshotTests: XCTestCase {
         Screen(name: "new-message", view: { AnyView(NewMessageSheet { _ in }) }),
         Screen(name: "about-messages", view: { AnyView(AboutMessagesView {}) }),
         Screen(name: "widgets", view: { AnyView(widgets) }),
+        Screen(name: "gift", view: { AnyView(gift(.offered)) }),
+        Screen(name: "gift-claimed", view: { AnyView(gift(.claimed)) }),
     ]
+
+    private static func gift(_ phase: JeffGifts.Phase) -> some View {
+        let gift = JeffGift(id: 1, message: "Thanks for playing! Have a snack on me.",
+                            items: [.init(kind: "peppers", amount: 500), .init(kind: "spins", amount: 2500, isForSpin: true),
+                                    .init(kind: "auto_spinners", amount: 3, isForSpin: true)])
+        return MainTabView().overlay { JeffGiftView(gift: gift, phase: phase, claim: {}, close: {}) }
+    }
 
     /// The Friends and Leaderboard widgets on an iPhone SE's Home Screen and a larger phone's, but for what the Home Screen does to them.
     private static var widgets: some View {

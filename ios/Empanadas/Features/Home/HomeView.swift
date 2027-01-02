@@ -135,7 +135,7 @@ private struct DashboardContent: View {
 
             // Wide enough for "Lifetime Spins": on an iPad in portrait, six tiles in a row cut them short.
             BalancedGrid(minItemWidth: textSize.isAccessibilitySize ? 320 : 165, spacing: 12, fillsLastRow: true) {
-                StatTile(title: String(localized: "Peppers"), value: data.peppers, systemImage: "flame.fill", tint: Palette.peppers)
+                StatTile(title: String(localized: "Peppers"), value: data.peppers, tint: Palette.peppers)
                 gameTile(.spin, String(localized: "Lifetime Spins"), data.spin.lifetime, Palette.spin)
                 gameTile(.flappy, String(localized: "Flappy Best"), data.flappy.high, Palette.flappy)
                 gameTile(.tower, String(localized: "Tower Best"), data.tower.high, Palette.tower)
@@ -513,11 +513,8 @@ private struct PeppersCard: View {
     var body: some View {
         Card {
             RowOrStack(alignment: .top, spacing: 12) {
-                Image(systemName: "flame.fill")
-                    .foregroundStyle(.white)
+                PepperTile()
                     .scaledSquare(36)
-                    .background(Palette.peppers.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(String(localized: "You have \(peppers) peppers")).fontWeight(.semibold)
                     Text("As you play games you'll earn peppers. Spend them in the games to unlock neat features.")

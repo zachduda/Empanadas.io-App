@@ -2366,6 +2366,26 @@
         }
       }
     },
+    "Auto Spinner" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Girador automático"
+          }
+        }
+      }
+    },
+    "Auto Spinners" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giradores automáticos"
+          }
+        }
+      }
+    },
     "Average Ping" : {
       "localizations" : {
         "es" : {
@@ -2941,6 +2961,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elegir fotos"
+          }
+        }
+      }
+    },
+    "Claim" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reclamar"
           }
         }
       }
@@ -5538,6 +5568,16 @@
         }
       }
     },
+    "It's all yours!" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Es todo tuyo!"
+          }
+        }
+      }
+    },
     "It's also saved to iCloud Keychain." : {
       "localizations" : {
         "es" : {
@@ -5590,6 +5630,26 @@
     },
     "Jeff" : {
       "shouldTranslate" : false
+    },
+    "Jeff sent you a gift!" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Jeff te envió un regalo!"
+          }
+        }
+      }
+    },
+    "Jeff the Giraffe" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeff, la jirafa"
+          }
+        }
+      }
     },
     "jeff@empanadas.io" : {
       "shouldTranslate" : false
@@ -8403,6 +8463,16 @@
         }
       }
     },
+    "Pumpkin" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calabaza"
+          }
+        }
+      }
+    },
     "Pumpkins" : {
       "localizations" : {
         "es" : {
@@ -10676,6 +10746,16 @@
         }
       }
     },
+    "Thanks, Jeff!" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¡Gracias, Jeff!"
+          }
+        }
+      }
+    },
     "That account was deleted. Contact us if you'd like it back." : {
       "localizations" : {
         "es" : {
@@ -11353,6 +11433,16 @@
         }
       }
     },
+    "They're waiting for you in Spin the Empanada." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te esperan en Spin the Empanada."
+          }
+        }
+      }
+    },
     "This %@" : {
       "localizations" : {
         "es" : {
@@ -11526,6 +11616,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este mes"
+          }
+        }
+      }
+    },
+    "This one isn't available anymore." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este ya no está disponible."
           }
         }
       }
@@ -13113,6 +13213,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tú"
+          }
+        }
+      }
+    },
+    "You already have this one." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya tienes este."
           }
         }
       }

@@ -305,9 +305,12 @@ struct Dashboard: Decodable, Equatable {
     var messagesUnread: Int?
     /// The admin's banners for this app, the most important first (AlertBanners). None from a site without them.
     var alerts: [AppAlert] = []
+    /// Waiting to be claimed (JeffGifts).
+    var gifts: [JeffGift] = []
 
     enum CodingKeys: String, CodingKey {
         case account, peppers, pumpkins, spin, flappy, tower, goop, xp, friends, daily, messages, alerts
+        case gifts = "rewards"
         case spinHistory = "spin_history"
     }
 
@@ -335,6 +338,7 @@ struct Dashboard: Decodable, Equatable {
         daily = try? c.decodeIfPresent(Daily.self, forKey: .daily)
         messagesUnread = (try? c.decodeIfPresent(Messages.self, forKey: .messages))?.unread
         alerts = c.lenient(.alerts, [LenientAlert]()).compactMap(\.alert)
+        gifts = c.lenient(.gifts, [LenientGift]()).compactMap(\.gift)
     }
 
     var pictureURL: URL? { SiteURLs.resolve(account.pfp) }
@@ -401,6 +405,15 @@ private struct LenientAlert: Decodable {
 
     init(from decoder: Decoder) throws {
         alert = try? AppAlert(from: decoder)
+    }
+}
+
+/// A malformed one is dropped alone.
+private struct LenientGift: Decodable {
+    let gift: JeffGift?
+
+    init(from decoder: Decoder) throws {
+        gift = try? JeffGift(from: decoder)
     }
 }
 

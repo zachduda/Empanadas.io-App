@@ -214,6 +214,19 @@ async function main() {
 				await look('dialog-delete');
 				await win.keyboard.press('Escape');
 			},
+			gift: async () => {
+				site.state.rewards = [{ id: 7, title: '', message: 'Thanks for playing! Have a snack on me.', items: [
+					{ kind: 'peppers', amount: 500, label: 'Peppers', game: null }, { kind: 'spins', amount: 2500, label: 'Spins', game: 'spin' },
+					{ kind: 'auto_spinners', amount: 3, label: 'Auto Spinners', game: 'spin' }, { kind: 'pumpkins', amount: 20, label: 'Pumpkins', game: null }] }];
+				await nav('games');
+				await nav('home');
+				await win.waitForSelector('.gift');
+				await look('gift');
+				await win.click('.gift .btn.primary');
+				await win.waitForSelector('.gift.is-claimed');
+				await look('gift-claimed');
+				await win.keyboard.press('Escape');
+			},
 			savepoints: async () => {
 				await win.click('.nav-account');
 				await win.click('.setting:has-text("Manage Game Data") button');

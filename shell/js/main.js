@@ -3,6 +3,8 @@ import { h, icon, iconButton, avatar, replace, patch, clear, button, addToast } 
 import { GAMES, openGames, num, short, ago, plural, pumpkinSeason } from './format.js';
 import { gameArt, presenceOf } from './components.js';
 import { createBanners } from './banners.js';
+import { createGifts } from './gifts.js';
+import { get } from './data.js';
 import * as welcome from './screens/welcome.js';
 import * as home from './screens/home.js';
 import * as games from './screens/games.js';
@@ -242,6 +244,11 @@ export const app = {
 		drawSidebar();
 	},
 
+	// A dashboard just asked for: what it has from Jeff is offered.
+	offerGifts(result) {
+		if (gifts && result && result.ok && result.fresh && result.data) gifts.offer(result.data.rewards);
+	},
+
 	setHasNewUpdates(value) {
 		state.hasNewUpdates = !!value;
 		drawTitlebar();
@@ -370,6 +377,7 @@ function sectionOf(route) {
 }
 
 let banners = null;
+let gifts = null;
 let byKeys = false;
 document.addEventListener('keydown', () => { byKeys = true; }, true);
 document.addEventListener('pointerdown', () => { byKeys = false; }, true);
@@ -604,6 +612,7 @@ function applySession(session) {
 		state.unreadMessages = 0;
 		closeMessages(true);
 		if (banners) banners.clear();
+		if (gifts) gifts.forget();
 		if (state.current && state.current.destroy) state.current.destroy();
 		state.current = welcome.mount($('content'), { app, session: state.session, signin: state.signin, onStart: () => { state.signin = null; } });
 		drawTitlebar();
@@ -618,6 +627,20 @@ function applySession(session) {
 		drawTitlebar();
 	}
 	if (needsAboutMessages()) openAboutMessages({ mandatory: true });
+}
+
+function tookDashboard(result) {
+	if (!result || !result.data) return;
+	state.dashboard = result.data;
+	app.setPendingFriends(result.data.friends && result.data.friends.pending);
+	if (result.data.messages) app.setUnreadMessages(result.data.messages.unread);
+	app.offerGifts(result);
+}
+
+// Not over a game, another dialog, Messages or something being typed.
+function giftsWait() {
+	return !state.session.signedIn || !navigator.onLine || document.hidden || !!(state.game && !state.game.hidden) || !!state.panel ||
+		!!$('modal-root').firstChild || !!document.querySelector('.about-messages') || document.activeElement.matches('input, textarea, select');
 }
 
 async function followRoute(route) {
@@ -656,17 +679,25 @@ async function start() {
 		if (signin && signin.state === 'failed' && state.session.signedIn) app.toast(signin.error.message, 'error');
 	});
 	native.on('route', (route) => followRoute(route));
+	gifts = createGifts({
+		root: $('modal-root'),
+		busy: giftsWait,
+		toast: app.toast,
+		async claimed(peppers) {
+			app.setDaily(null, peppers);
+			const result = await get('dashboard');
+			if (!state.session.signedIn) return;
+			tookDashboard(result);
+			app.emit('dashboard', result);
+		}
+	});
 	banners = createBanners($('heads-ups'), { app, open: followRoute });
 	native.on('banner', (notice) => banners.show(notice));
 	native.on('back', () => { if (!$('modal-root').firstChild) app.back(); });
 	native.on('refresh', () => refreshScreen());
 	native.on('toast', (t) => t && app.toast(t.message, t.kind || 'info'));
 	native.on('data', ({ key, result }) => {
-		if (key === 'dashboard' && result && result.data) {
-			state.dashboard = result.data;
-			app.setPendingFriends(result.data.friends && result.data.friends.pending);
-			if (result.data.messages) app.setUnreadMessages(result.data.messages.unread);
-		}
+		if (key === 'dashboard') tookDashboard(result);
 		if (key === 'conversations' && result && result.ok && result.data) {
 			app.setUnreadMessages(result.data.unread);
 			messages.siteAnswered();

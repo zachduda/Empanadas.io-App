@@ -384,6 +384,9 @@ const icon = (name, style = '') => {
   const [w, h, d] = ICONS[name];
   return `<svg class="ico" viewBox="0 0 ${w} ${h}" style="${style}"><path d="${d}"/></svg>`;
 };
+// PepperTile: the app's own picture, on a pale tile.
+const PEPPER = '<img src="../../Empanadas/Resources/Assets.xcassets/Pepper.imageset/pepper@3x.png" alt="" style="width:68%;height:68%">';
+const PALE = 'color-mix(in srgb, var(--peppers) 16%, transparent)';
 const fmt = n => n.toLocaleString('en-US');
 
 // Demo players. Pictures are emoji on a gradient, so no real person's photo
@@ -450,7 +453,7 @@ const homeToolbar = `<span class="bell">${icon('bell')}<i class="badge"></i></sp
 
 // plays: a game's, which starts it, with the deep shade its play mark is in (Game.textTint).
 const tile = (title, value, ic, color, plays = '') => `
-  <div class="tile"><div class="badge" style="background:linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))">${icon(ic)}</div>
+  <div class="tile"><div class="badge" style="background:${ic ? `linear-gradient(${color}, color-mix(in srgb, ${color} 82%, #000))` : PALE}">${ic ? icon(ic) : PEPPER}</div>
     <div><b class="num">${fmt(value)}</b><small>${title}</small></div>${plays ? icon('play', `color:${plays}`) : ''}</div>`;
 
 const cardHead = (title, ic, tint, aside = '') => `<div class="card-h"><span class="ctile" style="background:${deepen(tint)}">${icon(ic)}</span>${title}${aside ? `<span class="aside">${aside}</span>` : ''}</div>`;
@@ -490,7 +493,7 @@ const dailyCard = () => {
 const homeFooter = () => `<div class="hfoot wave"><b>Empanadas.io</b><small>Made with ${icon('heart')} by <b style="font:inherit;font-weight:700">Zach</b></small></div>`;
 
 const tiles = () => `<div class="balanced tiles" data-min="165" data-gap="12" data-fill>
-  ${tile('Peppers', 1113, 'flame', 'var(--peppers)')}
+  ${tile('Peppers', 1113, null, 'var(--peppers)')}
   ${tile('Lifetime Spins', 83254, 'spin', 'var(--spin)', 'var(--spin-deep)')}
   ${tile('Flappy Best', 189, 'bird', 'var(--flappy)', 'var(--flappy-deep)')}
   ${tile('Tower Best', 31, 'stack', 'var(--tower)', 'var(--tower-deep)')}
@@ -563,14 +566,14 @@ const xpCard = () => `
 
 const peppersCard = () => `
   <div class="card peppers">
-    <div class="badge" style="background:${deepen('var(--peppers)')}">${icon('flame')}</div>
+    <div class="badge" style="background:${PALE}">${PEPPER}</div>
     <div><b>You have 1,113 peppers</b><p>As you play games you'll earn peppers. Spend them in the games to unlock neat features.</p></div>
   </div>`;
 
 const NOW = [12, 2, 83254, 1113, 189, 31, 48250];
 const STATS = [
   ['Prestige', 'crown', 'var(--friends)'], ['Ascensions', 'sparkles', '#0E9AA7'], ['Manual spins', 'spin', 'var(--spin)'],
-  ['Peppers', 'flame', 'var(--peppers)'], ['Flappy best', 'bird', 'var(--flappy)'], ['Tower best', 'stack', 'var(--tower)'],
+  ['Peppers', null, 'var(--peppers)'], ['Flappy best', 'bird', 'var(--flappy)'], ['Tower best', 'stack', 'var(--tower)'],
   ["Goop's Galaxy best", 'cat', 'var(--goop)'],
 ];
 // DeltaPill: compact, as .compactName writes it.
@@ -582,7 +585,7 @@ const statsGrid = (values, { now, spinOnly } = {}) => `<div class="stats">${valu
     : `<span class="delta ${d > 0 ? 'gain' : 'loss'}">${icon(d > 0 ? 'arrowup' : 'arrowdown')}${compact(Math.abs(d))}</span>`;
   const fill = kept ? '#8E8E93' : tint;
   return `<div style="${i === 6 ? 'grid-column:1/-1;' : ''}background:color-mix(in srgb, ${tint} ${kept ? 3 : 8}%, transparent)">
-    <span class="sl"><span class="si" style="background:${deepen(fill)}">${icon(ic)}</span>${label}</span>
+    <span class="sl"><span class="si" style="background:${ic ? deepen(fill) : PALE}${!ic && kept ? ';filter:saturate(0)' : ''}">${ic ? icon(ic) : PEPPER}</span>${label}</span>
     <b class="${kept ? 'kept' : ''}">${value === null ? '—' : fmt(value)}</b>${under}</div>`;
 }).join('')}</div>`;
 
