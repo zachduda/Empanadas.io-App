@@ -38,10 +38,10 @@ struct NewMessageSheet: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "person.2.fill")
+                                    .font(.system(size: 16, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .frame(width: 40, height: 40)
                                     .background(Palette.accentFill, in: Circle())
-                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("New Group").font(.body.weight(.semibold))

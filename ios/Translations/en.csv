@@ -367,7 +367,7 @@ app.c4de50db,,"Delete My Messages Too also deletes everything you sent, for ever
 app.85f049bf,,Delete Photos After
 app.29e8b69d,,Delete Photos After {text}?
 app.601d8847,,Delete This Message?
-app.f7f35e49,,"Deletes everything you've sent, for both of you, and empties your inbox."
+app.3790de1f,,"Deletes everything you've sent, for everyone, and empties your inbox."
 app.9ce78fe3,,Delete…
 app.53008cd2,,Deletes the backup. A new device can still restore from one you have.
 app.167f9c6d,,Deleting removes everything. It can't be undone.
@@ -420,14 +420,14 @@ app.44ac652a,,Error {text}
 app.0b44e512,,Every other browser will be signed out within the next 30 minutes.
 app.4413a824,,Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again.
 app.7670195a,,Every other device will be signed out within the next 30 minutes.
-app.e8bed11b,,"Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone."
+app.28ff6626,,"Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone."
 app.6ad41664,,Every request went through.
 app.09843330,,"Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then."
 app.da2e5dc5,,Everyone
 app.c43a2b1c,,Everyone in it sees the name. Empanadas.io can read it too.
 app.f76b7332,,Everything can still be changed under Account below.
 app.6c37f21a,,Everything Else
-app.241cff7f,,"Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone."
+app.c7e0e899,,"Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone."
 app.595dd084,,Expect to notice interruptions or issues at this time.
 app.8eab0f09,,Experience
 app.031a8f0f,,Failed
@@ -784,8 +784,8 @@ app.9e3c8f91,,Photo you sent
 app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app."
 app.f3e9f903,,Photos can't be sent right now.
 app.8dc706bb,,Photos You've Sent
-app.94d20fef,,Photos you've sent are deleted for both of you.
-app.56cf2c17,,"Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone."
+app.f75bc62b,,Photos you've sent are deleted for everyone.
+app.4875a30a,,"Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone."
 app.42d1ae26,,Pick one to read it here.
 app.ca4b6d73,,Pick two or more friends
 app.c8ca014b,,Pick two or more friends.

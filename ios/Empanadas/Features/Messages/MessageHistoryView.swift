@@ -175,17 +175,17 @@ struct MessageHistoryView: View {
                                 titleVisibility: .visible, presenting: askingPhotoDays) { days in
                 Button("Turn On", role: .destructive) { Task { await history.setPhotoDays(days, app: app) } }
             } message: { _ in
-                Text("Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone.")
+                Text("Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone.")
             }
             .confirmationDialog("Delete All Photos?", isPresented: $confirmingClear, titleVisibility: .visible) {
                 Button("Delete All Photos", role: .destructive) { Task { await history.clearPhotos(app: app) } }
             } message: {
-                Text("Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone.")
+                Text("Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone.")
             }
             .confirmationDialog("Erase All Messages?", isPresented: $confirmingErase, titleVisibility: .visible) {
                 Button("Erase All Messages", role: .destructive) { eraseAll() }
             } message: {
-                Text("Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.")
+                Text("Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.")
             }
     }
 

@@ -234,14 +234,14 @@ extension MessageHistoryView {
         } footer: {
             Text(storage.clearing > 0
                  ? String(localized: "\(Self.size(storage.clearing)) is from deleted photos, and frees up within 30 days.")
-                 : String(localized: "Photos you've sent are deleted for both of you.")).foregroundStyle(Palette.secondaryText)
+                 : String(localized: "Photos you've sent are deleted for everyone.")).foregroundStyle(Palette.secondaryText)
         }
         .disabled(history.isClearing)
         Section {
             Button("Erase All Messages", role: .destructive) { confirmingErase = true }
                 .disabled(history.isClearing)
         } footer: {
-            Text("Deletes everything you've sent, for both of you, and empties your inbox.").foregroundStyle(Palette.secondaryText)
+            Text("Deletes everything you've sent, for everyone, and empties your inbox.").foregroundStyle(Palette.secondaryText)
         }
     }
 

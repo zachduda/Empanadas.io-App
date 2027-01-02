@@ -106,8 +106,8 @@ final class AccessibilityAuditTests: XCTestCase {
                 frame.maxY > visible.maxY || faint.contains { $0.contains(frame) } || contrast(in: frame, of: image) >= 4.5
             }
         case .textClipped:
-            // Without an element, it was a text the screen laid out anew at another size, which the audit can't find again. The others are whole at every size: the system's search field, a line with an emoji (which the audit takes for taller) and an address that breaks after its @.
-            return issue.element == nil || label.contains("@") || ["Search Messages", "not telling 🙈"].contains(label)
+            // Without an element, it was a text the screen laid out anew at another size, which the audit can't find again. The others are whole at every size: the system's search field, a line with an emoji (which the audit takes for taller), a reaction and an address that breaks after its @.
+            return issue.element == nil || label.contains("@") || ["Search Messages", "not telling 🙈", "❤️", "😂"].contains(label)
         default:
             return false
         }

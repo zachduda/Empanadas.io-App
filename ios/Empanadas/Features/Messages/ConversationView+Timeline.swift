@@ -205,6 +205,7 @@ extension ConversationView {
                 .readableWidth(ReadableWidth.narrow)
             }
             .defaultScrollAnchor(.bottom)
+            .modifier(StaysAtEnd(settling: $settling, loaded: conversation.loaded) { proxy.scrollTo("end", anchor: .bottom) })
             .scrollDismissesKeyboard(.interactively)
             .overlay { placeholder }
             .overlay(alignment: .bottom) {
@@ -220,6 +221,11 @@ extension ConversationView {
                     return
                 }
                 if conversation.takeQuietAppend() { return }
+                // Just opened: an animation would aim at where the end was guessed to be.
+                if old == nil {
+                    proxy.scrollTo("end", anchor: .bottom)
+                    return
+                }
                 // An older page in its place (a jump): nothing came.
                 if let old, let new, new < old { return }
                 if atEnd || conversation.messages.last?.fromMe == true {
@@ -266,6 +272,7 @@ extension ConversationView {
             .onChange(of: jumpTo) { _, id in
                 guard let id else { return }
                 jumpTo = nil
+                settling = false
                 Task {
                     let showing = conversation.message(id) != nil
                     switch await conversation.reveal(id, app: model) {
@@ -354,6 +361,39 @@ extension ConversationView {
             ProfileView(id: conversation.playerID, name: conversation.with?.username)
         }
         .navigationDestination(item: $profile) { ProfileView(id: $0.person.playerID, name: $0.person.username) }
+    }
+}
+
+/// Scrolled to the end again as its rows, whose heights are guesses until drawn, or what's around it change size.
+private struct StaysAtEnd: ViewModifier {
+    @Binding var settling: Bool
+    let loaded: Bool
+    let land: () -> Void
+
+    func body(content: Content) -> some View {
+        following(content)
+            .task(id: loaded) {
+                guard loaded, settling else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                settling = false
+            }
+    }
+
+    @ViewBuilder
+    private func following(_ content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+                .onScrollGeometryChange(for: [CGFloat].self) {
+                    [$0.contentSize.height, $0.containerSize.height, $0.contentInsets.top, $0.contentInsets.bottom]
+                } action: { _, _ in
+                    if settling { land() }
+                }
+                .onScrollPhaseChange { _, phase in
+                    if settling, phase == .interacting { settling = false }
+                }
+        } else {
+            content
+        }
     }
 }
 

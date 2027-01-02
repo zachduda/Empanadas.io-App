@@ -372,7 +372,7 @@ app.c4de50db,,"Delete My Messages Too also deletes everything you sent, for ever
 app.85f049bf,,Delete Photos After,Eliminar fotos después de
 app.29e8b69d,,Delete Photos After {text}?,¿Eliminar fotos después de {text}?
 app.601d8847,,Delete This Message?,¿Eliminar este mensaje?
-app.f7f35e49,,"Deletes everything you've sent, for both of you, and empties your inbox.","Elimina todo lo que enviaste, para ambos, y vacía tu bandeja de entrada."
+app.3790de1f,,"Deletes everything you've sent, for everyone, and empties your inbox.","Elimina todo lo que enviaste, para todos, y vacía tu bandeja de entrada."
 app.9ce78fe3,,Delete…,Eliminar…
 app.53008cd2,,Deletes the backup. A new device can still restore from one you have.,Elimina el respaldo. Un dispositivo nuevo aún puede restaurar desde uno que tengas.
 app.167f9c6d,,Deleting removes everything. It can't be undone.,Al eliminarla se borra todo. No se puede deshacer.
@@ -425,14 +425,14 @@ app.44ac652a,,Error {text},Error {text}
 app.0b44e512,,Every other browser will be signed out within the next 30 minutes.,Se cerrará la sesión en los demás navegadores en los próximos 30 minutos.
 app.4413a824,,Every other device will be signed out and stop getting notifications and new encrypted messages until it signs in again.,"Se cerrará la sesión en los demás dispositivos, y dejarán de recibir notificaciones y mensajes cifrados nuevos hasta que vuelvas a iniciar sesión en ellos."
 app.7670195a,,Every other device will be signed out within the next 30 minutes.,Se cerrará la sesión en los demás dispositivos en los próximos 30 minutos.
-app.e8bed11b,,"Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone.","Se eliminan todas las fotos que enviaste, con sus descripciones, para ambos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
+app.28ff6626,,"Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone.","Se eliminan todas las fotos que enviaste, con sus descripciones, para todos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
 app.6ad41664,,Every request went through.,Todas las solicitudes se completaron.
 app.09843330,,"Every so often we back up your progress, in case something happens. Pick a save point to put your games back the way they were then.","De vez en cuando guardamos una copia de tu progreso, por si pasa algo. Elige un punto de guardado para dejar tus juegos como estaban entonces."
 app.da2e5dc5,,Everyone,Todos
 app.c43a2b1c,,Everyone in it sees the name. Empanadas.io can read it too.,Todo el grupo ve el nombre. Empanadas.io también puede leerlo.
 app.f76b7332,,Everything can still be changed under Account below.,"Todo se puede cambiar después en Cuenta, más abajo."
 app.6c37f21a,,Everything Else,Todo lo demás
-app.241cff7f,,"Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.","Todo lo que enviaste, a todos, se elimina para ambos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
+app.c7e0e899,,"Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone.","Todo lo que enviaste se elimina para todos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
 app.595dd084,,Expect to notice interruptions or issues at this time.,Es posible que notes interrupciones o problemas en este momento.
 app.8eab0f09,,Experience,Experiencia
 app.031a8f0f,,Failed,Falló
@@ -789,8 +789,8 @@ app.9e3c8f91,,Photo you sent,Foto que enviaste
 app.50f10897,,"Photos are always encrypted, and {text} has no device set up for that yet. They need to open Messages on the website or an updated app.","Las fotos se cifran siempre, y {text} aún no tiene un dispositivo configurado para eso. Tiene que abrir Mensajes en el sitio web o en una app actualizada."
 app.f3e9f903,,Photos can't be sent right now.,Ahora mismo no se pueden enviar fotos.
 app.8dc706bb,,Photos You've Sent,Fotos que enviaste
-app.94d20fef,,Photos you've sent are deleted for both of you.,Las fotos que enviaste se eliminan para ambos.
-app.56cf2c17,,"Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone.","Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para ambos. Esto no se puede deshacer."
+app.f75bc62b,,Photos you've sent are deleted for everyone.,Las fotos que enviaste se eliminan para todos.
+app.4875a30a,,"Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone.","Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para todos. Esto no se puede deshacer."
 app.42d1ae26,,Pick one to read it here.,Elige una para leerla aquí.
 app.ca4b6d73,,Pick two or more friends,Elige a dos o más amigos
 app.c8ca014b,,Pick two or more friends.,Elige a dos o más amigos.

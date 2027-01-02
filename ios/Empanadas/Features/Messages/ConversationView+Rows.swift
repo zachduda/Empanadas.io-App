@@ -140,13 +140,9 @@ extension ConversationView {
             .padding(.vertical, 8)
             .accessibilityElement(children: .combine)
         case .folded(let messages):
-            HStack(spacing: 8) {
-                Label(foldedText(messages), systemImage: "hand.raised.fill")
-                    .multilineTextAlignment(.center)
-                Button("Show") { withAnimation(.snappy) { unfolded.formUnion(messages.map(\.id)) } }
-                    .buttonStyle(.readableBordered)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { folded(messages) }
+                VStack(spacing: 6) { folded(messages) }
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(Palette.secondaryText)
@@ -318,6 +314,16 @@ extension ConversationView {
         let readers = conversation.seenMessageID.map { conversation.readers(of: $0) } ?? []
         if readers.count > 1, readers.count == (group?.count ?? 0) - 1 { return String(localized: "Seen by everyone") }
         return String(localized: "Seen by \(MessageGroup.list(readers.map { group?.name(of: $0.who) ?? name }))")
+    }
+
+    @ViewBuilder
+    private func folded(_ messages: [DirectMessage]) -> some View {
+        Label(foldedText(messages), systemImage: "hand.raised.fill")
+            .multilineTextAlignment(.center)
+        Button("Show") { withAnimation(.snappy) { unfolded.formUnion(messages.map(\.id)) } }
+            .buttonStyle(.readableBordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
     }
 
     private func foldedText(_ messages: [DirectMessage]) -> String {
@@ -562,7 +568,7 @@ extension ConversationView {
                     .font(.caption2.weight(.semibold))
                 Text(verbatim: words)
                     .font(.caption)
-                    .oneLineUntilLargeText(2, scale: 1)
+                    .oneLineUntilLargeText(4, scale: 1)
             }
             .foregroundStyle(Palette.secondaryText)
             .padding(.horizontal, 12)

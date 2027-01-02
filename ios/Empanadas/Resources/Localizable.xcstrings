@@ -4447,12 +4447,12 @@
         }
       }
     },
-    "Deletes everything you've sent, for both of you, and empties your inbox." : {
+    "Deletes everything you've sent, for everyone, and empties your inbox." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimina todo lo que enviaste, para ambos, y vacía tu bandeja de entrada."
+            "value" : "Elimina todo lo que enviaste, para todos, y vacía tu bandeja de entrada."
           }
         }
       }
@@ -4984,12 +4984,12 @@
         }
       }
     },
-    "Every photo you've sent is deleted, with its caption, for both of you. Photos friends sent you stay. This can't be undone." : {
+    "Every photo you've sent is deleted, with its caption, for everyone. Photos friends sent you stay. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se eliminan todas las fotos que enviaste, con sus descripciones, para ambos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
+            "value" : "Se eliminan todas las fotos que enviaste, con sus descripciones, para todos. Las fotos que te enviaron tus amigos se quedan. Esto no se puede deshacer."
           }
         }
       }
@@ -5054,12 +5054,12 @@
         }
       }
     },
-    "Everything you've sent, to everyone, is deleted for both of you, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." : {
+    "Everything you've sent is deleted for everyone, and your inbox is emptied. What friends sent you stays with them, and shows again if you open the conversation. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todo lo que enviaste, a todos, se elimina para ambos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
+            "value" : "Todo lo que enviaste se elimina para todos, y tu bandeja de entrada se vacía. Lo que te enviaron tus amigos se queda con ellos y vuelve a aparecer si abres la conversación. Esto no se puede deshacer."
           }
         }
       }
@@ -8741,22 +8741,22 @@
         }
       }
     },
-    "Photos you've sent are deleted for both of you." : {
+    "Photos you've sent are deleted for everyone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fotos que enviaste se eliminan para ambos."
+            "value" : "Las fotos que enviaste se eliminan para todos."
           }
         }
       }
     },
-    "Photos you've sent that are already older than that are deleted now, with their captions, for both of you. This can't be undone." : {
+    "Photos you've sent that are already older than that are deleted now, with their captions, for everyone. This can't be undone." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para ambos. Esto no se puede deshacer."
+            "value" : "Las fotos que enviaste y que ya superan ese tiempo se eliminan ahora, con sus descripciones, para todos. Esto no se puede deshacer."
           }
         }
       }

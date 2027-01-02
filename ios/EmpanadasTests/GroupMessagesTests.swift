@@ -263,11 +263,11 @@ final class GroupConversationTests: XCTestCase {
         for who in [ana, ben, cleo] {
             XCTAssertEqual(try MessageCrypto.open(XCTUnwrap(form["cipher"]), with: XCTUnwrap(GroupSite.keys[who]), context: context), "to all")
         }
-        XCTAssertEqual(conversation.group?.members.count, 4)
         let newest = try XCTUnwrap(conversation.messages.last)
         XCTAssertEqual(newest.text, "to all")
         XCTAssertNil(conversation.seenMessageID)
         await conversation.poll(app: app)
+        XCTAssertEqual(conversation.group?.members.count, 4, "left out of the answer, as nothing changed since the send")
         XCTAssertEqual(conversation.seenMessageID, newest.id)
         XCTAssertEqual(conversation.readers(of: newest.id).map(\.who), [ana])
     }
@@ -360,6 +360,9 @@ private final class GroupSite: URLProtocol {
         }
         let after = Int(SiteURLs.queryValue("after", in: url) ?? "") ?? 0
         var reply = change
+        if SiteURLs.queryValue("tag", in: url) == group["tag"] as? String {
+            reply["group"] = group.filter { $0.key != "members" && $0.key != "keys" }
+        }
         reply["messages"] = ([message(1, "from ana", from: ana), message(2, "from ben", from: ben)] + sent).filter { ($0["id"] as? Int ?? 0) > after }
         reply["seen"] = sent.isEmpty ? [] as [Any] : [["id": ana, "up_to": 3, "at": 1_764_147_700] as [String: Any]]
         reply["e2ee"] = ["on": true, "by": NSNull()] as [String: Any]

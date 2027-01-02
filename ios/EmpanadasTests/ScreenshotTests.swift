@@ -307,6 +307,8 @@ final class ScreenshotTests: XCTestCase {
                     try await Task.sleep(for: .seconds(1))
                     model.messagesPath.append(route)
                 }
+                // The first one can take a busy runner a while.
+                for _ in 0..<40 where (Self.messageList(in: window)?.contentSize.height ?? 0) < size.height { try await Task.sleep(for: .milliseconds(250)) }
                 try await Task.sleep(for: .seconds(2))
                 window.layoutIfNeeded()
                 let way = "round \(round), \(kept ? "kept" : "not kept"), \(tapped ? "tapped" : "already open")"

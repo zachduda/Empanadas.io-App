@@ -63,6 +63,8 @@ struct ConversationView: View {
     @State var reactingTo: DirectMessage?
     /// What comes in is scrolled to.
     @State var atEnd = true
+    /// Just opened: kept at the newest while its rows and the bars around it find their sizes.
+    @State var settling: Bool
     /// The pill that goes down to it says how many.
     @State var newBelow = 0
     @State var revealed: Int?
@@ -86,6 +88,7 @@ struct ConversationView: View {
     init(id: String, name: String?, focus: Int? = nil) {
         _conversation = State(initialValue: ConversationModel(playerID: id, name: name))
         _focus = State(initialValue: focus)
+        _settling = State(initialValue: focus == nil)
     }
 
     enum GroupSheet: String, Identifiable {
